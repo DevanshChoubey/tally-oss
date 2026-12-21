@@ -11,6 +11,7 @@
 //! page range, so the one accepted here is the usual one: numbers and `from-to` ranges separated
 //! by commas. Margins are documented only for invoice templates and are not offered.
 
+use crate::copies::CopyLabel;
 use crate::template::PrintError;
 
 /// The most copies one print makes (the help pages give no limit; this keeps a file bounded).
@@ -133,6 +134,11 @@ pub struct PrintSetup {
     /// (help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/, read
     /// 2026-11-30). Off unless chosen; other documents print the same either way.
     pub base_and_foreign_total: bool,
+    /// The copies marked with whose they are (round s110): the file holds the document once per
+    /// mark, in the rule's order, and that set `copies` times. `None` is the document's own way:
+    /// an invoice unmarked, a delivery challan marked with all three of its copies. An empty list
+    /// prints unmarked.
+    pub copy_labels: Option<Vec<CopyLabel>>,
 }
 
 impl Default for PrintSetup {
@@ -143,6 +149,7 @@ impl Default for PrintSetup {
             pages: PageSelection::All,
             first_page_number: 1,
             base_and_foreign_total: false,
+            copy_labels: None,
         }
     }
 }

@@ -82,6 +82,8 @@ impl Api {
     ///   bank date, or drops the line, is `Unsupported`: the match set that bank date from a
     ///   statement line of a fixed amount, so the reconciliation would count a cleared amount
     ///   the bank never showed.
+    /// - An alteration that makes a voucher with a bank date optional is `Unsupported`, matched or
+    ///   not: the optional voucher leaves the books, and its bank date would stay (round s110).
     /// - Cancelling or deleting a matched voucher is `Unsupported`: that page says nothing of
     ///   either, so Ledgerly keeps its own refusal.
     ///
@@ -98,6 +100,13 @@ impl Api {
             let Some(before) = books.vouchers.get(&v.id) else {
                 return Ok(Outcome::Value(Vec::new()));
             };
+            if leaves_the_books(before, v) && !cleared_lines(v).is_empty() {
+                return Ok(Outcome::unsupported(
+                    "making a reconciled voucher optional",
+                    "an optional voucher is not in the books, so the bank date on it would clear \
+                     an amount the books do not hold; remove the bank date first",
+                ));
+            }
             if cleared_lines(before) == cleared_lines(v) {
                 return Ok(Outcome::Value(Vec::new()));
             }
@@ -207,7 +216,8 @@ impl Api {
             }
         }
         let planned = |api: &Api| api.plan_bank_vouchers(statement, &made);
-        match self.commit_planned(None, |_| Vec::new(), planned)? {
+        let worked: Vec<_> = made.iter().map(|one| one.voucher.clone()).collect();
+        match self.commit_planned(None, |_| Vec::new(), &worked, planned)? {
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
             Outcome::Value(Committed::Nothing) => Ok(Outcome::unsupported(
                 WHAT_MANY,
@@ -524,6 +534,15 @@ fn match_with(
             .into_iter()
             .collect()
     }
+}
+
+/// Whether altering `before` to `after` takes it out of the books: made optional (round s110).
+pub(crate) fn leaves_the_books(before: &Voucher, after: &Voucher) -> bool {
+    let counts = |v: &Voucher| match v.status {
+        VoucherStatus::Regular | VoucherStatus::PostDated => true,
+        VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+    };
+    counts(before) && !counts(after)
 }
 
 /// The bank lines of `v` that carry a bank date, as (ledger, amount, bank date), sorted: what a

@@ -981,3 +981,90 @@ fn a_type_without_numbering_refuses_a_supplied_number() {
         "{e:?}"
     );
 }
+
+/// `v` with the name of its new bill left for the engine to give.
+fn unnamed(mut v: Voucher) -> Voucher {
+    v.ledger_lines[0].bills[0].name = String::new();
+    v
+}
+
+fn first_bill(e: &Event) -> String {
+    let (Event::VoucherPosted(v) | Event::VoucherAltered { after: v, .. }) = e else {
+        panic!("not a posted or altered voucher: {e:?}");
+    };
+    v.ledger_lines[0].bills[0].name.clone()
+}
+
+/// A voucher of another type with the number of `Debtor A`'s sale, its bill left unnamed.
+fn note(id: u64, number: &str) -> Voucher {
+    let mut v = unnamed(bill_journal(id, date!(2026 - 05 - 02), "", 100));
+    v.type_id = T_NOTE;
+    v.number = Some(number.into());
+    v
+}
+
+const T_NOTE: VoucherTypeId = VoucherTypeId(6);
+
+fn books_with_notes(vs: Vec<Voucher>) -> Books {
+    let mut books = with(empty_books(false), vs);
+    let mut t = vtype(
+        T_NOTE,
+        BaseVoucherKind::DebitNote,
+        NumberingMethod::Manual,
+        "",
+        0,
+        true,
+    );
+    "Debit Note".clone_into(&mut t.name);
+    books.masters.voucher_types.insert(t.id, t);
+    books
+}
+
+// provenance: derived: the product names a new reference after the voucher's number
+// (help.tallysolutions.com/article/Tally.ERP9/sales/sales-of-goods-services-tally.htm, read
+// 2026-12-21). With no other bill of that number the note's bill is "1".
+#[test]
+fn an_unnamed_bill_takes_the_voucher_number() {
+    let out = events(post_voucher(note(5, "1"), &books_with_notes(Vec::new())).unwrap());
+    assert_eq!(first_bill(&out[0]), "1");
+}
+
+// provenance: derived: a sale 1 and a debit note 1 on one customer are two bills (tester's item 7),
+// so the second is named by its type as well; sale 1's bill keeps its name. When that name is
+// taken too (note 1 of the year before), a count follows it.
+#[test]
+fn an_unnamed_bill_never_takes_the_name_of_another_bill() {
+    let sale = invoice(1, date!(2026 - 05 - 01), "1", 5_900);
+    let books = books_with_notes(vec![sale.clone()]);
+    let out = events(post_voucher(note(5, "1"), &books).unwrap());
+    assert_eq!(first_bill(&out[0]), "Debit Note 1");
+
+    let taken = bill_journal(2, date!(2026 - 05 - 01), "Debit Note 1", 10);
+    let books = books_with_notes(vec![sale, taken]);
+    let out = events(post_voucher(note(5, "1"), &books).unwrap());
+    assert_eq!(first_bill(&out[0]), "Debit Note 1 (2)");
+}
+
+// provenance: derived: a name the user typed is kept, so a name typed twice is still refused.
+#[test]
+fn a_typed_bill_name_is_kept_and_a_clash_is_refused() {
+    let books = books_with_notes(vec![invoice(1, date!(2026 - 05 - 01), "1", 5_900)]);
+    let mut v = note(5, "1");
+    v.ledger_lines[0].bills[0].name = "1".to_owned();
+    assert!(matches!(
+        post_voucher(v, &books),
+        Err(EngineError::Duplicate { .. })
+    ));
+}
+
+// provenance: derived: a bill added to a stored voucher without a name is named as a new
+// voucher's is; the voucher itself does not count as another bill of the name.
+#[test]
+fn an_alteration_names_an_unnamed_bill_too() {
+    let sale = invoice(1, date!(2026 - 05 - 01), "7", 5_900);
+    let books = books_with_notes(vec![sale.clone()]);
+    let mut altered = unnamed(sale);
+    altered.narration = "corrected".into();
+    let out = events(alter_voucher(altered, &books).unwrap());
+    assert_eq!(first_bill(&out[0]), "7");
+}

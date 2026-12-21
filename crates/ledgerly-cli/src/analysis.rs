@@ -31,6 +31,9 @@ pub(crate) enum AnalysisReport {
     /// MSME Year-end Disallowance: what a closed financial year may not deduct because it was not
     /// paid to a micro or small supplier in time. The period must be the whole year.
     MsmeYearEnd,
+    /// Parties Over Credit Limit: the parties past their credit limit, or with overdue bills
+    /// where that is checked, on the last day.
+    CreditLimits,
 }
 
 impl AnalysisReport {
@@ -43,6 +46,7 @@ impl AnalysisReport {
             AnalysisReport::FundsFlowSummary => AnalysisKind::FundsFlowSummary,
             AnalysisReport::MsmeDues => AnalysisKind::MsmeDues,
             AnalysisReport::MsmeYearEnd => AnalysisKind::MsmeYearEnd,
+            AnalysisReport::CreditLimits => AnalysisKind::CreditLimits,
         }
     }
 }

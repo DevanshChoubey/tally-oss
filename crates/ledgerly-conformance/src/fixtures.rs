@@ -238,6 +238,7 @@ fn company() -> Result<Company, FixtureError> {
         state,
         effective_from: start,
         composition: false,
+        type_changes: Vec::new(),
     };
     let state = StateCode::new(27)?;
     Ok(Company {
@@ -1333,6 +1334,10 @@ fn line_moves(
             qty_out,
             value: alloc.amount,
             status: ledgerly_model::VoucherStatus::Regular,
+            customer_return: matches!(
+                kind,
+                BaseVoucherKind::CreditNote | BaseVoucherKind::RejectionIn
+            ),
         });
     }
     Ok(out)

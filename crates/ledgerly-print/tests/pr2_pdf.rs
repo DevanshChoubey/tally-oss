@@ -164,6 +164,7 @@ fn registration(gstin: &str, composition: bool) -> GstRegistration {
         state: StateCode::new(29).unwrap(),
         effective_from: date(2026, Month::April, 1),
         composition,
+        type_changes: Vec::new(),
     }
 }
 

@@ -37,14 +37,15 @@ fn input(ui: &mut Ui, label: &str, value: &mut String, width: f32, right: bool) 
     } else {
         Align2::LEFT_CENTER
     };
-    let r = ui.add(
+    let _field = crate::ui::a11y::text_edit(
+        ui,
+        label,
         egui::TextEdit::singleline(value)
             .font(FontId::proportional(TEXT_INPUT))
             .align(align)
             .min_size(vec2(0.0, FIELD_HEIGHT))
             .desired_width(width),
     );
-    crate::ui::a11y::name(ui, &r, egui::accesskit::Role::TextInput, label);
 }
 
 impl PriceListScreen {

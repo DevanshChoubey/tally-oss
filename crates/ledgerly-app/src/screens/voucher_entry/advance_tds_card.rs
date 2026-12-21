@@ -48,10 +48,13 @@ impl AdvanceTdsCard {
         self.open = !self.open;
     }
 
-    /// Asks the engine (once, and only when the company has TDS) which ledgers are deductees.
+    /// Asks the engine (once, and again when the books changed; only when the company has TDS) which ledgers are deductees.
     /// `true` while a call is out.
     pub(crate) fn drive(&mut self, worker: &ApiWorker, tds_on: bool) -> bool {
-        if tds_on && self.deductees.is_none() && !self.deductees_call.is_pending() {
+        if tds_on
+            && (self.deductees.is_none() || self.deductees_call.is_stale())
+            && !self.deductees_call.is_pending()
+        {
             self.deductees_call.start(worker, |api| {
                 api.tds_ledger_roles().map_or_default(|roles| {
                     roles

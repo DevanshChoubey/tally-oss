@@ -65,6 +65,17 @@ fn store(ctx: &Context, id: Id, m: Memory) {
     ctx.data_mut(|d| d.insert_temp(memory_key(id), m));
 }
 
+fn quiet_key(id: Id) -> Id {
+    id.with("pick-quiet")
+}
+
+/// Gives the keyboard back to the pick field `id` with its list closed, as it is after a choice:
+/// Esc and Enter stay the form's.
+pub fn focus_closed(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| d.insert_temp(quiet_key(id), true));
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
 /// Whether the pick field `id` has its list open, so Enter, Esc and the arrows are its own.
 #[must_use]
 pub fn list_open(ctx: &Context, id: Id) -> bool {
@@ -121,6 +132,9 @@ pub struct Picked {
     /// An option was chosen this frame (by Enter or a click).
     pub chosen: bool,
 }
+
+/// The space at each side of a pick field's text.
+const FIELD_PAD_X: i8 = 10;
 
 /// Draws a pick field of `form` named `label`, `width` wide, holding `current`. `empty` is shown
 /// when nothing is chosen. `id` must be stable across frames.
@@ -192,17 +206,41 @@ pub fn pick<T: Copy + PartialEq>(
     } else {
         empty.to_owned()
     };
-    let edit = egui::TextEdit::singleline(&mut m.query)
+    // A choice longer than the field ends in "…" and is read whole in a tooltip; only the field
+    // being typed in shows the text as it is.
+    let font = egui::FontId::proportional(crate::theme::TEXT_INPUT);
+    let room = width.min(ui.available_width()) - 2.0 * f32::from(FIELD_PAD_X);
+    let short = |text: &str| crate::ui::table::short_words(ui, text, &font, room);
+    let short_hint = short(&hint);
+    let mut cut = if focused_before {
+        None
+    } else {
+        short(&m.query)
+    };
+    let whole = if m.query.is_empty() {
+        short_hint.is_some().then(|| hint.clone())
+    } else {
+        cut.is_some().then(|| m.query.clone())
+    };
+    let edit = egui::TextEdit::singleline(cut.as_mut().unwrap_or(&mut m.query))
         .id(id)
-        .hint_text(hint)
-        .font(egui::FontId::proportional(crate::theme::TEXT_INPUT))
-        .margin(egui::Margin::symmetric(10, 7))
+        .hint_text(short_hint.unwrap_or(hint))
+        .font(font.clone())
+        .margin(egui::Margin::symmetric(FIELD_PAD_X, 7))
         .min_size(egui::vec2(0.0, FIELD_HEIGHT))
         .desired_width(width);
-    let response = ui.add(edit);
+    let mut response = ui.add(edit);
+    if let Some(whole) = whole {
+        response = response.on_hover_text(whole);
+    }
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::ComboBox, label);
+    crate::ui::a11y::show_focused(&response);
     form::register(&ctx, form_id, id, Stop::Pick);
-    if response.gained_focus() {
+    if response.gained_focus()
+        && ctx
+            .data_mut(|d| d.remove_temp::<bool>(quiet_key(id)))
+            .is_none()
+    {
         // The list opens on the whole list, with the current choice highlighted.
         m.query.clear();
         m.open = true;

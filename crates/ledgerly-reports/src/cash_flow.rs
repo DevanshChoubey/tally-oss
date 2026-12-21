@@ -99,7 +99,7 @@ fn refused(params: &ReportParams, title: &str) -> Option<Outcome<Report>> {
     }
     match &params.scenario {
         ledgerly_model::Scenario::Actual => {}
-        ledgerly_model::Scenario::Including(_) => {
+        ledgerly_model::Scenario::Including(_) | ledgerly_model::Scenario::WithTypes(_) => {
             return Some(Outcome::unsupported(
                 format!("{title} under a named scenario"),
                 "the cash flow is computed from the actual books",

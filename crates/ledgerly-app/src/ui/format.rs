@@ -172,6 +172,26 @@ pub fn date_in(d: Date, tr: &Tr) -> String {
     format!("{} {} {}", d.day(), tr.t(month_key(d.month())), d.year())
 }
 
+/// A date kept as text in the form [`date`] writes ("21 Nov 2026"), in the words of `tr`; any
+/// other text is looked up as a phrase of the app ("Not opened yet").
+#[must_use]
+pub fn stored_date_in(text: &str, tr: &Tr) -> String {
+    let mut parts = text.split(' ');
+    let found = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(day), Some(month), Some(year), None) => {
+            let english = Tr::default();
+            (1..=12u8)
+                .filter_map(|m| Month::try_from(m).ok())
+                .find(|m| english.t(month_key(*m)) == month)
+                .and_then(|m| {
+                    Date::from_calendar_date(year.parse().ok()?, m, day.parse().ok()?).ok()
+                })
+        }
+        _ => None,
+    };
+    found.map_or_else(|| tr.lit(text), |d| date_in(d, tr))
+}
+
 /// `d` with its weekday in the words of `tr`, as [`long_date`] writes it in English.
 #[must_use]
 pub fn long_date_in(d: Date, tr: &Tr) -> String {

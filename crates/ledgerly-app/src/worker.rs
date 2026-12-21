@@ -181,6 +181,12 @@ pub struct Ticket<R> {
     done: bool,
 }
 
+/// A ticket answered by hand through its sender, for a job whose reply waits for the user.
+pub(crate) fn ticket_pair<R>() -> (Sender<R>, Ticket<R>) {
+    let (tx, rx) = mpsc::channel::<R>();
+    (tx, Ticket { rx, done: false })
+}
+
 /// What [`Ticket::poll`] found.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Poll<R> {

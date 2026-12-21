@@ -50,6 +50,7 @@ mod ledger_side;
 mod mock;
 mod model;
 mod rcm_card;
+mod register_look;
 mod remote;
 mod stock_words;
 mod text;
@@ -75,7 +76,10 @@ use crate::ui::tabs::{tab_strip, tab_strip_width};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, Screen, ScreenAction};
 
-pub use edoc_card::{EDocCardState, EDocCardView, ResponsePicker, edoc_card_view, edoc_note_view};
+pub use edoc_card::{
+    EDocCardState, EDocCardView, ResponsePicker, edoc_card_view, edoc_debit_note_view,
+    edoc_note_view, edoc_self_invoice_view,
+};
 pub use model::{
     DrillTarget, ReportSource, ReportToken, ViewCell, ViewDetail, ViewError, ViewKey, ViewParams,
     ViewReport, ViewRow, ViewRowKind,
@@ -89,8 +93,8 @@ pub use text::{
 };
 pub use voucher_view::{
     ItemPreclose, PrecloseForm, VoucherView, VoucherViewError, VoucherViewItem, VoucherViewLine,
-    VoucherViewScreen, audit_lines, item_texts, posting_columns, preclose_text, voucher_title,
-    voucher_view,
+    VoucherViewScreen, audit_lines, item_label, item_texts, posting_columns, preclose_text,
+    voucher_title, voucher_view,
 };
 
 /// Rows moved by Page Up and Page Down.
@@ -122,6 +126,8 @@ struct PeriodEdit {
     from: String,
     to: String,
     focus_pending: bool,
+    /// The notice on screen says what is wrong with the dates typed here.
+    refused: bool,
 }
 
 /// What the open editor asks for.
@@ -202,6 +208,11 @@ pub fn engine_cell_text(cell: &ledgerly_api::Cell) -> String {
 /// spaces and dots dropped, and `.csv` added. An empty result is "Report".
 #[must_use]
 pub fn export_file_name(title: &str) -> String {
+    export_file_name_as(title, ExportFormat::Csv)
+}
+
+/// [`export_file_name`] with the extension of `format`. No part of the title can name a folder.
+pub(crate) fn export_file_name_as(title: &str, format: ExportFormat) -> String {
     let safe: String = title
         .chars()
         .map(|c| match c {
@@ -216,7 +227,7 @@ pub fn export_file_name(title: &str) -> String {
     } else {
         trimmed
     };
-    format!("{stem}.{}", ExportFormat::Csv.extension())
+    format!("{stem}.{}", format.extension())
 }
 
 /// What an export brings back: the file, and whether it was written.
@@ -403,6 +414,8 @@ pub struct ReportViewScreen {
     lines: Option<ViewReport>,
     /// Alter ledger was clicked; the masters screen opens after the frame.
     alter_wanted: bool,
+    /// Alt+L or its button asked for letters to the parties shown (round s110).
+    letters_wanted: bool,
     /// Ctrl+Enter on a voucher: the drill opens it for display, not alteration (round s32).
     display_wanted: bool,
 }
@@ -462,6 +475,7 @@ impl ReportViewScreen {
             print: PrintJob::default(),
             side: ledger_side::LedgerSide::default(),
             alter_wanted: false,
+            letters_wanted: false,
             display_wanted: false,
         })
     }
@@ -525,6 +539,7 @@ impl ReportViewScreen {
             print: PrintJob::default(),
             side: ledger_side::LedgerSide::default(),
             alter_wanted: false,
+            letters_wanted: false,
             display_wanted: false,
         })
     }
@@ -642,7 +657,9 @@ impl ReportViewScreen {
                     if let Some(run) = self.worker.as_mut() {
                         run.engine = params;
                     }
-                    let mut lines = lines.or_else(|| self.ledger_lines(&report));
+                    let mut lines = lines.or_else(|| self.ledger_lines(&report)).or_else(|| {
+                        register_look::lines(&self.worker.as_ref()?.engine.kind, &report)
+                    });
                     // Round s101: the headings of the valuation columns come in English from
                     // the engine and are put in the screen's language here.
                     if by_method {
@@ -902,6 +919,9 @@ impl ReportViewScreen {
             self.info(crate::i18n::lit("This report has no rows to open."));
             return ScreenAction::Stay;
         };
+        if let Some(params) = self.register_month() {
+            return self.push_report(params);
+        }
         let Some(key) = key else {
             self.info(format!("\"{label}\" has nothing to open."));
             return ScreenAction::Stay;
@@ -962,7 +982,19 @@ impl ReportViewScreen {
             ));
             return ScreenAction::Stay;
         };
-        match drill_params(&base, key).and_then(|params| self.month_of(&base, params)) {
+        self.push_report(drill_params(&base, key).and_then(|params| self.month_of(&base, params)))
+    }
+
+    /// The month under the cursor of a register laid out by month (round s110): its vouchers.
+    fn register_month(&self) -> Option<Result<ReportParams, Notice>> {
+        let run = self.worker.as_ref()?;
+        let base = with_view(&run.engine, self.report.params, run.engine.as_of);
+        register_look::month_params(&base, self.selected)
+    }
+
+    /// Opens the report of `params` on top of this one, or says why there is none.
+    fn push_report(&mut self, params: Result<ReportParams, Notice>) -> ScreenAction {
+        match params {
             Err(notice) => {
                 self.notice = Some(notice);
                 ScreenAction::Stay
@@ -1049,6 +1081,9 @@ impl ReportViewScreen {
     /// vouchers for that month alone, as at its end (round s44).
     #[must_use]
     pub fn selected_drill_params(&self) -> Option<Result<ReportParams, Notice>> {
+        if let Some(params) = self.register_month() {
+            return Some(params);
+        }
         let key = self.shown().rows.get(self.selected)?.key.clone()?;
         let run = self.worker.as_ref()?;
         let base = with_view(&run.engine, self.report.params, run.engine.as_of);
@@ -1254,6 +1289,7 @@ impl ReportViewScreen {
             from: numeric_date_text(p.from()),
             to: numeric_date_text(p.to()),
             focus_pending: true,
+            refused: false,
         });
     }
 
@@ -1266,6 +1302,7 @@ impl ReportViewScreen {
             from: day.clone(),
             to: day,
             focus_pending: true,
+            refused: false,
         });
     }
 
@@ -1298,13 +1335,21 @@ impl ReportViewScreen {
                 self.period_edit = None;
                 self.set_period(period);
             }
-            Err(e) => self.fail(format!("Period: {e}")),
+            Err(e) => {
+                if let Some(edit) = self.period_edit.as_mut() {
+                    edit.refused = true;
+                }
+                self.fail(format!("Period: {e}"));
+            }
         }
     }
 
-    /// Closes the period editor without changing anything.
+    /// Closes the period editor without changing anything; what was wrong with the dates typed goes
+    /// with it.
     pub fn cancel_period_edit(&mut self) {
-        self.period_edit = None;
+        if self.period_edit.take().is_some_and(|edit| edit.refused) {
+            self.notice = None;
+        }
     }
 
     fn refresh(&mut self, params: ViewParams) {
@@ -1577,9 +1622,10 @@ impl ReportViewScreen {
             | mock::Mock::Forex
             | mock::Mock::ForexOutstanding { .. }
             | mock::Mock::Ratios
-            | mock::Mock::Flow(_) => Vec::new(),
+            | mock::Mock::Flow(_)
+            | mock::Mock::Register(_) => Vec::new(),
         };
-        let (mut goto, mut drill) = (false, false);
+        let (mut goto, mut drill, mut letters) = (false, false, false);
         let drill_level = self.is_drill_level();
         let mut ends = HeadClicks::default();
         let mut detail = false;
@@ -1608,6 +1654,11 @@ impl ReportViewScreen {
                             tab_strip(ui, &labels, selected).clicked
                         })
                         .inner;
+                    if matches!(m, mock::Mock::Outstanding { .. }) {
+                        let label = crate::i18n::t("s110.docs.open");
+                        letters =
+                            button(ui, &label, Some("Alt+L"), ButtonKind::Secondary).clicked();
+                    }
                     return;
                 }
                 match m {
@@ -1676,7 +1727,8 @@ impl ReportViewScreen {
                     | mock::Mock::Forex
                     | mock::Mock::ForexOutstanding { .. }
                     | mock::Mock::Ratios
-                    | mock::Mock::Flow(_) => {}
+                    | mock::Mock::Flow(_)
+                    | mock::Mock::Register(_) => {}
                 }
             },
         );
@@ -1686,6 +1738,9 @@ impl ReportViewScreen {
         }
         if drill {
             self.drill_wanted = true;
+        }
+        if letters {
+            self.letters_wanted = true;
         }
         if detail {
             self.toggle_detail();
@@ -1709,7 +1764,8 @@ impl ReportViewScreen {
                 | mock::Mock::Forex
                 | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
-                | mock::Mock::Flow(_) => None,
+                | mock::Mock::Flow(_)
+                | mock::Mock::Register(_) => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1868,7 +1924,8 @@ impl ReportViewScreen {
                 | mock::Mock::Forex
                 | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
-                | mock::Mock::Flow(_),
+                | mock::Mock::Flow(_)
+                | mock::Mock::Register(_),
             )
             | Look::Generic
             | Look::DayBook
@@ -1904,7 +1961,8 @@ impl ReportViewScreen {
                 | mock::Mock::Forex
                 | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
-                | mock::Mock::Flow(_),
+                | mock::Mock::Flow(_)
+                | mock::Mock::Register(_),
             )
             | Look::Generic
             | Look::DayBook
@@ -1944,7 +2002,7 @@ impl ReportViewScreen {
             self.footer = Some(footer);
             let report = self.shown();
             let side = &self.side;
-            let (mut alter, mut open_stock) = (false, false);
+            let (mut side_click, mut open_stock) = (None, false);
             // index.html `plScreen` and `stockScreen`: a provisional stock puts a warning note
             // over the figures. The engine's reason (it names the item) is the note's text; the
             // marked lines say which figures depend on it.
@@ -1968,7 +2026,7 @@ impl ReportViewScreen {
                         crate::screens::home::draw::split(
                             ui,
                             |ui| drawn = Some(generic::draw(ui, report, selected, scroll)),
-                            |ui| alter = side.draw(ui),
+                            |ui| side_click = side.draw(ui),
                         );
                         drawn.unwrap_or_else(|| generic::draw(ui, report, selected, scroll))
                     } else {
@@ -1976,8 +2034,10 @@ impl ReportViewScreen {
                     }
                 })
                 .inner;
-            if alter {
-                self.alter_wanted = true;
+            match side_click {
+                Some(ledger_side::SideClick::Alter) => self.alter_wanted = true,
+                Some(ledger_side::SideClick::Letters) => self.letters_wanted = true,
+                None => {}
             }
             if open_stock {
                 self.open_stock_items();
@@ -2024,15 +2084,22 @@ impl ReportViewScreen {
         let (mut apply, mut cancel) = (false, false);
         let kind = edit.kind;
         ui.group(|ui| {
-            ui.label(match kind {
+            ui.label(crate::i18n::lit(match kind {
                 EditorKind::Date => "Date (DD-MM-YYYY)",
                 EditorKind::Period => "Period (DD-MM-YYYY)",
-            });
+            }));
             ui.horizontal(|ui| {
-                ui.label(match kind {
+                ui.label(crate::i18n::lit(match kind {
                     EditorKind::Date => "Date",
                     EditorKind::Period => "From",
-                });
+                }));
+                if edit.focus_pending {
+                    // A date typed replaces the one the field was filled with.
+                    for (field, text) in [("from", &edit.from), ("to", &edit.to)] {
+                        let id = base.with(field);
+                        super::voucher_sheet::select_all(ui.ctx(), id, text.chars().count());
+                    }
+                }
                 let from = ui.add(
                     crate::ui::form::line(&mut edit.from)
                         .id(base.with("from"))
@@ -2045,7 +2112,7 @@ impl ReportViewScreen {
                 match kind {
                     EditorKind::Date => {}
                     EditorKind::Period => {
-                        ui.label("To");
+                        ui.label(crate::i18n::lit("To"));
                         ui.add(
                             crate::ui::form::line(&mut edit.to)
                                 .id(base.with("to"))
@@ -2055,8 +2122,11 @@ impl ReportViewScreen {
                 }
             });
             ui.horizontal(|ui| {
-                apply = ui.button("Apply (Enter)").clicked();
-                cancel = ui.button("Cancel (Esc)").clicked();
+                let button = |ui: &mut Ui, words: &str, key: &str, kind: ButtonKind| {
+                    button(ui, &crate::i18n::lit(words), Some(key), kind).clicked()
+                };
+                apply = button(ui, "Apply", "Enter", ButtonKind::Primary);
+                cancel = button(ui, "Cancel", "Esc", ButtonKind::Secondary);
             });
         });
         if apply {
@@ -2343,6 +2413,58 @@ fn read_keys(
 }
 
 impl ReportViewScreen {
+    /// The letters to the parties this report is about (round s110): from the bills receivable or
+    /// payable, every party with a line, a reminder or a statement; from a customer's or a
+    /// supplier's vouchers, that party's statement for the period shown.
+    /// `None` until Alt+L or a button asks.
+    fn take_letters(&mut self) -> Option<crate::screens::party_docs::PartyDocsScreen> {
+        use ledgerly_api::PartyDocKind;
+        if !std::mem::take(&mut self.letters_wanted) {
+            return None;
+        }
+        let engine = &self.worker.as_ref()?.engine;
+        let (kind, parties) = if let ReportKind::Outstanding { receivable } = engine.kind {
+            let parties = self
+                .report
+                .rows
+                .iter()
+                .filter_map(|row| match row.key {
+                    Some(ViewKey::Ledger(id)) => Some(id),
+                    Some(_) | None => None,
+                })
+                .collect();
+            let kind = if receivable {
+                PartyDocKind::Reminder
+            } else {
+                PartyDocKind::Statement
+            };
+            (kind, parties)
+        } else {
+            (PartyDocKind::Statement, vec![self.side.party()?])
+        };
+        Some(crate::screens::party_docs::PartyDocsScreen::new(
+            kind,
+            engine.period,
+            engine.as_of,
+            parties,
+        ))
+    }
+
+    /// Alt+L asks for the letters, on the reports that offer them and while nothing is typed.
+    fn read_letters_key(&mut self, ui: &Ui) {
+        let offered = self.side.party().is_some()
+            || matches!(self.look(), Look::Mock(mock::Mock::Outstanding { .. }));
+        if offered
+            && self.period_edit.is_none()
+            && self.print.preview().is_none()
+            && ui
+                .ctx()
+                .input_mut(|i| i.consume_key(Modifiers::ALT, Key::L))
+        {
+            self.letters_wanted = true;
+        }
+    }
+
     /// `hints` with Alt+I, Alt+A and Alt+2 added, before Esc, when the cursor is on a voucher of a
     /// register or a ledger (round s103): the Day Book lists them itself.
     fn with_voucher_keys(&self, mut hints: Vec<KeyHint>) -> Vec<KeyHint> {
@@ -2586,6 +2708,11 @@ impl Screen for ReportViewScreen {
                 self.config_option()
                     .map(|_| KeyHint::new("F12", crate::i18n::lit("Configure"))),
             )
+            .chain(
+                self.side
+                    .party()
+                    .map(|_| KeyHint::new("Alt+L", crate::i18n::t("s110.docs.open"))),
+            )
             .chain([
                 KeyHint::new("Ctrl+E", crate::i18n::lit("Export")),
                 KeyHint::new("F2", crate::i18n::lit("Period")),
@@ -2615,6 +2742,7 @@ impl Screen for ReportViewScreen {
         {
             self.alter_wanted = true;
         }
+        self.read_letters_key(ui);
         self.read_display_key(ui);
         if let ScreenAction::Push(screen) = self.draw(ui) {
             action = ScreenAction::Push(screen);
@@ -2625,6 +2753,9 @@ impl Screen for ReportViewScreen {
             action = ScreenAction::Push(Box::new(
                 crate::screens::masters::MastersScreen::altering_ledger(ledger),
             ));
+        }
+        if let Some(screen) = self.take_letters() {
+            action = ScreenAction::Push(Box::new(screen));
         }
         if std::mem::take(&mut self.stock_items_wanted) {
             action =

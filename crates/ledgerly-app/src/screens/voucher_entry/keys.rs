@@ -1,11 +1,12 @@
 //! Keys and widget events: what the keys do, and how drawn events are applied.
 
 use egui::{Key, Modifiers, Ui};
-use ledgerly_model::Masters;
+use ledgerly_model::{Masters, VoucherStatus};
 
 use super::state::{Field, VoucherEntryScreen};
 use crate::ScreenAction;
 use crate::keymap::{Action, Keymap};
+use crate::screens::entry_status::{self, Marks};
 
 /// What the user did in the widgets this frame, applied after drawing.
 pub(super) enum UiEvent {
@@ -40,6 +41,9 @@ pub(super) enum KeyCmd {
     /// Ctrl+H on a payment or receipt: single entry mode to double entry mode, or back (round
     /// s34).
     EntryMode,
+    /// Ctrl+L or Ctrl+Shift+T: marks the voucher Optional or Post-Dated, or regular again (round
+    /// s110).
+    Mark(VoucherStatus),
 }
 
 /// The question on screen, which takes its own keys.
@@ -54,52 +58,58 @@ pub(super) enum Asking {
     Reconciled,
 }
 
+/// The keys that answer the question on screen.
+fn read_answer(i: &mut egui::InputState, asking: Asking, out: &mut Vec<KeyCmd>) {
+    match asking {
+        Asking::Discard => {
+            if i.consume_key(Modifiers::NONE, Key::Y) {
+                out.push(KeyCmd::DiscardYes);
+            }
+            if i.consume_key(Modifiers::NONE, Key::N) {
+                out.push(KeyCmd::DiscardNo);
+            }
+        }
+        // The answer is taken here, not from the narration: the narration gave up the
+        // keyboard with the first Enter and takes it back a frame later, and an Enter that
+        // comes in that frame would be lost.
+        // Only a bare Enter: `consume_key` with no modifiers would also take Shift+Enter,
+        // which goes back a field.
+        Asking::Save => {
+            let bare = i.events.iter().position(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. }
+                        if modifiers.is_none()
+                )
+            });
+            if let Some(at) = bare {
+                i.events.remove(at);
+                out.push(KeyCmd::SaveYes);
+            }
+        }
+        Asking::Reconciled => {
+            if i.consume_key(Modifiers::NONE, Key::R) {
+                out.push(KeyCmd::RemoveBankDate);
+            }
+            if i.consume_key(Modifiers::NONE, Key::A) {
+                out.push(KeyCmd::RetainBankDate);
+            }
+        }
+        Asking::Nothing => {}
+    }
+}
+
 pub(super) fn read_keys(
     ui: &Ui,
     keymap: &Keymap,
     picker_open: bool,
     escape_wanted: bool,
     asking: Asking,
+    marks: Marks,
 ) -> Vec<KeyCmd> {
     let mut out = Vec::new();
     ui.ctx().input_mut(|i| {
-        match asking {
-            Asking::Discard => {
-                if i.consume_key(Modifiers::NONE, Key::Y) {
-                    out.push(KeyCmd::DiscardYes);
-                }
-                if i.consume_key(Modifiers::NONE, Key::N) {
-                    out.push(KeyCmd::DiscardNo);
-                }
-            }
-            // The answer is taken here, not from the narration: the narration gave up the
-            // keyboard with the first Enter and takes it back a frame later, and an Enter that
-            // comes in that frame would be lost.
-            // Only a bare Enter: `consume_key` with no modifiers would also take Shift+Enter,
-            // which goes back a field.
-            Asking::Save => {
-                let bare = i.events.iter().position(|e| {
-                    matches!(
-                        e,
-                        egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. }
-                            if modifiers.is_none()
-                    )
-                });
-                if let Some(at) = bare {
-                    i.events.remove(at);
-                    out.push(KeyCmd::SaveYes);
-                }
-            }
-            Asking::Reconciled => {
-                if i.consume_key(Modifiers::NONE, Key::R) {
-                    out.push(KeyCmd::RemoveBankDate);
-                }
-                if i.consume_key(Modifiers::NONE, Key::A) {
-                    out.push(KeyCmd::RetainBankDate);
-                }
-            }
-            Asking::Nothing => {}
-        }
+        read_answer(i, asking, &mut out);
         // Every key comes from the keymap, so a rebound key (spec 7) works here too. Consuming
         // the event keeps one press from reaching a widget as well.
         if keymap.consume_action(i, Action::Save) {
@@ -130,6 +140,11 @@ pub(super) fn read_keys(
         if asking == Asking::Nothing && !picker_open && i.consume_key(Modifiers::COMMAND, Key::H) {
             out.push(KeyCmd::EntryMode);
         }
+        if asking == Asking::Nothing
+            && let Some(mark) = entry_status::read(i, marks)
+        {
+            out.push(KeyCmd::Mark(mark));
+        }
         if picker_open && i.consume_key(Modifiers::NONE, Key::ArrowDown) {
             out.push(KeyCmd::PickDown);
         }
@@ -140,6 +155,20 @@ pub(super) fn read_keys(
             out.push(KeyCmd::Escape);
         }
     });
+    // A question over the sheet waits for its own answer: every other key read above is
+    // swallowed, so Ctrl+A cannot save the voucher "Discard?" is about.
+    if matches!(asking, Asking::Discard | Asking::Reconciled) {
+        out.retain(|cmd| {
+            matches!(
+                cmd,
+                KeyCmd::DiscardYes
+                    | KeyCmd::DiscardNo
+                    | KeyCmd::RemoveBankDate
+                    | KeyCmd::RetainBankDate
+                    | KeyCmd::Escape
+            )
+        });
+    }
     out
 }
 
@@ -216,6 +245,9 @@ impl VoucherEntryScreen {
                 }
             }
             KeyCmd::EntryMode => self.switch_entry_mode(),
+            KeyCmd::Mark(mark) => {
+                self.draft.status = entry_status::toggled(self.draft.status, *mark);
+            }
         }
         ScreenAction::Stay
     }

@@ -232,9 +232,10 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, Decimal, Gstin, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode, Unsupported,
-    VoucherId, round_rupees_to_paise,
+    Date, Decimal, Gstin, LedgerId, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode,
+    Unsupported, VoucherId, round_rupees_to_paise,
 };
+use ledgerly_model::cash_buyer::registered_buyer_note;
 use ledgerly_model::{
     BaseVoucherKind, Books, EcommerceSection, Masters, RegistrationType, Taxability, Voucher,
     VoucherMode, VoucherStatus,
@@ -250,7 +251,7 @@ use crate::compute::{
     purchase_heads,
 };
 use crate::gstr1::{ZeroRatedNote, first_unplaced_note, supply_of, zero_rated_note_gap};
-use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
+use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility, purchase_line_of};
 use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use crate::pack::{RulePack, RuleSet};
@@ -258,6 +259,8 @@ use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
 use crate::rule37_period::rule37_in_period;
+use crate::stray_outward::{is_money_ledger, stray_outward};
+use crate::voucher_label::voucher_label as label;
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -560,14 +563,6 @@ fn invalid(field: &str, reason: String) -> GstError {
     GstError::Invalid {
         field: field.to_owned(),
         reason,
-    }
-}
-
-/// The voucher, as a short label for messages (number when there is one, never an amount).
-fn label(v: &Voucher) -> String {
-    match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
     }
 }
 
@@ -1014,11 +1009,13 @@ pub(crate) fn check_registration(
             "vouchers are not tied to one GSTIN, so the figures of one registration cannot be told apart",
         );
     }
-    if registration.composition {
-        return unsupported(
-            "GSTR-3B working for a composition registration",
-            "composition taxpayers do not file GSTR-3B",
-        );
+    if let Outcome::Unsupported(u) = crate::registration_type::regular_over(
+        registration,
+        period,
+        "GSTR-3B working",
+        "composition taxpayers do not file GSTR-3B",
+    ) {
+        return Ok(Outcome::Unsupported(u));
     }
     if registration.effective_from > period.to() {
         return unsupported(
@@ -1084,8 +1081,8 @@ fn add_voucher(
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Journal
-        | BaseVoucherKind::Memorandum
-        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Receipt => check_no_stray_supply(scope, v, voucher_type.base),
+        BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::DeliveryNote
@@ -1095,6 +1092,23 @@ fn add_voucher(
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Ok(Outcome::Value(())),
+    }
+}
+
+/// A journal, receipt, payment or contra adds nothing to the working. One dated in the period that
+/// posts what looks like an outward supply makes it `Unsupported`, naming the voucher, as GSTR-1
+/// does ([`crate::stray_outward`], round s110): table 3.1(a) would be short of it.
+fn check_no_stray_supply(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    base: BaseVoucherKind,
+) -> Result<Outcome<()>, GstError> {
+    if !scope.period.contains(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    match stray_outward(v, base, &scope.books.masters)? {
+        Some(reason) => unsupported("GSTR-3B", format!("{}: {reason}", label(v))),
+        None => Ok(Outcome::Value(())),
     }
 }
 
@@ -1435,7 +1449,7 @@ fn check_operator_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B table 3.1.1(ii)",
                 format!(
@@ -1617,6 +1631,9 @@ fn add_credit_note(
     if v.reverse_charge {
         return credit_note_refused(v, "is marked reverse charge, which is not worked out");
     }
+    if let Some(reason) = crate::registration_type::note_across_change(scope.books, v) {
+        return credit_note_refused(v, &format!("is left out: {reason}"));
+    }
     let priced = supported!(price(scope, v)?);
     let scan = supported!(scan_note(scope, v, &priced)?);
     supported!(check_note_time_limit(scope, v)?);
@@ -1679,6 +1696,9 @@ fn add_customer_debit_note(
     }
     if v.reverse_charge {
         return customer_debit_refused(v, "is marked reverse charge, which is not worked out");
+    }
+    if let Some(reason) = crate::registration_type::note_across_change(scope.books, v) {
+        return customer_debit_refused(v, &format!("is left out: {reason}"));
     }
     if v.rare.supply_date.is_some_and(|d| d != v.date) {
         return customer_debit_refused(
@@ -1777,7 +1797,7 @@ fn check_notes_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B net of credit notes",
                 format!(
@@ -2184,7 +2204,26 @@ fn inter_state_key(
                 .ledgers
                 .get(&party_id)
                 .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-            let Some(details) = &party.party else {
+            // A cash sale whose source names a registered buyer: the tax of 3.1(a) is the same
+            // whoever the buyer is, but 3.2 takes supplies to unregistered persons.
+            let masters = &scope.books.masters;
+            let base = masters.voucher_types.get(&v.type_id).map(|t| t.base);
+            if let Some(note) = base.and_then(|b| registered_buyer_note(masters, b, v)) {
+                rc_unsupported(
+                    &mut totals.inter_state_unsupported,
+                    Unsupported {
+                        what: "GSTR-3B table 3.2".to_owned(),
+                        reason: format!("{}: {note}", label(v)),
+                    },
+                );
+                return Ok(None);
+            }
+            let registration = party.party.as_ref().map(|d| d.registration);
+            // Cash or a bank as the party is a cash sale, as with no party (round s110).
+            let cash_sale = is_money_ledger(&scope.books.masters, party);
+            let Some(registration) =
+                registration.or(cash_sale.then_some(RegistrationType::Unregistered))
+            else {
                 rc_unsupported(
                     &mut totals.inter_state_unsupported,
                     Unsupported {
@@ -2198,7 +2237,7 @@ fn inter_state_key(
                 );
                 return Ok(None);
             };
-            match details.registration {
+            match registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     InterStateRecipient::Unregistered
                 }
@@ -2276,6 +2315,17 @@ fn add_inter_intra(row: &mut InterIntra, heads: TaxHeads, value: Paise) -> Resul
     Ok(())
 }
 
+/// [`purchase_line_of`] for taxed line `k` of `v`, or why it cannot be told, naming the voucher.
+fn purchase_ledger_line(v: &Voucher, ledger: LedgerId, k: usize) -> Outcome<usize> {
+    match purchase_line_of(v, ledger) {
+        Ok(index) => Outcome::Value(index),
+        Err(why) => Outcome::unsupported(
+            "ITC on a purchase line whose ledger line cannot be told",
+            format!("line {} of {}: {why}", k + 1, label(v)),
+        ),
+    }
+}
+
 /// The position in `ledger_lines` that carries the purchase line `k` for the ITC check.
 fn itc_line_index(v: &Voucher, k: usize, position: usize) -> Outcome<usize> {
     match v.mode {
@@ -2291,23 +2341,7 @@ fn itc_line_index(v: &Voucher, k: usize, position: usize) -> Outcome<usize> {
                     ),
                 );
             };
-            let mut found = v
-                .ledger_lines
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| l.ledger == ledger)
-                .map(|(i, _)| i);
-            match (found.next(), found.next()) {
-                (Some(only), None) => Outcome::Value(only),
-                (None, _) | (Some(_), Some(_)) => Outcome::unsupported(
-                    "ITC on an inventory line whose ledger is not on exactly one ledger line",
-                    format!(
-                        "line {} of {} posts to a ledger that does not appear once among its ledger lines",
-                        k + 1,
-                        label(v)
-                    ),
-                ),
-            }
+            purchase_ledger_line(v, ledger, k)
         }
         VoucherMode::AsVoucher => Outcome::unsupported(
             "ITC on a voucher entered as plain Dr/Cr lines",
@@ -2753,27 +2787,7 @@ fn rc_credit(
     for (k, rc_line) in payable.lines.iter().enumerate() {
         let index = match rc_line.source {
             LineSource::Inventory { index } => supported!(itc_line_index(v, k, index)),
-            LineSource::Ledger { ledger } => {
-                let mut found = v
-                    .ledger_lines
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, l)| l.ledger == ledger)
-                    .map(|(i, _)| i);
-                match (found.next(), found.next()) {
-                    (Some(only), None) => only,
-                    (None, _) | (Some(_), Some(_)) => {
-                        return unsupported(
-                            "ITC on a reverse-charge line whose ledger is not on exactly one ledger line",
-                            format!(
-                                "line {} of {} posts to a ledger that does not appear once among its ledger lines",
-                                k + 1,
-                                label(v)
-                            ),
-                        );
-                    }
-                }
-            }
+            LineSource::Ledger { ledger } => supported!(purchase_ledger_line(v, ledger, k)),
         };
         let eligibility = supported!(itc_eligibility(
             &marked,

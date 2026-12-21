@@ -60,7 +60,9 @@ use ledgerly_model::{
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
-use crate::tax_pick::{TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion};
+use crate::tax_pick::{
+    MissingTaxLedger, TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion, missing_reason,
+};
 
 /// The accounting lines and the GST block of an item invoice, from the engine's tax.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -276,6 +278,37 @@ impl Api {
         Ok(Outcome::Value(asked))
     }
 
+    /// The tax heads of the draft `v` that no ledger can take, in the order CGST, SGST, UTGST,
+    /// IGST (round s110): the user makes the tax ledgers, so a new company has none, and
+    /// [`Api::invoice_gst`] is `Unsupported` until each head has one. Empty in the cases
+    /// [`Api::tax_ledger_questions`] is empty for because no tax is posted.
+    ///
+    /// `Unsupported` when the engine cannot work the draft out (the same answer as
+    /// [`Api::voucher_gst`]).
+    ///
+    /// # Errors
+    /// As [`Api::voucher_gst`].
+    pub fn missing_tax_ledgers(
+        &self,
+        v: &Voucher,
+    ) -> Result<Outcome<Vec<MissingTaxLedger>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if v.mode == VoucherMode::AsVoucher || v.reverse_charge {
+            return Ok(Outcome::Value(Vec::new()));
+        }
+        let pack = entry_pack(books, v)?;
+        let breakup = match compute_for(books, v, &pack)? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let missing =
+            missing_heads(books, &breakup, &all_tax_ledgers(books)).map_err(GstError::from)?;
+        Ok(Outcome::Value(missing))
+    }
+
     /// The bills of `ledger` still open on `as_of` (the list of the payment and receipt screens'
     /// bill-wise details). A ledger that does not track bills has none.
     ///
@@ -381,6 +414,9 @@ pub(crate) fn compute_for(
     v: &Voucher,
     pack: &RulePack,
 ) -> Result<Outcome<GstBreakup>, GstError> {
+    if let Some(reason) = ledgerly_gst::registration_type::note_across_change(books, v) {
+        return Ok(Outcome::unsupported("GST on this note", reason));
+    }
     let tos = v.rare.supply_date.unwrap_or(v.date);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
@@ -829,6 +865,39 @@ pub(crate) fn tax_questions(
     Ok(out)
 }
 
+/// The heads of the invoice that no ledger fits, each once with its rates.
+fn missing_heads(
+    books: &Books,
+    breakup: &GstBreakup,
+    ledgers: &[TaxLedger],
+) -> Result<Vec<MissingTaxLedger>, MoneyError> {
+    let mut out: Vec<MissingTaxLedger> = Vec::new();
+    for row in head_rows(breakup)?.unwrap_or_default() {
+        if !candidate_pool(ledgers, row.kind, row.percent).is_empty() {
+            continue;
+        }
+        if let Some(seen) = out.iter_mut().find(|m| m.kind == row.kind) {
+            seen.rates.push(row.percent);
+            continue;
+        }
+        let head = head_label(row.kind);
+        let called = |name: &str| name.trim().eq_ignore_ascii_case(head);
+        let same_name = books
+            .masters
+            .ledgers
+            .values()
+            .find(|l| called(&l.name) || l.aliases.iter().any(|a| called(a)))
+            .map(|l| l.id);
+        out.push(MissingTaxLedger {
+            kind: row.kind,
+            head: head.to_owned(),
+            rates: vec![row.percent],
+            same_name,
+        });
+    }
+    Ok(out)
+}
+
 /// The tax of one head over the lines of one rate: unrounded sum in rupees.
 fn head_sum(lines: &[&LineTax], pick: impl Fn(&LineTax) -> Decimal) -> Result<Decimal, MoneyError> {
     let mut sum = Decimal::ZERO;
@@ -1268,6 +1337,13 @@ pub(crate) fn build_invoice_picked(
     let stored = match stored_gst_picked(&breakup, ledgers, picks)? {
         StoredOutcome::Stored(stored) => stored,
         StoredOutcome::NoChoice => {
+            let missing = missing_heads(books, &breakup, ledgers)?;
+            if !missing.is_empty() {
+                return Ok(Outcome::unsupported(
+                    "tax ledgers that are not in the books",
+                    missing_reason(&missing),
+                ));
+            }
             return Ok(Outcome::unsupported(
                 "choice of tax ledgers",
                 "each tax head needs exactly one ledger of its kind (or one ledger of that kind with the head's rate); keep one CGST, SGST/UTGST and IGST ledger, or give rate-specific ledgers",

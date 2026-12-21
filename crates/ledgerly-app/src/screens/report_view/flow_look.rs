@@ -35,7 +35,8 @@ pub(super) fn mock_of(kind: &AnalysisKind) -> Option<Mock> {
         | AnalysisKind::TrialBalanceBudget(_)
         | AnalysisKind::GroupSummaryBudget(..)
         | AnalysisKind::MsmeDues
-        | AnalysisKind::MsmeYearEnd => None,
+        | AnalysisKind::MsmeYearEnd
+        | AnalysisKind::CreditLimits => None,
     }
 }
 

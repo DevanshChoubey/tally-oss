@@ -163,7 +163,13 @@ impl Api {
             Err(e) => return Err(e),
         };
         match self.guard_change(&events, self.actor()) {
-            Ok(()) => Ok(Outcome::Value(Ok(()))),
+            Ok(()) => {
+                let refused = match self.stock_refusal(&events)? {
+                    Some(why) => Some(why),
+                    None => self.credit_refusal(&events)?,
+                };
+                Ok(Outcome::Value(refused.map_or(Ok(()), Err)))
+            }
             Err(e) if is_refusal(&e) => Ok(Outcome::Value(Err(e.to_string()))),
             Err(e) => Err(e),
         }

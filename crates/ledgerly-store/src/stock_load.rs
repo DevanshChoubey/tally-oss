@@ -21,8 +21,10 @@
 //!   2026-11-29). Each allocation's amount is the move's value.
 //! - Otherwise direction follows the voucher kind. Purchase, receipt note and rejection-in bring goods in;
 //!   sales, delivery note and rejection-out send them out. A credit note with items is a sales
-//!   return, which increases stock by the returned quantity (sales-return page). Orders never move
-//!   stock.
+//!   return, which increases stock by the returned quantity (sales-return page). The moves of a
+//!   credit note and a rejection-in are marked `customer_return`: the goods come back at cost, so
+//!   their value, the selling price, is no cost (`ledgerly_stock::avg`). A credit note line with
+//!   no quantity changes the price only and moves no goods. Orders never move stock.
 //! - Actual stock is the `Regular` movements only. An `Optional` voucher is carried with status
 //!   `Optional` when its direction is known, and never counts as actual stock (the optional-voucher
 //!   page says it does not affect the books; it is silent on stock). Memorandum and reversing
@@ -231,14 +233,13 @@ fn project(masters: &Masters, voucher: &Voucher) -> Result<Plan, Reject> {
     if voucher.inventory_lines.is_empty() {
         return Ok(Plan::Nothing);
     }
-    let id = voucher.id;
     let kind = masters
         .voucher_types
         .get(&voucher.type_id)
         .ok_or_else(|| {
             Reject::Invalid(format!(
-                "voucher {id:?} has inventory lines but its voucher type {:?} does not exist",
-                voucher.type_id
+                "the voucher with id {} has stock lines but its voucher type no. {} does not exist",
+                voucher.id.0, voucher.type_id.0
             ))
         })?
         .base;
@@ -312,13 +313,21 @@ fn moves_of(
 ) -> Result<Vec<StockMove>, Reject> {
     let mut out = Vec::new();
     let kind = masters.voucher_types.get(&voucher.type_id).map(|t| t.base);
+    let customer_return = matches!(
+        kind,
+        Some(BaseVoucherKind::CreditNote | BaseVoucherKind::RejectionIn)
+    );
     for (index, line) in voucher.inventory_lines.iter().enumerate() {
         // An invoice line against a tracking number: its goods move with the note (round s25).
         if kind.is_some_and(|k| !line.moves_stock(k)) {
             continue;
         }
-        // A debit note line with no quantity is a price cut: it moves no goods.
-        if matches!(kind, Some(BaseVoucherKind::DebitNote)) && line.qty.0.is_zero() {
+        // A debit or credit note line with no quantity changes the price only: it moves no goods.
+        if matches!(
+            kind,
+            Some(BaseVoucherKind::DebitNote | BaseVoucherKind::CreditNote)
+        ) && line.qty.0.is_zero()
+        {
             continue;
         }
         let direction = direction_of(line)?;
@@ -337,6 +346,7 @@ fn moves_of(
                 qty_out,
                 value: alloc.amount,
                 status: voucher.status,
+                customer_return,
             });
         }
     }
@@ -365,8 +375,12 @@ fn count_of(masters: &Masters, voucher: &Voucher) -> Result<PhysicalCount, Rejec
 
 fn line_error(voucher: &Voucher, index: usize, message: &str) -> Reject {
     Reject::Invalid(format!(
-        "voucher {:?} inventory line {}: {message}",
-        voucher.id,
+        "{} on {}, inventory line {}: {message}",
+        voucher.number.as_deref().map_or_else(
+            || format!("the voucher with id {}", voucher.id.0),
+            |n| format!("voucher {n}"),
+        ),
+        voucher.date,
         index.saturating_add(1)
     ))
 }
@@ -476,6 +490,7 @@ fn apply_counts(
                     qty_out: Qty(shortage),
                     value: Paise::ZERO,
                     status: VoucherStatus::Regular,
+                    customer_return: false,
                 });
                 book.insert(key, line.count);
             }
@@ -526,7 +541,7 @@ fn allocations(masters: &Masters, line: &InventoryLine) -> Result<Vec<Alloc>, St
     let item = masters
         .stock_items
         .get(&line.item)
-        .ok_or_else(|| format!("stock item {:?} does not exist", line.item))?;
+        .ok_or_else(|| format!("stock item no. {} does not exist", line.item.0))?;
     let factor = base_factor(masters, item, line.unit)?;
     if line.godowns.is_empty() {
         return Err("no godown allocation, so the stock location is unknown".to_owned());
@@ -539,18 +554,20 @@ fn allocations(masters: &Masters, line: &InventoryLine) -> Result<Vec<Alloc>, St
             return Err("an allocation has a negative quantity or amount".to_owned());
         }
         if !masters.godowns.contains_key(&allocation.godown) {
-            return Err(format!("godown {:?} does not exist", allocation.godown));
+            return Err(format!("godown no. {} does not exist", allocation.godown.0));
         }
         if let Some(batch) = allocation.batch {
             let owner = masters
                 .batches
                 .get(&batch)
-                .ok_or_else(|| format!("batch {batch:?} does not exist"))?
+                .ok_or_else(|| format!("batch no. {} does not exist", batch.0))?
                 .item;
             if owner != line.item {
                 return Err(format!(
-                    "batch {batch:?} belongs to stock item {owner:?}, not to {:?}",
-                    line.item
+                    "batch {} belongs to {}, not to {}",
+                    masters.batch_name(batch),
+                    masters.item_name(owner),
+                    item.name
                 ));
             }
         }
@@ -599,7 +616,7 @@ fn base_factor(masters: &Masters, item: &StockItem, unit: UnitId) -> Result<Deci
         let master = masters
             .units
             .get(&unit)
-            .ok_or_else(|| format!("unit {unit:?} does not exist"))?;
+            .ok_or_else(|| format!("unit no. {} does not exist", unit.0))?;
         match &master.kind {
             UnitKind::Compound {
                 first,
@@ -608,16 +625,19 @@ fn base_factor(masters: &Masters, item: &StockItem, unit: UnitId) -> Result<Deci
             } if *first == unit && *second == item.unit => *factor,
             UnitKind::Compound { .. } | UnitKind::Simple => {
                 return Err(format!(
-                    "unit {unit:?} is neither the base unit {:?} of item {:?}, its alternate unit, \
+                    "unit {} is neither the base unit {} of {}, its alternate unit, \
                      nor a compound unit of the base unit, so the quantity cannot be converted",
-                    item.unit, item.id
+                    masters.unit_name(unit),
+                    masters.unit_name(item.unit),
+                    item.name
                 ));
             }
         }
     };
     if factor <= Decimal::ZERO {
         return Err(format!(
-            "unit {unit:?} has a conversion factor that is not positive"
+            "unit {} has a conversion factor that is not positive",
+            masters.unit_name(unit)
         ));
     }
     Ok(factor)

@@ -11,7 +11,7 @@ use ledgerly_core::{
 };
 use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{GstBreakup, LineSource, LineTax};
-use ledgerly_gst::itc::itc_eligibility;
+use ledgerly_gst::itc::{itc_eligibility, purchase_line_of};
 use ledgerly_model::{BaseVoucherKind, Books, Taxability, Voucher};
 
 use crate::gst::bundled_pack;
@@ -95,18 +95,12 @@ pub(crate) fn eligible_itc(
                 "every line needs the purchase ledger it posts to",
             )));
         };
-        let mut found = v
-            .ledger_lines
-            .iter()
-            .enumerate()
-            .filter(|(_, x)| x.ledger == ledger)
-            .map(|(i, _)| i);
-        let index = match (l.source, found.next(), found.next()) {
-            (_, Some(only), None) | (LineSource::Ledger { .. }, Some(only), Some(_)) => only,
-            (_, None, _) | (LineSource::Inventory { .. }, Some(_), Some(_)) => {
+        let index = match purchase_line_of(v, ledger) {
+            Ok(index) => index,
+            Err(why) => {
                 return Ok(Some(Outcome::unsupported(
-                    "eligible credit of a line whose ledger is not on exactly one ledger line",
-                    "the credit of this line cannot be attributed",
+                    "eligible credit of a line whose ledger line cannot be told",
+                    why,
                 )));
             }
         };

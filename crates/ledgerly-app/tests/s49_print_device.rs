@@ -92,6 +92,7 @@ fn document() -> PrintedDocument {
     PrintedDocument {
         pdf: b"%PDF-1.4 two copies of one page".to_vec(),
         pages: vec![PageLayout {
+            images: Vec::new(),
             width: 595,
             height: 842,
             items: Vec::new(),

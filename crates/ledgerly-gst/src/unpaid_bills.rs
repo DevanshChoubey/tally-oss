@@ -51,6 +51,7 @@ use crate::itc_conditions::{
     next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_from_bills,
 };
 use crate::pack::RulePack;
+use crate::registration_type::turned_composition_after;
 
 /// Where one bill stands under the 180-day rule on `today`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,6 +180,16 @@ pub fn build_unpaid_bills(
             }
         };
         if credit == Gstr3bTaxAmounts::default() {
+            continue;
+        }
+        if let Some(on) = turned_composition_after(&books.company, v.date, today) {
+            let reason = format!(
+                "the registration turned to composition on {on}, after this purchase, and CGST Act \
+                 s.18(4) takes back the credit held that day; what the 180-day rule then reverses \
+                 is not worked out"
+            );
+            let refused = Outcome::unsupported("the 180-day rule", reason);
+            bills.push(row(v, None, credit, refused));
             continue;
         }
         let Some(supplier) = v.party else {

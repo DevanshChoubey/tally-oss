@@ -628,7 +628,18 @@ impl Api {
             applied.push(counted);
         }
         let actor = self.actor().clone();
-        self.commit_as(&events, &actor)?;
+        let reason = match self.save_gates(&events, &actor) {
+            Ok(reason) => reason,
+            Err(e @ ApiError::CreditLimit(_)) => {
+                // The stock was gone through first; what it noted is of a voucher not taken.
+                drop(self.take_stock_notes());
+                summary.exception(object.to_owned(), e.to_string());
+                return Ok(false);
+            }
+            Err(e) => return Err(e),
+        };
+        self.commit_as_with(&events, &actor, reason)?;
+        self.note_passed(object, summary);
         summary.warnings.extend(
             gst_warnings
                 .into_iter()
@@ -656,6 +667,7 @@ impl Api {
     ) -> Result<bool, ApiError> {
         match self.execute(command) {
             Ok(Outcome::Value(_)) => {
+                self.note_passed(&object, summary);
                 let counter = match applied {
                     Applied::Created => &mut summary.created,
                     Applied::Altered => &mut summary.altered,
@@ -668,12 +680,23 @@ impl Api {
                 summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
                 Ok(false)
             }
-            Err(ApiError::Engine(e)) => {
+            Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+                drop(self.take_stock_notes());
                 summary.exception(object, e.to_string());
                 Ok(false)
             }
             Err(other) => Err(other),
         }
+    }
+
+    /// Lists what importing `object` did to its party's credit limit and to the stock.
+    fn note_passed(&mut self, object: &str, summary: &mut FileImportSummary) {
+        summary.warnings.extend(
+            self.take_credit_notes()
+                .into_iter()
+                .chain(self.take_stock_notes())
+                .map(|note| ImportNote::new(object.to_owned(), note)),
+        );
     }
 }
 
@@ -773,6 +796,11 @@ fn voucher_steps(
             // Nor is the day a supplier's bill was accepted (round s110): the one saved is kept.
             if voucher.rare.acceptance_date.is_none() && existing.rare.acceptance_date.is_some() {
                 voucher.rare.acceptance_date = existing.rare.acceptance_date;
+            }
+            // Nor is it said that a debit note was raised on a customer (round s105): kept while
+            // the voucher is still of the type it was stated on.
+            if existing.rare.customer_debit_note && voucher.type_id == existing.type_id {
+                voucher.rare.customer_debit_note = true;
             }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }

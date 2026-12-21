@@ -489,19 +489,26 @@ impl ItemInvoiceScreen {
     /// ledger has a "Place of Supply (for Outwards)"
     /// (<https://help.tallysolutions.com/india-gst-creating-party-ledgers-for-gst-tally/>, read
     /// 2026-12-05). On a purchase the user chooses it ("Choose the Place of Supply",
-    /// <https://help.tallysolutions.com/gst-purchases-tally/>).
-    fn fill_place(&mut self, masters: &Masters) {
+    /// <https://help.tallysolutions.com/gst-purchases-tally/>): it is "The location where the goods
+    /// got delivered" (the same page, read 2026-12-21), so another supplier does not change it.
+    ///
+    /// A place typed over the party's state is this sale's to this party. With another party it is
+    /// filled in again: kept, it would tax the new customer's sale by the last one's state (IGST
+    /// Act s.7 and s.8 set the supplier's state against the place of supply).
+    pub(super) fn fill_place(&mut self, masters: &Masters) {
+        let party = self.draft.party;
+        let settled = std::mem::replace(&mut self.place_party, party);
+        let another = settled.is_some() && settled != party;
         let outward = match self.draft.caption_kind() {
             InvoiceKind::Sales | InvoiceKind::CreditNote => true,
             InvoiceKind::Purchase | InvoiceKind::DebitNote => false,
         };
         let kept = self.draft.place_text.trim();
-        if !outward || !(kept.is_empty() || self.filled_place.as_deref() == Some(kept)) {
+        let typed = !kept.is_empty() && self.filled_place.as_deref() != Some(kept);
+        if !outward || (typed && !another) {
             return;
         }
-        let state = self
-            .draft
-            .party
+        let state = party
             .and_then(|id| masters.ledgers.get(&id))
             .and_then(|l| l.party.as_ref())
             .and_then(|p| p.state);

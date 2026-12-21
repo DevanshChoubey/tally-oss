@@ -14,6 +14,7 @@ mod fetch;
 
 use egui::Ui;
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{
     DeductorDetails, DeductorIncomeTax, GovernmentDetails, ReceiptCollection, TcsSurchargeAnswer,
 };
@@ -25,7 +26,7 @@ use ledgerly_api::tds::rules::{
 };
 use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
-use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, StateCode};
+use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, Paise, StateCode};
 
 pub(crate) use draw::total_line;
 pub use fetch::{
@@ -95,6 +96,20 @@ pub struct PaymentForm {
     pub number: String,
     /// Challan date.
     pub challan_date: String,
+    /// What the challan deposits beside the tax (round s110).
+    pub deposit: DepositForm,
+}
+
+/// What a challan deposits beside the tax, as typed: the ledger debited with it, the interest and
+/// the late-filing fee in whole rupees.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DepositForm {
+    /// The ledger, by name.
+    pub ledger: String,
+    /// Interest; empty when not answered.
+    pub interest: String,
+    /// Fee.
+    pub fee: String,
 }
 
 /// The challan details of one stat payment, as typed on the Challans tab.
@@ -114,8 +129,66 @@ pub struct ChallanForm {
     pub cheque: String,
     /// Cheque or demand draft date.
     pub cheque_date: String,
+    /// What the challan deposits beside the tax (round s110).
+    pub deposit: DepositForm,
+    /// The deposit details the payment holds, so an unchanged form does not alter the voucher.
+    held: Option<DepositDetails>,
     /// The BSR code field is still to take the keyboard, as the form opens.
     focus: bool,
+}
+
+/// The details `form` describes: `None` when nothing is typed, `Err` with the key of what is
+/// wrong. One ledger takes the rounding, the interest and the fee.
+fn read_deposit(
+    form: &DepositForm,
+    data: &TdsData,
+) -> Result<Option<DepositDetails>, &'static str> {
+    let ledger = form.ledger.trim();
+    let ledger = if ledger.is_empty() {
+        None
+    } else {
+        let id = data
+            .names
+            .iter()
+            .find(|(_, name)| name.trim().to_lowercase() == ledger.to_lowercase())
+            .map(|(id, _)| *id);
+        Some(id.ok_or("tds.dep.no_ledger")?)
+    };
+    let rupees = |text: &str| {
+        let text = text.trim().replace(',', "");
+        if text.is_empty() {
+            return Ok(None);
+        }
+        text.parse::<u32>()
+            .ok()
+            .and_then(|r| i64::from(r).checked_mul(100))
+            .map(|p| Some(Paise::new(p)))
+            .ok_or("tds.dep.bad_amount")
+    };
+    let details = DepositDetails {
+        rounding_ledger: ledger,
+        interest: rupees(&form.interest)?,
+        fee: rupees(&form.fee)?,
+        charges_ledger: ledger,
+    };
+    Ok((details != DepositDetails::default()).then_some(details))
+}
+
+/// `details` as the form shows them.
+fn deposit_form(details: Option<&DepositDetails>, data: &TdsData) -> DepositForm {
+    let Some(d) = details else {
+        return DepositForm::default();
+    };
+    let rupees = |p: Option<Paise>| p.map_or_else(String::new, |p| (p.get() / 100).to_string());
+    DepositForm {
+        ledger: d
+            .charges_ledger
+            .or(d.rounding_ledger)
+            .and_then(|id| data.names.get(&id).cloned())
+            .unwrap_or_default(),
+        interest: rupees(d.interest),
+        fee: rupees(d.fee),
+    }
 }
 
 /// Which stat payments the Challans tab lists (F8 switches).
@@ -758,6 +831,7 @@ impl TdsScreen {
             bank: data.banks.get(self.form.bank)?.0,
             date: self.date(&self.form.date)?,
             instrument: self.instrument().ok()?,
+            deposit: read_deposit(&self.form.deposit, data).ok()?,
         })
     }
 
@@ -776,10 +850,15 @@ impl TdsScreen {
     /// What the form still needs before it describes a payment: the transaction type or a
     /// readable Inst date when only those are wrong, else the dates and the bank.
     pub(super) fn form_problem(&self) -> String {
-        match self.instrument() {
-            Err(problem) => self.tr.t(problem.key()),
-            Ok(_) => self.tr.t("tds.pay.bad_form"),
+        if let Err(problem) = self.instrument() {
+            return self.tr.t(problem.key());
         }
+        if let TdsFeed::Ready(data) = &self.feed
+            && let Err(key) = read_deposit(&self.form.deposit, data)
+        {
+            return self.tr.t(key);
+        }
+        self.tr.t("tds.pay.bad_form")
     }
 
     /// First values: the month of the oldest pending deduction, the first bank, today; and the
@@ -1305,6 +1384,8 @@ impl TdsScreen {
                         date: c.challan_date.map_or_else(String::new, format_entry_date),
                         cheque: c.cheque_number.clone().unwrap_or_default(),
                         cheque_date: c.cheque_date.map_or_else(String::new, format_entry_date),
+                        deposit: deposit_form(c.deposit.as_ref(), data),
+                        held: c.deposit.clone(),
                         focus: true,
                     };
                     self.challan_form = Some(form);
@@ -1432,10 +1513,20 @@ impl TdsScreen {
             challan_date,
             cheque,
         };
+        let deposit = match &self.feed {
+            TdsFeed::Ready(data) => match read_deposit(&f.deposit, data) {
+                Ok(d) => d.filter(|_| f.deposit != deposit_form(f.held.as_ref(), data)),
+                Err(key) => {
+                    self.refuse(self.tr.t(key));
+                    return;
+                }
+            },
+            TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => None,
+        };
         let done = self.tr.tf("tds.chl.reconciled", &[("payment", &f.label)]);
         let payment = f.payment;
         self.action.start(worker, move |api| {
-            fetch::reconcile(api, payment, &details).map(|()| done)
+            fetch::reconcile(api, payment, &details, deposit.as_ref()).map(|()| done)
         });
     }
 
@@ -1484,9 +1575,17 @@ impl TdsScreen {
                 return;
             }
         };
+        let shown = if let TdsFeed::Ready(data) = &self.feed
+            && data.request.as_ref() == Some(&request)
+        {
+            data.draft.clone().and_then(Outcome::value)
+        } else {
+            None
+        };
         let (tax, tr) = (self.tax, self.tr.clone());
-        self.action.start(worker, move |api| {
-            fetch::post_payment(api, tax, &request, challan.as_ref()).map(|(number, paid)| {
+        self.action.start_asking(worker, move |api| {
+            let paid = fetch::post_payment(api, tax, &request, challan.as_ref(), shown.as_ref());
+            paid.map(|(number, paid)| {
                 tr.tf(
                     "tds.pay.posted",
                     &[
@@ -1499,6 +1598,8 @@ impl TdsScreen {
         self.form.bsr.clear();
         self.form.number.clear();
         self.form.challan_date.clear();
+        self.form.deposit.interest.clear();
+        self.form.deposit.fee.clear();
     }
 
     #[allow(

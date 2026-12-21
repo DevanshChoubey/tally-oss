@@ -628,6 +628,7 @@ impl AssistScreen {
         ui.horizontal(|ui| {
             let edit = ui.add(
                 TextEdit::singleline(&mut self.input)
+                    .id_salt("assist-text")
                     .hint_text(tr.t("assist.input_hint"))
                     .desired_width(ui.available_width() - 80.0),
             );

@@ -462,7 +462,9 @@ fn comparative_filter_and_exceptions_are_unsupported() {
     quarter.columns = ColumnSpec::Comparative(vec![base.period]);
     assert_eq!(lv(&b, &quarter, CASH).rows[0].label, "Closing Balance");
     let mut filtered = base.clone();
-    filtered.filter.voucher_types.push(VoucherTypeId(JOURNAL));
+    // Round s110: a voucher type filter leaves rows out and is built (`s110_scenarios.rs`); an item
+    // filter has no meaning here.
+    filtered.filter.items.push(ledgerly_core::StockItemId(1));
     assert!(unsupported_what(ledger_vouchers(&b, &filtered, LedgerId(CASH))).contains("filters"));
     let mut exceptions = base;
     exceptions.exceptions_only = true;

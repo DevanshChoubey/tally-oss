@@ -64,6 +64,7 @@ fn company(gst: bool) -> Company {
                 state: StateCode::new(29).unwrap(),
                 effective_from: date!(2026 - 04 - 01),
                 composition: false,
+                type_changes: Vec::new(),
             }]
         } else {
             Vec::new()
@@ -678,4 +679,94 @@ fn a_pull_again_keeps_a_value_set_here_and_takes_a_missing_one_from_the_export()
     assert_eq!(after.reference.as_deref(), Some("PO-1"));
     // The reference date was missing here, so it is taken from the export.
     assert_eq!(after.reference_date, Some(date!(2026 - 10 - 03)));
+}
+
+// Round s110, derived: the file path says the same of a sale taken in Cash whose source gives the
+// buyer's GSTIN (<PARTYGSTIN>, row 139 of the tags page): the voucher is imported and named.
+#[test]
+fn a_file_cash_sale_that_names_a_registered_buyer_is_named() {
+    let (dir, mut api) = imported_company();
+    let tags = format!("{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>");
+    let body = sale("v-1", "SI-1", "900.00", "900.00", "11800.00", &tags);
+    let s = import_vouchers(&mut api, dir.path(), &body.replace("Ka Buyer", "Cash"));
+    assert_eq!((s.created, s.errors), (1, 0), "{s}");
+    let named: Vec<_> = s
+        .warnings
+        .iter()
+        .filter(|n| n.note.contains("27RSTUV3456W1Z1"))
+        .collect();
+    assert_eq!(named.len(), 1, "{:?}", s.warnings);
+    assert!(named[0].object.contains("SI-1"), "{named:?}");
+}
+
+// Round s110, derived: the pull now asks for the voucher's party GSTIN. A voucher pulled before
+// that holds none; a pull again that brings it changes no figure, so the voucher stays as it is,
+// even when the books are locked for its date.
+#[test]
+fn a_pull_again_that_only_adds_the_party_gstin_changes_nothing() {
+    let (_dir, mut api, _) = pull(SUPPLY_TAGS);
+    ok(api.execute(Command::LockPeriod(date!(2026 - 10 - 31))));
+    let before = only_voucher(&api);
+    let again = Fake {
+        voucher: pulled_sale(&format!(
+            "{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>"
+        )),
+    };
+    let _ = ok(api.repull_tally_with(&again, "Test Traders", &CancelToken::new()));
+    assert_eq!(only_voucher(&api), before);
+}
+
+/// [`Fake`] with the export's own Cash ledger.
+struct FakeWithCash(Fake);
+
+impl TallyTransport for FakeWithCash {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        if between(xml_request, "ID") == Some("LedgerlyLedgers") {
+            return Ok(wrap(&format!(
+                "{PULLED_LEDGERS}<LEDGER NAME=\"Cash\" RESERVEDNAME=\"\"><GUID>l-cash</GUID>\
+                 <ALTERID>4</ALTERID><NAME>Cash</NAME><PARENT>Cash-in-Hand</PARENT>\
+                 <OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>"
+            )));
+        }
+        self.0.post(xml_request)
+    }
+}
+
+// Round s110, derived: a sale taken in Cash and pulled before the pull asked for the buyer's GSTIN.
+// A pull again brings it, because GSTR-1 holds the sale back by it; in a locked period the voucher
+// is kept as it is, and the pull says so instead of being refused.
+#[test]
+fn a_pull_again_brings_the_buyers_gstin_to_a_cash_sale() {
+    let export = |tags: &str| {
+        FakeWithCash(Fake {
+            voucher: pulled_sale(tags).replace("Ka Buyer", "Cash"),
+        })
+    };
+    let named = format!("{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>");
+    for locked in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut api =
+            Api::create(&dir.path().join("p.ledgerly"), &company(false), clock()).unwrap();
+        let token = CancelToken::new();
+        let _ = ok(api.import_tally_with(&export(SUPPLY_TAGS), "Test Traders", &token));
+        let before = only_voucher(&api);
+        if locked {
+            ok(api.execute(Command::LockPeriod(date!(2026 - 10 - 31))));
+        }
+        let summary = ok(api.repull_tally_with(&export(&named), "Test Traders", &token));
+        let after = only_voucher(&api);
+        if locked {
+            assert_eq!(after, before);
+            assert!(
+                summary.warnings.iter().any(|w| w.contains("locked")),
+                "{:?}",
+                summary.warnings
+            );
+        } else {
+            assert_eq!(
+                after.rare.extra.get("PARTYGSTIN").map(String::as_str),
+                Some("27RSTUV3456W1Z1")
+            );
+        }
+    }
 }

@@ -373,7 +373,8 @@ fn as_ledger(s: MasterSnapshot) -> Ledger {
         | MasterSnapshot::Currency(_)
         | MasterSnapshot::LedgerCurrency(_)
         | MasterSnapshot::OpeningBills(_)
-        | MasterSnapshot::VoucherClasses(_)) => panic!("expected a ledger, got {other:?}"),
+        | MasterSnapshot::VoucherClasses(_)
+        | MasterSnapshot::CreditTerms(_)) => panic!("expected a ledger, got {other:?}"),
     }
 }
 
@@ -392,7 +393,8 @@ fn as_group(s: MasterSnapshot) -> Group {
         | MasterSnapshot::Currency(_)
         | MasterSnapshot::LedgerCurrency(_)
         | MasterSnapshot::OpeningBills(_)
-        | MasterSnapshot::VoucherClasses(_)) => panic!("expected a group, got {other:?}"),
+        | MasterSnapshot::VoucherClasses(_)
+        | MasterSnapshot::CreditTerms(_)) => panic!("expected a group, got {other:?}"),
     }
 }
 
@@ -437,6 +439,7 @@ fn app_with(books: Books) -> AppCtx {
         recent_dir: None,
         reset_to_home: false,
         books_serial: 0,
+        books_at: None,
         opening: None,
         shared: None,
         joined: None,
@@ -1518,7 +1521,8 @@ fn a_create_carries_the_unassigned_id_for_every_kind() {
             | MasterSnapshot::Currency(_)
             | MasterSnapshot::LedgerCurrency(_)
             | MasterSnapshot::OpeningBills(_)
-            | MasterSnapshot::VoucherClasses(_)) => panic!("unexpected {other:?}"),
+            | MasterSnapshot::VoucherClasses(_)
+            | MasterSnapshot::CreditTerms(_)) => panic!("unexpected {other:?}"),
         };
         assert_eq!(id, UNASSIGNED_ID);
     }
@@ -1865,6 +1869,7 @@ fn altering_a_master_keeps_its_input_credit_setting() {
             | MasterSnapshot::LedgerCurrency(_)
             | MasterSnapshot::OpeningBills(_)
             | MasterSnapshot::VoucherClasses(_)
+            | MasterSnapshot::CreditTerms(_)
             | MasterSnapshot::VoucherType(_)) => panic!("not a master with the setting: {other:?}"),
         };
         assert_eq!(kept, want, "{kind:?} {id}");

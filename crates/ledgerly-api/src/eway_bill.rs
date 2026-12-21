@@ -16,8 +16,11 @@
 //! * cancel (`cancelRsnCode` 1 Duplicate, 2 Order Cancelled, 3 Data Entry mistake, 4 Others;
 //!   `cancelRmrk` up to 50 characters) only within 24 hours of generation;
 //! * extend (`extnRsnCode` 1, 2, 4, 5, 99) only from 8 hours before to 8 hours after the validity
-//!   ends, and not to more than 360 days from generation. The remaining distance is kept as
-//!   given; the original distance is not stored, so "not more than the original" is not checked.
+//!   ends, and not to more than 360 days from generation. A remaining distance greater
+//!   than the distance the bill was generated with is refused, as the system refuses it ("Remaining
+//!   Distance Can not be greater than Actual Distance",
+//!   <https://help.tallysolutions.com/ewb-extension-distance-error/>, read 2026-12-21). When that
+//!   distance was never given there is nothing to check against, and the extension is recorded.
 //!
 //! Portal times are IST. The generate response gives `ewayBillDate` and `validUpto` as
 //! "dd/MM/yyyy hh:mm:ss AM".
@@ -82,6 +85,43 @@ pub struct EwbAnswer {
     pub generated_at: OffsetDateTime,
     /// `validUpto`; `None` when only Part A was generated.
     pub valid_until: Option<OffsetDateTime>,
+}
+
+/// Why a distance of 0 is not kept as the distance of an e-way bill.
+const NO_DISTANCE: &str = "a distance of 0 km asks the portal to work it out and is not the \
+                           bill's distance; give the distance the e-way bill shows, or none";
+
+/// An extension of an e-way bill, as done on the portal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EwbExtension {
+    /// `extnRsnCode`.
+    pub reason: EwbExtendReason,
+    /// `extnRemarks`.
+    pub remark: String,
+    /// The place the goods are at (`fromPlace`).
+    pub from_place: String,
+    /// The distance still to travel (`remainingDistance`, km).
+    pub remaining_km: u32,
+    /// The distance the bill was generated with (km), when the user gives it; `None` leaves the
+    /// one kept with the bill.
+    pub original_km: Option<u32>,
+    /// `validUpto` after the extension.
+    pub valid_until: OffsetDateTime,
+}
+
+/// Why the distances of `extension` cannot stand, given the distance kept with the bill.
+fn distance_fault(extension: &EwbExtension, kept: Option<u32>) -> Option<String> {
+    if extension.original_km == Some(0) {
+        return Some(NO_DISTANCE.to_owned());
+    }
+    let original = extension.original_km.or(kept)?;
+    (extension.remaining_km > original).then(|| {
+        format!(
+            "the remaining distance ({} km) is greater than the distance the e-way bill was \
+             generated with ({original} km)",
+            extension.remaining_km
+        )
+    })
 }
 
 /// Parses the e-way bill system's Generate response (its decrypted `data` object).
@@ -355,6 +395,13 @@ impl Api {
         if let Some(why) = self.no_ewb_reason(id)? {
             return Ok(Outcome::unsupported("e-way bill", why));
         }
+        if self.is_rcm_purchase(id)? {
+            return Ok(Outcome::unsupported(
+                "e-way bill",
+                "no source read says how Part B goes with the e-invoice of a reverse-charge \
+                 purchase; export the e-invoice without it",
+            ));
+        }
         let mut e = match self.einvoice_document(id)? {
             Outcome::Value((e, _)) => e,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -369,7 +416,9 @@ impl Api {
         })
     }
 
-    /// Records the e-way bill the portal generated for voucher `id`.
+    /// Records the e-way bill the portal generated for voucher `id`. `Unsupported` for a debit note
+    /// raised on a customer, which has none: a bill of another document recorded on it would also
+    /// stop its IRN being cancelled.
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] and [`ApiError::Store`].
@@ -378,8 +427,32 @@ impl Api {
         id: VoucherId,
         answer: &EwbAnswer,
     ) -> Result<Outcome<()>, ApiError> {
+        self.record_ewb_with_distance(id, answer, None)
+    }
+
+    /// Records the e-way bill the portal generated for voucher `id` with the distance it was
+    /// generated with, in kilometres: a later extension is checked against it. The portal's
+    /// response does not say the distance, so it is `None` when the user has not given it.
+    ///
+    /// # Errors
+    /// [`ApiError::UnknownVoucher`] and [`ApiError::Store`].
+    pub fn record_ewb_with_distance(
+        &mut self,
+        id: VoucherId,
+        answer: &EwbAnswer,
+        distance_km: Option<u32>,
+    ) -> Result<Outcome<()>, ApiError> {
+        if distance_km == Some(0) {
+            return Ok(Outcome::unsupported(
+                "recording the e-way bill",
+                NO_DISTANCE,
+            ));
+        }
         if !self.voucher_exists(id)? {
             return Err(ApiError::UnknownVoucher { id: id.0 });
+        }
+        if let Some(why) = self.no_ewb_reason(id)? {
+            return Ok(Outcome::unsupported("recording the e-way bill", why));
         }
         if let Err(why) = ewb_number_check(answer.ewb_no, answer.generated_at) {
             return Ok(Outcome::unsupported("recording the e-way bill", why));
@@ -397,6 +470,7 @@ impl Api {
                 ewb_no: answer.ewb_no,
                 generated_at: answer.generated_at,
                 valid_until: answer.valid_until,
+                distance_km,
             },
         })
     }
@@ -446,6 +520,7 @@ impl Api {
     }
 
     /// Records that the e-way bill of voucher `id` was extended on the portal to `valid_until`.
+    /// The remaining distance is checked against the distance kept with the bill, when one is.
     ///
     /// # Errors
     /// [`ApiError::Store`].
@@ -458,6 +533,30 @@ impl Api {
         remaining_km: u32,
         valid_until: OffsetDateTime,
     ) -> Result<Outcome<()>, ApiError> {
+        self.record_ewb_extension(
+            id,
+            &EwbExtension {
+                reason,
+                remark: remark.to_owned(),
+                from_place: from_place.to_owned(),
+                remaining_km,
+                original_km: None,
+                valid_until,
+            },
+        )
+    }
+
+    /// Records an extension done on the portal, with the distance the bill was generated with
+    /// when the user gives it; that distance is kept for the next extension.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`].
+    pub fn record_ewb_extension(
+        &mut self,
+        id: VoucherId,
+        extension: &EwbExtension,
+    ) -> Result<Outcome<()>, ApiError> {
+        let valid_until = extension.valid_until;
         let what = "extending the e-way bill";
         let status = self.edoc_events_of(id)?;
         let Some(ewb) = status.active_ewb() else {
@@ -494,20 +593,24 @@ impl Api {
                 "an e-way bill cannot be extended beyond 360 days from its generation",
             ));
         }
-        if from_place.trim().is_empty() {
+        if extension.from_place.trim().is_empty() {
             return Ok(Outcome::unsupported(
                 what,
                 "the current place (fromPlace) is required",
             ));
         }
+        if let Some(why) = distance_fault(extension, status.ewb_distance_km) {
+            return Ok(Outcome::unsupported(what, why));
+        }
         let ewb_no = ewb.ewb_no;
         self.commit_edoc(EDocEvent::EwbExtended {
             voucher: id,
             ewb_no,
-            reason,
-            remark: remark.to_owned(),
-            from_place: from_place.trim().to_owned(),
-            remaining_km,
+            reason: extension.reason,
+            remark: extension.remark.clone(),
+            from_place: extension.from_place.trim().to_owned(),
+            remaining_km: extension.remaining_km,
+            original_km: extension.original_km,
             valid_until: valid_until.to_offset(IST),
         })
     }

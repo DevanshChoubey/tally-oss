@@ -293,7 +293,7 @@ fn item_of<'a>(books: &'a Books, line: &InventoryLine) -> Result<&'a StockItem, 
         .masters
         .stock_items
         .get(&line.item)
-        .ok_or_else(|| invalid(format!("stock item {:?} does not exist", line.item)))
+        .ok_or_else(|| invalid(format!("stock item no. {} does not exist", line.item.0)))
 }
 
 fn method_name(m: ValuationMethod) -> &'static str {

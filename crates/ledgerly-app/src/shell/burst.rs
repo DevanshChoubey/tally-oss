@@ -69,6 +69,27 @@ fn is_function_key(key: Key) -> bool {
     .contains(&key)
 }
 
+/// Drops the letter that Alt with a letter also sends as text. Alt+U is a key of its own whether
+/// or not a screen reads it, and a field with the keyboard typed the "u" as well.
+///
+/// Not on macOS, where Option with a letter is how accented letters and signs are typed: there
+/// only a chord something takes loses its letter ([`crate::keymap::take_press`]).
+fn drop_alt_letters(events: &mut Vec<Event>) {
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    let mut after_alt = false;
+    events.retain(|event| {
+        let letter = std::mem::take(&mut after_alt) && matches!(event, Event::Text(_));
+        after_alt = matches!(
+            event,
+            Event::Key { pressed: true, modifiers, .. }
+                if modifiers.alt && !modifiers.ctrl && !modifiers.command
+        );
+        !letter
+    });
+}
+
 /// The frames typing waits at most for the palette's query box, so it is never held for good.
 const MOST_FRAMES: u8 = 8;
 
@@ -84,6 +105,7 @@ impl Burst {
     /// Call before anything reads keys.
     pub(super) fn begin(&mut self, ctx: &Context) {
         ctx.input_mut(|i| {
+            drop_alt_letters(&mut i.events);
             let mut events = std::mem::take(&mut self.waiting);
             events.append(&mut i.events);
             self.waiting = events.split_off(cut(&events));
@@ -135,4 +157,45 @@ fn cut(events: &[Event]) -> usize {
         }
     }
     events.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::Modifiers;
+
+    fn press(key: Key, modifiers: Modifiers) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    // derived: Alt+U is a key of its own, so its letter goes; "u" typed plainly and text after
+    // Ctrl+Alt (AltGr on some keyboards) stay. On macOS Option types letters, so all stay.
+    #[test]
+    fn the_letter_of_an_alt_chord_is_not_typed() {
+        let text = || Event::Text("u".to_owned());
+        let alt = press(Key::U, Modifiers::ALT);
+        let plain = press(Key::U, Modifiers::NONE);
+        let alt_gr = press(Key::U, Modifiers::ALT | Modifiers::CTRL);
+        let mut events = vec![
+            alt.clone(),
+            text(),
+            plain.clone(),
+            text(),
+            alt_gr.clone(),
+            text(),
+        ];
+        let kept = events.clone();
+        drop_alt_letters(&mut events);
+        if cfg!(target_os = "macos") {
+            assert_eq!(events, kept);
+        } else {
+            assert_eq!(events, vec![alt, plain, text(), alt_gr, text()]);
+        }
+    }
 }

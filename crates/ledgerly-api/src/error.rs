@@ -28,6 +28,15 @@ pub enum ApiError {
         /// Its name when it was deleted.
         name: String,
     },
+    /// The change would take a party past its credit limit, or gives credit to a party with
+    /// overdue bills. Nothing was written; the text has the figures and says whether it may be
+    /// confirmed.
+    #[error("{0}")]
+    CreditLimit(crate::credit_limit::CreditRefusal),
+    /// The change would take stock below zero. Nothing was written; the text has the quantities
+    /// and says whether it may be confirmed.
+    #[error("{0}")]
+    StockBelowZero(crate::stock_gate::StockRefusal),
     /// The store failed. When a commit failed, nothing was written.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -42,6 +51,10 @@ pub enum ApiError {
         /// The number the voucher gets now.
         given: String,
     },
+    /// Somebody else changed what this voucher's figures rest on after they were worked out. Nothing
+    /// was saved, and the books held are the newest.
+    #[error("{0}")]
+    BooksChanged(crate::books_changed::BooksChange),
     /// A company kept by another computer: that computer refused or did not answer, or it is the
     /// one to do this on. The text says which.
     #[error("{0}")]

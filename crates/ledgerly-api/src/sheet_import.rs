@@ -2224,15 +2224,27 @@ impl Api {
         summary: &mut SheetImportSummary,
     ) -> Result<(), ApiError> {
         match self.execute(cmd) {
-            Ok(Outcome::Value(_)) => summary.created = summary.created.saturating_add(1),
+            Ok(Outcome::Value(_)) => {
+                summary.created = summary.created.saturating_add(1);
+                summary.notes.extend(
+                    self.take_credit_notes()
+                        .into_iter()
+                        .chain(self.take_stock_notes())
+                        .map(|reason| SheetException { row: at, reason }),
+                );
+            }
             Ok(Outcome::Unsupported(u)) => summary.exceptions.push(SheetException {
                 row: at,
                 reason: format!("{}: {}", u.what, u.reason),
             }),
-            Err(ApiError::Engine(e)) => summary.exceptions.push(SheetException {
-                row: at,
-                reason: e.to_string(),
-            }),
+            Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+                // The stock was gone through first; what it noted is of a voucher not taken.
+                drop(self.take_stock_notes());
+                summary.exceptions.push(SheetException {
+                    row: at,
+                    reason: e.to_string(),
+                });
+            }
             // A level may refuse one voucher type or a back-dated entry: that row is listed and
             // the others go in.
             Err(ApiError::AccessDenied(reason)) => {

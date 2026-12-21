@@ -103,18 +103,18 @@ pub const NOTE_SUB_SUPPLIES: [SubSupplyType; 7] = [
 ];
 
 /// The tax a note posts to its GST ledgers, by head.
-struct Posted {
-    cgst: Paise,
-    sgst: Paise,
-    igst: Paise,
+pub(crate) struct Posted {
+    pub(crate) cgst: Paise,
+    pub(crate) sgst: Paise,
+    pub(crate) igst: Paise,
     /// Whether the note posts to any GST ledger.
-    any: bool,
+    pub(crate) any: bool,
 }
 
-/// The refusal of a line on a tax ledger an e-way bill has no place for.
+/// The refusal of a line on a tax ledger an e-way bill and a printed challan have no place for.
 fn tax_not_carried(who: &str, ledger: &str) -> String {
     format!(
-        "{who} posts to {ledger}, which its e-way bill does not carry; take that line off the note"
+        "{who} posts to {ledger}, which its e-way bill and its challan do not carry; take that line off the note"
     )
 }
 
@@ -128,7 +128,7 @@ fn party_not_covered(who: &str, label: &str, kind: &str) -> String {
 
 /// The tax the note's ledger lines post: each line on a GST ledger must be a credit (a supply by
 /// the company), and only CGST, SGST and IGST are read. Another kind of tax ledger is refused.
-fn posted_tax(books: &Books, v: &Voucher, who: &str) -> Result<Posted, String> {
+pub(crate) fn posted_tax(books: &Books, v: &Voucher, who: &str) -> Result<Posted, String> {
     let mut posted = Posted {
         cgst: Paise::ZERO,
         sgst: Paise::ZERO,

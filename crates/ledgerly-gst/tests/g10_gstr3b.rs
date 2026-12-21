@@ -130,6 +130,7 @@ fn company() -> Company {
             state: state(KARNATAKA),
             effective_from: date!(2017 - 07 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -672,6 +673,7 @@ fn a_company_with_two_registrations_is_unsupported() {
         state: state(MAHARASHTRA),
         effective_from: date!(2017 - 07 - 01),
         composition: false,
+        type_changes: Vec::new(),
     });
     assert_unsupported(&books);
 }
@@ -2340,4 +2342,67 @@ fn an_inter_state_purchase_is_not_held_back_by_its_place_of_supply() {
     let t = table_4_of(&value(&books, None));
     assert_eq!(t.all_other, amounts(180_000, 0, 0));
     assert_eq!(t.ineligible_other, Gstr3bTaxAmounts::default());
+}
+
+/// An item purchase from the Maharashtra supplier of two items, 10,000.00 and 5,000.00, whose
+/// purchase ledger is on two ledger lines (round s110), changed by `change`.
+fn split_purchase(change: impl FnOnce(&mut [LedgerLine])) -> Books {
+    let mut lines = vec![
+        line(PURCHASE_ITEM, 1_000_000, false),
+        line(PURCHASE_ITEM, 500_000, false),
+    ];
+    change(&mut lines);
+    books_with(vec![Voucher {
+        party: Some(SUPPLIER_MH),
+        ledger_lines: lines.into(),
+        inventory_lines: vec![
+            inv_line(1_000_000, PURCHASE_ITEM),
+            inv_line(500_000, PURCHASE_ITEM),
+        ]
+        .into(),
+        ..voucher(
+            71,
+            PURCHASE_TYPE,
+            VoucherMode::ItemInvoice,
+            date!(2026 - 01 - 15),
+        )
+    }])
+}
+
+#[test]
+fn a_purchase_ledger_on_two_like_lines_gives_the_credit_of_both() {
+    // provenance: derived (round s110). CGST Act s.16(1): credit of the tax charged on the supply,
+    // however the books split it into lines. 15,000.00 at 18 per cent inter-State: IGST 1,800.00 +
+    // 900.00 = 2,700.00 = 270,000 paise. Marked ineligible alike, all of it is not claimable.
+    let w = value(&split_purchase(|_| {}), None);
+    assert_eq!(w.itc_all_other.integrated, Paise::new(270_000));
+    assert_eq!(w.itc_not_claimable.integrated, Paise::ZERO);
+    let marked = split_purchase(|lines| {
+        for l in lines {
+            l.rare.ineligible_itc = Some(true);
+        }
+    });
+    let w = value(&marked, None);
+    assert_eq!(w.itc_all_other.integrated, Paise::ZERO);
+    assert_eq!(w.itc_not_claimable.integrated, Paise::new(270_000));
+}
+
+#[test]
+fn a_purchase_ledger_on_two_unlike_lines_is_refused_naming_the_voucher() {
+    // provenance: derived (rule A1). With one of the two lines marked, or one on the credit side,
+    // the books do not say which item is which, so no figure is given.
+    let marked = split_purchase(|lines| lines[1].rare.ineligible_itc = Some(true));
+    let credited = split_purchase(|lines| lines[1] = line(PURCHASE_ITEM, 500_000, true));
+    for (books, part) in [
+        (marked, "marked differently"),
+        (credited, "debited and credited"),
+    ] {
+        match run(&books, &pack(true), None).unwrap() {
+            Outcome::Unsupported(u) => {
+                assert!(u.reason.contains("voucher 71"), "{u:?}");
+                assert!(u.reason.contains(part), "{u:?}");
+            }
+            Outcome::Value(w) => panic!("a guess was made: {w:?}"),
+        }
+    }
 }

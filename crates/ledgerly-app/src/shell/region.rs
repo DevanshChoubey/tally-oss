@@ -85,7 +85,10 @@ impl Regions {
 impl Shell {
     /// Reads the region key and a Tab pressed with nothing focused, before anything draws.
     pub(super) fn region_keys(&mut self, ctx: &Context) {
-        if self.palette.is_open() || self.voucher_question.is_some() {
+        if self.palette.is_open()
+            || self.voucher_question.is_some()
+            || self.credit_question.is_some()
+        {
             return;
         }
         if ctx.input_mut(|i| self.keymap.consume_action(i, Action::NextRegion)) {

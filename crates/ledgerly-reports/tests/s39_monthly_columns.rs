@@ -88,6 +88,10 @@ fn ledger(id: u64, name: &str, group: u64) -> Ledger {
 
 fn books() -> Books {
     let mut m = Masters::default();
+    // The postings' voucher type: a voucher counts by its type as well as its status (round s110).
+    for t in ledgerly_model::seed_voucher_types::default_voucher_types() {
+        m.voucher_types.insert(t.id, t);
+    }
     for g in [
         group(SALES_G, "Sales Accounts", Nature::Income, true),
         group(PURCHASE_G, "Purchase Accounts", Nature::Expense, true),

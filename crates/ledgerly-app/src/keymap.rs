@@ -713,14 +713,37 @@ pub fn is_text_edit_chord(chord: Chord) -> bool {
 
 /// Removes every press of exactly this chord from the frame's events; true if there was one.
 fn consume_chord(input: &mut InputState, chord: Chord) -> bool {
-    let before = input.events.len();
+    take_press(input, |key, modifiers, _repeat| {
+        chord.matches(key, modifiers)
+    })
+}
+
+/// Removes every key press `wanted` (the key, the modifiers held, whether it repeats) from the
+/// frame's events; true if there was one. The letter an Alt chord also sends as text goes with it:
+/// left in the frame, Alt+U would act and type "u" in the field with the keyboard.
+pub(crate) fn take_press(
+    input: &mut InputState,
+    wanted: impl Fn(Key, Modifiers, bool) -> bool,
+) -> bool {
+    let mut taken = false;
+    let mut alt_letter = false;
     input.events.retain(|event| {
-        !matches!(
-            event,
-            Event::Key { key, modifiers, pressed: true, .. } if chord.matches(*key, *modifiers)
-        )
+        if let Event::Key {
+            key,
+            modifiers,
+            pressed: true,
+            repeat,
+            ..
+        } = event
+            && wanted(*key, *modifiers, *repeat)
+        {
+            taken = true;
+            alt_letter = modifiers.alt;
+            return false;
+        }
+        !(std::mem::take(&mut alt_letter) && matches!(event, Event::Text(_)))
     });
-    input.events.len() != before
+    taken
 }
 
 fn conflict(chord: Chord, first: Action, second: Action) -> KeymapError {

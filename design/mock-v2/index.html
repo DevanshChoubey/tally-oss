@@ -566,7 +566,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"balance-sheet.voucher-einvoice-exported","kind":"happy","hash":"screen=balance-sheet&state=voucher-einvoice-exported","title":"Balance sheet, voucher, e-invoice exported","description":"Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."},
  {"id":"balance-sheet.voucher-debit-irn","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-invoice","description":"A saved debit note raised on a customer's invoice has the same e-Invoice card as a credit note: IRN not recorded, Ctrl+E exports its JSON (type DBN, the invoice it raises as the preceding document)."},
  {"id":"balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, IRN recorded","description":"Alt+N read the IRP's response file: the card shows the IRN, Ack No. and Ack Date of the debit note, and the QR code prints with it. No e-way bill is shown as recorded."},
- {"id":"balance-sheet.voucher-debit-ewb-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-way bill refused","description":"Alt+B on a debit note: no goods move with it, so no e-way bill is made, and the note says so."},
+ {"id":"balance-sheet.voucher-debit-ewb-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-way bill refused","description":"Alt+B or Alt+W on a debit note, neither of which its card lists: no goods move with it, so no e-way bill is made or recorded, and the note says so."},
  {"id":"balance-sheet.voucher-debit-goods","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-goods&g=debtors&l=sgt&v=DN/0002","title":"Debit note on a customer, price rise of goods, e-invoice exported","description":"A price rise of goods has no quantity: Ctrl+E wrote its e-invoice JSON with Qty 0 and the unit code, as the schema asks for goods; a note says where. Upload is done by the user on the government portal."},
  {"id":"hi.balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001&lang=hi","title":"Debit note on a customer, IRN recorded, Hindi","description":"The card of the debit note in Hindi."},
  {"id":"einvoice.debit-note","kind":"happy","hash":"screen=einvoice&state=debit-note","title":"e-Invoice report with debit notes","description":"A debit note raised on a customer is a DBN row: DN/0001, a price rise of a service, and DN/0002, a price rise of goods, are both pending."},
@@ -913,6 +913,12 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "contra.validation-error", "kind": "validation-error", "hash": "screen=contra&state=validation-error", "title": "Contra, no account and zero amount", "description": "Neither account is picked and the amount is zero: both errors shown, Save blocked."},
  {"id": "bank-chooser.default", "kind": "happy", "hash": "screen=bank-chooser&state=default", "title": "Choose bank account", "description": "Two bank accounts: balances per books and whether a statement is imported, with Enter to open the one selected."},
  {"id": "start.recent", "kind": "happy", "hash": "screen=start&state=recent", "title": "Start, recent companies", "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."},
+ {"id":"invoice-printing.blank","kind":"empty","hash":"screen=invoice-printing&state=blank","title":"Invoice printing, nothing set","description":"Opened from Company details: the terms, the bank account, the signatory line and the logo are blank until somebody sets them, and a blank field prints nothing."},
+ {"id":"invoice-printing.set","kind":"happy","hash":"screen=invoice-printing&state=set","title":"Invoice printing, set","description":"Terms typed, the bank account picked from the bank ledgers with an account number and an IFSC, a signatory line, and a logo with its size in pixels."},
+ {"id":"invoice-printing.logo-refused","kind":"validation-error","hash":"screen=invoice-printing&state=logo-refused","title":"Invoice printing, logo refused","description":"A file that is not a PNG image is refused with the reason; what was set stays."},
+ {"id":"sales-invoice.print-copies","kind":"happy","hash":"screen=sales-invoice&state=print-copies","title":"Sales invoice, marked copies","description":"The print card offers the three copies of CGST Rules rule 48(1); with the first on, the page says ORIGINAL FOR RECIPIENT. The logo, bank details, terms and signatory line of the company print on it."},
+ {"id":"stock-note.print-challan","kind":"happy","hash":"screen=stock-note&state=print-challan","title":"Delivery note, printed challan","description":"A saved delivery note prints as a delivery challan with the particulars of CGST Rules rule 55(1), and as all three copies of rule 55(2) unless some are switched off. This note posts no tax, and the challan says so."},
+ {"id":"order.print-order","kind":"happy","hash":"screen=order&state=print-order","title":"Sales order, printed","description":"A saved sales order prints its party, items, due date, rates and total, tax not included. No rule marks the copies of an order, so none is offered."},
  {"id":"lan.off","kind":"happy","hash":"screen=lan&state=off","title":"Several computers, not shared","description":"Share the open company with other computers on the network; a warning while security control is off."},
  {"id":"lan.on-empty","kind":"empty","hash":"screen=lan&state=on-empty","title":"Several computers, shared","description":"The address and the code to type on the other computer; none has connected yet."},
  {"id":"lan.on","kind":"happy","hash":"screen=lan&state=on","title":"Several computers, two connected","description":"The computers that work on the company, their users and since when."},
@@ -3923,11 +3929,11 @@ function edocForm(st){
   'The portal extends an e-way bill from 8 hours before to 8 hours after its validity ends. Extend it on the portal, then record the new validity here.',btn('Record extension','Ctrl+A',true));
  return '';}
 /* The card's keys, as a ruled table: only the ones that apply to the card's state. */
-function edocKeys(irn,ewb){
+function edocKeys(irn,ewb,debit){
  const k=[];
  if(irn==='none')k.push(['Alt+N','Record the IRP\'s answer from its response file'],['Alt+S','Type in the IRN']);
  if(irn==='active')k.push(['Alt+Q','Cancel the IRN']);
- if(ewb==='none')k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
+ if(ewb==='none'&&!debit)k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
  if(ewb==='active')k.push(['Alt+J','Cancel the e-way bill'],['Alt+V','Extend the e-way bill']);
  return `<table class="t edoc-keys" style="margin-top:8px"><tbody>${k.map(([a,b])=>`<tr><td style="width:1%;white-space:nowrap">${kb(a)}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table>`;}
 /* Round s107: a debit note raised on a customer has the same e-Invoice card as a credit note (document type DBN in the JSON,
@@ -3936,7 +3942,7 @@ function edocKeys(irn,ewb){
    no quantity and no unit (optional for services). DN/0002 raises the price of the brass nozzle set of SI/0412, which is
    goods: Quantity and Unit Quantity Code are mandatory for goods and Qty has a minimum of 0, so the line is written with Qty 0
    and the unit code, UnitPrice 0 and TotAmt 1,000.00 (the schema page, read 2026-12-21). An e-way bill is refused for
-   a debit note: no goods move. */
+   a debit note: no goods move, so the card lists neither Alt+B nor Alt+W and pressing one says why. */
 function debitVoucher(st){
  const goods=st==='voucher-debit-goods', rec=st==='voucher-debit-irn-recorded'||st==='voucher-debit-ewb-refused';
  const v={type:'Debit note',id:goods?'DN/0002':'DN/0001',date:goods?'22-11-2026':'21-11-2026',by:'Ananya K.'};
@@ -3966,7 +3972,7 @@ function edocCard(st,v,debit){
  else{status=badge('IRN not recorded','b-n');
   body=`<p class="t2">${kb('Ctrl+E')} exports the e-invoice JSON for the portal. Nothing is sent from here.</p>`;}
  const form=edocForm(st);
- return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}${form||edocKeys(irn,ewb)}</div>`;}
+ return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}${form||edocKeys(irn,ewb,debit)}</div>`;}
 /* Auto Column (Alt+N) on the balance sheet, round s41. Source (read 2026-12-07): the Balance Sheet page
    (help.tallysolutions.com/balance-sheet-tally/) offers "Alt+N (Auto Column)" for "Monthly, Weekly, Fortnightly, and so
    on" and does not say what a column holds. Ours: each month is the balance sheet at the month's end (closing stock
@@ -4168,7 +4174,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
   if(st==='voucher-debit-irn'&&k==='Alt+N'){go(hashFor('balance-sheet','voucher-debit-irn-recorded',{g:p.g,l:p.l,v:'DN/0001'}));return true}
-  if(st==='voucher-debit-irn-recorded'&&k==='Alt+B'){go(hashFor('balance-sheet','voucher-debit-ewb-refused',{g:p.g,l:p.l,v:'DN/0001'}));return true}
+  if(st==='voucher-debit-irn-recorded'&&(k==='Alt+B'||k==='Alt+W')){go(hashFor('balance-sheet','voucher-debit-ewb-refused',{g:p.g,l:p.l,v:'DN/0001'}));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
   if(st.startsWith('voucher-rcm')){const to=(x)=>go(hashFor('balance-sheet',x,{g:'creditors',l:'vardhaman',v:'PB/0145'}));
    if(st==='voucher-rcm'&&k==='Alt+I'){to('voucher-rcm-issue');return true}
@@ -5216,7 +5222,7 @@ function updatesPane(st){
    Alters the open company, as the product's Company menu does (Alt+K). The financial year never changes; the date
    the books begin, the state and a feature in use change only while the books allow it, and the engine says why not. */
 SCREENS.company={title:'Company details',default:'details',
- render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn" data-go="${hashFor('lan')}">${ic('link')}Several computers</button><button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+ render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn" data-go="${hashFor('invoice-printing')}">${ic('file')}Invoice printing</button><button class="btn" data-go="${hashFor('lan')}">${ic('link')}Several computers</button><button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
   if(st==='loading')return head+`<div class="card pad">${skelGroup('Loading the company details',`<div class="skel-form">${[1,2,3,4,5,6].map(()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`)}</div>`;
   const bad=st==='refused';const off=bad;
   const note=bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>Inventory cannot be switched off: the books hold stock items.</span></div>`:'';
@@ -5230,6 +5236,25 @@ SCREENS.company={title:'Company details',default:'details',
  key(k,e,st){if(k==='Ctrl+A'&&st==='changed'){toast('Company details saved.');return true}return false},
  back(){return hashFor('home')},
  keys(st){return [['','Company details'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]}
+};
+/* ---------- invoice printing (s110) ----------
+   What the company prints on its invoices besides the figures. Every field is blank until somebody sets it: Ledgerly writes
+   no terms of its own. The bank account is one of the company's bank ledgers; the logo is a PNG kept in the company file. */
+const OWN={terms:'Payment is due in 30 days.\nSubject to Pune jurisdiction.',bank:'Saptagiri Commercial Bank A/c',sign:'Authorised signatory'};
+const LOGO=`<svg width="140" height="50" viewBox="0 0 140 50" role="img" aria-label="Logo"><rect width="140" height="50" fill="#fff"/><circle cx="25" cy="25" r="17" fill="#2a5d84"/><path d="M14 28q6-8 11 0t11 0" fill="none" stroke="#fff" stroke-width="3"/><path d="M52 18h70M52 31h48" stroke="#2a5d84" stroke-width="6"/></svg>`;
+SCREENS['invoice-printing']={title:'Invoice printing',default:'blank',
+ render(st){const on=st!=='blank', bad=st==='logo-refused';
+  const hint=t=>`<span class="hint">${t}</span>`;
+  return phead([['Home',hashFor('home')],['Company details',hashFor('company')],['Invoice printing']],'Invoice printing','What the company prints on its invoices. A field left blank prints nothing. A change is kept in the audit trail.',`<button class="btn primary" disabled>${ic('save')}Save ${kb('Ctrl+A')}</button>`)
+   +(bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>The logo cannot be used: the file is not a PNG image.</span></div>`:'')
+   +`<div class="card pad"><div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Bank account for payment</label><input value="${on?esc(OWN.bank):'None'}">${hint('Its bank, branch, account number and IFSC print on a tax invoice and a proforma invoice. The list has the bank ledgers with an account number and an IFSC.')}</div>
+   <div class="fld span2"><label>Signatory line</label><input value="${on?OWN.sign:''}">${hint("Printed under a space to sign in, below the company's name, on every invoice, note and order. A delivery challan says Authorised signatory when this is blank.")}</div>
+   <div class="fld" style="grid-column:1/-1"><label>Terms or declaration</label><textarea rows="4">${on?OWN.terms:''}</textarea>${hint('Printed at the foot of a tax invoice and a proforma invoice, in the words typed here.')}</div></div></div>
+   <div class="card pad" style="margin-top:14px"><div class="fld"><label>Logo</label>${on?`<div>${LOGO}</div><span class="meta">560 by 200 pixels</span>`:'<span class="meta">No logo is set.</span>'}
+   <div class="actions" style="margin:6px 0"><button class="btn">Choose a logo</button>${on?'<button class="btn">Remove the logo</button>':''}</div>${hint('A PNG image of at most 100 KB, 2000 by 2000 pixels. It is kept in the company file and printed at the head of the first page.')}</div></div>`},
+ key(){return false},
+ back(){return hashFor('company')},
+ keys(){return [['','Invoice printing'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 /* ---------- several computers (s30) ----------
    One computer keeps the company file and shares it; the others open it over the local network. Behaviour from the
@@ -6842,7 +6867,7 @@ function printPanel(o){
     <div class="fld"><label>Paper</label><div class="tabs" style="margin:0;border:0">${tab('A4',!a5)}${tab('A5',a5)}</div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${field('Copies',o.copies,'',null,'One after another, in the PDF and on paper')}${field('First page number',o.first,'',null,'The next pages count up from it')}</div>
     ${field('Pages to print',o.range,'All',err?'The pages to print ('+o.range+') select no page: the document has pages 1 to '+o.pages+'.':null,'Pages and ranges, such as 1, 3-5')}
-    ${o.forex===undefined?'':`<div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${o.forex}" aria-label="Show base and foreign currency for total"></span><span>Show base &amp; foreign currency for total</span></div>`}
+    ${o.forex===undefined?'':`<div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${o.forex}" aria-label="Show base and foreign currency for total"></span><span>Show base &amp; foreign currency for total</span></div>`}${o.copyMarks?copySwitches(o.copyMarks):''}
    </div>
    <table class="t"><tbody><tr><td class="t2">Pages</td><td>${o.shown}</td></tr><tr><td class="t2">Printer</td><td>${printerCell(o.printers)}</td></tr></tbody></table>
    <p class="meta">${printerNote(o.printers)}</p>
@@ -6871,7 +6896,7 @@ function printPaperInvoice(){
    +ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value','GST','Amount'],items,['l','l','l','r','l','r','r','r','r'])
    +'<div style="margin-top:10px;font-weight:600">Tax summary</div>'
    +ptable(['HSN/SAC','Taxable value','CGST rate','CGST','SGST rate','SGST','IGST rate','IGST','Total tax'],tax,['l','r','r','r','r','r','r','r','r'])
-   +`<div style="margin-top:12px;text-align:right">Taxable value ${inr(inv.taxable)}<br>Total tax ${inr((inv.cgst||0)+(inv.sgst||0)+(inv.igst||0))}<br>Round off ${inr(inv.ro)}<br><b>Grand total ${inr(inv.total)}</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">${inWords}</div><div style="margin-top:10px;color:#4a4741">Goods once sold will not be taken back.</div>`;
+   +`<div style="margin-top:12px;text-align:right">Taxable value ${inr(inv.taxable)}<br>Total tax ${inr((inv.cgst||0)+(inv.sgst||0)+(inv.igst||0))}<br>Round off ${inr(inv.ro)}<br><b>Grand total ${inr(inv.total)}</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">${inWords}</div>`;
 }
 /* An export invoice priced in dollars (s26): "Show Base & Foreign Currency for Total" prints the party's
    foreign amount under the grand total (help.tallysolutions.com/create-and-print-a-sales-invoice-with-
@@ -6885,7 +6910,7 @@ function printPaperForexInvoice(){
    +ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value','GST','Amount'],items,['l','l','l','r','l','r','r','r','r'])
    +'<div style="margin-top:10px;font-weight:600">Tax summary</div>'
    +ptable(['HSN/SAC','Taxable value','CGST rate','CGST','SGST rate','SGST','IGST rate','IGST','Total tax'],[],['l','r','r','r','r','r','r','r','r'])
-   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div><div style="margin-top:10px;color:#4a4741">Goods once sold will not be taken back.</div>`;
+   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div>`;
 }
 function printPaperDayBook(){
   const day=VOUCHERS.filter(v=>v.date==='20-11-2026');
@@ -6918,6 +6943,47 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
   si.key=function(k,e,st,p){ if(st==='print-forex'){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} if(k==='Ctrl+P'){go(hashFor('sales-invoice'));toast('PDF saved (mock).');return true} return false } return key?key.call(this,k,e,st,p):false };
   si.keys=function(st){ return st==='print-forex'?PRINT_KEYS:keys.call(this,st) };
   si.mount=function(st,p){ if(st==='print-forex')return; if(mount)return mount.call(this,st,p) };
+}
+/* The company's own printed matter round a paper (s110): the logo above it, then what `foot` gives. */
+const paperOwn=(paper,foot,mark)=>`${mark?`<div style="float:right;font-weight:600;font-size:12px">${mark}</div>`:''}<div>${LOGO}</div>`+paper+foot;
+const paperSign=()=>`<div style="margin-top:14px;text-align:right"><b>For ${esc(CO.name)}</b><div style="height:40px"></div><span style="color:#4a4741">${OWN.sign}</span></div>`;
+const copySwitches=l=>`<div class="fld" style="margin:8px 0"><label>Copies marked for</label>${l.map(([t,on])=>`<div class="row" style="display:flex;gap:10px;align-items:center;margin-top:4px"><span class="switch" role="switch" aria-checked="${!!on}" aria-label="${t}"></span><span>${t}</span></div>`).join('')}</div>`;
+{ /* the copies of a tax invoice (s110): CGST Rules, rule 48(1), cbic-gst.gov.in, read 2026-12-21. None is marked unless chosen. */
+  const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount, ME='print-copies';
+  si.render=function(st,p){ if(st!==ME)return render.call(this,st,p);
+    const foot=`<div style="margin-top:10px;color:#4a4741"><b>Bank details for payment</b><br>Bank: Saptagiri Commercial Bank<br>Branch: Pune Camp<br>Account No.: 000123456789<br>IFSC: SAPT0000042</div><div style="margin-top:10px;color:#4a4741"><b>Terms</b><br>${OWN.terms.replace('\n','<br>')}</div>`+paperSign();
+    return phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice SI/0412','Saved · Shree Ganesh Traders · 14 Nov 2026','')+printLayout(paperOwn(printPaperInvoice(),foot,'ORIGINAL FOR RECIPIENT'),{...PRINT_DEFAULT,copyMarks:[['Original for recipient',1],['Duplicate for transporter',0],['Triplicate for supplier',0]],close:hashFor('sales-invoice')}); };
+  si.key=function(k,e,st,p){ if(st===ME){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} return false } return key?key.call(this,k,e,st,p):false };
+  si.keys=function(st){ return st===ME?PRINT_KEYS:keys.call(this,st) };
+  si.mount=function(st,p){ if(st===ME)return; if(mount)return mount.call(this,st,p) };
+}
+/* The delivery challan and the order on paper (s110). CGST Rules, rule 55(1) and (2), cbic-gst.gov.in, read 2026-12-21: the
+   challan's particulars and its three copies. Hand check: 4 sets at 7,200.00 = 28,800.00; 10 sets = 72,000.00. */
+const paperDoc=(title,no,date,who,p,more,table,foot)=>`<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">Plot 14, Sample Industrial Estate, Pune, Maharashtra, 411026<br>GSTIN: ${CO.gstin}</div>`
+  +`<h2 style="margin:6px 0 0;color:#1c1b19">${title}</h2><div style="color:#4a4741">${no}<br>Date: ${date}</div>`
+  +`<div style="margin-top:8px;color:#4a4741"><b>${who}</b><br>Name: ${esc(p.name)}<br>Address: ${p.street}, ${p.city}, ${STATES[p.st]}, ${p.pin}<br>GSTIN: ${p.gstin||'Unregistered'}${more}</div>`+table+foot;
+const PAPER_KIT=()=>[esc(GODOWN_KIT.name),'8424'];
+function printPaperChallan(){
+  const p=LED.ksk, q=4, r=R(7200);
+  return paperDoc('Delivery Challan','Challan No: DlvN/0001','21-11-2026','Consignee',p,`<br>Place of supply: ${p.st}-${STATES[p.st]}`,
+    ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value'],[{c:[1,...PAPER_KIT(),q,GODOWN_KIT.unit,inr(r),inr(q*r)]}],['l','l','l','r','l','r','r']),
+    `<div style="margin-top:12px;text-align:right"><b>Taxable value ${inr(q*r)}</b></div><div style="color:#4a4741">No tax is charged on this challan.</div>`+paperSign());
+}
+function printPaperOrder(){
+  const p=LED.ksk, q=10, r=R(7200);
+  return paperDoc('Sales Order','Order No: SO/0001','18-11-2026','Buyer',p,'',
+    ptable(['#','Description','HSN/SAC','Order No','Due on','Qty','Unit','Rate','Amount'],[{c:[1,...PAPER_KIT(),'SO/0001','30-11-2026',q,GODOWN_KIT.unit,inr(r),inr(q*r)]}],['l','l','l','l','l','r','l','r','r']),
+    `<div style="margin-top:12px;text-align:right"><b>Total (tax not included) ${inr(q*r)}</b></div>`+paperSign());
+}
+for(const [id,me,title,sub,paper,mark,marks] of [
+  ['stock-note','print-challan','Delivery Note DlvN/0001','Saved · Kisan Seva Kendra · 21 Nov 2026',printPaperChallan,'ORIGINAL FOR CONSIGNEE',[['Original for consignee',1],['Duplicate for transporter',1],['Triplicate for consigner',1]]],
+  ['order','print-order','Sales Order SO/0001','Saved · Kisan Seva Kendra · 18 Nov 2026',printPaperOrder,'',null]]){
+  const s=SCREENS[id], render=s.render, key=s.key, keys=s.keys, mount=s.mount, n=marks?marks.length:1;
+  s.render=function(st,p){ if(st!==me)return render.call(this,st,p);
+    return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[title]],title,sub,'')+printLayout(paperOwn(paper(),'',mark),{...PRINT_DEFAULT,pages:n,shown:n,...(marks?{copyMarks:marks}:{}),close:hashFor('day-book')}); };
+  s.key=function(k,e,st,p){ if(st===me){ if(k==='Escape'){go(hashFor('day-book'));return true} return false } return key?key.call(this,k,e,st,p):false };
+  s.keys=function(st){ return st===me?PRINT_KEYS:keys.call(this,st) };
+  s.mount=function(st,p){ if(st===me)return; if(mount)return mount.call(this,st,p) };
 }
 { /* Alt+C on a voucher's field: the master's own form on top of the voucher (s30). "To create another master on the fly
    while creating masters and vouchers" (help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-05). */

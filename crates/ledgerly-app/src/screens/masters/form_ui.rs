@@ -68,9 +68,11 @@ pub(crate) fn enter_moves_focus(ui: &Ui) -> FormKey {
 
 /// Adds a one-line field named `label` (its visible caption) and notes its id for
 /// [`enter_moves_focus`].
-fn one_line(ui: &mut Ui, label: &str, edit: egui::TextEdit<'_>) -> egui::Response {
-    let response = ui.add(edit);
+pub(super) fn one_line(ui: &mut Ui, label: &str, edit: egui::TextEdit<'_>) -> egui::Response {
+    let id = crate::ui::form::field_id(ui.ctx(), form_id().with(label));
+    let response = ui.add(edit.id(id));
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::TextInput, label);
+    crate::ui::a11y::show_focused(&response);
     crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Line);
     response
 }
@@ -210,7 +212,7 @@ const TAX_KINDS: [TaxLedgerKind; 8] = [
     TaxLedgerKind::Other,
 ];
 
-fn taxability_label(t: Taxability) -> String {
+pub(super) fn taxability_label(t: Taxability) -> String {
     match t {
         Taxability::Taxable => crate::i18n::t("masters.taxability.taxable"),
         Taxability::Exempt => crate::i18n::t("masters.taxability.exempt"),
@@ -219,7 +221,7 @@ fn taxability_label(t: Taxability) -> String {
     }
 }
 
-const TAXABILITIES: [Taxability; 4] = [
+pub(super) const TAXABILITIES: [Taxability; 4] = [
     Taxability::Taxable,
     Taxability::Exempt,
     Taxability::NilRated,
@@ -227,7 +229,7 @@ const TAXABILITIES: [Taxability; 4] = [
 ];
 
 /// The width of a field `span` columns wide in the sheet `ui` lays out.
-fn span_width(ui: &Ui, span: u8) -> f32 {
+pub(super) fn span_width(ui: &Ui, span: u8) -> f32 {
     let gaps = GAP_X * f32::from(COLUMNS - 1);
     let column = ((ui.max_rect().width() - gaps) / f32::from(COLUMNS)).max(COLUMN_MIN);
     column * f32::from(span) + GAP_X * f32::from(span.saturating_sub(1))
@@ -301,14 +303,13 @@ fn area_row(ui: &mut Ui, span: u8, id: Id, label: &str, value: &mut String) {
 
 /// A switch: a check box that names what it switches (UX review F-03: "Maintain bill-wise", not
 /// "On"), on the line where a field's label would be, so it lines up with its neighbours.
-fn switch_row(ui: &mut Ui, span: u8, label: &str, value: &mut bool) {
+pub(super) fn switch_row(ui: &mut Ui, span: u8, label: &str, value: &mut bool) {
     fld(ui, span, "", |ui| {
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), FIELD_HEIGHT),
             Layout::left_to_right(Align::Center),
             |ui| {
-                let response = ui.checkbox(value, label);
-                crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Switch);
+                let response = crate::ui::form::check_box(ui, form_id(), label, value);
                 crate::ui::a11y::name_selected(
                     ui,
                     &response,
@@ -398,24 +399,36 @@ fn choose_one<T: Copy + PartialEq>(
     current: &mut T,
     options: &[(T, String)],
 ) {
+    fld(ui, span, label, |ui| {
+        let width = ui.available_width();
+        choose_one_bare(ui, salt, label, width, current, options);
+    });
+}
+
+/// [`choose_one`] with no caption over it, `width` wide: a cell of a table of rows.
+pub(super) fn choose_one_bare<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    salt: &str,
+    label: &str,
+    width: f32,
+    current: &mut T,
+    options: &[(T, String)],
+) {
     let offer: Vec<PickOption<T>> = options
         .iter()
         .map(|(value, name)| PickOption::new(*value, name.clone()))
         .collect();
     let mut chosen = Some(*current);
-    fld(ui, span, label, |ui| {
-        let width = ui.available_width();
-        pick(
-            ui,
-            form_id(),
-            Id::unique(("masters-pick", salt)),
-            label,
-            width,
-            &mut chosen,
-            &offer,
-            "",
-        );
-    });
+    pick(
+        ui,
+        form_id(),
+        Id::unique(("masters-pick", salt)),
+        label,
+        width,
+        &mut chosen,
+        &offer,
+        "",
+    );
     if let Some(value) = chosen {
         *current = value;
     }
@@ -498,7 +511,7 @@ fn country_row(ui: &mut Ui, label: &str, country: &mut String) {
     });
 }
 
-fn named<T: Copy>(all: &[T], label: fn(T) -> String) -> Vec<(T, String)> {
+pub(super) fn named<T: Copy>(all: &[T], label: fn(T) -> String) -> Vec<(T, String)> {
     all.iter().map(|v| (*v, label(*v))).collect()
 }
 
@@ -999,6 +1012,10 @@ fn draw_ledger(
             &mut d.party,
             PartyDraft::default,
         );
+        if d.party.is_some() {
+            // The switch is no longer there: its place, and the keyboard, go to the GSTIN.
+            crate::ui::form::focus_named(ui.ctx(), form_id().with("GSTIN"));
+        }
     }
     if d.bill_wise {
         number_row(
@@ -1465,7 +1482,7 @@ fn draw_gst(ui: &mut Ui, g: &mut GstDraft) {
     ui.end_row();
     choose_one(
         ui,
-        1,
+        2,
         "g-itc",
         &crate::i18n::t("masters.field.ineligible_itc"),
         &mut g.ineligible_itc,
@@ -1606,6 +1623,7 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
         draw_batch_switches(ui, d);
     }
     draw_item_tax_rows(ui, d);
+    super::item_gst::draw(ui, d);
     if altering {
         let unit = d
             .unit
@@ -1628,7 +1646,7 @@ fn draw_item_tax_rows(ui: &mut Ui, d: &mut StockItemDraft) {
     ui.end_row();
     choose_one(
         ui,
-        1,
+        2,
         "i-itc",
         &crate::i18n::t("masters.field.ineligible_itc"),
         &mut d.ineligible_itc,

@@ -8,8 +8,10 @@
 //!
 //! derived: the company holds Bolt (10 in stock from opening at 50.00, so 500.00) and Nut (4 at
 //! 12.50, so 50.00), both without any purchase. FIFO and Average Cost give 500.00 + 50.00 =
-//! 550.00. Last Purchase Cost takes no rate from an opening stock, so it cannot value either item
-//! and its column is refused, naming the items.
+//! 550.00. Last Purchase Cost takes the opening rate until something is purchased (round s110; it
+//! was refused before), so Bolt is 500.00 there too. In the test of the columns the 4 Nuts come
+//! from a stock journal, which that method cannot value (round s25), so Nut and the total are
+//! refused, naming it.
 
 #![allow(
     clippy::unwrap_used,
@@ -31,12 +33,14 @@ use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{
     Clock, CompanyId, Decimal, Outcome, Paise, Period, Qty, Rate, SignedAmount, StateCode,
-    StockItemId, UnitId,
+    StockItemId, UnitId, VoucherId,
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
+use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
-    Address, Books, Company, EntityKind, Features, Masters, NegativeStockPolicy, OpeningStock,
-    Scenario, StockItem, Unit, UnitKind, ValuationMethod,
+    Address, BaseVoucherKind, Books, Company, EntityKind, Features, GodownAllocation,
+    InventoryLine, JournalSide, LineRefs, Masters, NegativeStockPolicy, OpeningStock, Scenario,
+    StockItem, Unit, UnitKind, ValuationMethod, Voucher, VoucherMode, VoucherRare, VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -201,6 +205,52 @@ fn setup(name: &str, stock: Vec<StockItem>) -> Api {
     api
 }
 
+/// A stock journal of 1 April 2026 that produces 4 Nuts for 50.00.
+fn four_nuts_made() -> Voucher {
+    let journal = default_voucher_types()
+        .into_iter()
+        .find(|t| t.base == BaseVoucherKind::StockJournal)
+        .unwrap();
+    Voucher {
+        id: VoucherId(1),
+        type_id: journal.id,
+        number: Some("SJ/1".into()),
+        rare: VoucherRare::new(),
+        date: date!(2026 - 04 - 01),
+        status: VoucherStatus::Regular,
+        mode: VoucherMode::ItemInvoice,
+        party: None,
+        place_of_supply: None,
+        reverse_charge: false,
+        reference: None,
+        reference_date: None,
+        narration: Box::default(),
+        ledger_lines: Vec::new().into(),
+        inventory_lines: vec![InventoryLine {
+            refs: LineRefs {
+                side: Some(JournalSide::Destination),
+                ..LineRefs::default()
+            },
+            item: NUT,
+            qty: Qty(Decimal::from(4)),
+            unit: UnitId(1),
+            rate: Rate(Decimal::new(1250, 2)),
+            discount_percent: None,
+            amount: rs(50),
+            ledger: None,
+            godowns: vec![GodownAllocation {
+                godown: MAIN_LOCATION,
+                batch: None,
+                qty: Qty(Decimal::from(4)),
+                amount: rs(50),
+            }],
+        }]
+        .into(),
+        gst: None,
+        tally: None,
+    }
+}
+
 fn stock_summary() -> ReportParams {
     let period = Period::new(date!(2026 - 04 - 01), date!(2027 - 03 - 31)).unwrap();
     ReportParams {
@@ -334,9 +384,18 @@ fn choosing_stock_valuation_methods_with_the_keys_adds_the_columns() {
 #[test]
 fn stock_valuation_methods_adds_a_column_of_values_for_each_method() {
     // derived: see the module notes. FIFO and Average Cost: Bolt 500.00, Nut 50.00, total 550.00;
-    // Last Purchase Cost is refused for each item and for the total, which never leaves an item
-    // out; the report as it stands (Value Dr) is unchanged at 500.00 and 50.00.
-    let worker = ApiWorker::spawn(setup("s106_columns.ledgerly", items())).unwrap();
+    // Last Purchase Cost is 500.00 for Bolt and refused for Nut and for the total, which never
+    // leaves an item out; the report as it stands (Value Dr) is unchanged at 500.00 and 50.00.
+    let stock = vec![
+        item(BOLT, "Bolt", 10, Decimal::from(50)),
+        StockItem {
+            opening: Vec::new(),
+            ..item(NUT, "Nut", 4, Decimal::new(1250, 2))
+        },
+    ];
+    let mut api = setup("s106_columns.ledgerly", stock);
+    committed(api.execute(Command::PostVoucher(four_nuts_made())));
+    let worker = ApiWorker::spawn(api).unwrap();
     let mut screen = ReportViewScreen::worker(ReportSource::worker(stock_summary())).unwrap();
     settle(&mut screen, &worker);
     assert_eq!(screen.shown_report().columns.len(), 5);
@@ -355,11 +414,11 @@ fn stock_valuation_methods_adds_a_column_of_values_for_each_method() {
     assert_eq!(bolt.get(4), Some(&dr(500)));
     assert_eq!(bolt.get(5), Some(&dr(500)));
     assert_eq!(bolt.get(6), Some(&dr(500)));
-    assert!(names_the_item(bolt.get(7).unwrap(), "Bolt"));
+    assert_eq!(bolt.get(7), Some(&dr(500)));
     let nut = row(&screen, "Nut");
     assert_eq!(nut.get(5), Some(&dr(50)));
     assert_eq!(nut.get(6), Some(&dr(50)));
-    assert!(is_refused(nut.get(7).unwrap()));
+    assert!(names_the_item(nut.get(7).unwrap(), "Nut"));
     let totals = screen.shown_report().totals.clone();
     assert_eq!(totals.get(4), Some(&dr(550)));
     assert_eq!(totals.get(5), Some(&dr(550)));

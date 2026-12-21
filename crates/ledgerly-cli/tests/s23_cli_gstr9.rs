@@ -94,6 +94,7 @@ fn company() -> Company {
             state: state(),
             effective_from: date!(2025 - 04 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -254,4 +255,37 @@ fn a_year_that_has_not_ended_is_refused() {
     assert!(out.stdout.is_empty(), "no working is written");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("GSTR-9"), "{err}");
+}
+
+#[test]
+fn a_year_short_of_an_hsn_code_exits_3_and_names_the_table() {
+    // provenance: derived — round s110: the same sale from a ledger with no HSN code. Table 17
+    // needs one and the user can enter it, so a script is told by exit code 3. The rows no books
+    // can give (4G1, the amendments and their totals) are missing in the test above as well, where
+    // the exit code is 0, and are not named on standard error.
+    let (dir, mut api) = company_file();
+    let mut sales = ledger(SALES, "Sales", ReservedGroup::SalesAccounts);
+    sales.gst = Some(GstClassification {
+        hsn: None,
+        taxability: Taxability::Exempt,
+        rate_percent: None,
+        nature: None,
+        reverse_charge: false,
+    });
+    assert!(matches!(
+        api.execute(Command::AlterLedger(sales)),
+        Ok(Outcome::Value(_))
+    ));
+    post(&mut api, sale(1, date!(2025 - 10 - 15), 500_000));
+    drop(api);
+    let out = run(&dir, "2026-11-21");
+    let named = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(3), "{named}");
+    assert!(named.contains("17 not worked out"), "{named}");
+    assert!(!named.contains("4K"), "{named}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.lines().any(|l| l == "5D\ttaxable value\t5000.00"),
+        "{text}"
+    );
 }

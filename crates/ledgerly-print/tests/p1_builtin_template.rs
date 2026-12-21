@@ -26,7 +26,6 @@ fn the_built_in_tax_invoice_template_loads_with_its_blocks_in_order() {
             BlockKind::TaxTable,
             BlockKind::Totals,
             BlockKind::AmountInWords,
-            BlockKind::Text,
         ]
     );
     assert!(

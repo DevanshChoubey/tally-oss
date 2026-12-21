@@ -169,6 +169,7 @@ fn company() -> Company {
             state: state(29),
             effective_from: date!(2026 - 04 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -184,6 +185,11 @@ fn company() -> Company {
 
 /// The worker's company file and the same masters as a `Books` value for the screen.
 fn setup(name: &str) -> (ApiWorker, Books) {
+    setup_with(name, ledgers())
+}
+
+/// [`setup`] with `ledgers` as the company's ledgers.
+fn setup_with(name: &str, ledgers: Vec<Ledger>) -> (ApiWorker, Books) {
     let dir =
         std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("s77_item_invoice_tax_ledgers");
     std::fs::create_dir_all(&dir).unwrap();
@@ -193,7 +199,10 @@ fn setup(name: &str) -> (ApiWorker, Books) {
     }
     let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
     let mut masters = Masters::default();
-    for l in ledgers() {
+    for g in reserved_groups() {
+        masters.groups.insert(g.id, g);
+    }
+    for l in ledgers {
         let out = api.execute(Command::CreateLedger(l.clone())).unwrap();
         assert!(matches!(out, Outcome::Value(_)));
         masters.ledgers.insert(l.id, l);
@@ -380,4 +389,183 @@ fn choosing_each_ledger_gives_the_same_tax_on_the_chosen_ledgers() {
     assert_eq!(block.invoice_total, rupees(11_800));
     assert_eq!(block.ledger_lines[3].ledger, IN_SGST);
     assert_eq!(block.ledger_lines[3].amount.amount, rupees(900));
+}
+
+/// The buyer and the sales ledger alone: a new company, whose tax ledgers the user has not made
+/// (help.tallysolutions.com/set-up-tax-ledgers-for-gst/, read 2026-12-21).
+fn without_tax_ledgers() -> Vec<Ledger> {
+    ledgers().into_iter().filter(|l| l.tax.is_none()).collect()
+}
+
+fn tax_names(app: &AppCtx) -> Vec<(String, Option<TaxDetails>)> {
+    let mut ticket = app.api.as_ref().unwrap().run(|api| {
+        let Ok(Outcome::Value(books)) = api.books() else {
+            panic!("the books are read");
+        };
+        books
+            .masters
+            .ledgers
+            .values()
+            .filter(|l| l.tax.is_some())
+            .map(|l| (l.name.clone(), l.tax))
+            .collect()
+    });
+    let start = Instant::now();
+    loop {
+        if let ledgerly_app::worker::Poll::Ready(names) = ticket.poll() {
+            return names;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn missing_tax_ledgers_are_named_and_created_only_after_a_yes() {
+    let (worker, books) = setup_with("missing", without_tax_ledgers());
+    let mut screen = open_screen(&books);
+    fill(&mut screen, &books.masters);
+    let mut app = app_of(worker, books);
+    until(&mut screen, &mut app, "the missing ledgers", |s, m| {
+        !s.missing_tax_ledgers(m).is_empty()
+    });
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    // A refused save names both and asks; a No creates nothing.
+    screen.save(&masters);
+    let text = screen.error_text().unwrap().to_owned();
+    assert!(text.contains("CGST") && text.contains("SGST"), "{text}");
+    assert!(screen.is_offering_tax_ledgers());
+    screen.answer_tax_ledgers(false);
+    for _ in 0..3 {
+        frame(&mut screen, &mut app);
+    }
+    assert_eq!(tax_names(&app), Vec::new());
+    // A Yes creates the two the invoice needs and no IGST ledger, and the tax is worked out:
+    // 10,000.00 + 900.00 + 900.00.
+    screen.offer_tax_ledgers(&masters);
+    screen.answer_tax_ledgers(true);
+    until(&mut screen, &mut app, "the tax", |s, m| {
+        matches!(s.gst_status(m), GstStatus::Computed(_))
+    });
+    let any_rate = |kind| {
+        Some(TaxDetails {
+            kind,
+            rate_percent: None,
+        })
+    };
+    assert_eq!(
+        tax_names(&app),
+        vec![
+            ("CGST".to_owned(), any_rate(TaxLedgerKind::Cgst)),
+            ("SGST".to_owned(), any_rate(TaxLedgerKind::Sgst)),
+        ]
+    );
+    let GstStatus::Computed(block) = screen.gst_status(&masters) else {
+        panic!("the block was computed");
+    };
+    assert_eq!(block.invoice_total, Paise::new(1_180_000));
+}
+
+// Round s110: a party whose registration is not set. `derived`: a ledger with no party details
+// carries no registration type, and GSTR-1 refuses it for that ("has no registration details").
+
+/// The buyer with no party details, and the rest as they are.
+fn buyer_without_details() -> Vec<Ledger> {
+    ledgers()
+        .into_iter()
+        .map(|l| Ledger {
+            party: l.party.filter(|_| l.id != BUYER),
+            ..l
+        })
+        .collect()
+}
+
+/// Draws one frame with `keys` pressed and says what the screen asked the shell for.
+fn pressed(
+    screen: &mut ItemInvoiceScreen,
+    app: &mut AppCtx,
+    events: Vec<egui::Event>,
+) -> (ledgerly_app::ScreenAction, String) {
+    fn walk(shape: &egui::Shape, into: &mut String) {
+        if let egui::Shape::Text(t) = shape {
+            into.push_str(t.galley.text());
+            into.push('\n');
+        } else if let egui::Shape::Vec(shapes) = shape {
+            for inner in shapes {
+                walk(inner, into);
+            }
+        }
+    }
+    let ctx = egui::Context::default();
+    let mut action = ledgerly_app::ScreenAction::Stay;
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 900.0),
+        )),
+        events,
+        ..egui::RawInput::default()
+    };
+    let out = ctx.run_ui(input, |ui| {
+        action = screen.ui(ui, app);
+    });
+    let mut text = String::new();
+    for clipped in &out.shapes {
+        walk(&clipped.shape, &mut text);
+    }
+    out.drop_without_applying_deltas();
+    (action, text)
+}
+
+#[test]
+fn a_party_with_no_registration_is_not_called_unregistered() {
+    let (worker, books) = setup_with("no_registration", buyer_without_details());
+    let mut screen = open_screen(&books);
+    fill(&mut screen, &books.masters);
+    assert_eq!(
+        screen.party_without_registration(&books.masters),
+        Some(BUYER)
+    );
+    let mut app = app_of(worker, books);
+    let (action, text) = pressed(&mut screen, &mut app, Vec::new());
+    assert!(matches!(action, ledgerly_app::ScreenAction::Stay));
+    assert!(text.contains("Registration not set"), "{text}");
+    assert!(!text.contains("B2C"), "{text}");
+    // Ctrl+Enter opens the ledger over the invoice, which keeps what was typed.
+    let ctrl_enter = egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+    };
+    let (action, _) = pressed(&mut screen, &mut app, vec![ctrl_enter]);
+    assert!(matches!(action, ledgerly_app::ScreenAction::Push(_)));
+    assert_eq!(screen.draft_mut().rows[0].qty_text, "10");
+}
+
+#[test]
+fn a_party_with_its_registration_set_has_no_such_line() {
+    let (_worker, books) = setup("has_registration");
+    let mut screen = open_screen(&books);
+    fill(&mut screen, &books.masters);
+    assert_eq!(screen.party_without_registration(&books.masters), None);
+}
+
+#[test]
+fn cash_as_the_party_needs_no_registration() {
+    let cash = ledgers()
+        .into_iter()
+        .map(|l| {
+            if l.id == BUYER {
+                plain(BUYER, "Ka Buyer", ReservedGroup::CashInHand)
+            } else {
+                l
+            }
+        })
+        .collect();
+    let (_worker, books) = setup_with("cash_party", cash);
+    let mut screen = open_screen(&books);
+    screen.draft_mut().party = Some(BUYER);
+    assert_eq!(screen.party_without_registration(&books.masters), None);
 }

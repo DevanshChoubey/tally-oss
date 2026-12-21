@@ -43,13 +43,27 @@
 //! An item is reported when, with the voucher included, its running quantity is negative after
 //! some movement dated on or after the voucher's date. Negative stretches that end before the
 //! voucher's date are not this voucher's doing.
+//!
+//! # What a save checks
+//!
+//! [`check_policy`] is the plan card's function for one voucher not yet saved, over the whole item.
+//! [`shortages`] is what every save asks (`ledgerly_api`'s stock gate): it compares the movements
+//! before a change with those after it, so posting, altering, back-dating, cancelling and deleting
+//! are one check, a physical count's own movement included. A change is answerable only for what it
+//! makes worse: a quantity that was already below zero and is not lowered is not reported, so an
+//! old voucher of books with old shortages can still be corrected.
+//!
+//! It looks at the whole item first and then at each godown and batch. The vendor's stock items
+//! page says why a place counts: a sale from a godown and batch "where no stock items exist"
+//! shows a "negative balance in the Chennai godown", and it has a report of "batches with negative
+//! stock items" (<https://help.tallysolutions.com/stock-items-faq/>, read 2026-12-21).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, Decimal, MoneyError, Qty, StockItemId, VoucherId};
+use ledgerly_core::{BatchId, Date, Decimal, GodownId, MoneyError, Qty, StockItemId, VoucherId};
 use ledgerly_model::{
-    BaseVoucherKind, Books, JournalSide, NegativeStockPolicy, StockItem, StockMove, Voucher,
-    VoucherStatus,
+    BaseVoucherKind, Books, JournalSide, Masters, NegativeStockPolicy, StockItem, StockMove,
+    Voucher, VoucherStatus,
 };
 
 use crate::StockError;
@@ -247,6 +261,119 @@ pub fn negative_episode(
     Ok(episode)
 }
 
+/// A quantity a change takes below zero, or further below it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shortage {
+    /// The item.
+    pub item: StockItemId,
+    /// The godown and batch that run short; `None` when the item does over all its places.
+    pub place: Option<(GodownId, Option<BatchId>)>,
+    /// The first date on which the change leaves too little.
+    pub date: Date,
+    /// The running quantity there without the change, in the item's base unit.
+    pub before: Decimal,
+    /// The running quantity there with it (negative).
+    pub after: Decimal,
+}
+
+/// The running quantity's changes at each `(date, voucher)`: without the change, and with it.
+type Changes = BTreeMap<(Date, VoucherId), (Decimal, Decimal)>;
+
+/// The first point at which the quantity with the change is below zero and below what it is
+/// without the change: its date and the two quantities.
+fn first_worse(
+    opening: Decimal,
+    changes: &Changes,
+) -> Result<Option<(Date, Decimal, Decimal)>, StockError> {
+    let (mut before, mut after) = (opening, opening);
+    for ((date, _), (was, will_be)) in changes {
+        before = before.checked_add(*was).ok_or_else(overflow)?;
+        after = after.checked_add(*will_be).ok_or_else(overflow)?;
+        if after < Decimal::ZERO && after < before {
+            return Ok(Some((*date, before, after)));
+        }
+    }
+    Ok(None)
+}
+
+/// Adds the movements of the items that are keys of `whole` to `whole` and `places`; `with` says
+/// whether they are the movements with the change or without it.
+fn note_moves<'a>(
+    moves: impl IntoIterator<Item = &'a StockMove>,
+    with: bool,
+    whole: &mut BTreeMap<StockItemId, Changes>,
+    places: &mut BTreeMap<(StockItemId, GodownId, Option<BatchId>), Changes>,
+) -> Result<(), StockError> {
+    for m in moves {
+        let Some(item) = whole.get_mut(&m.item) else {
+            continue;
+        };
+        let delta = m.qty_in.0.checked_sub(m.qty_out.0).ok_or_else(overflow)?;
+        let place = places.entry((m.item, m.godown, m.batch)).or_default();
+        for changes in [item, place] {
+            let slot = changes.entry((m.date, m.voucher)).or_default();
+            let side = if with { &mut slot.1 } else { &mut slot.0 };
+            *side = side.checked_add(delta).ok_or_else(overflow)?;
+        }
+    }
+    Ok(())
+}
+
+/// Where a change that turns the movements `before` into `after` leaves less than nothing of
+/// `items` (see the module note): each item once over all its places, or, when the item as a whole
+/// has enough, each godown and batch that has not. By item, then place. `items` that are not in
+/// the masters are left out: nothing is held of them.
+///
+/// # Errors
+/// [`StockError::Invalid`] for a negative opening quantity; [`StockError::Money`] on overflow.
+pub fn shortages<'a, 'b>(
+    items: &BTreeSet<StockItemId>,
+    masters: &Masters,
+    before: impl IntoIterator<Item = &'a StockMove>,
+    after: impl IntoIterator<Item = &'b StockMove>,
+) -> Result<Vec<Shortage>, StockError> {
+    let mut whole: BTreeMap<StockItemId, Changes> =
+        items.iter().map(|i| (*i, Changes::new())).collect();
+    let mut places = BTreeMap::new();
+    note_moves(before, false, &mut whole, &mut places)?;
+    note_moves(after, true, &mut whole, &mut places)?;
+    let mut out = Vec::new();
+    for (id, changes) in &whole {
+        let Some(item) = masters.stock_items.get(id) else {
+            continue;
+        };
+        if let Some((date, before, after)) = first_worse(opening_qty(item)?, changes)? {
+            out.push(Shortage {
+                item: *id,
+                place: None,
+                date,
+                before,
+                after,
+            });
+            continue;
+        }
+        let of_item = places.iter().filter(|((item, _, _), _)| item == id);
+        for ((_, godown, batch), changes) in of_item {
+            let mut opening = Decimal::ZERO;
+            for o in &item.opening {
+                if o.godown == *godown && o.batch == *batch {
+                    opening = opening.checked_add(o.qty.0).ok_or_else(overflow)?;
+                }
+            }
+            if let Some((date, before, after)) = first_worse(opening, changes)? {
+                out.push(Shortage {
+                    item: *id,
+                    place: Some((*godown, *batch)),
+                    date,
+                    before,
+                    after,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// How a voucher kind moves stock.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StockEffect {
@@ -300,8 +427,9 @@ fn voucher_issues(
             invalid(
                 "inventory_lines",
                 format!(
-                    "voucher {:?} names stock item {:?}, which does not exist",
-                    v.id, line.item
+                    "{} names stock item no. {}, which does not exist",
+                    books.masters.voucher_name(v),
+                    line.item.0
                 ),
             )
         })?;
@@ -318,8 +446,8 @@ fn voucher_issues(
                 return Err(invalid(
                     "inventory_lines",
                     format!(
-                        "voucher {:?} has a stock journal line with neither the Source nor the Destination side",
-                        v.id
+                        "{} has a stock journal line with neither the Source nor the Destination side",
+                        books.masters.voucher_name(v)
                     ),
                 ));
             }
@@ -385,7 +513,10 @@ pub fn check_policy(
         .ok_or_else(|| {
             invalid(
                 "type_id",
-                format!("voucher {:?} has an unknown voucher type", v.id),
+                format!(
+                    "{} does not exist",
+                    books.masters.voucher_type_name(v.type_id)
+                ),
             )
         })?
         .base;
@@ -397,8 +528,8 @@ pub fn check_policy(
             return Err(invalid(
                 "inventory_lines",
                 format!(
-                    "voucher {:?} of kind {kind:?} carries inventory lines whose stock effect is not supported",
-                    v.id
+                    "{} carries stock lines, and what they do to the stock on this kind of voucher is not supported",
+                    books.masters.voucher_name(v)
                 ),
             ));
         }
@@ -408,7 +539,7 @@ pub fn check_policy(
         let item = books.masters.stock_items.get(&item_id).ok_or_else(|| {
             invalid(
                 "inventory_lines",
-                format!("stock item {item_id:?} does not exist"),
+                format!("stock item no. {} does not exist", item_id.0),
             )
         })?;
         let Some(date) = first_negative_with_voucher(item, v, books, &steps)? else {

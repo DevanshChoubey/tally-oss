@@ -15,6 +15,7 @@ fn member_fault(fault: &MemberFault) -> String {
     match fault {
         MemberFault::Missing => t("s109.group.fault.missing"),
         MemberFault::Unreadable => t("s109.group.fault.unreadable"),
+        MemberFault::InUse => t("s109.group.fault.in_use"),
         MemberFault::Protected => t("s109.group.fault.protected"),
         MemberFault::Newer => t("s109.group.fault.newer"),
         MemberFault::Damaged => t("s109.group.fault.damaged"),

@@ -149,7 +149,7 @@ fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     }
     match &params.scenario {
         ledgerly_model::Scenario::Actual => {}
-        ledgerly_model::Scenario::Including(_) => {
+        ledgerly_model::Scenario::Including(_) | ledgerly_model::Scenario::WithTypes(_) => {
             return Some(Outcome::unsupported(
                 "Cheque Register under a named scenario",
                 "cheques are counted from the actual books",

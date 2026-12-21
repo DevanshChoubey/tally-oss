@@ -2,23 +2,18 @@
 
 use super::{Field, ItemInvoiceScreen, KeyCmd, UiEvent};
 use crate::ScreenAction;
-use egui::{Event, InputState, Key, Modifiers, Ui};
+use crate::screens::entry_status::{self, Marks};
+use egui::{InputState, Key, Modifiers, Ui};
 use ledgerly_model::Masters;
 
 /// Consumes the press of exactly `key` with exactly `modifiers` held, and reports whether there was
 /// one. egui's `consume_key` also accepts extra Alt or Shift, so the discard question would take
 /// Shift+Y as a yes. A held key that repeats is not a new press, so a held Enter cannot post a
 /// save on its own.
-fn consume_exact(input: &mut InputState, key: Key, modifiers: Modifiers) -> bool {
-    let before = input.events.len();
-    input.events.retain(|event| {
-        !matches!(
-            event,
-            Event::Key { key: pressed_key, modifiers: held, pressed: true, repeat: false, .. }
-                if *pressed_key == key && held.matches_exact(modifiers)
-        )
-    });
-    input.events.len() != before
+pub(crate) fn consume_exact(input: &mut InputState, key: Key, modifiers: Modifiers) -> bool {
+    crate::keymap::take_press(input, |pressed, held, repeat| {
+        !repeat && pressed == key && held.matches_exact(modifiers)
+    })
 }
 
 /// Consumes Ctrl+Alt+O, the purchase's "Bill photo" key (index.html:2182). Alt+O is Import, as
@@ -28,6 +23,13 @@ pub(super) fn consume_ctrl_alt_o(ui: &Ui) -> bool {
     ui.ctx()
         .input_mut(|i| consume_exact(i, Key::O, Modifiers::COMMAND | Modifiers::ALT))
 }
+
+/// The marks an invoice or note can be given: Optional. The post-dated voucher page names
+/// payments, receipts and contras only, and GSTR-1 has no rule for a post-dated invoice.
+pub(super) const MARKS: Marks = Marks {
+    optional: true,
+    post_dated: false,
+};
 
 /// The questions the screen is asking, which change what Y, N and Enter do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +116,10 @@ pub(super) fn read_keys(
             if consume_exact(i, Key::F12, Modifiers::NONE) {
                 out.push(KeyCmd::ReverseCharge);
             }
+            // Ctrl+L: an optional invoice, or a regular one again (round s110).
+            if let Some(mark) = entry_status::read(i, MARKS) {
+                out.push(KeyCmd::Mark(mark));
+            }
             // Alt+U on a debit note: raised on a customer's invoice (round s105).
             if consume_exact(i, Key::U, Modifiers::ALT) {
                 out.push(KeyCmd::CustomerDebit);
@@ -123,10 +129,20 @@ pub(super) fn read_keys(
             out.push(KeyCmd::Escape);
         }
     });
+    // "Discard?" waits for its own answer: every other key read above is swallowed, so Ctrl+A
+    // cannot save the invoice the question is about.
+    if prompt.discard {
+        out.retain(|cmd| matches!(cmd, KeyCmd::DiscardYes | KeyCmd::DiscardNo | KeyCmd::Escape));
+    }
     out
 }
 
 impl ItemInvoiceScreen {
+    /// The key bar's entry for Ctrl+L.
+    pub(super) fn mark_hints(&self, tr: &crate::i18n::Tr) -> Vec<crate::screen::KeyHint> {
+        entry_status::hints(tr, self.draft.status, MARKS)
+    }
+
     pub(super) fn handle_key(
         &mut self,
         masters: &Masters,
@@ -158,8 +174,12 @@ impl ItemInvoiceScreen {
             KeyCmd::ToggleDiscount => self.toggle_discount(),
             KeyCmd::More => self.toggle_more(masters),
             KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
-            KeyCmd::CustomerDebit => self.toggle_customer_debit_note(),
+            KeyCmd::CustomerDebit => self.toggle_customer_debit_note(masters),
             KeyCmd::InputCredit => self.step_itc_choice(),
+            KeyCmd::Mark(mark) => {
+                self.confirming_save = false;
+                self.draft.status = entry_status::toggled(self.draft.status, mark);
+            }
             KeyCmd::TaxWorking => self.tax_card.toggle(),
             KeyCmd::Escape => {
                 if self.cost.is_some() {

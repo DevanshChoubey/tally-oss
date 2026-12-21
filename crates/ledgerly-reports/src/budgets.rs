@@ -27,18 +27,23 @@
 //! - No page says which figure of the books a cost centre's budget is compared with, so its
 //!   Actuals and Variance are `Unsupported`.
 //!
-//! Postings count as in the trial balance. A named scenario, a filter, exceptions only and
-//! comparative or monthly columns are `Unsupported`.
+//! Postings count as in the trial balance, under the scenario asked: the actuals are the balances
+//! that scenario's trial balance shows, and a note names it. A filter by ledger or group keeps the
+//! lines set on what it selects (a line has its own figures, and no total is drawn, so no figure
+//! changes). A filter by voucher type or item, exceptions only and comparative or monthly columns
+//! are `Unsupported`.
 
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
     CostCentreId, Date, DrCr, GroupId, LedgerId, Outcome, Paise, Period, SignedAmount, Unsupported,
 };
-use ledgerly_model::Books;
+use ledgerly_model::{Books, Scenario};
 use serde::{Deserialize, Serialize};
 
 use crate::analysis::AnalysisKind;
+use crate::row_filter;
+use crate::scenario::Inclusion;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -159,14 +164,48 @@ pub fn budget_variance(
             ),
         });
     }
-    if let Some(refused) = refused(params) {
+    if let Some(refused) = refused_layout(params) {
         return Ok(refused);
     }
-    let closing = balances(books, None, params.as_of)?;
-    let nett = balances(books, Some(params.period.from()), params.period.to())?;
+    if !(params.filter.voucher_types.is_empty() && params.filter.items.is_empty()) {
+        return Ok(Outcome::unsupported(
+            "budget variance: a filter by voucher type or item",
+            "a budget is set on a group, ledger or cost centre; filter by ledger or group",
+        ));
+    }
+    row_filter::known(books, &params.filter)?;
+    let closing = match balances(books, &params.scenario, None, params.as_of)? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let from = Some(params.period.from());
+    let nett = match balances(books, &params.scenario, from, params.period.to())? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
     let mut rows = Vec::with_capacity(budget.lines.len());
     for line in &budget.lines {
+        if !selected(books, &line.target, &params.filter)? {
+            continue;
+        }
         rows.push(row(books, params, budget, line, &closing, &nett)?);
+    }
+    let mut notes = vec![format!(
+        "{}: {} to {}. Budget Variance = Budget - Actuals, on the budget's side; a negative \
+         variance means the budget is exceeded.",
+        budget.name,
+        budget.period.from(),
+        budget.period.to()
+    )];
+    if params.scenario != Scenario::Actual {
+        notes.push(crate::scenario::words(books, &params.scenario));
+    }
+    if rows.len() < budget.lines.len() {
+        notes.push(format!(
+            "Filtered: {} of the budget's {} lines are shown.",
+            rows.len(),
+            budget.lines.len()
+        ));
     }
     Ok(Outcome::Value(Report {
         title: TITLE.to_owned(),
@@ -181,20 +220,44 @@ pub fn budget_variance(
         rows,
         // The lines sit on both sides and mix types, so they are not added up.
         totals: vec![Cell::Empty, Cell::Empty, Cell::Empty, Cell::Empty],
-        notes: vec![format!(
-            "{}: {} to {}. Budget Variance = Budget - Actuals, on the budget's side; a negative \
-             variance means the budget is exceeded.",
-            budget.name,
-            budget.period.from(),
-            budget.period.to()
-        )],
+        notes,
     }))
 }
 
-/// The reason the variance, or a report with budget columns, cannot be drawn for `params`, if
-/// any: comparative or monthly columns, a named scenario, a filter or exceptions only.
+/// The reason a report with budget columns cannot be drawn for `params`, if any: comparative or
+/// monthly columns, a filter or exceptions only.
 #[must_use]
 pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
+    if params.filter != ReportFilter::default() {
+        return Some(Outcome::unsupported(
+            "budget columns: filters",
+            "the budget columns are laid beside the whole report; clear the filter",
+        ));
+    }
+    refused_layout(params)
+}
+
+/// Whether the filter keeps a budget's line on `target`. A cost centre is no ledger or group, so a
+/// filter by either leaves its lines out, as a filter by ledger does a group's.
+fn selected(
+    books: &Books,
+    target: &BudgetTarget,
+    filter: &ReportFilter,
+) -> Result<bool, ReportError> {
+    match target {
+        BudgetTarget::Group { group, .. } => Ok(filter.ledgers.is_empty()
+            && row_filter::in_groups(books, Some(*group), &filter.groups)?),
+        BudgetTarget::Ledger { ledger, .. } => match books.masters.ledgers.get(ledger) {
+            Some(master) => row_filter::passes(books, master, filter),
+            // The row names the missing ledger.
+            None => Ok(true),
+        },
+        BudgetTarget::CostCentre { .. } => Ok(!row_filter::ledgers_only(filter)),
+    }
+}
+
+/// The layouts neither the variance nor the budget columns have.
+fn refused_layout(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
@@ -204,31 +267,24 @@ pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
             ));
         }
     }
-    match &params.scenario {
-        ledgerly_model::Scenario::Actual => {}
-        ledgerly_model::Scenario::Including(_) => {
-            return Some(Outcome::unsupported(
-                "budget variance under a named scenario",
-                "the actuals are computed from the actual books",
-            ));
-        }
-    }
-    if params.filter != ReportFilter::default() || params.exceptions_only {
+    if params.exceptions_only {
         return Some(Outcome::unsupported(
-            "budget variance: filters or exceptions",
-            "a budget's lines are its own selection; clear the filter",
+            "budget variance: exceptions only",
+            "no exception rules are defined for a budget",
         ));
     }
     None
 }
 
-/// Debit-positive balance of every ledger: the opening plus the counted postings dated up to `to`
+/// Debit-positive balance of every ledger under `scenario`: the opening plus the counted postings dated up to `to`
 /// when `from` is `None`, or the counted postings dated from `from` to `to` alone.
 pub(crate) fn balances(
     books: &Books,
+    scenario: &Scenario,
     from: Option<Date>,
     to: Date,
-) -> Result<BTreeMap<LedgerId, Paise>, ReportError> {
+) -> Result<Outcome<BTreeMap<LedgerId, Paise>>, ReportError> {
+    crate::scenario::check(books, scenario)?;
     let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     if from.is_none() {
         for (id, ledger) in &books.masters.ledgers {
@@ -239,13 +295,20 @@ pub(crate) fn balances(
         if p.date > to || from.is_some_and(|f| p.date < f) {
             continue;
         }
-        if !crate::cash_flow::counted(books, p, to)? {
-            continue;
+        match crate::scenario::posting(books, p, scenario, to)? {
+            Inclusion::Include => {}
+            Inclusion::Exclude => continue,
+            Inclusion::Unsupported(reason) => {
+                return Ok(Outcome::unsupported(
+                    "budget variance: memorandum or reversing journal vouchers in a named scenario",
+                    reason,
+                ));
+            }
         }
         let entry = by_ledger.entry(p.ledger).or_insert(Paise::ZERO);
         *entry = entry.checked_add(signed(p.amount)?)?;
     }
-    Ok(by_ledger)
+    Ok(Outcome::Value(by_ledger))
 }
 
 /// Debit-positive value of a stored amount, rejecting a negative one.

@@ -171,7 +171,27 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Forex(ForexReport::LedgerVouchers(ledger)) => {
             Some(format!("forex-vouchers:{}", ledger.0))
         }
-        ReportKind::Register(_) => None,
+        // The registers with a screen (round s110); no screen opens another kind's.
+        ReportKind::Register(BaseVoucherKind::Sales) => plain("sales-register"),
+        ReportKind::Register(BaseVoucherKind::Purchase) => plain("purchase-register"),
+        ReportKind::Register(
+            BaseVoucherKind::Contra
+            | BaseVoucherKind::Payment
+            | BaseVoucherKind::Receipt
+            | BaseVoucherKind::Journal
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
+            | BaseVoucherKind::Memorandum
+            | BaseVoucherKind::ReversingJournal
+            | BaseVoucherKind::ReceiptNote
+            | BaseVoucherKind::DeliveryNote
+            | BaseVoucherKind::RejectionIn
+            | BaseVoucherKind::RejectionOut
+            | BaseVoucherKind::StockJournal
+            | BaseVoucherKind::PhysicalStock
+            | BaseVoucherKind::SalesOrder
+            | BaseVoucherKind::PurchaseOrder,
+        ) => None,
         ReportKind::Outstanding { receivable } => {
             if *receivable {
                 plain("receivables")
@@ -193,6 +213,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
         ReportKind::Analysis(AnalysisKind::MsmeDues) => plain("msme-dues"),
         ReportKind::Analysis(AnalysisKind::MsmeYearEnd) => plain("msme-year-end"),
+        ReportKind::Analysis(AnalysisKind::CreditLimits) => plain("parties-over-limit"),
         ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
         ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
             Some(format!("budget-tb:{name}"))
@@ -219,6 +240,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "balance-sheet" => Some(ReportKind::BalanceSheet),
         "profit-and-loss" => Some(ReportKind::ProfitAndLoss),
         "day-book" => Some(ReportKind::DayBook),
+        "sales-register" => Some(ReportKind::Register(BaseVoucherKind::Sales)),
+        "purchase-register" => Some(ReportKind::Register(BaseVoucherKind::Purchase)),
         "receivables" => Some(ReportKind::Outstanding { receivable: true }),
         "payables" => Some(ReportKind::Outstanding { receivable: false }),
         "stock-summary" => Some(ReportKind::StockSummary),
@@ -233,6 +256,7 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
         "msme-dues" => Some(ReportKind::Analysis(AnalysisKind::MsmeDues)),
         "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
+        "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
             receivable: true,
@@ -295,6 +319,14 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Balance Sheet", ReportKind::BalanceSheet),
         ("Profit and Loss", ReportKind::ProfitAndLoss),
         ("Day Book", ReportKind::DayBook),
+        (
+            "Sales Register",
+            ReportKind::Register(BaseVoucherKind::Sales),
+        ),
+        (
+            "Purchase Register",
+            ReportKind::Register(BaseVoucherKind::Purchase),
+        ),
         ("Stock Summary", ReportKind::StockSummary),
         ("Godown Summary", ReportKind::GodownSummary),
         ("Batch Summary", ReportKind::BatchSummary),
@@ -325,6 +357,10 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         (
             "MSME Year-end Disallowance",
             ReportKind::Analysis(AnalysisKind::MsmeYearEnd),
+        ),
+        (
+            "Parties Over Credit Limit",
+            ReportKind::Analysis(AnalysisKind::CreditLimits),
         ),
         (
             "Receivables in a Foreign Currency",
@@ -443,6 +479,8 @@ pub const CHEQUES_KEY: &str = "cheque-books";
 pub const CURRENCIES_KEY: &str = "currencies";
 /// The palette key of the MSME suppliers screen (s110).
 pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
+/// The palette key of the Credit limits screen (round s110), reached from the palette.
+pub const CREDIT_LIMITS_KEY: &str = "credit-limits";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -467,6 +505,8 @@ pub const KEYS_KEY: &str = "keys";
 pub const AI_SETTINGS_KEY: &str = "ai-settings";
 /// The palette key of the Company details screen.
 pub const COMPANY_KEY: &str = "company";
+/// The palette key of the Invoice printing screen (round s110).
+pub const INVOICE_PRINTING_KEY: &str = "invoice-printing";
 /// Sharing the open company with other computers (round s30).
 pub const LAN_KEY: &str = "several-computers";
 /// Opening a company another computer shares.
@@ -500,6 +540,8 @@ pub const PRICE_LIST_KEY: &str = "price-list";
 pub const BOM_KEY: &str = "bom";
 /// The palette key of the Budgets screen (round s26), reached from the palette.
 pub const BUDGETS_KEY: &str = "budgets";
+/// The palette key of the statements, reminders and balance confirmations (round s110).
+pub const PARTY_DOCS_KEY: &str = "party-docs";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -545,9 +587,10 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
-        TDS_KEY => Icon::File,
+        TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
+        | CREDIT_LIMITS_KEY
         | SECURITY_KEY
         | LAN_KEY
         | PAYROLL_KEY
@@ -599,6 +642,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
         screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
+        screen(CREDIT_LIMITS_KEY, "Credit limits"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -606,17 +650,20 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PRICE_LIST_KEY, "Price list"),
         screen(BOM_KEY, "Bill of materials"),
         screen(BUDGETS_KEY, "Budgets"),
+        screen(PARTY_DOCS_KEY, "Statements and letters"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST returns"),
         screen(IMPORT_KEY, "Import from another app"),
         screen(IMPORT_FILE_KEY, "Import masters or vouchers from a file"),
-        screen(MASTERS_KEY, "Masters"),
+        // An item's or a ledger's GST rate and HSN code are set in its master.
+        screen(MASTERS_KEY, "Masters").with_aliases(["Tax rate, GST rate, HSN code"]),
         screen(BANK_RECON_KEY, "Bank reconciliation"),
         screen(SECURITY_KEY, "Users and security"),
+        screen(INVOICE_PRINTING_KEY, "Invoice printing"),
         screen(LAN_KEY, "Several computers"),
         screen(JOIN_KEY, "Open a shared company"),
         screen(EXPORT_XML_KEY, "Export to XML"),
-        screen(SHEET_IMPORT_KEY, "Import from a spreadsheet"),
+        screen(SHEET_IMPORT_KEY, "Import from a spreadsheet").with_aliases(["Excel, XLSX, CSV"]),
         screen(KEYS_KEY, "Keyboard map"),
         screen(AI_SETTINGS_KEY, "AI and privacy"),
         screen(SETUP_KEY, "Company setup"),
@@ -1138,6 +1185,43 @@ fn msme_suppliers_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The Credit limits screen (round s110).
+fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Credit limits")?;
+    Ok(Box::new(
+        crate::screens::credit_limits::CreditLimitsScreen::new(),
+    ))
+}
+
+/// The Invoice printing screen of the open company.
+fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Invoice printing")?;
+    Ok(Box::new(
+        crate::screens::setup::printing::InvoicePrintingScreen::default(),
+    ))
+}
+
+/// The payroll screens the palette opens: the workings, or a payroll master being created.
+fn payroll_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    match key {
+        PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
+        }),
+        PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
+        PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
+        PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
+        PAYROLL_ATTENDANCE_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::creating_attendance(
+                today(),
+            )) as Box<dyn Screen>
+        }),
+        other => Err(NavError::Unsupported {
+            what: other.to_owned(),
+            reason: "it is not a payroll screen".to_owned(),
+        }),
+    }
+}
+
 /// The screen a non-report key names, or `None` when `key` is not one of them.
 pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
     let built: Result<Box<dyn Screen>, NavError> = match key {
@@ -1156,24 +1240,20 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }),
         SALES_PENDING_KEY | PURCHASE_PENDING_KEY | SALES_ORDERS_KEY | PURCHASE_ORDERS_KEY
         | PRICE_LIST_KEY | BOM_KEY => stock_screen(key, ctx),
+        PARTY_DOCS_KEY => party_docs(ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
-        PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
-            Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
-        }),
-        PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
-        PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
-        PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
-        PAYROLL_ATTENDANCE_KEY => company_open(ctx, "Payroll").map(|()| {
-            Box::new(crate::screens::payroll::PayrollScreen::creating_attendance(
-                today(),
-            )) as Box<dyn Screen>
-        }),
+        PAYROLL_KEY
+        | PAYROLL_GROUP_KEY
+        | PAYROLL_TYPE_KEY
+        | PAYROLL_UNIT_KEY
+        | PAYROLL_ATTENDANCE_KEY => payroll_screen(key, ctx),
         CHEQUES_KEY => company_open(ctx, "Cheque books")
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
+        CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),
@@ -1208,6 +1288,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             Box::new(crate::screens::setup::details::CompanyDetailsScreen::default())
                 as Box<dyn Screen>
         }),
+        INVOICE_PRINTING_KEY => invoice_printing(ctx),
         LAN_KEY => company_open(ctx, "Several computers")
             .map(|()| Box::new(crate::screens::lan::LanScreen::default()) as Box<dyn Screen>),
         JOIN_KEY => Ok(Box::new(crate::screens::lan::JoinScreen::default())),
@@ -1220,6 +1301,17 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }
     };
     Some(built)
+}
+
+/// The letters to customers and suppliers for the default period and as on today, none marked.
+fn party_docs(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    let period = default_period(books_of(ctx)?)?;
+    Ok(Box::new(crate::screens::party_docs::PartyDocsScreen::new(
+        ledgerly_api::PartyDocKind::Statement,
+        period,
+        today(),
+        [],
+    )))
 }
 
 /// Backups and updates as `key` opens it: plain, taking a backup (the palette's Back up now) or
@@ -1244,12 +1336,20 @@ pub fn default_period(books: &Books) -> Result<Period, NavError> {
 }
 
 /// The parameters a report of `kind` opens with in `books`:
-/// [`ledgerly_api::default_report_params`].
+/// [`ledgerly_api::default_report_params`], except that a register opens by month, whose vouchers
+/// Enter then opens ("The report displays a month-wise view",
+/// <https://help.tallysolutions.com/how-to-work-with-sales-register-in-tallyprime/>, read
+/// 2026-12-21).
 ///
 /// # Errors
 /// [`NavError::Period`] when the company's financial year is not a valid period.
 pub fn default_params(kind: ReportKind, books: &Books) -> Result<ReportParams, NavError> {
-    Ok(ledgerly_api::default_report_params(kind, books)?)
+    let by_month = matches!(kind, ReportKind::Register(_));
+    let mut params = ledgerly_api::default_report_params(kind, books)?;
+    if by_month {
+        params.columns = ledgerly_api::ColumnSpec::Monthly;
+    }
+    Ok(params)
 }
 
 /// A worker-mode report screen for `kind`: it asks the API worker for the report on its first

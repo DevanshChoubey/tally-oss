@@ -1,4 +1,4 @@
-//! A saved or drafted sales invoice as the IRP e-invoice JSON (INV-01, schema version 1.1).
+//! A saved or drafted sales invoice as the IRP e-invoice JSON (INV-01).
 //!
 //! Every figure comes from the GST engine's per-line unrounded tax ([`compute_for`]); nothing is
 //! computed here but the rounding of each item's heads to the paisa (half away from zero, as the
@@ -22,7 +22,10 @@
 //! is written with `Qty` 0 (the schema's minimum), its unit code in `Unit` (mandatory for goods),
 //! `UnitPrice` 0 and the same `TotAmt`. The portal's own acceptance of either is not observed.
 //! An export, SEZ, deemed export, reverse-charge or e-commerce operator note is refused, as no
-//! source read settles them. An e-way bill for a debit note is refused: no goods move.
+//! source read settles them. An e-way bill for a debit note is refused: no goods move. So is a
+//! note GSTR-1 leaves out (`ledgerly_gst::gstr1::customer_debit_invoice`, the return's own
+//! check): one that names no single invoice in the books, or that differs from its invoice in
+//! place of supply, tax heads or rate. An IRN for it would name a document neither return holds.
 //!
 //! Exports and supplies to an SEZ (round s23): the supply type follows the GST engine's line
 //! classification (`classify_line`), which reads the supplier's IGST Act s.16(3) choice from
@@ -41,6 +44,7 @@ use ledgerly_core::{
 };
 use ledgerly_gst::classify::{SupplyKind, classify_line};
 use ledgerly_gst::compute::{GstBreakup, LineSource, LineTax};
+use ledgerly_gst::gstr1::{customer_debit_invoice, sales_invoices_named};
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::posted_tax::operator_of;
 use ledgerly_gst_formats::einvoice::{
@@ -49,7 +53,6 @@ use ledgerly_gst_formats::einvoice::{
 };
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind, Voucher,
-    VoucherStatus,
 };
 
 use crate::error::ApiError;
@@ -69,12 +72,16 @@ impl Api {
     /// (`DBN`), the notes naming in `RefDtls` the invoice their reference points to, to a
     /// registered buyer maps; a debit note to a supplier, accounting invoices and unregistered
     /// buyers are `Unsupported` with the reason, and so is a document whose supplier, buyer or
-    /// items lack what the schema requires.
+    /// items lack what the schema requires. A reverse-charge purchase gives the e-invoice of the
+    /// recipient's invoice issued for it (`rcm_einvoice`).
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] when the voucher is not in the books, plus the errors of the
     /// GST engine and the rule pack.
     pub fn einvoice_json(&self, id: VoucherId) -> Result<Outcome<String>, ApiError> {
+        if let Some(own) = self.rcm_einvoice(id)? {
+            return Ok(own.map(|(_, json)| json));
+        }
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -113,6 +120,9 @@ impl Api {
         &self,
         id: VoucherId,
     ) -> Result<Outcome<(EInvoice, String)>, ApiError> {
+        if let Some(own) = self.rcm_einvoice(id)? {
+            return Ok(own);
+        }
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -204,20 +214,6 @@ fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
     }
 }
 
-/// The saved, not cancelled sales voucher of `v`'s party numbered `wanted`.
-fn saved_invoice<'a>(books: &'a Books, v: &Voucher, wanted: &str) -> Option<&'a Voucher> {
-    books.vouchers.values().find(|s| {
-        books
-            .masters
-            .voucher_types
-            .get(&s.type_id)
-            .is_some_and(|t| t.base == BaseVoucherKind::Sales)
-            && s.party == v.party
-            && s.status != VoucherStatus::Cancelled
-            && s.number.as_deref().is_some_and(|n| n.trim() == wanted)
-    })
-}
-
 /// The text of `v`'s reference, when it has one.
 fn reference_of(v: &Voucher) -> Option<&str> {
     v.reference
@@ -226,50 +222,36 @@ fn reference_of(v: &Voucher) -> Option<&str> {
         .filter(|r| !r.is_empty())
 }
 
-/// The invoice a note names in its reference. A credit note names a saved, not cancelled sales
-/// voucher of the same party with that number, and none when the note has no reference or it
-/// names no such invoice (the schema's `RefDtls` is optional, so nothing is guessed). A debit note
-/// takes the date it was given, and refuses a date that is not the saved invoice's.
+/// The invoice a note names in its reference, with its number and date as the books have them. It
+/// is found as GSTR-1 finds it ([`sales_invoices_named`]): number without regard to case, and the
+/// reference date when the note gives one.
+///
+/// A credit note that names no such invoice gives none (the schema's `RefDtls` is optional, so
+/// nothing is guessed), and one that names several is refused, as it has to say which. A debit
+/// note is tied to its one invoice by `debit_note_scope` before this.
 fn preceding_of(
     books: &Books,
     v: &Voucher,
     doc_type: DocType,
 ) -> Result<Vec<PrecedingDoc>, String> {
+    match doc_type {
+        DocType::Invoice => return Ok(Vec::new()),
+        DocType::CreditNote | DocType::DebitNote => {}
+    }
     let Some(wanted) = reference_of(v) else {
         return Ok(Vec::new());
     };
-    let saved = saved_invoice(books, v, wanted).map(|s| s.date);
-    match doc_type {
-        DocType::Invoice => Ok(Vec::new()),
-        DocType::CreditNote => Ok(saved
-            .map(|date| PrecedingDoc {
-                number: wanted.to_owned(),
-                date,
-            })
-            .into_iter()
-            .collect()),
-        DocType::DebitNote => {
-            let who = note_name(v);
-            let date = match (v.reference_date, saved) {
-                (Some(typed), Some(found)) if typed != found => {
-                    return Err(format!(
-                        "{who} gives invoice {wanted} the date {typed}, but that invoice is \
-                         dated {found} in the books; correct the reference date"
-                    ));
-                }
-                (Some(date), Some(_) | None) | (None, Some(date)) => date,
-                (None, None) => {
-                    return Err(format!(
-                        "{who} names invoice {wanted}, which is not in the books, and gives no \
-                         date for it; enter the reference date"
-                    ));
-                }
-            };
-            Ok(vec![PrecedingDoc {
-                number: wanted.to_owned(),
-                date,
-            }])
-        }
+    match sales_invoices_named(books, v.party, wanted, v.reference_date).as_slice() {
+        [] => Ok(Vec::new()),
+        [one] => Ok(vec![PrecedingDoc {
+            number: one.number.as_deref().unwrap_or(wanted).trim().to_owned(),
+            date: one.date,
+        }]),
+        many @ [_, _, ..] => Err(format!(
+            "the note's reference {wanted} names {} sales invoices of this party; give the \
+             invoice's date as the reference date",
+            many.len()
+        )),
     }
 }
 
@@ -282,8 +264,8 @@ fn note_name(v: &Voucher) -> String {
 }
 
 /// Why a debit note on a customer is not mapped before its parties are read: reverse charge and
-/// an e-commerce operator, on the note or on the invoice it names, are not settled by any source
-/// read.
+/// an e-commerce operator on the note are not settled by any source read (an operator on its
+/// invoice is GSTR-1's refusal), and a reference date that is not the invoice's needs correcting.
 fn debit_note_early(books: &Books, v: &Voucher) -> Option<String> {
     let who = note_name(v);
     if v.reverse_charge {
@@ -292,15 +274,23 @@ fn debit_note_early(books: &Books, v: &Voucher) -> Option<String> {
              it on the portal"
         ));
     }
-    let on_invoice = reference_of(v)
-        .and_then(|wanted| saved_invoice(books, v, wanted))
-        .is_some_and(|s| s.rare.ecommerce.is_some());
-    (v.rare.ecommerce.is_some() || on_invoice).then(|| {
-        format!(
+    if v.rare.ecommerce.is_some() {
+        return Some(format!(
             "{who} is on a sale through an e-commerce operator, which no source read settles for \
              a debit note; report it on the portal"
-        )
-    })
+        ));
+    }
+    let wanted = reference_of(v)?;
+    let typed = v.reference_date?;
+    // With one invoice of that number, say its date; GSTR-1's words cover every other case.
+    match sales_invoices_named(books, v.party, wanted, None).as_slice() {
+        [one] if one.date != typed => Some(format!(
+            "{who} gives invoice {wanted} the date {typed}, but that invoice is dated {} in the \
+             books; correct the reference date",
+            one.date
+        )),
+        [] | [_] | [_, _, ..] => None,
+    }
 }
 
 /// Why a debit note to a buyer of `kind` is not mapped: only a registered regular buyer is.
@@ -322,38 +312,10 @@ fn debit_note_buyer(v: &Voucher, kind: BuyerKind) -> Option<String> {
     }
 }
 
-/// Why a debit note has a line that is not a plain taxable supply (an export, SEZ, deemed
-/// export, exempt, nil-rated, non-GST or advance line), or `None`.
-fn debit_note_lines(
-    books: &Books,
-    v: &Voucher,
-    pack: &RulePack,
-) -> Result<Outcome<Option<String>>, ApiError> {
-    let tos = v.rare.supply_date.unwrap_or(v.date);
-    let rules = match pack.for_time_of_supply(tos) {
-        Outcome::Value(rules) => rules,
-        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-    };
-    for line in 0..v.inventory_lines.len() {
-        let class = match classify_line(v, line, &books.masters, &rules)? {
-            Outcome::Value(k) => k,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-        };
-        if !matches!(class, SupplyKind::Taxable) {
-            return Ok(Outcome::Value(Some(format!(
-                "{} has item line {} that is not a plain taxable supply (an export, SEZ, \
-                 deemed export, exempt, nil-rated, non-GST or advance line), which no source \
-                 read settles for a debit note; report it on the portal",
-                note_name(v),
-                line + 1
-            ))));
-        }
-    }
-    Ok(Outcome::Value(None))
-}
-
 /// Why a debit note on a customer is outside what is mapped, in the order a reader meets it: its
-/// supply (reverse charge, operator), its buyer, then its lines.
+/// supply (reverse charge, operator), its buyer, then whatever makes GSTR-1 leave it out (its
+/// lines, its invoice, and that invoice's place of supply, tax heads and rates), so that no IRN is
+/// asked for a note that is in neither return.
 fn debit_note_scope(
     books: &Books,
     v: &Voucher,
@@ -373,7 +335,14 @@ fn debit_note_scope(
     {
         return Ok(Outcome::Value(Some(why)));
     }
-    debit_note_lines(books, v, pack)
+    Ok(Outcome::Value(
+        customer_debit_invoice(books, v, pack)?.err().map(|reason| {
+            format!(
+                "GSTR-1 leaves this debit note out, so no e-invoice is written for it: {}",
+                reason.strip_prefix("unsupported: ").unwrap_or(&reason)
+            )
+        }),
+    ))
 }
 
 impl Api {
@@ -472,7 +441,7 @@ fn parties(
         .filter(|r| r.effective_from <= v.date)
         .max_by_key(|r| r.effective_from)
         .ok_or("the company has no GST registration in force on the invoice date")?;
-    if reg.composition {
+    if reg.composition_on(v.date) {
         return Err("a composition taxpayer issues no tax invoice".to_owned());
     }
     let seller_name = books

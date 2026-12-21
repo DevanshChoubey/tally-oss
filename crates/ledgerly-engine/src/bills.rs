@@ -271,6 +271,20 @@ fn ledger_label(books: &Books, ledger: LedgerId) -> String {
     )
 }
 
+/// A voucher as the user knows it: `Debit Note voucher 1 dated 2026-05-01`.
+fn voucher_label(books: &Books, v: &Voucher) -> String {
+    format!(
+        "{} voucher {} dated {}",
+        books
+            .masters
+            .voucher_types
+            .get(&v.type_id)
+            .map_or("", |t| t.name.as_str()),
+        v.number.as_deref().unwrap_or("(no number)"),
+        v.date
+    )
+}
+
 /// The foreign currency of a bill's opening allocation, checked against the bill's earlier ones.
 fn opening_forex(
     st: &BillState,
@@ -587,7 +601,11 @@ fn project(ctx: &Ctx<'_>, h: Horizon) -> Result<BTreeMap<BillKey, BillState>, En
         apply_origins(ctx, &mut map, v)?;
     }
     for v in &counted {
-        apply_settlements(ctx, &mut map, v)?;
+        // The fault is in this stored voucher, not in the one being checked: name it.
+        apply_settlements(ctx, &mut map, v).map_err(|e| EngineError::StoredBillReference {
+            voucher: voucher_label(ctx.books, v),
+            source: Box::new(e),
+        })?;
     }
     Ok(map)
 }
@@ -598,12 +616,13 @@ fn project(ctx: &Ctx<'_>, h: Horizon) -> Result<BTreeMap<BillKey, BillState>, En
 /// documentation.
 ///
 /// # Errors
-/// - [`EngineError::NotFound`] when the ledger or a settled bill does not exist.
+/// - [`EngineError::NotFound`] when the ledger does not exist.
 /// - [`EngineError::Invalid`] when a bill-wise ledger has an opening balance with no opening
 ///   bills, when a due date and credit days disagree, or on malformed
 ///   allocations.
 /// - [`EngineError::Duplicate`] for two `New` allocations of one name.
-/// - [`EngineError::OverSettled`] when recorded settlements exceed a bill.
+/// - [`EngineError::StoredBillReference`] naming the voucher whose settlement cannot be applied: it
+///   exceeds the bill, is on the bill's own side, or names no bill.
 /// - [`EngineError::Money`] on overflow.
 pub fn open_bills(
     books: &Books,
@@ -777,6 +796,8 @@ pub(crate) fn counts_as_of(books: &Books, v: &Voucher, as_of: Date) -> Result<bo
 /// - [`EngineError::Invalid`] for allocations on a ledger that is not bill-wise, an `Against` on
 ///   the same side as the bill, a zero or negative amount, or a due date that contradicts the
 ///   credit days.
+/// - [`EngineError::StoredBillReference`] when a voucher already in the books, not `v`, has a
+///   reference that cannot be applied.
 pub fn validate_bill_refs(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     match v.status {
         VoucherStatus::Cancelled => return Ok(()),
@@ -813,6 +834,135 @@ pub fn validate_bill_refs(v: &Voucher, books: &Books) -> Result<(), EngineError>
     let mut map = project(&ctx, horizon)?;
     apply_origins(&ctx, &mut map, v)?;
     apply_settlements(&ctx, &mut map, v)
+}
+
+/// A bill reference in the books that cannot be applied (round s110).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BillProblem {
+    /// The voucher at fault, by type, number and date, or the ledger when it is its opening
+    /// balance.
+    pub object: String,
+    /// The party ledger whose bills cannot be worked out.
+    pub ledger: String,
+    /// What is wrong.
+    pub reason: String,
+}
+
+/// Every bill reference that stops the bills of its ledger from being worked out: the checks of
+/// [`open_bills`] over the whole of `books`, going on after each fault instead of stopping at it.
+/// Vouchers written without those checks (an import) are looked at with this.
+///
+/// A ledger whose opening balance has no bills of its own is one problem, however many references
+/// to its older bills there are: entering the opening bills answers them all.
+#[must_use]
+pub fn bill_problems(books: &Books) -> Vec<BillProblem> {
+    let (unopened, ledgers): (BTreeSet<LedgerId>, BTreeSet<LedgerId>) = books
+        .masters
+        .ledgers
+        .values()
+        .filter(|l| l.bill_wise.is_some())
+        .map(|l| l.id)
+        .partition(|id| {
+            let master = books.masters.ledgers.get(id);
+            master.is_some_and(|l| crate::opening_bills::opening_without_bills(books, l))
+        });
+    let ctx = Ctx {
+        books,
+        exclude: None,
+        ledgers: &ledgers,
+    };
+    let everything = Horizon {
+        regular_until: None,
+        post_dated_until: Date::MAX,
+    };
+    let mut out = Vec::new();
+    let mut counted: Vec<&Voucher> = books
+        .vouchers
+        .values()
+        .filter(|v| voucher_counts(books, v, everything).unwrap_or(false))
+        .collect();
+    counted.sort_by_key(|v| (v.date, v.id));
+    for id in &unopened {
+        let named = counted.iter().any(|v| {
+            v.ledger_lines
+                .iter()
+                .any(|l| l.ledger == *id && l.bills.iter().any(|b| b.kind == BillRefKind::Against))
+        });
+        if named {
+            out.push(BillProblem {
+                object: ledger_label(books, *id),
+                ledger: ledger_label(books, *id),
+                reason: "its opening balance has no bills of its own, and vouchers settle bills \
+                         on it; enter its opening bills"
+                    .to_owned(),
+            });
+        }
+    }
+    let mut map = BTreeMap::new();
+    if let Err(e) = apply_opening_bills(&ctx, &mut map) {
+        out.push(BillProblem {
+            object: "opening bills".to_owned(),
+            ledger: "a party".to_owned(),
+            reason: e.to_string(),
+        });
+    }
+    for opening in [true, false] {
+        for v in &counted {
+            for (ledger, e) in reference_faults(&ctx, &mut map, v, opening) {
+                out.push(BillProblem {
+                    object: voucher_label(books, v),
+                    ledger: ledger_label(books, ledger),
+                    reason: e.to_string(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Applies the references of `v` that open bills (`opening`) or settle them, one by one, and
+/// gives those that cannot be applied.
+fn reference_faults(
+    ctx: &Ctx<'_>,
+    map: &mut BTreeMap<BillKey, BillState>,
+    v: &Voucher,
+    opening: bool,
+) -> Vec<(LedgerId, EngineError)> {
+    let mut out = Vec::new();
+    for (i, line) in v.ledger_lines.iter().enumerate() {
+        if !ctx.ledgers.contains(&line.ledger) {
+            continue;
+        }
+        for (j, a) in line.bills.iter().enumerate() {
+            let rank = match a.kind {
+                BillRefKind::New if opening => Some(RANK_NEW),
+                BillRefKind::Advance if opening => Some(RANK_ADVANCE),
+                BillRefKind::Against if !opening => None,
+                BillRefKind::New
+                | BillRefKind::Advance
+                | BillRefKind::Against
+                | BillRefKind::OnAccount => continue,
+            };
+            let done = bill_forex(v, i, j).and_then(|fx| match rank {
+                Some(rank) => open_bill(ctx.books, map, line.ledger, v.date, a, rank, fx),
+                // Looked up here: `missing_bill` reads every voucher for each bill not found.
+                None if !map.contains_key(&(line.ledger, a.name.clone())) => {
+                    Err(EngineError::NotFound {
+                        what: format!(
+                            "bill '{}' on {}",
+                            a.name,
+                            ledger_label(ctx.books, line.ledger)
+                        ),
+                    })
+                }
+                None => settle(ctx, map, line.ledger, a, fx),
+            });
+            if let Err(e) = done {
+                out.push((line.ledger, e));
+            }
+        }
+    }
+    out
 }
 
 /// Whether any voucher records a bill allocation on `ledger` with an amount in a foreign

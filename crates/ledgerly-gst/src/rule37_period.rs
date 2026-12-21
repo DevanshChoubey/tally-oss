@@ -40,7 +40,7 @@
 //! days), so a bill whose return is another period is not the period's. A bill with no invoice
 //! date cannot be placed and always blocks.
 
-use ledgerly_core::{Date, Gstin, Outcome, Period, Unsupported};
+use ledgerly_core::{Date, Gstin, Outcome, Period, Unsupported, VoucherId};
 use ledgerly_model::Books;
 use time::Duration;
 
@@ -49,6 +49,7 @@ use crate::gstr3b::{Gstr3bTaxAmounts, add_amounts};
 use crate::itc_conditions::{RULE_37_DAYS, ReturnCycle, next_tax_period, tax_period_containing};
 use crate::pack::RulePack;
 use crate::unpaid_bills::{BillStatus, UnpaidBillsWorking, build_unpaid_bills, no_cycle};
+use crate::voucher_label::voucher_name;
 
 /// The effect of Rule 37 on one GSTR-3B return.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,13 +85,15 @@ pub fn rule37_in_period(
         )));
     }
     match build_unpaid_bills(books, gstin, period.to(), Some(cycle), pack)? {
-        Outcome::Value(w) => rule37_in_period_of(&w, period),
+        Outcome::Value(w) => in_period(&w, period, &|id| voucher_name(books, id)),
         Outcome::Unsupported(u) => Ok(both(&Outcome::Unsupported(u))),
     }
 }
 
 /// The effect of Rule 37 on the return for `period`, from the 180-day working `w` made as of the
 /// period's last day (`w.today` is `period.to()`), with `period` a return period of `w.cycle`.
+/// The working holds no voucher number, so a refusal made here names a bill by its id;
+/// [`rule37_in_period`], which has the books, names it by its number.
 ///
 /// # Errors
 /// [`GstError::Money`] on overflow.
@@ -98,12 +101,23 @@ pub fn rule37_in_period_of(
     w: &UnpaidBillsWorking,
     period: Period,
 ) -> Result<Rule37InPeriod, GstError> {
+    in_period(w, period, &|id| format!("voucher {}", id.0))
+}
+
+/// How a refusal names the purchase voucher of a bill.
+type Named<'a> = &'a dyn Fn(VoucherId) -> String;
+
+fn in_period(
+    w: &UnpaidBillsWorking,
+    period: Period,
+    named: Named<'_>,
+) -> Result<Rule37InPeriod, GstError> {
     let Some(cycle) = w.cycle else {
         return Ok(both(&no_cycle()));
     };
     Ok(Rule37InPeriod {
-        reversed: reversed(w, period, cycle)?,
-        reclaimable: reclaimable(w, period)?,
+        reversed: reversed(w, period, cycle, named)?,
+        reclaimable: reclaimable(w, period, named)?,
     })
 }
 
@@ -138,6 +152,7 @@ fn reversed(
     w: &UnpaidBillsWorking,
     period: Period,
     cycle: ReturnCycle,
+    named: Named<'_>,
 ) -> Result<Outcome<Gstr3bTaxAmounts>, GstError> {
     let mut total = Gstr3bTaxAmounts::default();
     let mut reasons = Vec::new();
@@ -152,7 +167,7 @@ fn reversed(
             }
             Outcome::Unsupported(u) => {
                 if return_may_be(b.invoice_date, period, cycle) {
-                    reasons.push(format!("voucher {}: {}", b.voucher.0, u.reason));
+                    reasons.push(format!("{}: {}", named(b.voucher), u.reason));
                 }
             }
         }
@@ -167,6 +182,7 @@ fn reversed(
 fn reclaimable(
     w: &UnpaidBillsWorking,
     period: Period,
+    named: Named<'_>,
 ) -> Result<Outcome<Gstr3bTaxAmounts>, GstError> {
     let mut total = Gstr3bTaxAmounts::default();
     let mut reasons = Vec::new();
@@ -180,7 +196,7 @@ fn reclaimable(
                 }
             }
             Outcome::Unsupported(u) => {
-                reasons.push(format!("voucher {}: {}", b.voucher.0, u.reason));
+                reasons.push(format!("{}: {}", named(b.voucher), u.reason));
             }
         }
     }
@@ -188,7 +204,7 @@ fn reclaimable(
         if let Outcome::Unsupported(u) = &b.status
             && paid_after_may_be(b.invoice_date, period)
         {
-            reasons.push(format!("voucher {}: {}", b.voucher.0, u.reason));
+            reasons.push(format!("{}: {}", named(b.voucher), u.reason));
         }
     }
     Ok(match blocked("Credit that can be reclaimed", &reasons) {

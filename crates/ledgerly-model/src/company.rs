@@ -1,6 +1,8 @@
 use ledgerly_core::{CompanyId, Date, Gstin, Pan, StateCode};
 use serde::{Deserialize, Serialize};
 
+use crate::gst_type::GstTypeChange;
+
 /// A company: one set of books.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Company {
@@ -60,8 +62,14 @@ pub struct GstRegistration {
     pub state: StateCode,
     /// Date from which the registration applies.
     pub effective_from: Date,
-    /// Regular or composition.
+    /// Whether the registration started as composition (`false`: regular). Do not read it for a
+    /// date or a return: [`GstRegistration::composition_on`] and [`GstRegistration::type_over`]
+    /// take the recorded changes into account.
     pub composition: bool,
+    /// The changes of type recorded since, in date order. A company stored before changes were
+    /// kept reads none: one type throughout.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub type_changes: Vec<GstTypeChange>,
 }
 
 /// Legal form of the business.

@@ -87,6 +87,7 @@ fn company() -> Company {
             state: StateCode::new(29).unwrap(),
             effective_from: date(2017, Month::July, 1),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date(2026, Month::April, 1),
         books_begin: date(2026, Month::April, 1),
@@ -334,6 +335,7 @@ fn item_invoice_with_two_godown_allocations_gives_two_out_moves() {
             qty_out: qty(6),
             value: Paise::new(30_000),
             status: VoucherStatus::Regular,
+            customer_return: false,
         },
         StockMove {
             voucher: VoucherId(1),
@@ -345,6 +347,7 @@ fn item_invoice_with_two_godown_allocations_gives_two_out_moves() {
             qty_out: qty(4),
             value: Paise::new(20_000),
             status: VoucherStatus::Regular,
+            customer_return: false,
         },
     ];
     assert_eq!(stock_moves(&store, None).unwrap(), want);
@@ -699,6 +702,7 @@ fn credit_note_with_items_is_a_stock_in_move() {
             qty_out: Qty::ZERO,
             value: Paise::new(1_000),
             status: VoucherStatus::Regular,
+            customer_return: true,
         }]
     );
 }
@@ -949,6 +953,7 @@ fn physical_stock_below_the_book_gives_an_outward_of_the_shortage() {
             qty_out: qty(2),
             value: Paise::ZERO,
             status: VoucherStatus::Regular,
+            customer_return: false,
         }
     );
     assert_eq!(store.load_books(None).unwrap().stock_moves, moves);
@@ -1141,6 +1146,7 @@ fn load_books_reports_the_same_stock_moves_as_stock_moves() {
             qty_out: qty(6),
             value: Paise::new(30_000),
             status: VoucherStatus::Regular,
+            customer_return: false,
         },
         StockMove {
             voucher: VoucherId(1),
@@ -1152,6 +1158,7 @@ fn load_books_reports_the_same_stock_moves_as_stock_moves() {
             qty_out: qty(4),
             value: Paise::new(20_000),
             status: VoucherStatus::Regular,
+            customer_return: false,
         },
     ];
     assert_eq!(stock_moves(&store, None).unwrap(), want);
@@ -1215,6 +1222,7 @@ fn stock_journal_lines_move_by_their_side() {
         qty_out,
         value: Paise::new(400),
         status: VoucherStatus::Regular,
+        customer_return: false,
     };
     assert_eq!(
         stock_moves(&store, None).unwrap(),
@@ -1239,4 +1247,26 @@ fn an_optional_stock_journal_without_sides_is_not_carried() {
     post(&mut store, vec![journal]);
     assert_eq!(stock_moves(&store, None).unwrap(), vec![]);
     assert_eq!(store.load_books(None).unwrap().stock_moves.len(), 0);
+}
+
+// provenance: derived (round s110). A credit note line with an amount and no quantity lowers the
+// price and returns no goods, as a debit note line with no quantity does (Stock Items FAQ,
+// https://help.tallysolutions.com/stock-items-faq/, read 2026-12-21: a note "recorded only with
+// value" is an adjustment of value). It gives no movement, not one with a value and no quantity,
+// which every stock report refuses.
+#[test]
+fn a_credit_note_that_changes_only_the_price_moves_no_stock() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let line = inv_line(PCS, 0, 1_000, vec![alloc(1, None, 0, 1_000)]);
+    post(
+        &mut store,
+        vec![voucher(
+            1,
+            CREDIT_NOTE,
+            date(2026, Month::April, 5),
+            vec![line],
+        )],
+    );
+    assert_eq!(stock_moves(&store, None).unwrap(), Vec::<StockMove>::new());
 }

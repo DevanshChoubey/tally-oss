@@ -72,6 +72,16 @@ impl<R: Send + 'static> Latest<R> {
         self.ticket = Some(worker.run(job));
     }
 
+    /// [`Latest::start`] for a job that may save a voucher: when a party's credit is asked about,
+    /// the answer waits for the user ([`crate::shell::credit_question::run_asking`]).
+    pub fn start_asking<F>(&mut self, worker: &ApiWorker, job: F)
+    where
+        F: FnMut(&mut ledgerly_api::Api) -> R + Send + 'static,
+    {
+        self.started_at = Some(crate::shell::submit::change_count());
+        self.ticket = Some(crate::shell::credit_question::run_asking(worker, job));
+    }
+
     /// Whether the books changed after the newest call started, so its answer may be older than
     /// the last save: the screen asks again. `false` while a call runs, and before the first one.
     #[must_use]

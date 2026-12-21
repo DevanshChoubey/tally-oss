@@ -82,6 +82,7 @@ fn map_engine(error: &EngineError) -> ReportError {
         | EngineError::PeriodLocked { .. }
         | EngineError::SalesSeriesNoDelete
         | EngineError::OverSettled { .. }
+        | EngineError::StoredBillReference { .. }
         | EngineError::NumberTooLong { .. }
         | EngineError::Invalid { .. }) => ReportError::Invalid {
             field: "forex".to_owned(),

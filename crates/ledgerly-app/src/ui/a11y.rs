@@ -58,8 +58,21 @@ pub fn focus_ring(ui: &Ui, response: &Response, rect: Rect) {
 }
 
 /// Adds a single-line or multi-line text edit and names it `label`, the caption it is drawn under.
+/// Its id comes from the label, not from what is drawn above it, so a message that comes or goes
+/// does not take the keyboard from it ([`super::form::field_id`]); an id the edit was given stays.
 pub fn text_edit(ui: &mut Ui, label: &str, edit: egui::TextEdit<'_>) -> Response {
+    let base = ui.make_persistent_id(label);
+    let edit = edit.id_salt(super::form::field_id(ui.ctx(), base));
     let response = ui.add(edit);
     name(ui, &response, Role::TextInput, label);
+    show_focused(&response);
     response
+}
+
+/// Scrolls a control that just took the keyboard into view, so Tab never leaves the person typing
+/// in a field below the edge of the window.
+pub fn show_focused(response: &Response) {
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
 }

@@ -387,6 +387,8 @@ pub struct InvoiceDraft {
     /// The number the screen last prefilled in the box (Automatic (Manual Override)); a box still
     /// holding it leaves the number to the engine, so the save takes the next free one.
     pub number_prefill: Option<String>,
+    /// Regular, or Optional once Ctrl+L marked it (round s110).
+    pub status: VoucherStatus,
     /// The party, once picked.
     pub party: Option<LedgerId>,
     /// Party field text.
@@ -500,6 +502,7 @@ impl InvoiceDraft {
             date_text,
             number_text: String::new(),
             number_prefill: None,
+            status: VoucherStatus::Regular,
             party: None,
             party_text: String::new(),
             place_text: String::new(),
@@ -905,13 +908,16 @@ impl InvoiceDraft {
                 // it builds the accounting lines.
                 forex: forex.into(),
                 ecommerce,
-                customer_debit_note: self.customer_debit(),
+                // Not `customer_debit()`: a stored note keeps the fact in a company without GST,
+                // whose sheet does not show it.
+                customer_debit_note: self.kind == InvoiceKind::DebitNote
+                    && self.customer_debit_note,
                 acceptance_date: self.acceptance_date(fy)?,
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),
             date,
-            status: VoucherStatus::Regular,
+            status: self.status,
             mode,
             party: Some(party),
             place_of_supply: place,
