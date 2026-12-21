@@ -16,7 +16,7 @@ use crate::error::TdsError;
 use crate::nature::{DeducteeType, TcsNature};
 use crate::non_resident::{CESS_PERCENT, READ_UNTIL, SurchargeBand, surcharge_rate};
 use crate::pack::tcs_rule;
-use crate::regime::Regime;
+use crate::regime::{Regime, TCS_BY_HAND};
 
 /// What [`collect_tcs`] needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,8 +231,10 @@ pub fn collect_tcs_abroad(
     if input.nature == TcsNature::SaleOfGoods {
         return Ok(Outcome::unsupported(
             "TCS on goods sold to a buyer outside India",
-            "Whether s.206C(1H) collects on goods sold to a buyer outside India is not worked \
-             out; collect by hand.",
+            format!(
+                "Whether s.206C(1H) collects on goods sold to a buyer outside India is not \
+                 worked out. {TCS_BY_HAND}"
+            ),
         ));
     }
     let mut working = match collect_tcs(input)? {
@@ -245,8 +247,10 @@ pub fn collect_tcs_abroad(
             return Ok(Outcome::unsupported(
                 "TCS from a buyer outside India without a PAN, at a specified person's rate or \
                  under a certificate",
-                "How tax is collected from a buyer outside India then is not worked out; collect \
-                 by hand.",
+                format!(
+                    "How tax is collected from a buyer outside India then is not worked out. \
+                     {TCS_BY_HAND}"
+                ),
             ));
         }
     }
@@ -256,8 +260,11 @@ pub fn collect_tcs_abroad(
     let year_total = abroad.year_so_far.checked_add(input.amount)?;
     let rate = match surcharge_rate(
         &working.section,
-        "the buyer's TCS role form (TDS and TCS screen, T, Company and ledgers tab, Enter on the \
-         buyer)",
+        (
+            "the buyer's TCS role form (TDS and TCS screen, T, Company and ledgers tab, Enter on \
+             the buyer)",
+            TCS_BY_HAND,
+        ),
         (input.buyer, year_total),
         (abroad.within_surcharge_threshold, abroad.past_threshold),
     ) {

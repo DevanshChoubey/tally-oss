@@ -331,8 +331,9 @@ pub(super) fn item_lines(
         | None => Ok(Outcome::unsupported(
             "TDS on an item invoice that is not a purchase",
             "Tax is worked out on the purchase that credits the party. How a purchase return \
-             changes tax already deducted is not worked out; enter the return on a ledger without \
-             a nature of payment, and adjust the deduction by hand.",
+             changes tax already deducted is not worked out. Enter the return with its items on a \
+             ledger without a nature of payment: it is then saved as typed, and the tax on the \
+             purchase stays as it was deducted.",
         )),
     }
 }
