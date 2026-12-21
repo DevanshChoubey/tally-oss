@@ -238,7 +238,7 @@ impl BankScreen {
         let Some(request) = run.multi_pending.take() else {
             return;
         };
-        run.multi.start(handle, move |api| {
+        run.multi.start_asking(handle, move |api| {
             let rows = request.entries.iter().map(|(row, _, _)| *row).collect();
             (rows, make_vouchers(api, &request))
         });

@@ -955,7 +955,7 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
     // and Funds Flow (s26, the mock's cash-flow and funds-flow states), Unadjusted Forex
     // Gain/Loss (s26, the mock's forex state), Bills Receivable and Bills Payable (named so in s30, UX review F-22), Receivables
     // and Payables in a Foreign Currency (s26, the mock's forex.receivables state), Integrity
-    // Certificate: the menu has eighteen entries), each written as its page is (s30, F-22). The sidebar names none of the ones that the mock does not show.
+    // Certificate, and Parties Over Credit Limit from s110: the menu has nineteen entries), each written as its page is (s30, F-22). The sidebar names none of the ones that the mock does not show.
     let titles: Vec<String> = menu_entries().into_iter().map(|e| e.title).collect();
     assert_eq!(
         titles,
@@ -975,6 +975,7 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
             "Unadjusted forex gain/loss",
             "Bills receivable",
             "Bills payable",
+            "Parties over credit limit",
             "Receivables in a foreign currency",
             "Payables in a foreign currency",
             "Integrity certificate",

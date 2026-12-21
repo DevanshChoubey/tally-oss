@@ -1040,18 +1040,23 @@ impl StockJournalScreen {
         if let Some(inputs) = self.worked_outbox.take()
             && let Some(stored) = self.alteration.as_ref().map(|a| a.stored.clone())
         {
-            let batches = self
+            let mut batches = self
                 .take_new_batches()
                 .into_iter()
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
-            self.posting =
-                Some(worker.run(move |api| alter::save_worked(api, &stored, &inputs, batches)));
+            self.posting = Some(crate::shell::credit_question::run_asking(
+                worker,
+                move |api| alter::save_worked(api, &stored, &inputs, &mut batches),
+            ));
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {
             let narration = self.draft.narration.trim().to_owned();
-            self.posting = Some(worker.run(move |api| manufacture::save(api, &inputs, narration)));
+            self.posting = Some(crate::shell::credit_question::run_asking(
+                worker,
+                move |api| manufacture::save(api, &inputs, narration.clone()),
+            ));
             ui.ctx().request_repaint();
         }
     }

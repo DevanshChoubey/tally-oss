@@ -211,7 +211,7 @@ impl BankScreen {
         let Some(request) = run.make_pending.take() else {
             return;
         };
-        run.make.start(handle, move |api| {
+        run.make.start_asking(handle, move |api| {
             (request.line_no, request.rule, make_voucher(api, &request))
         });
     }

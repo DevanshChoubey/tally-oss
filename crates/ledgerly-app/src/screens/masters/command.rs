@@ -41,6 +41,10 @@ const OPENING_BILLS_ON_THEIR_OWN: &str =
 const CLASSES_ON_THEIR_OWN: &str =
     "voucher classes are saved from the currencies screen, by their own command";
 
+/// Credit limits are saved by `Command::SetCreditTerms`.
+pub(super) const CREDIT_ON_THEIR_OWN: &str =
+    "credit limits are saved from the Credit Limits screen, by their own command";
+
 /// The create command for a snapshot of a new master (id 0, assigned by the API).
 fn create_command(snapshot: MasterSnapshot) -> Result<Command, String> {
     Ok(match snapshot {
@@ -58,6 +62,7 @@ fn create_command(snapshot: MasterSnapshot) -> Result<Command, String> {
         MasterSnapshot::LedgerCurrency(_) => return Err(LEDGER_CURRENCY_FROM_LEDGER.to_owned()),
         MasterSnapshot::OpeningBills(_) => return Err(OPENING_BILLS_ON_THEIR_OWN.to_owned()),
         MasterSnapshot::VoucherClasses(_) => return Err(CLASSES_ON_THEIR_OWN.to_owned()),
+        MasterSnapshot::CreditTerms(_) => return Err(CREDIT_ON_THEIR_OWN.to_owned()),
     })
 }
 
@@ -78,6 +83,7 @@ fn alter_command(snapshot: MasterSnapshot) -> Result<Command, String> {
         MasterSnapshot::LedgerCurrency(_) => return Err(LEDGER_CURRENCY_FROM_LEDGER.to_owned()),
         MasterSnapshot::OpeningBills(_) => return Err(OPENING_BILLS_ON_THEIR_OWN.to_owned()),
         MasterSnapshot::VoucherClasses(_) => return Err(CLASSES_ON_THEIR_OWN.to_owned()),
+        MasterSnapshot::CreditTerms(_) => return Err(CREDIT_ON_THEIR_OWN.to_owned()),
     })
 }
 

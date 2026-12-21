@@ -601,6 +601,9 @@ fn apply_master(masters: &mut Masters, snapshot: MasterSnapshot, op: Op) -> Resu
             v,
             "voucher classes",
         ),
+        MasterSnapshot::CreditTerms(v) => {
+            op.apply(&mut masters.credit_terms, v.ledger, v, "credit terms")
+        }
     }
 }
 
@@ -621,5 +624,6 @@ fn master_key(snapshot: &MasterSnapshot) -> (&'static str, u64) {
         MasterSnapshot::LedgerCurrency(v) => ("ledger currency", v.ledger.0),
         MasterSnapshot::OpeningBills(v) => ("opening bills", v.ledger.0),
         MasterSnapshot::VoucherClasses(v) => ("voucher classes", v.voucher_type.0),
+        MasterSnapshot::CreditTerms(v) => ("credit terms", v.ledger.0),
     }
 }

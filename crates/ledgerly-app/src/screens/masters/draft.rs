@@ -588,6 +588,9 @@ impl MasterDraft {
                 "voucher class form",
                 "voucher classes are made on the currencies screen (Alt+V)",
             ),
+            MasterSnapshot::CreditTerms(_) => {
+                Outcome::unsupported("credit limit form", super::command::CREDIT_ON_THEIR_OWN)
+            }
         }
     }
 

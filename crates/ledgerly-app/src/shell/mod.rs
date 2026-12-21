@@ -45,6 +45,7 @@
 
 mod burst;
 pub mod chrome;
+pub mod credit_question;
 pub mod gateway;
 mod keeper;
 pub mod navigate;
@@ -208,6 +209,8 @@ pub struct Shell {
     notice_action: Option<(String, ChromeCmd)>,
     /// The open question about cancelling or deleting a voucher.
     voucher_question: Option<voucher_question::VoucherQuestion>,
+    /// The open question about a party's credit limit or overdue bills.
+    credit_question: Option<credit_question::CreditAsked>,
     /// The voucher saved last, with the company it was saved in ([`AppCtx::company_epoch`]).
     last_voucher: Option<(u64, ledgerly_core::VoucherId)>,
     /// The notice on screen and the time it first showed, for the toast's timeout.
@@ -323,6 +326,7 @@ impl Shell {
             notice_action: None,
             last_voucher: None,
             voucher_question: None,
+            credit_question: None,
             notice_born: None,
         }
     }
@@ -1047,6 +1051,7 @@ impl Shell {
             self.palette.close();
             self.forget_voucher_note();
             self.voucher_question = None;
+            self.credit_question = None;
         }
     }
 
@@ -1089,6 +1094,8 @@ impl Shell {
             .and_then(|question| question.keys(&self.tr))
         {
             asked
+        } else if self.credit_question.is_some() {
+            credit_question::keys(&self.tr)
         } else {
             top.map_or_default(|screen| screen.keys(&self.tr))
         };
@@ -1170,6 +1177,9 @@ impl Shell {
         if !self.palette.is_open() {
             self.voucher_question_frame(ui);
             if self.voucher_question.is_none() {
+                self.credit_question_frame(ui);
+            }
+            if self.voucher_question.is_none() && self.credit_question.is_none() {
                 self.list_voucher_keys(ui);
             }
         }

@@ -650,6 +650,9 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
         api.sign_in(name, password)
             .with_context(|| format!("cannot sign in to {} as {name}", file.display()))?;
     }
+    // Nobody answers a question here. Under the company's warn choice a voucher past a credit
+    // limit goes in and this line says so; under refuse the command fails with the figures.
+    api.save_credit_unattended(|passed| eprintln!("warning: {passed}"));
     Ok(api)
 }
 
