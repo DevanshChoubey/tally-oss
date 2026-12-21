@@ -54,7 +54,8 @@
 //! of every entry set against it, because the tables of both would be short.
 //!
 //! A cancelled receipt is not an advance. If its tax was in a return filed earlier, taking it
-//! off needs an amendment, which is not built; the books keep no record of what was filed.
+//! off needs an amendment: [`crate::gstr1_amend`] compares the books with the returns recorded
+//! as filed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
