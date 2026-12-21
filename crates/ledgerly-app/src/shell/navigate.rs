@@ -1177,6 +1177,27 @@ fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The payroll screens the palette opens: the workings, or a payroll master being created.
+fn payroll_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    match key {
+        PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
+        }),
+        PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
+        PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
+        PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
+        PAYROLL_ATTENDANCE_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::creating_attendance(
+                today(),
+            )) as Box<dyn Screen>
+        }),
+        other => Err(NavError::Unsupported {
+            what: other.to_owned(),
+            reason: "it is not a payroll screen".to_owned(),
+        }),
+    }
+}
+
 /// The screen a non-report key names, or `None` when `key` is not one of them.
 pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
     let built: Result<Box<dyn Screen>, NavError> = match key {
@@ -1198,17 +1219,11 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         PARTY_DOCS_KEY => party_docs(ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
-        PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
-            Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
-        }),
-        PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
-        PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
-        PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
-        PAYROLL_ATTENDANCE_KEY => company_open(ctx, "Payroll").map(|()| {
-            Box::new(crate::screens::payroll::PayrollScreen::creating_attendance(
-                today(),
-            )) as Box<dyn Screen>
-        }),
+        PAYROLL_KEY
+        | PAYROLL_GROUP_KEY
+        | PAYROLL_TYPE_KEY
+        | PAYROLL_UNIT_KEY
+        | PAYROLL_ATTENDANCE_KEY => payroll_screen(key, ctx),
         CHEQUES_KEY => company_open(ctx, "Cheque books")
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")

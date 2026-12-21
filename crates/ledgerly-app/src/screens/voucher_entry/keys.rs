@@ -58,6 +58,47 @@ pub(super) enum Asking {
     Reconciled,
 }
 
+/// The keys that answer the question on screen.
+fn read_answer(i: &mut egui::InputState, asking: Asking, out: &mut Vec<KeyCmd>) {
+    match asking {
+        Asking::Discard => {
+            if i.consume_key(Modifiers::NONE, Key::Y) {
+                out.push(KeyCmd::DiscardYes);
+            }
+            if i.consume_key(Modifiers::NONE, Key::N) {
+                out.push(KeyCmd::DiscardNo);
+            }
+        }
+        // The answer is taken here, not from the narration: the narration gave up the
+        // keyboard with the first Enter and takes it back a frame later, and an Enter that
+        // comes in that frame would be lost.
+        // Only a bare Enter: `consume_key` with no modifiers would also take Shift+Enter,
+        // which goes back a field.
+        Asking::Save => {
+            let bare = i.events.iter().position(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. }
+                        if modifiers.is_none()
+                )
+            });
+            if let Some(at) = bare {
+                i.events.remove(at);
+                out.push(KeyCmd::SaveYes);
+            }
+        }
+        Asking::Reconciled => {
+            if i.consume_key(Modifiers::NONE, Key::R) {
+                out.push(KeyCmd::RemoveBankDate);
+            }
+            if i.consume_key(Modifiers::NONE, Key::A) {
+                out.push(KeyCmd::RetainBankDate);
+            }
+        }
+        Asking::Nothing => {}
+    }
+}
+
 pub(super) fn read_keys(
     ui: &Ui,
     keymap: &Keymap,
@@ -68,43 +109,7 @@ pub(super) fn read_keys(
 ) -> Vec<KeyCmd> {
     let mut out = Vec::new();
     ui.ctx().input_mut(|i| {
-        match asking {
-            Asking::Discard => {
-                if i.consume_key(Modifiers::NONE, Key::Y) {
-                    out.push(KeyCmd::DiscardYes);
-                }
-                if i.consume_key(Modifiers::NONE, Key::N) {
-                    out.push(KeyCmd::DiscardNo);
-                }
-            }
-            // The answer is taken here, not from the narration: the narration gave up the
-            // keyboard with the first Enter and takes it back a frame later, and an Enter that
-            // comes in that frame would be lost.
-            // Only a bare Enter: `consume_key` with no modifiers would also take Shift+Enter,
-            // which goes back a field.
-            Asking::Save => {
-                let bare = i.events.iter().position(|e| {
-                    matches!(
-                        e,
-                        egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. }
-                            if modifiers.is_none()
-                    )
-                });
-                if let Some(at) = bare {
-                    i.events.remove(at);
-                    out.push(KeyCmd::SaveYes);
-                }
-            }
-            Asking::Reconciled => {
-                if i.consume_key(Modifiers::NONE, Key::R) {
-                    out.push(KeyCmd::RemoveBankDate);
-                }
-                if i.consume_key(Modifiers::NONE, Key::A) {
-                    out.push(KeyCmd::RetainBankDate);
-                }
-            }
-            Asking::Nothing => {}
-        }
+        read_answer(i, asking, &mut out);
         // Every key comes from the keymap, so a rebound key (spec 7) works here too. Consuming
         // the event keeps one press from reaching a widget as well.
         if keymap.consume_action(i, Action::Save) {
