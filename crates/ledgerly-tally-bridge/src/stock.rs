@@ -239,7 +239,7 @@ fn batch_named(m: &Masters, item: StockItemId, name: &str) -> Option<BatchId> {
 // Units, stock groups, godowns, cost categories and centres
 // ---------------------------------------------------------------------------------------------
 
-const UNIT_FIELDS: [&str; 7] = [
+const UNIT_FIELDS: [&str; 8] = [
     "ISSIMPLEUNIT",
     "ORIGINALNAME",
     "DECIMALPLACES",
@@ -247,12 +247,70 @@ const UNIT_FIELDS: [&str; 7] = [
     "ADDITIONALUNITS",
     "CONVERSION",
     "RESERVEDNAME",
+    UNIT_CODE_LIST,
 ];
+
+/// A unit's dated GST unit codes: the aggregate `Reporting UQC Details` with `Applicable From` and
+/// `Reporting UQCName` (rows 76 to 78 of
+/// <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21), spelt as
+/// the page's other aggregates are in an export (`GSTDETAILS.LIST`). No page read shows a value;
+/// it is taken only as a code of three capital letters, alone or before a hyphen and its name
+/// (`NOS-NUMBERS`). Both are pending an observed capture.
+const UNIT_CODE_LIST: &str = "REPORTINGUQCDETAILS.LIST";
+const UNIT_CODE_NAME: &str = "REPORTINGUQCNAME";
+
+/// The GST unit code the export gives a unit, and what of it was not imported. The books hold one
+/// undated code, so dated codes that differ are not chosen between.
+fn unit_code(extra: &[RawElement]) -> (Option<String>, Vec<String>) {
+    let mut code: Option<String> = None;
+    for text in extra
+        .iter()
+        .filter(|e| e.name == UNIT_CODE_LIST)
+        .filter_map(|e| extra_text(&e.children, UNIT_CODE_NAME))
+        .map(clean)
+        .filter(|t| !t.is_empty())
+    {
+        let letters = text.split('-').next().unwrap_or_default().trim();
+        if letters.len() != 3 || !letters.bytes().all(|b| b.is_ascii_uppercase()) {
+            return (
+                None,
+                vec![format!(
+                    "its <{UNIT_CODE_NAME}> is '{text}', which does not start with a code of \
+                     three capital letters: it is not imported"
+                )],
+            );
+        }
+        match &code {
+            Some(before) if before != letters => {
+                return (
+                    None,
+                    vec![format!(
+                        "its GST unit code changes from {before} to {letters} on a date, and a \
+                         unit has one code here: neither is imported"
+                    )],
+                );
+            }
+            Some(_) => {}
+            None => code = Some(letters.to_owned()),
+        }
+    }
+    (code, Vec::new())
+}
+
+/// What to tell the user about `unit` when it has no GST unit code. The code is never guessed from
+/// the unit's name: that needs the official list of codes to match against.
+pub(crate) fn no_unit_code_note(unit: &Unit) -> Option<String> {
+    unit.uqc.is_none().then(|| {
+        "it has no GST unit code (UQC): GSTR-1 needs one for goods sold in this unit, and its \
+         JSON is not made until the code is set on the unit"
+            .to_owned()
+    })
+}
 
 /// A unit. A compound unit keeps the file's `NAME` as its symbol, so the stock items that name
 /// it resolve; with no `NAME` it is called `<base> of <conversion> <additional>`. With no
 /// `DECIMALPLACES` a simple unit takes whole quantities only, so a fractional quantity is refused
-/// later rather than rounded.
+/// later rather than rounded. Its GST unit code is read by [`unit_code`].
 pub(crate) fn unit(f: &Fields<'_>, m: &Masters) -> Result<Built<Unit>, MapError> {
     let object = f.object();
     let simple_text = extra_text(f.extra, "ISSIMPLEUNIT").ok_or_else(|| {
@@ -311,6 +369,8 @@ pub(crate) fn unit(f: &Fields<'_>, m: &Masters) -> Result<Built<Unit>, MapError>
             symbol,
         )
     };
+    let (uqc, mut dropped) = unit_code(f.extra);
+    dropped.extend(f.dropped(&UNIT_FIELDS));
     Ok(Built {
         value: Unit {
             id: UnitId(0),
@@ -318,10 +378,10 @@ pub(crate) fn unit(f: &Fields<'_>, m: &Masters) -> Result<Built<Unit>, MapError>
             formal_name,
             decimals,
             kind,
-            uqc: None,
+            uqc,
             tally: f.tally.clone(),
         },
-        dropped: f.dropped(&UNIT_FIELDS),
+        dropped,
     })
 }
 

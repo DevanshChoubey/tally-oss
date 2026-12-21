@@ -279,3 +279,58 @@ fn lines_that_would_lose_something_stay_apart() {
         vec![-175_000, 100_000, 50_000, 25_000]
     );
 }
+
+/// The GST unit code a unit with `details` comes in with, and the warnings on it.
+fn unit_of(details: &str) -> (Option<String>, Vec<String>) {
+    let unit = format!(
+        "<UNIT NAME=\"pcs\"><GUID>u-pcs</GUID><ALTERID>1</ALTERID><NAME>pcs</NAME>\
+         <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>{details}</UNIT>"
+    );
+    let got = import(&unit, "");
+    let code = got.events.iter().find_map(|e| {
+        if let Event::MasterCreated(ledgerly_model::MasterSnapshot::Unit(u)) = e {
+            Some(u.uqc.clone())
+        } else {
+            None
+        }
+    });
+    let said = got
+        .warnings
+        .iter()
+        .filter(|w| w.place == "unit 'pcs'")
+        .map(|w| w.message.clone())
+        .collect();
+    (code.unwrap(), said)
+}
+
+fn code_from(day: &str, name: &str) -> String {
+    format!(
+        "<REPORTINGUQCDETAILS.LIST><APPLICABLEFROM>{day}</APPLICABLEFROM>\
+         <REPORTINGUQCNAME>{name}</REPORTINGUQCNAME></REPORTINGUQCDETAILS.LIST>"
+    )
+}
+
+// derived: the source's own code is taken and nothing is said; a unit called `pcs` with none is
+// not given PCS from its name, and the import says a code is needed.
+#[test]
+fn a_units_gst_code_comes_from_the_source_or_is_asked_for() {
+    assert_eq!(
+        unit_of(&code_from("20260401", "PCS-PIECES")),
+        (Some("PCS".to_owned()), Vec::new())
+    );
+    let (code, said) = unit_of("");
+    assert_eq!(code, None);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("no GST unit code"), "{said:?}");
+}
+
+// derived: two dated codes that differ, and a value that is no code, set nothing; each is said,
+// and so is that the unit has none.
+#[test]
+fn a_gst_code_that_is_not_one_code_is_not_chosen() {
+    let changed = [code_from("20260401", "PCS"), code_from("20261001", "NOS")].concat();
+    for details in [changed, code_from("20260401", "Pieces")] {
+        let (code, said) = unit_of(&details);
+        assert_eq!((code, said.len()), (None, 2), "{said:?}");
+    }
+}

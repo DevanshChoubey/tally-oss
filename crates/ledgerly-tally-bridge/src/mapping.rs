@@ -357,6 +357,8 @@ struct Reuse {
     voucher_types: BTreeMap<String, (VoucherTypeId, BaseVoucherKind)>,
     /// The highest id of each kind in the company, by counter name.
     highest: BTreeMap<&'static str, u64>,
+    /// The units that already have a GST unit code here.
+    coded_units: BTreeSet<UnitId>,
 }
 
 impl Reuse {
@@ -394,6 +396,7 @@ impl Reuse {
         let highest = |ids: &mut dyn Iterator<Item = u64>| ids.max().unwrap_or(0);
         Reuse {
             by_guid,
+            coded_units: coded_units(base),
             cost_categories: base
                 .cost_categories
                 .values()
@@ -404,12 +407,7 @@ impl Reuse {
                 .values()
                 .map(|c| (c.name.clone(), c.id))
                 .collect(),
-            voucher_types: base
-                .voucher_types
-                .values()
-                .filter(|t| t.tally.is_none())
-                .map(|t| (t.name.clone(), (t.id, t.base)))
-                .collect(),
+            voucher_types: default_types(base),
             highest: [
                 ("groups", highest(&mut base.groups.keys().map(|k| k.0))),
                 ("ledgers", highest(&mut base.ledgers.keys().map(|k| k.0))),
@@ -455,6 +453,18 @@ impl Reuse {
     fn guid(&self, kind: Kind, guid: &str) -> Option<u64> {
         self.by_guid.get(&(kind, guid.to_owned())).copied()
     }
+}
+
+/// The voucher types of `m` with no GUID (the defaults), by name, with their base kind.
+fn default_types(m: &Masters) -> BTreeMap<String, (VoucherTypeId, BaseVoucherKind)> {
+    let untagged = m.voucher_types.values().filter(|t| t.tally.is_none());
+    untagged.map(|t| (t.name.clone(), (t.id, t.base))).collect()
+}
+
+/// The units of `m` that have a GST unit code.
+fn coded_units(m: &Masters) -> BTreeSet<UnitId> {
+    let coded = m.units.values().filter(|u| u.uqc.is_some());
+    coded.map(|u| u.id).collect()
 }
 
 /// A counter that refuses to wrap.
@@ -1063,6 +1073,13 @@ impl State {
             "units",
         )?);
         self.warn_all(&f.object(), built.dropped);
+        // A pull again keeps the code set here, so there is nothing to ask for.
+        if !self.reuse.coded_units.contains(&unit.id) {
+            self.warn_all(
+                &f.object(),
+                stock::no_unit_code_note(&unit).into_iter().collect(),
+            );
+        }
         self.masters.units.insert(unit.id, unit.clone());
         self.events
             .push(Event::MasterCreated(MasterSnapshot::Unit(unit)));

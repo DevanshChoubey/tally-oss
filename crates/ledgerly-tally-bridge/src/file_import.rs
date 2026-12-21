@@ -473,21 +473,27 @@ fn unit_step(
     object: &str,
 ) -> Result<MasterPlan, Exception> {
     let existing = masters.units.values().find(|u| named(&u.symbol, m));
-    simple_step(
+    let mut plan = simple_step(
         existing,
         behaviour,
         object,
         || stock::unit(&fields(m, "unit"), masters),
         |after, before| {
             after.id = before.id;
-            after.uqc.clone_from(&before.uqc);
+            if after.uqc.is_none() {
+                after.uqc.clone_from(&before.uqc);
+            }
             if after.tally.is_none() {
                 after.tally.clone_from(&before.tally);
             }
         },
         MasterStep::CreateUnit,
         MasterStep::AlterUnit,
-    )
+    )?;
+    if let MasterStep::CreateUnit(unit) | MasterStep::AlterUnit(unit) = &plan.step {
+        plan.dropped.extend(stock::no_unit_code_note(unit));
+    }
+    Ok(plan)
 }
 
 fn stock_item_step(
