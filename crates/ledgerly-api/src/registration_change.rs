@@ -146,7 +146,7 @@ impl Api {
                 )));
             }
         }
-        let months = match self.gst_filing()? {
+        let months = match self.gst_filing_of(&before.gstin)? {
             Some(GstFiling::Quarterly) => 3,
             Some(GstFiling::Monthly) | None => 1,
         };

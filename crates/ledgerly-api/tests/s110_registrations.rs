@@ -425,3 +425,17 @@ fn a_transfer_between_godowns_is_named_as_not_checked() {
     let december = Period::new(date!(2026 - 12 - 01), date!(2026 - 12 - 31)).unwrap();
     assert_eq!(ok(api.unchecked_stock_journals(december)), None);
 }
+
+#[test]
+fn a_change_to_composition_reads_the_filing_frequency_of_its_own_gstin() {
+    // derived: the company filed quarterly while it had one GSTIN; that GSTIN now files monthly.
+    // Its March 2027 return ends on 31 March, before composition begins on 1 April 2027, so
+    // nothing filed turns to composition. Read as a quarter it would run to 31 May.
+    let (_dir, mut api) = s23_fixture::company_file();
+    ok(api.set_gst_filing(GstFiling::Quarterly));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 11 - 01), false));
+    ok(api.set_gst_filing_of(&ka(), GstFiling::Monthly));
+    let march = Period::new(date!(2027 - 03 - 01), date!(2027 - 03 - 31)).unwrap();
+    ok(api.mark_gstr3b_filed(&ka(), march, date!(2027 - 04 - 20)));
+    ok(api.record_registration_change(&ka(), date!(2027 - 04 - 01), true));
+}
