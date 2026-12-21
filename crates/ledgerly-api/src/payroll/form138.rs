@@ -197,6 +197,28 @@ fn tax_lines(m: &PayrollMasters, w: &ledgerly_payroll::PayWorking) -> Vec<(Ledge
         .collect()
 }
 
+/// Why the payroll voucher `id` is not cancelled or deleted: a posted salary tax payment pays the
+/// tax it deducted, and would be left paying a deduction the books no longer hold.
+pub(crate) fn paid_tax_refusal(
+    books: &ledgerly_model::Books,
+    id: VoucherId,
+) -> Option<ledgerly_core::Unsupported> {
+    let payment = books.vouchers.values().find(|v| {
+        v.status == VoucherStatus::Regular
+            && matches!(stored_salary_challan(v), Some(Ok(c)) if c.covers.iter().any(|x| x.voucher == id))
+    })?;
+    Some(ledgerly_core::Unsupported {
+        what: "Payroll voucher".to_owned(),
+        reason: format!(
+            "the income tax it deducted is paid by salary tax payment {}; cancel that payment first",
+            payment
+                .number
+                .as_deref()
+                .map_or_else(|| payment.id.0.to_string(), str::to_owned)
+        ),
+    })
+}
+
 /// Every salary working with income tax, as (voucher, working), in date order.
 fn salary_workings(
     posted: &[PostedPayroll],
@@ -347,6 +369,17 @@ impl Api {
                 format!("no salary tax is pending on payroll vouchers from {from} to {to}"),
             ));
         }
+        // A deposit is not made before the tax is deducted.
+        if let Some(last) = covered.iter().map(|p| p.date).max()
+            && date < last
+        {
+            return Ok(refused(
+                "Salary tax",
+                format!(
+                    "the payment date ({date}) is before the tax was deducted ({last}); date it on that day or after"
+                ),
+            ));
+        }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         let mut total = Paise::ZERO;
         for p in &covered {
@@ -419,7 +452,8 @@ impl Api {
     }
 
     /// Enters the challan counterfoil on a posted salary tax payment: the BSR code and challan
-    /// number (digits), the date, and the interest and fee the challan also paid.
+    /// number (digits, as many as the statement file takes: 7 and 5), the date, and the interest
+    /// and fee the challan also paid (whole rupees, as the file's challan amounts are).
     ///
     /// # Errors
     /// [`ApiError::Store`] or [`ApiError::Engine`] when the change cannot be saved.
@@ -428,17 +462,26 @@ impl Api {
         payment: VoucherId,
         details: &SalaryChallanDetails,
     ) -> Result<Outcome<()>, ApiError> {
-        for (what, text) in [
-            ("BSR code", details.bsr_code.as_str()),
-            ("Challan No.", details.challan_number.as_str()),
+        for (what, text, digits) in [
+            ("BSR code", details.bsr_code.as_str(), 7),
+            ("Challan No.", details.challan_number.as_str(), 5),
         ] {
             if let Some(problem) = challan_field_problem(text) {
                 return Ok(refused(what, problem));
+            }
+            if text.len() != digits {
+                return Ok(refused(what, format!("it has {digits} digits")));
             }
         }
         for (what, amount) in [("Interest", details.interest), ("Fee", details.fee)] {
             if amount.get() < 0 {
                 return Ok(refused(what, "cannot be negative"));
+            }
+            if amount.get() % 100 != 0 {
+                return Ok(refused(
+                    what,
+                    "a challan deposits whole rupees; enter it without paise",
+                ));
             }
         }
         let books = match self.books()? {

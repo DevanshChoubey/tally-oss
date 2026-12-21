@@ -745,6 +745,35 @@ pub(crate) fn posted_payroll(books: &Books) -> Result<Vec<PostedPayroll>, ApiErr
     Ok(out)
 }
 
+/// Why a drafted payroll voucher is not posted: another voucher, posted since it was worked out
+/// or before, already pays one of its employees for the same process and month.
+pub(crate) fn repeated_refusal(
+    books: &Books,
+    v: &Voucher,
+) -> Result<Option<ledgerly_core::Unsupported>, ApiError> {
+    let Some(record) = stored_payroll(v)? else {
+        return Ok(None);
+    };
+    let other = posted_before(books, v.id)?.into_iter().find(|p| {
+        p.record.process == record.process
+            && p.record.from == record.from
+            && p.record
+                .workings
+                .iter()
+                .any(|w| record.workings.iter().any(|x| x.employee == w.employee))
+    });
+    Ok(other.map(|p| ledgerly_core::Unsupported {
+        what: "Payroll voucher".to_owned(),
+        reason: format!(
+            "{} for {} {} is already processed for one of its employees in voucher {}",
+            record.process.label(),
+            record.from.month(),
+            record.from.year(),
+            p.number.as_deref().unwrap_or("(unnumbered)")
+        ),
+    }))
+}
+
 /// Why a value typed for the voucher would not be used, naming the employee and the pay head;
 /// `None` when every one is.
 fn unused_value(

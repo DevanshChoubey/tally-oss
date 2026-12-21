@@ -34,7 +34,7 @@ use ledgerly_api::payroll::vouchers::PayrollFill;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::TdsLedgerRole;
 use ledgerly_api::{Api, ApiError, Command};
-use ledgerly_core::{Clock, DrCr, Outcome, VoucherId};
+use ledgerly_core::{Clock, DrCr, Outcome, Paise, VoucherId};
 use s26_payroll_fixture::*;
 use time::macros::{date, datetime};
 
@@ -413,4 +413,85 @@ fn what_the_file_cannot_settle_is_refused() {
             .count(),
         2
     );
+}
+
+/// Round s110. Provenance: `derived` from the published format: CD fields 15 and 17 hold a BSR
+/// code of 7 digits and a challan number of 5, and a challan's amounts are whole rupees.
+#[test]
+fn a_salary_challan_that_no_counterfoil_shows_is_refused() {
+    let (_dir, mut api) = paid_books();
+    let mut wrong = Vec::new();
+    for (bsr, number, interest) in [
+        ("051030", "00417", rs(0)),
+        ("0510308", "417", rs(0)),
+        ("0510308", "004170", rs(0)),
+        ("0510308", "00417", Paise::new(50)),
+    ] {
+        let mut c = counterfoil();
+        c.bsr_code = bsr.to_owned();
+        c.challan_number = number.to_owned();
+        c.interest = interest;
+        wrong.push(c);
+    }
+    for c in wrong {
+        refusal(api.set_salary_challan(VoucherId(9301), &c));
+    }
+    assert_eq!(
+        value(api.salary_tax_payments())[0]
+            .challan
+            .challan_number
+            .as_deref(),
+        Some("00417")
+    );
+}
+
+/// Round s110. Provenance: `derived`: the tax of May is deducted on 31 May, so a deposit for April
+/// and May is not dated 30 May.
+#[test]
+fn salary_tax_is_not_paid_before_it_is_deducted() {
+    let (_dir, mut api) = form_138_books();
+    salary_month(&mut api, 2026, 4, date!(2026 - 04 - 30), 9101);
+    salary_month(&mut api, 2026, 5, date!(2026 - 05 - 31), 9102);
+    let why = refusal(api.salary_tax_payment_draft(
+        date!(2026 - 04 - 01),
+        date!(2026 - 05 - 31),
+        &by_neft(BANK),
+        date!(2026 - 05 - 30),
+        VoucherId(9301),
+    ));
+    assert!(why.contains("2026-05-31"), "{why}");
+}
+
+/// Round s110: April's salary cancelled while its tax is paid would leave the payment covering a
+/// deduction that is gone, and April posted again would show the tax as unpaid.
+#[test]
+fn a_salary_whose_tax_is_paid_is_not_cancelled_before_the_payment() {
+    let (_dir, mut api) = paid_books();
+    let why = refusal(api.execute(Command::CancelVoucher(VoucherId(9101))));
+    assert!(why.contains("salary tax payment"), "{why}");
+    refusal(api.execute(Command::DeleteVoucher(VoucherId(9101))));
+    value(api.execute(Command::CancelVoucher(VoucherId(9301))));
+    value(api.execute(Command::CancelVoucher(VoucherId(9101))));
+}
+
+/// Round s110: two drafts of one month, both worked before either is posted: the second is
+/// refused when it is posted.
+#[test]
+fn one_month_drafted_twice_is_posted_once() {
+    let (_dir, mut api) = form_138_books();
+    let fill = |id| PayrollFill {
+        process: Process::Salary,
+        from: date!(2026 - 04 - 01),
+        to: date!(2026 - 04 - 30),
+        group: None,
+        ledger: SALARY_PAYABLE,
+        date: date!(2026 - 04 - 30),
+        id: VoucherId(id),
+        user_values: BTreeMap::new(),
+    };
+    let one = value(api.payroll_draft(&fill(9101)));
+    let two = value(api.payroll_draft(&fill(9102)));
+    value(api.execute(Command::PostVoucher(one.voucher)));
+    let why = refusal(api.execute(Command::PostVoucher(two.voucher)));
+    assert!(why.contains("already processed"), "{why}");
 }
