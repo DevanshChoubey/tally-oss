@@ -339,6 +339,8 @@ fn an_untouched_alter_of_an_employee_with_every_field_keeps_every_field() {
             eps_number: "EPS0002".to_owned(),
             joined: Some(date!(2026 - 04 - 01)),
             relieved: Some(date!(2026 - 10 - 31)),
+            eps_joined: Some(date!(2026 - 10 - 01)),
+            outside_eps_confirmed: true,
         },
         esi: EsiDetails {
             esi_number: "3100456702".to_owned(),
