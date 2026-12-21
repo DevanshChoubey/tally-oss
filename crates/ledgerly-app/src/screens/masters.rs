@@ -51,6 +51,7 @@ mod check;
 mod command;
 mod draft;
 pub(crate) mod form_ui;
+mod item_gst;
 mod list;
 mod look;
 pub mod stock;
@@ -99,6 +100,7 @@ pub use draft::{
     VoucherTypeDraft, creation_allowed, parse_rupees,
 };
 pub use form_ui::{address_id, line_ids, set_closing_allowed, set_more_details};
+pub use item_gst::ItemGstRow;
 pub use list::{MasterRow, list_rows, snapshot_of};
 pub use look::filter_id;
 
