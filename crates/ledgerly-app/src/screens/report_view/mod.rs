@@ -1102,7 +1102,9 @@ impl ReportViewScreen {
             .selected
             .checked_sub(1)
             .and_then(|i| months.get(i))
-            .ok_or_else(|| Notice::Error("This row is not a month of the summary.".to_owned()))?;
+            .ok_or_else(|| {
+                Notice::Error(crate::i18n::lit("This row is not a month of the summary."))
+            })?;
         Ok(ReportParams {
             period: *month,
             as_of: month.to(),

@@ -399,7 +399,7 @@ fn draw_foot(ui: &mut Ui, report: &ViewReport, balance: &VerticalBalance) {
     let notes = report
         .notes
         .iter()
-        .map(|line| crate::ui::format::dates_in_text(line));
+        .map(|line| crate::ui::format::dates_in_text(&note_words(line)));
     if is_short(ui) {
         ui.horizontal(|ui| {
             draw_sides_badge(ui, balance);
@@ -414,6 +414,18 @@ fn draw_foot(ui: &mut Ui, report: &ViewReport, balance: &VerticalBalance) {
     draw_sides_badge(ui, balance);
     for line in notes {
         ui.label(note_text(ui, &line));
+    }
+}
+
+/// A note in the screen's language when the catalogue knows it, as the footer of the other reports
+/// does; the note of the scenario and the date by its own words.
+fn note_words(line: &str) -> String {
+    match line
+        .strip_prefix("Scenario: Actual. Balances as of ")
+        .and_then(|rest| rest.strip_suffix('.'))
+    {
+        Some(date) => crate::i18n::tf("s110.say.actual_as_of", &[("date", date)]),
+        None => crate::i18n::lit(line),
     }
 }
 
@@ -521,7 +533,7 @@ fn paint_heading(ui: &Ui, rect: Rect, section: Section) {
         ui,
         label_rect(text_rect),
         1.0,
-        section.heading(),
+        &crate::i18n::lit(section.heading()),
         font.clone(),
         t.text_3,
         CellPlace::Left(table::CELL_PAD_X),

@@ -560,7 +560,10 @@ impl BomScreen {
         let (item, bom) = match self.draft.build() {
             Ok(b) => b,
             Err(why) => {
-                self.notice = Some(BomNotice::Failed(format!("Not saved: {why}")));
+                self.notice = Some(BomNotice::Failed(crate::i18n::tf(
+                    "s110.say.not_saved",
+                    &[("reason", &why)],
+                )));
                 return;
             }
         };
@@ -578,7 +581,10 @@ impl BomScreen {
         match self.save.poll() {
             Some(Done::Ready(Ok(saved))) => self.notice = Some(BomNotice::Saved(saved)),
             Some(Done::Ready(Err(why))) => {
-                self.notice = Some(BomNotice::Failed(format!("Not saved: {why}")));
+                self.notice = Some(BomNotice::Failed(crate::i18n::tf(
+                    "s110.say.not_saved",
+                    &[("reason", &why)],
+                )));
             }
             Some(Done::Lost) => {
                 self.notice = Some(BomNotice::Failed(

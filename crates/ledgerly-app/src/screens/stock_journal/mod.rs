@@ -425,7 +425,10 @@ impl StockJournalScreen {
                                 Some(Worked::Made(_) | Worked::Waiting) | None => None,
                             });
                     if let Some(why) = refused {
-                        self.notice = Some(JournalNotice::Error(format!("Not saved: {why}")));
+                        self.notice = Some(JournalNotice::Error(crate::i18n::tf(
+                            "s110.say.not_saved",
+                            &[("reason", &why)],
+                        )));
                         return;
                     }
                     self.mfg_outbox = Some(inputs);
@@ -439,7 +442,12 @@ impl StockJournalScreen {
                             .to_owned(),
                     ));
                 }
-                Err(e) => self.notice = Some(JournalNotice::Error(format!("Not saved: {e}"))),
+                Err(e) => {
+                    self.notice = Some(JournalNotice::Error(crate::i18n::tf(
+                        "s110.say.not_saved",
+                        &[("reason", &e)],
+                    )));
+                }
             }
             return;
         }
@@ -562,7 +570,9 @@ impl StockJournalScreen {
                 self.draft = JournalDraft::new(self.draft.type_id, self.draft.date_text.clone());
                 self.extras.forget_number();
                 self.number.clear();
-                self.notice = Some(JournalNotice::Info("Saved. Next stock journal.".to_owned()));
+                self.notice = Some(JournalNotice::Info(crate::i18n::lit(
+                    "Saved. Next stock journal.",
+                )));
                 if let Some(m) = self.mfg.as_mut() {
                     *m = MfgState::default();
                     m.draft.keep_tail();
@@ -580,7 +590,10 @@ impl StockJournalScreen {
             CommandReply::Failed(reason) => {
                 // The number may be taken: the screen asks for the next one again.
                 self.extras.forget_number();
-                self.notice = Some(JournalNotice::Error(format!("Not saved: {reason}")));
+                self.notice = Some(JournalNotice::Error(crate::i18n::tf(
+                    "s110.say.not_saved",
+                    &[("reason", &reason)],
+                )));
             }
         }
     }

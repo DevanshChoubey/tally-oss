@@ -95,7 +95,7 @@ impl VoucherEntryScreen {
         self.advance_card = super::advance_card::AdvanceCard::default();
         self.advance_tds_card = super::advance_tds_card::AdvanceTdsCard::default();
         self.extras.forget_number();
-        self.notice = Some(Notice::Info("Saved. Next voucher.".to_owned()));
+        self.notice = Some(Notice::Info(crate::i18n::lit("Saved. Next voucher.")));
         self.go(Field::Ledger(0));
     }
 
@@ -178,7 +178,7 @@ fn unbalanced_text(debit: Paise, credit: Paise) -> String {
                 "Debit and credit differ by {amount}. Enter {amount} more on the {side} side to save."
             )
         }
-        Ok(None) => "Debit and credit are equal.".to_owned(),
+        Ok(None) => crate::i18n::lit("Debit and credit are equal."),
         Err(e) => format!("Debit and credit cannot be compared: {e}"),
     }
 }

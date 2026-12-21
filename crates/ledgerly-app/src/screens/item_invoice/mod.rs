@@ -1538,7 +1538,9 @@ impl ItemInvoiceScreen {
                 return Err(format!("The tax engine failed: {m}"));
             }
             None => {
-                return Err("Tax has not been computed for this invoice yet.".to_owned());
+                return Err(crate::i18n::lit(
+                    "Tax has not been computed for this invoice yet.",
+                ));
             }
         };
         let computed = with_engine_lines(voucher, block);
@@ -1568,7 +1570,7 @@ impl ItemInvoiceScreen {
                     Err(e) => return self.fail(e.to_string()),
                 };
                 self.outbox = Some(voucher);
-                self.notice = Some(Notice::Info("Saving...".to_owned()));
+                self.notice = Some(Notice::Info(crate::i18n::lit("Saving...")));
             }
             Err(message) => self.fail_or_offer(masters, message),
         }
@@ -1671,7 +1673,7 @@ impl ItemInvoiceScreen {
         self.focus_pending = true;
         self.pick_index = 0;
         self.confirming_save = false;
-        self.notice = Some(Notice::Info("Saved.".to_owned()));
+        self.notice = Some(Notice::Info(crate::i18n::lit("Saved.")));
     }
 
     /// Whether the discount and typed-amount columns show: Alt+D turned them on, or a line has a
@@ -1697,9 +1699,9 @@ impl ItemInvoiceScreen {
             self.focus_pending = true;
         }
         self.notice = Some(Notice::Info(if self.discount_columns() {
-            "Discount and typed amount columns shown.".to_owned()
+            crate::i18n::lit("Discount and typed amount columns shown.")
         } else {
-            "Discount and typed amount columns hidden.".to_owned()
+            crate::i18n::lit("Discount and typed amount columns hidden.")
         }));
     }
 

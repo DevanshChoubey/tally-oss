@@ -446,7 +446,9 @@ impl StockNoteScreen {
                     Some(a) => stock_alter::merged(&a.stored, &v),
                     None => v,
                 });
-                self.notice = Some(NoteNotice::Info("Checking with the engine...".to_owned()));
+                self.notice = Some(NoteNotice::Info(crate::i18n::lit(
+                    "Checking with the engine...",
+                )));
             }
             Err(e) => self.notice = Some(NoteNotice::Error(e.to_string())),
         }
@@ -559,7 +561,10 @@ impl StockNoteScreen {
             CommandReply::Failed(reason) => {
                 // The number may be taken: the screen asks for the next one again.
                 self.extras.forget_number();
-                self.notice = Some(NoteNotice::Error(format!("Not saved: {reason}")));
+                self.notice = Some(NoteNotice::Error(crate::i18n::tf(
+                    "s110.say.not_saved",
+                    &[("reason", &reason)],
+                )));
             }
         }
     }

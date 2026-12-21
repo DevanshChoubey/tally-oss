@@ -2478,7 +2478,7 @@ impl ItemInvoiceScreen {
                     if let GstStatus::Computed(block) = self.gst_status(masters)
                         && let Some((lead, bold, rest)) = self.place_note(masters, block)
                     {
-                        info_note(left, &lead, bold, &rest);
+                        info_note(left, &lead, &tr.lit(bold), &rest);
                     }
                     self.balance_line(left, masters);
                 }
@@ -3621,37 +3621,28 @@ pub fn place_note_parts(
     supplier: Option<StateCode>,
     pack_version: &str,
 ) -> Option<(String, &'static str, String)> {
-    let rates = format!(" Rates come from the item masters and rule pack {pack_version}.");
+    let rates = crate::i18n::tf("s110.place.rates", &[("pack", pack_version)]);
+    let say = |key: &str, other: StateCode| {
+        crate::i18n::tf(
+            key,
+            &[
+                ("place", place.name()),
+                ("place_code", &place.get().to_string()),
+                ("state", other.name()),
+                ("state_code", &other.get().to_string()),
+            ],
+        )
+    };
     let (inter, intra) = match kind {
         InvoiceKind::Sales | InvoiceKind::CreditNote => (
-            format!(
-                "Place of supply {} ({}), you are in {} ({}). ",
-                place.name(),
-                place.get(),
-                home.name(),
-                home.get()
-            ),
-            format!(
-                "Place of supply and your state are both {} ({}). ",
-                place.name(),
-                place.get()
-            ),
+            say("s110.place.sale_inter", home),
+            say("s110.place.sale_intra", home),
         ),
         InvoiceKind::Purchase | InvoiceKind::DebitNote => {
             let supplier = supplier?;
             (
-                format!(
-                    "Supplier in {} ({}), place of supply {} ({}). ",
-                    supplier.name(),
-                    supplier.get(),
-                    place.name(),
-                    place.get()
-                ),
-                format!(
-                    "Supplier and place of supply are both {} ({}). ",
-                    place.name(),
-                    place.get()
-                ),
+                say("s110.place.purchase_inter", supplier),
+                say("s110.place.purchase_intra", supplier),
             )
         }
     };

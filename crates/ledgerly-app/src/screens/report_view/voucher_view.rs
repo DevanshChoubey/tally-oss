@@ -229,7 +229,7 @@ pub fn audit_lines(detail: &VoucherDetail) -> Vec<String> {
     };
     let Some(audit) = &detail.audit else {
         return vec![
-            "The audit log holds no record of who entered this voucher.".to_owned(),
+            crate::i18n::lit("The audit log holds no record of who entered this voucher."),
             lock.to_owned(),
         ];
     };
@@ -1187,7 +1187,7 @@ impl VoucherViewScreen {
                 }
                 Some(handle) => {
                     let id = self.id;
-                    let title = format!("Voucher {}", id.0);
+                    let title = self.page_title(&crate::i18n::current());
                     self.print.start(handle, &title, move |api, setup| {
                         api.print_voucher_document_with(id, setup)
                     });

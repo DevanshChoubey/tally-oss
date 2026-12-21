@@ -142,3 +142,29 @@ fn words_left_in_english_are_hindi() {
     i18n::set_current(&i18n::Tr::default());
     assert_eq!(said, "नाम खाली है; कृपया भरें");
 }
+
+#[test]
+fn an_invoice_has_one_word_in_hindi() {
+    // provenance: derived. The head of `assets/i18n/hi.toml` settles बीजक; the same thing must not
+    // be इनवॉइस on the next screen.
+    let hi = include_str!("../assets/i18n/hi.toml");
+    let other: Vec<&str> = hi
+        .lines()
+        .filter(|line| !line.starts_with('#') && line.contains("इनवॉइस"))
+        .collect();
+    assert!(other.is_empty(), "{other:?}");
+}
+
+#[test]
+fn the_place_of_supply_note_is_in_hindi() {
+    // provenance: derived. The place of supply note of a sale within Maharashtra, in Hindi.
+    use ledgerly_app::screens::item_invoice::{InvoiceKind, place_note_parts};
+    let mh = ledgerly_core::StateCode::new(27).unwrap();
+    let hi = Catalog::builtin().unwrap().tr("hi");
+    i18n::set_current(&hi);
+    let parts = place_note_parts(InvoiceKind::Sales, &["CGST", "SGST"], mh, mh, None, "p");
+    i18n::set_current(&i18n::Tr::default());
+    let (lead, bold, _rest) = parts.unwrap();
+    assert_eq!(lead, "आपूर्ति का स्थान और आपका राज्य दोनों Maharashtra (27) हैं। ");
+    assert_eq!(hi.lit(bold), "कर CGST और SGST में बँटता है।");
+}
