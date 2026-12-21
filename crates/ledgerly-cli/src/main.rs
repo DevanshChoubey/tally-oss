@@ -20,6 +20,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gstr1_filing;
 mod paid_from;
 mod payroll;
 mod rcm;
@@ -210,6 +211,13 @@ enum Cmd {
         #[command(subcommand)]
         what: rcm::RcmCmd,
     },
+    /// The record that a GSTR-1 was filed, with its documents and rows as filed: list, record and
+    /// withdraw. The amendment tables of later returns are worked out from it.
+    Gstr1Filed {
+        /// What to do.
+        #[command(subcommand)]
+        what: gstr1_filing::FiledCmd,
+    },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
     /// their challans, outstandings, the quarterly return data and its statement file.
     Tds {
@@ -331,6 +339,10 @@ struct CheckFileArgs {
 enum ExportCmd {
     /// GSTR-1 for one period, as JSON.
     Gstr1(Gstr1Args),
+    /// The amendment tables of a GSTR-1 (9A, 9C, 10 and 11(II)), as tab-separated text: what the
+    /// books now differ by from the earlier returns recorded with `gstr1-filed record`. Not a
+    /// filing format.
+    Gstr1Amendments(gstr1_filing::AmendmentsArgs),
     /// The GSTR-3B working for one period (tables 3.1, 3.2, 4 and 5), as
     /// tab-separated text: table, column, amount in rupees. Not a filing format.
     Gstr3b(Gstr1Args),
@@ -542,6 +554,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             let _span = tracing::info_span!("command", name = "export").entered();
             match what {
                 ExportCmd::Gstr1(args) => export_gstr1(args),
+                ExportCmd::Gstr1Amendments(args) => gstr1_filing::export(args),
                 ExportCmd::Gstr3b(args) => export_gstr3b(args),
                 ExportCmd::Cmp08(args) => export_cmp08(args),
                 ExportCmd::Rule42(args) => rule42::run(args),
@@ -570,6 +583,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Rcm { what } => {
             let _span = tracing::info_span!("command", name = "rcm").entered();
             rcm::run(what)
+        }
+        Cmd::Gstr1Filed { what } => {
+            let _span = tracing::info_span!("command", name = "gstr1-filed").entered();
+            gstr1_filing::run(what)
         }
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();

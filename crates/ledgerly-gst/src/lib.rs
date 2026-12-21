@@ -9,6 +9,7 @@ pub mod compute;
 pub mod einvoice_scope;
 mod error;
 pub mod gstr1;
+pub mod gstr1_amend;
 pub mod gstr1a;
 pub mod gstr3b;
 pub mod gstr9;

@@ -44,6 +44,7 @@ mod forex;
 mod group_company;
 mod gst;
 mod gst_filing;
+mod gstr1_filed;
 mod gstr1_sections;
 mod gstr1_table13;
 mod gstr3b_answers;
@@ -169,6 +170,7 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr1::{EcoIssue, EcoRow, EcoTables};
+pub use ledgerly_gst::gstr1_amend::{AmendmentIssue, AmendmentTables, Amendments, FiledGstr1};
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
 pub use ledgerly_gst::itc_adjustment::{
     AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,
@@ -228,6 +230,7 @@ pub use gst::{
     HsnGap, HsnSplit, InterIntra, InterStateRecipient, InterStateSupply, InwardExemptSupplies,
     InwardReverseCharge, ItcReverseCharge, ItcTable4, RulePack,
 };
+pub use gstr1_filed::gstr1_amendments_text;
 pub use gstr1_sections::{Gstr1Section, TaxableAgreement};
 pub use gstr3b_answers::Gstr3bPaymentAnswers;
 pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
