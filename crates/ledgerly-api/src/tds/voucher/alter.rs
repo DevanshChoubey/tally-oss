@@ -283,9 +283,9 @@ pub(crate) fn caught_up_guard(cmd: &Command, books: &Books) -> Option<Unsupporte
     })
 }
 
-/// Why `stored` cannot be altered because a stat payment's challan covers its tax, or a challan
+/// Why `stored` cannot be altered, or cancelled by an import, because a stat payment's challan covers its tax, or a challan
 /// cannot be read; `None` when no payment covers it.
-fn paid_by(books: &Books, stored: &Voucher) -> Option<String> {
+pub(crate) fn paid_by(books: &Books, stored: &Voucher) -> Option<String> {
     let mut paid = Vec::new();
     for v in books.vouchers.values().filter(|v| counts(v)) {
         match stored_challan(v) {

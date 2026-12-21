@@ -57,6 +57,8 @@ mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+#[cfg(test)]
+mod import_cancel_tests;
 mod import_watch;
 mod insert_voucher;
 mod invoice_forex;

@@ -201,8 +201,15 @@ pub(crate) fn keep(
             ledger_name(masters, line.ledger)
         ));
     }
-    // A cancelled voucher has no amounts, so nothing on its lines is left to keep.
+    // A cancelled voucher has no amounts, so nothing on its lines is left to keep. The rest stays
+    // with it, its working too, as when it is cancelled here.
     if after.status == VoucherStatus::Cancelled {
+        if before.status != VoucherStatus::Cancelled {
+            after.ledger_lines = Vec::new().into();
+            after.inventory_lines = Vec::new().into();
+        }
+        copy_workings(before, after);
+        after.rare.shrink();
         return Ok(Vec::new());
     }
     let notes = keep_lines(masters, before, after)?;
@@ -402,13 +409,8 @@ fn keep_forex(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
 /// The workings kept with the voucher: of TDS and TCS, of pay, of an input credit adjustment, of a
 /// challan.
 fn keep_workings(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
-    let held: Vec<(&String, &String)> = before
-        .rare
-        .extra
-        .iter()
-        .filter(|(key, _)| is_working(key) && !after.rare.extra.contains_key(*key))
-        .collect();
-    let Some((first, _)) = held.first() else {
+    let lacks = |key: &&String| is_working(key) && !after.rare.extra.contains_key(*key);
+    let Some(first) = before.rare.extra.keys().find(lacks) else {
         return Ok(());
     };
     if before.date != after.date
@@ -421,10 +423,17 @@ fn keep_workings(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
              export changes its date, type, party or amounts. Alter or delete it here first"
         ));
     }
-    for (key, value) in held {
-        after.rare.extra.insert(key.clone(), value.clone());
-    }
+    copy_workings(before, after);
     Ok(())
+}
+
+/// Gives `after` each working of `before` that it lacks.
+fn copy_workings(before: &Voucher, after: &mut Voucher) {
+    for (key, value) in before.rare.extra.iter().filter(|(k, _)| is_working(k)) {
+        if !after.rare.extra.contains_key(key) {
+            after.rare.extra.insert(key.clone(), value.clone());
+        }
+    }
 }
 
 #[cfg(test)]
