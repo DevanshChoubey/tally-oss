@@ -722,8 +722,9 @@ impl Api {
 
     /// Why a pull again cannot be written: it alters a voucher in a way the voucher screen refuses
     /// ([`Api::voucher_guards`]), such as making an invoice with an active IRN another kind of
-    /// document (round s110). The whole pull is one change, so one such voucher refuses it, as one
-    /// in a locked period does.
+    /// document, or a ledger in a way its screen does: an opening balance that its opening bills no
+    /// longer add up to (round s110). The whole pull is one change, so one such object refuses it,
+    /// as a voucher in a locked period does.
     fn pull_refusal(
         &self,
         events: &[Event],
@@ -733,6 +734,17 @@ impl Api {
         let mut books = base.clone();
         books.masters = books_after(base, events).masters;
         for event in events {
+            if let Event::MasterAltered {
+                after: MasterSnapshot::Ledger(l),
+                ..
+            } = event
+                && let Err(e) = ledgerly_engine::opening_bills::check_ledger_opening(l, base)
+            {
+                return Ok(Some(Unsupported {
+                    what: format!("Pull again: ledger '{}'", l.name),
+                    reason: format!("{e}. Nothing was imported."),
+                }));
+            }
             let Event::VoucherAltered { after, .. } = event else {
                 continue;
             };

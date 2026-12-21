@@ -19,16 +19,16 @@ use std::fmt::Debug;
 use std::path::Path;
 
 use ledgerly_api::{
-    Api, ApiError, BackupSettings, Command, FileImportSummary, ImportSummary, MasterBehaviour,
-    VoucherBehaviour, XmlImport,
+    Api, ApiError, BackupSettings, Command, CurrencyCommand, FileImportSummary, ImportSummary,
+    MasterBehaviour, VoucherBehaviour, XmlImport,
 };
 use ledgerly_core::{
-    CancelToken, Clock, CompanyId, Date, Gstin, Outcome, Paise, Pan, StateCode,
+    CancelToken, Clock, CompanyId, Date, Gstin, Outcome, Paise, Pan, SignedAmount, StateCode,
     gstin_check_character,
 };
 use ledgerly_model::{
     Address, BankAllocation, Company, EntityKind, Features, InstrumentKind, NegativeStockPolicy,
-    RegistrationType, Voucher, VoucherStatus,
+    OpeningBill, RegistrationType, Voucher, VoucherStatus,
 };
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use time::OffsetDateTime;
@@ -473,4 +473,55 @@ fn every_pull_again_backs_up_into_the_stored_folder() {
         assert_eq!(backup.parent(), Some(folder.as_path()));
         assert!(backup.is_file());
     }
+}
+
+// derived: the buyer owed 100 when the books began, one old invoice of 100. An export that now says
+// 150 leaves 50 that no bill explains; the ledger screen refuses that change, and so does the pull.
+// The same 100 again is no change.
+#[test]
+fn a_pull_again_does_not_part_an_opening_balance_from_its_bills() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = empty(dir.path());
+    let token = CancelToken::new();
+    let export = |opening: &str| {
+        let mut export = Fake::holding(&[RECEIPT]);
+        export.ledgers = ledgers().replacen(
+            "<ISBILLWISEON>No</ISBILLWISEON><OPENINGBALANCE>0<",
+            &format!("<ISBILLWISEON>Yes</ISBILLWISEON><OPENINGBALANCE>-{opening}<"),
+            1,
+        );
+        export
+    };
+    let _ = ok(api.import_tally_with(&export("100.00"), "Test Traders", &token));
+    let buyer = ok(api.books())
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Old Buyer")
+        .unwrap()
+        .id;
+    let bill = OpeningBill {
+        name: "OLD-1".to_owned(),
+        date: date!(2026 - 03 - 01),
+        due_date: None,
+        amount: SignedAmount::dr(Paise::new(10_000)),
+        forex: None,
+    };
+    ok(
+        api.execute(Command::Currency(CurrencyCommand::SetOpeningBills {
+            ledger: buyer,
+            bills: vec![bill],
+        })),
+    );
+    let same = ok(api.repull_tally_with(&export("100.00"), "Test Traders", &token));
+    assert_eq!(same.events, 0, "{same:?}");
+    match api.repull_tally_with(&export("150.00"), "Test Traders", &token) {
+        Ok(Outcome::Unsupported(u)) => {
+            assert!(u.what.contains("Old Buyer"), "{u:?}");
+            assert!(u.reason.contains("opening bills"), "{u:?}");
+        }
+        other => panic!("expected the pull to be refused, got {other:?}"),
+    }
+    let held = ok(api.books()).masters.ledgers[&buyer].opening;
+    assert_eq!(held, SignedAmount::dr(Paise::new(10_000)));
 }
