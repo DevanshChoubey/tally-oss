@@ -476,7 +476,7 @@ impl GroupReportScreen {
         act
     }
 
-    fn draw_auto_list(&self, ui: &mut egui::Ui, cursor: usize) {
+    fn draw_auto_list(ui: &mut egui::Ui, cursor: usize) {
         let t = tokens(ui);
         ui.label(
             RichText::new(lit("Auto Column"))
@@ -578,7 +578,7 @@ impl GroupReportScreen {
             ui.add_space(8.0);
         }
         if let Some(cursor) = self.auto {
-            self.draw_auto_list(ui, cursor);
+            Self::draw_auto_list(ui, cursor);
         }
         if self.job.is_some() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
