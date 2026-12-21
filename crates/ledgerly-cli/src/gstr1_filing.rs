@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_core::{Gstin, Outcome, Period, Unsupported};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date, write_atomic};
@@ -234,6 +235,7 @@ pub(crate) fn export(args: &AmendmentsArgs) -> anyhow::Result<ExitCode> {
     let (gstin, period) = (args.company.gstin()?, args.period.parse()?);
     let on = parse_date("--on", &args.on)?;
     let api = open_company(&args.company.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     match api
         .gstr1_amendments(&gstin, period, on)
         .context("the amendment working failed")?

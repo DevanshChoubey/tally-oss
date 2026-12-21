@@ -12,6 +12,7 @@ use std::str::FromStr;
 
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{
@@ -2022,6 +2023,7 @@ fn print_outstandings(o: &Outstandings) {
 fn outstandings(a: &OutstandingsArgs) -> anyhow::Result<ExitCode> {
     let on = parse_date("--on", &a.on)?;
     let api = open_company(&a.file)?;
+    api.allow_report(ReportFacility::TdsReports, Action::Print)?;
     let o = take!(api.tds_outstandings(a.tax.kind(), on)?);
     print_outstandings(&o);
     Ok(ExitCode::SUCCESS)
@@ -2093,6 +2095,7 @@ fn print_return(r: &ReturnData) {
 
 fn quarterly_return(a: &ReturnArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
+    api.allow_report(ReportFacility::TdsReports, Action::Print)?;
     let r = match (a.non_resident, a.tax.kind()) {
         (false, tax) => take!(api.quarterly_return(tax, a.year, a.quarter)?),
         (true, TaxKind::Tds) => take!(api.non_resident_return(a.year, a.quarter)?),
