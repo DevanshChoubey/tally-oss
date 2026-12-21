@@ -14,7 +14,8 @@
 //!
 //! `PARTYGSTIN`, the buyer's GSTIN on the voucher itself, is the party ledger's own, or, on a sale
 //! taken in Cash, the reason GSTR-1 holds the sale back until its party is the buyer's ledger
-//! (`ledgerly_model::cash_buyer`). Either way the invoice must open, and the tag is kept.
+//! (`ledgerly_model::cash_buyer`). Where it differs from a customer's ledger, the return names the
+//! voucher to check. In each case the invoice must open, and the tag is kept.
 //!
 //! `ISCANCELLED`, `ISOPTIONAL` and `ISPOSTDATED` are the flags the import asks for and reads into
 //! the voucher's status. `VOUCHERNUMBER` is kept by the import for a type that numbers its own

@@ -220,6 +220,12 @@ fn head_fields(
             &label("payroll.head.field.taxable"),
             clicked,
         );
+        p.pick(
+            ui,
+            HeadPick::NpsSalary,
+            &label("payroll.head.field.nps_salary"),
+            clicked,
+        );
     }
 }
 

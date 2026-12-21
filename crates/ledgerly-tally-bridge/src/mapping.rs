@@ -69,7 +69,7 @@ use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, GroupId, LedgerId, MoneyError,
     Paise, SignedAmount, StockGroupId, StockItemId, TallyRef, UnitId, VoucherId, VoucherTypeId,
 };
-use ledgerly_model::cash_buyer::registered_buyer_note;
+use ledgerly_model::cash_buyer::kept_gstin_note;
 use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::shared_rows::SharedMap;
@@ -360,6 +360,8 @@ struct Reuse {
     highest: BTreeMap<&'static str, u64>,
     /// The units that already have a GST unit code here.
     coded_units: BTreeSet<UnitId>,
+    /// The ledgers that already have bank details here.
+    banked: BTreeSet<LedgerId>,
 }
 
 impl Reuse {
@@ -398,6 +400,7 @@ impl Reuse {
         Reuse {
             by_guid,
             coded_units: coded_units(base),
+            banked: banked_ledgers(base),
             cost_categories: base
                 .cost_categories
                 .values()
@@ -460,6 +463,12 @@ impl Reuse {
 fn default_types(m: &Masters) -> BTreeMap<String, (VoucherTypeId, BaseVoucherKind)> {
     let untagged = m.voucher_types.values().filter(|t| t.tally.is_none());
     untagged.map(|t| (t.name.clone(), (t.id, t.base))).collect()
+}
+
+/// The ledgers of `m` that have bank details.
+fn banked_ledgers(m: &Masters) -> BTreeSet<LedgerId> {
+    let banked = m.ledgers.values().filter(|l| l.bank.is_some());
+    banked.map(|l| l.id).collect()
 }
 
 /// The units of `m` that have a GST unit code.
@@ -873,6 +882,11 @@ impl State {
             .chain(tax_read.notes)
         {
             self.warn(&object, note);
+        }
+        // A pull again keeps the bank details entered here.
+        if !self.reuse.banked.contains(&id) {
+            let note = crate::file_import::no_bank_details_note(&self.masters, group);
+            self.warn_all(&object, note.into_iter().collect());
         }
         let ledger = Ledger {
             ineligible_itc: None,
@@ -1409,7 +1423,7 @@ impl State {
             NoteSide::Customer => voucher.rare.customer_debit_note = true,
             NoteSide::Unsure(note) => self.warn(label, note),
         }
-        if let Some(note) = registered_buyer_note(&self.masters, base, &voucher) {
+        if let Some(note) = kept_gstin_note(&self.masters, base, &voucher) {
             self.warn(label, note);
         }
         self.vouchers.insert(voucher.id, voucher.clone());

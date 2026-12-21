@@ -55,6 +55,8 @@ struct GstAnswer {
     gstr1: Result<Outcome<Gstr1Return>, String>,
     /// The vouchers of the GSTR-1 by type, number and date.
     names: BTreeMap<VoucherId, String>,
+    /// The vouchers in the GSTR-1 to check before filing, one line each.
+    check_lines: Vec<String>,
     hsn_split: Result<Outcome<HsnSplit>, String>,
     gstr3b: Result<Outcome<Gstr3bWorking>, String>,
     payment: Result<Outcome<Gstr3bPayment>, String>,
@@ -122,15 +124,21 @@ fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
         Ok(ledgerly_api::GstFiling::Monthly) | Err(_) => asked,
     };
     let gstr1 = api.gstr1(gstin, period).map_err(|e| e.to_string());
-    let names = match &gstr1 {
-        Ok(Outcome::Value(ret)) => api.gstr1_voucher_names(ret).unwrap_or_default(),
-        Ok(Outcome::Unsupported(_)) | Err(_) => BTreeMap::new(),
+    let (names, check_lines) = match &gstr1 {
+        Ok(Outcome::Value(ret)) => (
+            api.gstr1_voucher_names(ret).unwrap_or_default(),
+            // A failure to name them must not hide that there is something to check.
+            api.gstr1_check_lines(ret)
+                .unwrap_or_else(|_| ret.to_check.iter().map(|(_, why)| why.clone()).collect()),
+        ),
+        Ok(Outcome::Unsupported(_)) | Err(_) => (BTreeMap::new(), Vec::new()),
     };
     GstAnswer {
         period,
         filing,
         gstr1,
         names,
+        check_lines,
         hsn_split: api
             .gstr1_hsn_split(gstin, period)
             .map_err(|e| e.to_string()),
@@ -544,11 +552,20 @@ impl GstScreen {
                 let items = ret
                     .buckets
                     .iter()
-                    .map(|b| exception_item(b, &answer.names))
+                    .map(|b| {
+                        let mut item = exception_item(b, &answer.names);
+                        if let Some((_, why)) = ret.to_check.iter().find(|(id, _)| *id == b.voucher)
+                        {
+                            item.detail = check_line(why);
+                        }
+                        item
+                    })
                     .collect();
                 self.set_gstr1(Feed::Loaded(items));
                 self.set_held(held_back(&ret.buckets));
                 self.figures1 = gstr1_figures(&ret);
+                let checks = answer.check_lines.iter().map(|line| check_line(line));
+                self.figures1.notes.splice(0..0, checks);
                 // Table 12 as its B2B and B2C tabs when the engine gives them; an error in the
                 // split leaves the one Table 12 row and says why.
                 let split = match &answer.hsn_split {
@@ -744,6 +761,11 @@ fn held_back(buckets: &[BucketedVoucher]) -> Vec<VoucherId> {
         })
         .map(|b| b.voucher)
         .collect()
+}
+
+/// A line about a voucher that is in the return and should be checked before filing.
+fn check_line(line: &str) -> String {
+    crate::i18n::tf("gst.check_before_filing", &[("line", line)])
 }
 
 /// The screen's item for a voucher bucket the engine decided.
