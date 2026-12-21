@@ -904,7 +904,10 @@ impl InvoiceDraft {
                 // it builds the accounting lines.
                 forex: forex.into(),
                 ecommerce,
-                customer_debit_note: self.customer_debit(),
+                // Not `customer_debit()`: a stored note keeps the fact in a company without GST,
+                // whose sheet does not show it.
+                customer_debit_note: self.kind == InvoiceKind::DebitNote
+                    && self.customer_debit_note,
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),

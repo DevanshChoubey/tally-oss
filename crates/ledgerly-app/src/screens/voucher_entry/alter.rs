@@ -229,8 +229,10 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
         (
             // The input credit adjustment marks (round s93) are kept as saved: the draft edits the
             // date, narration and lines, and the marks stay on the stored voucher.
-            v.rare.extra.keys().any(|k| {
-                k != ledgerly_api::ITC_ADJUSTMENT_KEY
+            // The tags an import keeps that carry no fact (round s110) are kept as saved too.
+            v.rare.extra.iter().any(|(k, value)| {
+                !crate::screens::source_tags::is_harmless(k, value)
+                    && k != ledgerly_api::ITC_ADJUSTMENT_KEY
                     && k != ledgerly_api::ITC_ADJUSTMENT_REASON_KEY
                     && k != ledgerly_api::ADVANCE_KEY
                     && k != ledgerly_api::tds::voucher::ADVANCE_TDS_KEY

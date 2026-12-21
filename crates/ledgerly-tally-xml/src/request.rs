@@ -63,9 +63,11 @@ const STOCK_ITEM_FETCH: &str = "GUID, AlterID, Name, Parent, BaseUnits, OpeningB
 OpeningValue, OpeningRate, BatchAllocations.*, GSTDetails.*, HSNDetails.*, CostingMethod, \
 LanguageName.*";
 /// Unit fields the importer reads (S23), named as the tags of the help's sample unit
-/// (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-27).
+/// (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-27), and its GST unit code (round
+/// s110), "Reporting UQC Details" of
+/// <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21.
 const UNIT_FETCH: &str = "GUID, AlterID, Name, Parent, IsSimpleUnit, OriginalName, \
-DecimalPlaces, BaseUnits, AdditionalUnits, Conversion";
+DecimalPlaces, BaseUnits, AdditionalUnits, Conversion, ReportingUQCDetails.*";
 /// Cost centre fields the importer reads (S23): the category.
 const COST_CENTRE_FETCH: &str = "GUID, AlterID, Name, Parent, Category";
 /// Inline collection name for vouchers.
