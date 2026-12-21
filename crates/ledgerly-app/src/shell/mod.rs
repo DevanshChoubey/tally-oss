@@ -1017,6 +1017,7 @@ impl Shell {
             // A company opening whose tier is not known yet has no tier to show.
             ai_reading: self.ai_reading
                 || (self.app_ctx.opening.is_some() && self.app_ctx.ai_tier.is_none()),
+            group: self.tabs.active_stack().and_then(ScreenStack::top_group),
         }
     }
 
@@ -1081,6 +1082,12 @@ impl Shell {
         let top = self.tabs.active_stack_mut().and_then(ScreenStack::top_mut);
         // While the top screen opens a company file, its own keys do not work (UX review F-28).
         let opening_file = top.as_ref().is_some_and(|screen| screen.opening_company());
+        let on_voucher = !opening_file
+            && self.voucher_question.is_none()
+            && self.app_ctx.api.is_some()
+            && top
+                .as_ref()
+                .is_some_and(|screen| screen.voucher_under_cursor().is_some());
         let keys = if opening_file {
             Vec::new()
         } else if let Some(asked) = self
@@ -1094,7 +1101,8 @@ impl Shell {
         };
         let held = chrome::Held::of(ui.input(|i| i.modifiers));
         let (context, hints) = if let (Some(held), false) = (held, self.palette.is_open()) {
-            (String::new(), chrome::held_hints(&self.keymap, held))
+            let listed = chrome::held_hints(&self.keymap, held, &keys, on_voucher, &self.tr);
+            (String::new(), listed)
         } else if self.palette.is_open() {
             chrome::palette_key_bar(&self.palette.key_hints())
         } else {
@@ -1123,7 +1131,7 @@ impl Shell {
                     &self.app_ctx,
                     navigate::today(),
                     (self.theme, self.theme_choice),
-                    waits,
+                    &waits,
                     &t,
                 ));
             });
@@ -1649,8 +1657,14 @@ fn asked_name(target: &PaletteTarget) -> &str {
     }
 }
 
-/// Whether a widget lies in the screen's area. The clipped rect is used, so a field scrolled out
-/// of view inside the screen still counts as the screen's.
+/// Whether a widget lies in the screen's area. The clipped rect is used; a field scrolled out of
+/// view has none (its clipped rect is inside out), and is the screen's when it stands over or under
+/// the area: the chrome beside it never scrolls out there.
 fn in_area(area: egui::Rect, r: &egui::Response) -> bool {
-    area.expand(1.0).contains_rect(r.interact_rect)
+    let area = area.expand(1.0);
+    if r.interact_rect.is_positive() {
+        area.contains_rect(r.interact_rect)
+    } else {
+        area.x_range().contains(r.rect.center().x)
+    }
 }

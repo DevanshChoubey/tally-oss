@@ -71,6 +71,7 @@ pub(crate) fn enter_moves_focus(ui: &Ui) -> FormKey {
 fn one_line(ui: &mut Ui, label: &str, edit: egui::TextEdit<'_>) -> egui::Response {
     let response = ui.add(edit);
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::TextInput, label);
+    crate::ui::a11y::show_focused(&response);
     crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Line);
     response
 }

@@ -828,6 +828,17 @@ impl Screen for GroupReportScreen {
         false
     }
 
+    fn group_on_show(&self) -> Option<String> {
+        match self.shown.as_ref() {
+            Some(Shown::Table { group, .. }) => Some(group.clone()),
+            // Until its report comes the file's name names it.
+            Some(Shown::Refused(_)) | None => self
+                .file
+                .file_stem()
+                .map(|name| name.to_string_lossy().into_owned()),
+        }
+    }
+
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
         if self.edit.is_some() {
             return vec![

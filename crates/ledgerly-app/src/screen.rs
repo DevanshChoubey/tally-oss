@@ -128,6 +128,12 @@ pub trait Screen {
         false
     }
 
+    /// The name of the group company this screen shows, which the top bar then names in place of the
+    /// company opened before it. Defaults to none.
+    fn group_on_show(&self) -> Option<String> {
+        None
+    }
+
     /// Whether this is a company's Home, which is only ever the bottom of the stack: opening it
     /// closes the screens above. Defaults to no.
     fn is_home(&self) -> bool {

@@ -405,7 +405,7 @@ pub fn select_when_reached(ui: &Ui, id: Id, text: &str) {
 }
 
 /// Selects the whole of the text field `id`, which holds `chars` characters.
-fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
+pub(crate) fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
     let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
     state
         .cursor

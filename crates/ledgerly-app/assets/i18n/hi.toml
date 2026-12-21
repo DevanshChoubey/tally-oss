@@ -4637,3 +4637,6 @@ name = "हिन्दी"
 "s109.group.form.file" = "समूह कंपनी की फ़ाइल {path} काम में नहीं ली जा सकती: {reason}"  # unsourced
 "s110.ui.provisional" = "अनंतिम"  # unsourced
 "s110.ui.unsupported" = "अभी उपलब्ध नहीं"  # unsourced
+"s110.ui.holding" = "{key} दबी है"  # unsourced
+"s110.ui.add_voucher" = "वाउचर जोड़ें"  # unsourced
+"s110.ui.date_field" = "तारीख (DD-MM-YYYY)"  # unsourced

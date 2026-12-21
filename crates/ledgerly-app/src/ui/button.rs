@@ -144,6 +144,7 @@ pub fn button_icon(
         keycap::paint(painter, key_rect, k, fill, ink, ink);
     }
     a11y::focus_ring(ui, &response, rect);
+    a11y::show_focused(&response);
     response
 }
 

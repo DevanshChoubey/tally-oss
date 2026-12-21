@@ -286,44 +286,59 @@ impl Held {
     }
 }
 
-/// The keys the bar lists while a modifier is held, in the mock's order and words
-/// (`ALT_KEYS`, `CTRL_KEYS`, index.html:916-917). Each is listed only when `keymap` binds the
-/// action to a chord with that modifier, and shows that chord, so the bar never names a key that
-/// does nothing.
+/// The keys the bar lists while a modifier is held (the mock's `ALT_KEYS` and `CTRL_KEYS`,
+/// index.html:916-917), kept to those that do something on the screen in front: the ones the
+/// `screen` says it handles, in its own words; the shell's voucher keys when the screen's cursor is
+/// `on_voucher`; and the palette's. The shell's are listed with the chord `keymap` binds, in the
+/// words of `tr`.
 #[must_use]
-pub fn held_hints(keymap: &crate::keymap::Keymap, held: Held) -> Vec<(String, String)> {
+pub fn held_hints(
+    keymap: &crate::keymap::Keymap,
+    held: Held,
+    screen: &[KeyHint],
+    on_voucher: bool,
+    tr: &Tr,
+) -> Vec<(String, String)> {
     use crate::keymap::Action;
-    let wanted: &[(Action, &str)] = match held {
-        Held::Alt => &[
-            (Action::CreateMaster, "Create master here"),
-            (Action::DeleteVoucher, "Delete / reject draft"),
-            (Action::CancelVoucher, "Cancel voucher"),
-            (Action::DuplicateVoucher, "Duplicate"),
-            (Action::InsertVoucher, "Insert voucher"),
-            (Action::AddVoucher, "Add voucher"),
-            (Action::ToggleDetail, "Detailed / condensed"),
-        ],
-        Held::Ctrl => &[
-            (Action::Save, "Accept / save"),
-            (Action::OpenPalette, "Palette"),
-            (Action::SwitchPalette, "Switch to (replace)"),
-            (Action::MoreDetails, "More details / source"),
-            (Action::AlterMaster, "Alter master"),
-            (Action::Print, "Print"),
-            (Action::Export, "Export"),
-            (Action::Undo, "Undo field"),
-        ],
+    let (prefix, voucher, always): (&str, &[(Action, &str)], &[(Action, &str)]) = match held {
+        Held::Alt => (
+            "Alt+",
+            &[
+                (Action::DeleteVoucher, "Delete voucher"),
+                (Action::CancelVoucher, "Cancel voucher"),
+                (Action::DuplicateVoucher, "Duplicate voucher"),
+                (Action::InsertVoucher, "Insert voucher"),
+                (Action::AddVoucher, "Add voucher"),
+            ],
+            &[],
+        ),
+        Held::Ctrl => (
+            "Ctrl+",
+            &[],
+            &[
+                (Action::OpenPalette, "Palette"),
+                (Action::SwitchPalette, "Switch to (replace this screen)"),
+            ],
+        ),
     };
-    wanted
+    let mut out: Vec<(String, String)> = screen
         .iter()
-        .filter_map(|(action, words)| {
-            let chord = keymap.chords(*action).iter().find(|chord| match held {
-                Held::Alt => chord.alt && !chord.command,
-                Held::Ctrl => chord.command && !chord.alt,
-            })?;
-            Some((chord.to_string(), (*words).to_owned()))
-        })
-        .collect()
+        .filter(|hint| hint.keys.starts_with(prefix))
+        .map(|hint| (hint.keys.clone(), hint.label.clone()))
+        .collect();
+    let voucher = voucher.iter().filter(|_| on_voucher);
+    for (action, words) in voucher.chain(always) {
+        let chord = keymap.chords(*action).iter().find(|chord| match held {
+            Held::Alt => chord.alt && !chord.command,
+            Held::Ctrl => chord.command && !chord.alt,
+        });
+        if let Some(chord) = chord.map(ToString::to_string)
+            && out.iter().all(|(keys, _)| *keys != chord)
+        {
+            out.push((chord, tr.lit(words)));
+        }
+    }
+    out
 }
 
 /// The words before Ctrl+K at the right of the bar while no modifier is held.
@@ -361,7 +376,7 @@ pub(super) fn key_bar(
         ui.spacing_mut().item_spacing.x = KEY_GAP;
         if let Some(held) = held {
             ui.label(
-                RichText::new(format!("Holding {}", held.name()))
+                RichText::new(tr.tf("s110.ui.holding", &[("key", held.name())]))
                     .font(bold_font(ui, TEXT_META))
                     .color(t.accent_ink),
             );
@@ -411,7 +426,7 @@ pub(super) fn key_bar(
             }
             if held.is_none() {
                 ui.label(
-                    RichText::new(crate::i18n::lit(KEY_BAR_HOLD_HINT))
+                    RichText::new(tr.lit(KEY_BAR_HOLD_HINT))
                         .size(TEXT_META)
                         .color(t.text_3),
                 );

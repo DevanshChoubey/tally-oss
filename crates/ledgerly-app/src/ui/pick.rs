@@ -223,6 +223,7 @@ pub fn pick<T: Copy + PartialEq>(
         response = response.on_hover_text(whole);
     }
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::ComboBox, label);
+    crate::ui::a11y::show_focused(&response);
     form::register(&ctx, form_id, id, Stop::Pick);
     if response.gained_focus() {
         // The list opens on the whole list, with the current choice highlighted.

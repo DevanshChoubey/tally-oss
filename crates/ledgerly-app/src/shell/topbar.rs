@@ -86,9 +86,11 @@ fn company_words(ctx: &AppCtx) -> CompanyWords {
 
 /// What the company chip shows this frame: while a company file opens, a skeleton chip, since
 /// the company open now is not the one opening and nothing of it is shown.
-fn chip_words(ctx: &AppCtx, waits: Waits) -> CompanyWords {
+fn chip_words(ctx: &AppCtx, waits: &Waits) -> CompanyWords {
     if waits.opening_file {
         CompanyWords::Loading(ctx.tr.t("topbar.company_loading"))
+    } else if let Some(group) = &waits.group {
+        CompanyWords::Named(group.clone(), ctx.tr.lit("Group company"))
     } else {
         company_words(ctx)
     }
@@ -201,7 +203,7 @@ fn brand_mark(ui: &mut Ui, t: &Tokens) {
 }
 
 /// What the top bar is waiting on, which decides what its chips may show.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Waits {
     /// The first run's setup wizard is on screen with no company open: one "New company" chip.
     pub setting_up: bool,
@@ -210,6 +212,9 @@ pub(super) struct Waits {
     pub opening_file: bool,
     /// The AI tier of a company just handed over is being read: the AI chip is a skeleton chip.
     pub ai_reading: bool,
+    /// The group company on screen: the chip names it, not the company opened before it, and that
+    /// company's lock date is hidden.
+    pub group: Option<String>,
 }
 
 /// Draws the top bar and returns what the user asked for in it.
@@ -219,7 +224,7 @@ pub(super) fn top_bar(
     ctx: &AppCtx,
     today: Date,
     theme: (ThemeKind, ThemeChoice),
-    waits: Waits,
+    waits: &Waits,
     t: &Tokens,
 ) -> Vec<ChromeCmd> {
     let mut cmds = Vec::new();
@@ -278,7 +283,7 @@ pub(super) fn top_bar(
 /// are left out, the lock chip first and then the date chip, so no chip runs under the search
 /// chip or the right side (S22). The company chip always shows.
 #[allow(clippy::float_arithmetic, reason = "adding chip widths")]
-fn left_chips(ui: &mut Ui, ctx: &AppCtx, today: Date, waits: Waits, limit: f32) -> Vec<ChromeCmd> {
+fn left_chips(ui: &mut Ui, ctx: &AppCtx, today: Date, waits: &Waits, limit: f32) -> Vec<ChromeCmd> {
     let mut cmds = Vec::new();
     if waits.setting_up {
         // The first run (`index.html:896`): one chip, with no key, no date and no lock.
@@ -322,7 +327,10 @@ fn left_chips(ui: &mut Ui, ctx: &AppCtx, today: Date, waits: Waits, limit: f32) 
         key: Some("F2"),
         ..Chip::default()
     };
-    let lock = lock_chip(ctx.lock_date.filter(|_| !waits.opening_file), &ctx.tr);
+    let own_lock = ctx
+        .lock_date
+        .filter(|_| !waits.opening_file && waits.group.is_none());
+    let lock = lock_chip(own_lock, &ctx.tr);
     let lock_parts = lock.as_deref().map(|text| Chip {
         icon: Some(Icon::Lock),
         text,
