@@ -550,7 +550,7 @@ fn why_store(error: &StoreError) -> MemberFault {
         | StoreError::Sqlite(_)
         | StoreError::Unsupported { .. }
         | StoreError::ChainBroken(_) => MemberFault::Damaged,
-        StoreError::Encoding(text) => MemberFault::BadEncoding(text.to_string()),
+        StoreError::Encoding(text) => MemberFault::BadEncoding(text.clone()),
         StoreError::Moved | StoreError::NotBuilt(_) | StoreError::BackupChain(_) => {
             MemberFault::Unreadable
         }
