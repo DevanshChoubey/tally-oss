@@ -90,6 +90,38 @@ fn a_backup_taken_before_a_password_change_restores_with_the_old_password_or_the
     assert!(open_vault(&by_key, VaultSecret::Password(PASSWORD)).is_ok());
 }
 
+// Round s110, derived: a `-wal` or `-journal` file beside the target holds the last changes of a
+// company file that was moved away without it. With the right password nothing is restored there;
+// with a wrong one the failed restore does not remove that file either. Once it is gone the same
+// restore goes through.
+#[test]
+fn an_encrypted_restore_beside_another_companys_unmerged_changes_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = new_company(dir.path());
+    let _key = api.encrypt_company(PASSWORD).unwrap();
+    let backup = api.back_up_now().unwrap();
+    let target = dir.path().join("restored.ledgerly");
+    for side in ["restored.ledgerly-wal", "restored.ledgerly-journal"] {
+        let left = dir.path().join(side);
+        std::fs::write(&left, "changes").unwrap();
+        for password in [PASSWORD, "a wrong password"] {
+            match restore_encrypted_backup(&backup, &target, VaultSecret::Password(password)) {
+                Err(ApiError::Store(StoreError::Io { path, source })) => {
+                    assert_eq!(path, left.display().to_string());
+                    assert_eq!(source.kind(), std::io::ErrorKind::AlreadyExists);
+                }
+                other => panic!("expected a refusal, got {other:?}"),
+            }
+            assert!(!target.exists());
+            assert_eq!(std::fs::read_to_string(&left).unwrap(), "changes");
+        }
+        std::fs::remove_file(&left).unwrap();
+    }
+    let restored =
+        restore_encrypted_backup(&backup, &target, VaultSecret::Password(PASSWORD)).unwrap();
+    assert!(restored.verify.is_ok());
+}
+
 #[test]
 fn the_plain_restore_says_an_encrypted_backup_is_encrypted() {
     let dir = tempfile::tempdir().unwrap();

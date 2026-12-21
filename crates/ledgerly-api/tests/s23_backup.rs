@@ -285,6 +285,28 @@ fn restore_of_a_backup_whose_chain_was_altered_is_refused() {
     assert!(!target.exists());
 }
 
+// Round s110, derived: a `-wal` file beside the target holds the last changes of a company file that
+// was moved away without it. SQLite would read them into the restored file, so nothing is
+// restored there and the file is left as it was.
+#[test]
+fn a_restore_beside_another_companys_unmerged_changes_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = new_company(dir.path());
+    let backup = api.back_up_now().unwrap();
+    let target = dir.path().join("restored.ledgerly");
+    let left = dir.path().join("restored.ledgerly-wal");
+    std::fs::write(&left, "changes").unwrap();
+    match restore_backup(&backup, &target) {
+        Err(ApiError::Store(StoreError::Io { path, source })) => {
+            assert_eq!(path, left.display().to_string());
+            assert_eq!(source.kind(), std::io::ErrorKind::AlreadyExists);
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(!target.exists());
+    assert_eq!(std::fs::read_to_string(&left).unwrap(), "changes");
+}
+
 #[test]
 fn the_backup_before_an_import_goes_to_the_stored_folder() {
     let dir = tempfile::tempdir().unwrap();

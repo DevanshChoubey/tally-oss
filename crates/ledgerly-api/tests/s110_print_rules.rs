@@ -19,9 +19,11 @@ use ledgerly_core::{Hsn, LedgerId, Outcome, StockItemId, VoucherId};
 use ledgerly_model::{
     Address, BaseVoucherKind, GstHistory, InventoryLine, PartyDetails, RegistrationType,
     ReservedGroup, StockItem, Taxability, Voucher, VoucherMode,
+    party_registration::PartyRegistration,
 };
 use s23_fixture::{
-    KA_BUYER, SALES, company_file, invoice, items, note_of, ok, plain, save_note, state, widget,
+    KA_BUYER, SALES, company_file, gstin_of, invoice, items, note_of, ok, plain, save_note, state,
+    widget,
 };
 use time::macros::date;
 
@@ -243,4 +245,75 @@ fn an_export_carries_the_endorsement_of_its_kind_and_the_country() {
     let whole = printed(&api, id).join(" ");
     assert!(whole.contains("ON PAYMENT OF INTEGRATED TAX"), "{whole}");
     assert!(whole.contains("1,180.00"), "{whole}");
+}
+
+const CASH: LedgerId = LedgerId(42);
+
+/// Books that also have Cash, which is no person and has no party details.
+fn books_with_cash() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = books();
+    ok(api.execute(Command::CreateLedger(plain(
+        CASH,
+        "Cash",
+        ReservedGroup::CashInHand,
+    ))));
+    (dir, api)
+}
+
+#[test]
+fn a_cash_sale_below_fifty_thousand_prints_without_the_buyers_address() {
+    // derived: rule 46(e) asks for an unregistered recipient's address "where the value of the
+    // taxable supply is fifty thousand rupees or more"; 46(f) below that only on request.
+    // 1 Widget at 49,999.00: CGST 9% 4,499.91 and SGST 9% 4,499.91, 58,998.82 in all. The value
+    // that counts is the taxable one, so the total above 50,000 changes nothing.
+    let (_dir, mut api) = books_with_cash();
+    let lines = vec![of(StockItemId(1), 1, 4_999_900)];
+    let id = save_note(&mut api, "SI/0001", sale(CASH, Some(29), lines));
+    let t = printed(&api, id);
+    assert!(has(&t, "Tax Invoice"), "{t:?}");
+    assert!(has(&t, "Name: Cash"), "{t:?}");
+    assert!(has(&t, "GSTIN: Unregistered"), "{t:?}");
+    assert!(has(&t, "58,998.82"), "{t:?}");
+}
+
+#[test]
+fn a_cash_sale_of_fifty_thousand_is_refused_until_the_buyer_is_named() {
+    // derived: rule 46(e), "fifty thousand rupees or more": 50,000.00 itself needs the address.
+    let (_dir, mut api) = books_with_cash();
+    let lines = vec![of(StockItemId(1), 1, 5_000_000)];
+    let id = save_note(&mut api, "SI/0001", sale(CASH, Some(29), lines));
+    let why = format!("{:?}", api.print_voucher_document(id));
+    assert!(why.contains("rule 46(e)"), "{why}");
+}
+
+#[test]
+fn a_buyer_registered_since_the_last_sale_gets_no_invoice_cum_bill_of_supply() {
+    // derived: rule 46A joins the two documents only for "an unregistered person". The buyer is
+    // registered from 1 October 2026 and the sale is of 5 October.
+    let (_dir, mut api) = books();
+    let Command::CreateLedger(mut ledger) =
+        party(CASH, "Grown Shop", RegistrationType::Consumer, "India")
+    else {
+        panic!("a ledger");
+    };
+    ledger
+        .party
+        .as_mut()
+        .unwrap()
+        .registration_changes
+        .push(PartyRegistration {
+            from: date!(2026 - 10 - 01),
+            registration: RegistrationType::Regular,
+            gstin: Some(gstin_of(s23_fixture::KA_BUYER_GSTIN)),
+            uin: None,
+            state: Some(state(29)),
+            address: None,
+        });
+    ok(api.execute(Command::CreateLedger(ledger)));
+    let lines = vec![of(StockItemId(1), 1, 100_000), of(GRAIN, 5, 50_000)];
+    let id = save_note(&mut api, "SI/0001", sale(CASH, Some(29), lines));
+    let Outcome::Unsupported(u) = api.print_voucher_document(id).unwrap() else {
+        panic!("printed");
+    };
+    assert!(u.reason.contains("rule 46A"), "{}", u.reason);
 }

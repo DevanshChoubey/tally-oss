@@ -36,6 +36,7 @@ mod data {
 
     use ledgerly_core::format::{amount_in_words, format_inr};
     use ledgerly_core::{Date, Decimal, DrCr, Paise, Rate};
+    use ledgerly_model::cash_buyer;
     use ledgerly_model::{
         Address, BaseVoucherKind, Books, ForexTarget, GstLine, GstRegistration, InventoryLine,
         Ledger, PartyDetails, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
@@ -43,6 +44,10 @@ mod data {
     };
 
     use crate::template::{ItemColumn, PrintError, Slot, TaxColumn};
+
+    /// The value of taxable supply from which an invoice names an unregistered buyer's address:
+    /// "fifty thousand rupees or more" (CGST Rules, rule 46(e)).
+    const ADDRESS_NEEDED_FROM: Paise = Paise::new(5_000_000);
 
     /// The kind of document a voucher prints as.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -555,19 +560,18 @@ mod data {
             }
             // A UIN holder is not a registered person (CGST Act s.2(94)), nor is a person outside
             // India.
-            let registered = self
-                .party()?
-                .party
-                .as_ref()
-                .is_some_and(|p| match p.registration {
-                    RegistrationType::Regular
-                    | RegistrationType::Composition
-                    | RegistrationType::Sez => true,
-                    RegistrationType::Unregistered
-                    | RegistrationType::Consumer
-                    | RegistrationType::Overseas
-                    | RegistrationType::Uin => false,
-                });
+            let registered =
+                self.party()?
+                    .party_on(self.v.date)
+                    .is_some_and(|p| match p.registration {
+                        RegistrationType::Regular
+                        | RegistrationType::Composition
+                        | RegistrationType::Sez => true,
+                        RegistrationType::Unregistered
+                        | RegistrationType::Consumer
+                        | RegistrationType::Overseas
+                        | RegistrationType::Uin => false,
+                    });
             if registered {
                 return Err(unsupported(format!(
                     "{}: it has taxable and exempt items for a registered buyer. Section 31 of the \
@@ -652,9 +656,7 @@ mod data {
                 Slot::VoucherDate => Ok(("Date", date_text(self.v.date))),
                 Slot::PartyName => Ok(("Name", self.party()?.name.clone())),
                 Slot::PartyAddress => self
-                    .party()?
-                    .party_on(self.v.date)
-                    .and_then(|p| address_text(&p.address))
+                    .party_address()?
                     .map(|a| ("Address", a))
                     .ok_or_else(|| missing(format!("{}: the party has no address", self.label()))),
                 Slot::PartyGstin => self.party_gstin(),
@@ -691,10 +693,77 @@ mod data {
 
         /// The recipient's number line: see [`party_number`].
         fn party_gstin(&self) -> Result<(&'static str, String), PrintError> {
+            if self.over_the_counter()? {
+                return Ok(("GSTIN", "Unregistered".to_owned()));
+            }
             let details = self.party()?.party_on(self.v.date).ok_or_else(|| {
                 missing(format!("{}: the party has no party details", self.label()))
             })?;
             party_number(&details, &self.label())
+        }
+
+        /// Whether the party is Cash or a bank with no details of its own: a sale over the counter,
+        /// to a buyer the books do not name, which the returns take as unregistered. Not when the
+        /// source of an imported sale gave the buyer's GSTIN: that sale is held back.
+        fn over_the_counter(&self) -> Result<bool, PrintError> {
+            let party = self.party()?;
+            let masters = &self.books.masters;
+            Ok(party.party_on(self.v.date).is_none()
+                && cash_buyer::is_money(masters, party.id)
+                && cash_buyer::registered_buyer_note(masters, BaseVoucherKind::Sales, self.v)
+                    .is_none())
+        }
+
+        fn party_address(&self) -> Result<Option<String>, PrintError> {
+            Ok(self
+                .party()?
+                .party_on(self.v.date)
+                .and_then(|p| address_text(&p.address)))
+        }
+
+        /// Whether the document prints without the buyer's address, which the ledger does not have.
+        /// CGST Rules (consolidated as amended up to 1 January 2022, the page
+        /// [`Self::statements`] names): of an unregistered recipient, rule 46(e) asks for the name,
+        /// address and State "where the value of the taxable supply is fifty thousand rupees or
+        /// more", and 46(f) below that only where "the recipient requests that such details be
+        /// recorded"; rule 49(d) asks a bill of supply for them "if registered". A credit or debit
+        /// note has no such limit (rule 53(1A)(f)).
+        ///
+        /// # Errors
+        /// The document needs the address: what the rule asks for and where to put it.
+        pub(super) fn leaves_out_address(&self) -> Result<bool, PrintError> {
+            if self.party_address()?.is_some() {
+                return Ok(false);
+            }
+            let unregistered = self.over_the_counter()?
+                || self.party()?.party_on(self.v.date).is_some_and(|p| {
+                    matches!(
+                        p.registration,
+                        RegistrationType::Unregistered | RegistrationType::Consumer
+                    )
+                });
+            if !unregistered {
+                return Ok(false);
+            }
+            let rule = match self.kind {
+                DocKind::BillOfSupply => return Ok(true),
+                DocKind::TaxInvoice | DocKind::InvoiceCumBill | DocKind::ProformaInvoice => {
+                    if self.totals()?.taxable < ADDRESS_NEEDED_FROM {
+                        return Ok(true);
+                    }
+                    "rule 46(e) of the CGST Rules asks for the address and State of an unregistered \
+                     buyer when the taxable value is 50,000 rupees or more"
+                }
+                DocKind::CreditNote | DocKind::DebitNote => {
+                    "rule 53(1A)(f) of the CGST Rules asks for the address and State of an \
+                     unregistered recipient on a credit or debit note"
+                }
+            };
+            Err(missing(format!(
+                "{}: the party has no address, and {rule}; make the buyer's own ledger the party, \
+                 with its address",
+                self.label()
+            )))
         }
 
         /// Totals, checked against the stored lines and the amount posted to the party.
@@ -2521,6 +2590,9 @@ fn render_block(
 /// Prints one slot of a header or details block: the company name and the document title large,
 /// everything else as `label: value`.
 fn render_slot(canvas: &mut Canvas, invoice: &Invoice<'_>, slot: Slot) -> Result<(), PrintError> {
+    if slot == Slot::PartyAddress && invoice.leaves_out_address()? {
+        return render_party_state(canvas, invoice);
+    }
     let (label, value) = invoice.slot(slot)?;
     let text = if label.is_empty() {
         value
@@ -2543,12 +2615,17 @@ fn render_slot(canvas: &mut Canvas, invoice: &Invoice<'_>, slot: Slot) -> Result
         | Slot::RoundOff
         | Slot::GrandTotal => canvas.paragraph(&text, BODY, false),
     }?;
-    if slot == Slot::PartyAddress
-        && let Some(state) = invoice.party_state()?
-    {
-        canvas.paragraph(&format!("State: {state}"), BODY, false)?;
+    if slot == Slot::PartyAddress {
+        render_party_state(canvas, invoice)?;
     }
     Ok(())
+}
+
+fn render_party_state(canvas: &mut Canvas, invoice: &Invoice<'_>) -> Result<(), PrintError> {
+    match invoice.party_state()? {
+        Some(state) => canvas.paragraph(&format!("State: {state}"), BODY, false),
+        None => Ok(()),
+    }
 }
 
 fn render_upi(

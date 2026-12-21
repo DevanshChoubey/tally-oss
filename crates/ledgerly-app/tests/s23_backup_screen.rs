@@ -473,6 +473,29 @@ fn the_restore_and_folder_fields_show_paths_as_the_app_shows_them_and_still_name
     assert!(Api::open(&target).unwrap().verify().unwrap().is_ok());
 }
 
+// Round s110, derived: the open company's own file is there already, so a restore onto it writes
+// nothing and says so with the path as the app shows it, not the system's error.
+#[test]
+fn a_restore_onto_a_file_that_exists_says_so_in_words() {
+    let _one = one_at_a_time();
+    let (path, mut app) = app_with_company("tab-restore-exists");
+    let parent = path.parent().unwrap().to_path_buf();
+    ledgerly_app::ui::shown_path::show_paths_under(parent.clone(), "~/Documents");
+    let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
+    let _ = settle_on(&mut screen, &mut app, "Backup settings");
+    let _ = frame(&mut screen, &mut app, &[(Key::B, ALT)]);
+    let _ = settle_on(&mut screen, &mut app, "Backup taken and checked.");
+    let before = std::fs::read(&path).unwrap();
+    screen.start_restore();
+    let name = path.file_name().unwrap().to_string_lossy();
+    screen.set_restore_to(format!("~/Documents/{name}"));
+    let _ = frame(&mut screen, &mut app, &[(Key::A, CTRL)]);
+    let text = settle_on(&mut screen, &mut app, "a restore never replaces a file");
+    assert!(text.contains(&format!("~/Documents/{name}")), "{text}");
+    assert!(!text.contains(&parent.display().to_string()), "{text}");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
 #[test]
 fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
     let _one = one_at_a_time();

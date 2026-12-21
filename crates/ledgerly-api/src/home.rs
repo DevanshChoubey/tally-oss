@@ -337,7 +337,7 @@ fn late_bills(books: &Books, as_of: Date, receivable: bool, over_days: i64) -> O
             Ok(false) => continue,
             Err(reason) => return refuse(reason),
         }
-        if let Some(reason) = untracked(books, ledger) {
+        if let Some(reason) = untracked(books, ledger, as_of) {
             return refuse(reason);
         }
         if ledger.bill_wise.is_none() {
@@ -374,8 +374,9 @@ fn late_bills(books: &Books, as_of: Date, receivable: bool, over_days: i64) -> O
     Outcome::Value(LateBills { count, open })
 }
 
-/// Why `ledger`'s bills cannot be counted, when they cannot.
-fn untracked(books: &Books, ledger: &Ledger) -> Option<String> {
+/// Why `ledger`'s bills cannot be counted on `as_of`, when they cannot. Without bill tracking only
+/// its opening balance and the postings that are in the books by then hold the figure back.
+fn untracked(books: &Books, ledger: &Ledger, as_of: Date) -> Option<String> {
     if ledger.bill_wise.is_some() {
         return ledgerly_engine::opening_bills::opening_without_bills(books, ledger).then(|| {
             format!(
@@ -384,7 +385,16 @@ fn untracked(books: &Books, ledger: &Ledger) -> Option<String> {
             )
         });
     }
-    let has_postings = books.postings.iter().any(|p| p.ledger == ledger.id);
+    let has_postings = books.postings.iter().any(|p| {
+        p.ledger == ledger.id
+            && p.date <= as_of
+            // An unknown voucher type is not known to be out of the books.
+            && books
+                .masters
+                .voucher_types
+                .get(&p.type_id)
+                .is_none_or(|t| counts(t.base, p.status))
+    });
     (has_postings || !ledger.opening.amount.is_zero()).then(|| {
         format!(
             "ledger '{}' does not track bills, so its entries cannot be aged",
