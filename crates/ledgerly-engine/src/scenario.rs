@@ -30,16 +30,21 @@
 //!    scenario is [`Scenario::Including`] and lists [`VoucherStatus::Optional`], or names its
 //!    voucher type.
 //!
-//! Sources for a scenario naming voucher types (round s110), read 2026-12-21 as web search
-//! extracts of the pages, because this session could not open the site itself:
-//! - <https://help.tallysolutions.com/docs/te9rel65/Advanced_Features/Advanced_Accounting_Features/Scenario_Management_in_TallyERP.htm>
-//!   and <https://help.tallysolutions.com/tally-prime/financial-controlling/scenarios-tally/>: a
-//!   scenario takes chosen voucher types beside the actual figures without affecting the source
-//!   data; provisional vouchers, and regular vouchers marked Optional, can be chosen.
+//! Sources for a scenario naming voucher types (round s110), pages read 2026-12-21:
+//! - <https://help.tallysolutions.com/docs/te9rel53/Advanced_Features/Advanced_Accounting_Features/Creating_a_Scenario.htm>:
+//!   "Set Include Actuals to Yes"; the Include list "picks up the Voucher Types created for this
+//!   company. Provisional Vouchers and Regular vouchers that are marked Optional are permitted for
+//!   selection"; Exclude takes out types "already included", so a list of the types wanted says
+//!   the same.
+//! - <https://help.tallysolutions.com/docs/te9rel65/Advanced_Features/Advanced_Accounting_Features/Scenario_Management_in_TallyERP.htm>:
+//!   the vouchers used are "Optional Vouchers, Memorandum Vouchers, Reversing Journals", "without
+//!   affecting the source data"; and <https://help.tallysolutions.com/scenarios/>: "both actual and
+//!   scenario-based transactions are reflected".
 //! - <https://help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Optional_Non-Accounting_Vouchers/Reversing_Journals.htm>:
-//!   a reversing journal is in no regular report, only in a scenario, from its own date to its
-//!   "Applicable upto" date and not after. Ledgerly's voucher has no such date, so only a report
-//!   drawn to the journal's own date can be given.
+//!   "cannot be included in regular reports. They can only be seen using a scenario"; Applicable
+//!   up to: "available for inclusion in a scenario report till this date", which may differ from
+//!   the voucher's own. Ledgerly's voucher has no such date, so only a report drawn to the
+//!   journal's own date can be given.
 //!
 //! The result keeps the order of [`Books::postings`] (sorted by `(date, voucher)`).
 

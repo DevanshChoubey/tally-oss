@@ -1,11 +1,11 @@
 //! S110: scenarios naming voucher types, and the filters that leave rows out.
 //!
-//! Sources, read 2026-12-21 as web search extracts (this session could not open the site itself):
-//! the scenario page (help.tallysolutions.com/tally-prime/financial-controlling/scenarios-tally/:
-//! chosen provisional and optional vouchers are added to the actual figures), the reversing
-//! journal page (help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Optional_Non-Accounting_Vouchers/Reversing_Journals.htm:
-//! only in a scenario, up to its applicable date) and the filter page
-//! (help.tallysolutions.com/apply-filter-in-reports/: a row filter shows the matching rows).
+//! Sources, pages read 2026-12-21, quoted in `ledgerly_engine::scenario`,
+//! `ledgerly_reports::row_filter` and here: help.tallysolutions.com/scenarios/ and
+//! `docs/te9rel53/.../Creating_a_Scenario.htm` (chosen provisional and optional vouchers beside the
+//! actual ones), `docs/te9rel66/.../Reversing_Journals.htm` (a rent accrual of 30 June "affects the
+//! report only for that day, 30th June"), help.tallysolutions.com/filter-reports/ (a filter shows
+//! "only the data that matches"; "Difference in Opening Balances may appear" all the same).
 //!
 //! Provenance: `derived` from the fixture (`tests/s26_fixture`) by plain addition. On 30 September
 //! 2026, before any provisional voucher:
@@ -264,6 +264,26 @@ fn a_ledger_or_group_filter_lists_the_ledgers_and_keeps_the_whole_totals() {
         trial_balance(&b, &p),
         Err(ReportError::NotFound { .. })
     ));
+}
+
+#[test]
+fn a_filtered_trial_balance_keeps_the_difference_in_opening_balances() {
+    // Capital opens at Cr 2,10,000 against 50,000 + 1,50,000 debit: a difference of Dr 10,000, so
+    // the whole totals are 7,30,000. The ledgers shown are still Cash alone, 5,000.
+    let mut b = books();
+    let capital = b.masters.ledgers.get_mut(&CAPITAL).unwrap();
+    capital.opening = SignedAmount::cr(rs(210_000));
+    let mut p = params(ReportKind::TrialBalance, Detail::Detailed);
+    p.filter.ledgers = vec![CASH];
+    let r = value(trial_balance(&b, &p).unwrap());
+    let kinds: Vec<RowKind> = r.rows.iter().map(|row| row.kind).collect();
+    assert_eq!(
+        kinds,
+        [RowKind::Ledger, RowKind::Subtotal, RowKind::Difference]
+    );
+    assert_eq!(cells(&r, LEDGERS_SHOWN), [dr(5_000), cr(0)]);
+    assert_eq!(r.rows[2].cells, [dr(10_000), Cell::Empty]);
+    assert_eq!(r.totals, [dr(730_000), cr(730_000)]);
 }
 
 #[test]

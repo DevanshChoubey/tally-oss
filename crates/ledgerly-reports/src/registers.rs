@@ -195,7 +195,9 @@ fn collect<'a>(
     if let Scenario::WithTypes(_) = &params.scenario {
         return Ok(Collected::Unsupported(Unsupported {
             what: "voucher list: a scenario naming voucher types".to_string(),
-            // Read 2026-12-21, as a search extract: the scenario page of the te9rel65 help.
+            // "You can use scenarios in statements (not registers)":
+            // help.tallysolutions.com/docs/te9rel65/.../Scenario_Management_in_TallyERP.htm,
+            // read 2026-12-21.
             reason: "a scenario adds vouchers to statements, not to the day book or a register; \
                      use the actual scenario"
                 .to_string(),

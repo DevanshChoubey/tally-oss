@@ -1,10 +1,12 @@
 //! Filters that leave rows out of a report without changing a figure (round s110).
 //!
-//! The help on filters (<https://help.tallysolutions.com/apply-filter-in-reports/> and
-//! <https://help.tallysolutions.com/filter-reports/>, read 2026-12-21 as web search extracts,
-//! because this session could not open the site itself) keeps two things apart: a filter of rows,
-//! which shows only the rows that match, and a filter of the vouchers that make up the values.
-//! Only the first is built here. No page read says what a report's total becomes, so ours is
+//! Sources, pages read 2026-12-21: <https://help.tallysolutions.com/filter-reports/> (view "only
+//! the data that matches specific conditions") and
+//! <https://help.tallysolutions.com/apply-filter-in-reports-faq/>, which keeps two things apart:
+//! Filter Rows, "for details displayed on the report", and Calculate Values, for the "vouchers that
+//! contribute to the values shown". Only the first is built here. The first page adds that a default
+//! row, "such as Difference in Opening Balances", may appear without meeting the filter, so the
+//! trial balance keeps that row. Neither page says what a report's total becomes, so ours is
 //! explicit: every row keeps the figure it has in the whole report, a line of its own adds up the
 //! rows shown, the report's totals stay the whole report's, and a note says so. A ledger or group
 //! filter is read as [`crate::outstanding`] reads it: a ledger passes when it is among the ledgers
@@ -82,8 +84,9 @@ pub(crate) fn passes(
 }
 
 /// `whole` (the detailed trial balance) with only the ledgers `params`'s filter lets through, in
-/// the order they had, then the total of those rows. Group rows are left out: a group's figure
-/// covers ledgers the filter hides. The difference in opening balances belongs to no ledger.
+/// the order they had, then the total of those rows and the difference in opening balances, if any,
+/// which the whole totals count. Group rows are left out: a group's figure covers ledgers the
+/// filter hides.
 pub(crate) fn selected_ledgers(
     books: &Books,
     whole: Report,
@@ -91,8 +94,13 @@ pub(crate) fn selected_ledgers(
 ) -> Result<Report, ReportError> {
     known(books, &params.filter)?;
     let mut rows = Vec::new();
+    let mut difference = None;
     let (mut dr, mut cr) = (Paise::ZERO, Paise::ZERO);
     for mut row in whole.rows {
+        if row.kind == RowKind::Difference {
+            difference = Some(row);
+            continue;
+        }
         let Some(DrillKey::Ledger(id)) = row.key else {
             continue;
         };
@@ -120,6 +128,7 @@ pub(crate) fn selected_ledgers(
             Cell::Amount(SignedAmount::cr(cr)),
         ],
     });
+    rows.extend(difference);
     let mut notes = whole.notes;
     notes.push(
         "Filtered: only the ledgers selected are listed. The report's totals are those of the \
