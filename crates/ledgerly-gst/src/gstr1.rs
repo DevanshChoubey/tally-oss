@@ -158,6 +158,7 @@ use crate::classify::{
 };
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::pack::{RulePack, RuleSet};
+use crate::registration::registration_books;
 
 /// Pack entry id of the B2CL invoice-value threshold (parameter `invoice_value_rupees`).
 pub const B2CL_THRESHOLD_ID: &str = "gstr1.b2cl_threshold";
@@ -198,9 +199,10 @@ pub struct BucketedVoucher {
 /// Builds GSTR-1 for `gstin` and `period` from the books, with every in-period voucher bucketed.
 ///
 /// `period` must be one calendar month or one calendar quarter (Jan-Mar, Apr-Jun, Jul-Sep,
-/// Oct-Dec); anything else, a company without GST enabled, a composition registration and a
-/// company with several registrations are
-/// `Unsupported`. Each voucher's rules are selected from `pack` by its time of supply.
+/// Oct-Dec); anything else, a company without GST enabled and a composition registration are
+/// `Unsupported`. A company with several GSTINs has a return for each, from the vouchers of that
+/// registration ([`crate::registration`]), and `Unsupported` when they cannot be told apart.
+/// Each voucher's rules are selected from `pack` by its time of supply.
 ///
 /// # Errors
 /// * [`GstError::Invalid`] when `gstin` is not a registration of the company, or a number is too
@@ -215,6 +217,11 @@ pub fn build_gstr1(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     match build_gstr1_with_documents(books, gstin, period, pack, &[])? {
         Outcome::Value(built) => {
             let tables = advance_tables(books, gstin, period, pack)?;
@@ -305,12 +312,12 @@ fn evaluate_period(
             "a composition taxpayer does not file GSTR-1",
         ));
     }
-    if books.company.registrations.len() > 1 {
-        return Ok(Outcome::unsupported(
-            "GSTR-1 for a company with several GST registrations",
-            "a voucher does not say which registration it belongs to, so the books cannot be split into one return per GSTIN",
-        ));
-    }
+    // Only the vouchers of this registration (round s110).
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let advances = advance_tables(books, gstin, period, pack)?;
     let mut evals = Vec::new();
     for v in books

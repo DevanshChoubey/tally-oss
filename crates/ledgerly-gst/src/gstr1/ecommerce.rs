@@ -51,6 +51,7 @@ use super::{
 };
 use crate::GstError;
 use crate::pack::RulePack;
+use crate::registration::registration_books;
 
 /// One row of Table 14: the net supplies through one operator, with the tax on them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +109,11 @@ pub fn ecommerce_tables(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<EcoTables>, GstError> {
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let evals = match evaluate_period(books, gstin, period, pack)? {
         Outcome::Value(e) => e,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

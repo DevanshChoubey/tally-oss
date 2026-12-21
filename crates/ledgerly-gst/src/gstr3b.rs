@@ -257,6 +257,7 @@ use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
+use crate::registration::registration_books;
 use crate::rule37_period::rule37_in_period;
 
 /// One figure of the working that is compared with the portal.
@@ -868,6 +869,8 @@ pub fn build_gstr3b_with_cycle(
     portal: Option<&Gstr3bPortalValues>,
     cycle: Option<ReturnCycle>,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
+    let view = supported!(registration_books(books, gstin)?);
+    let books = view.as_ref();
     supported!(check_registration(books, gstin, period)?);
     let scope = Scope {
         books,
@@ -989,6 +992,8 @@ fn apply_adjustments(
     Ok(Outcome::Value(t))
 }
 
+/// The registration files GSTR-3B for the period. `books` are one registration's
+/// ([`registration_books`]); books that still hold several are refused.
 pub(crate) fn check_registration(
     books: &Books,
     gstin: &Gstin,

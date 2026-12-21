@@ -51,6 +51,7 @@ use crate::itc_conditions::{
     next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_from_bills,
 };
 use crate::pack::RulePack;
+use crate::registration::registration_books;
 
 /// Where one bill stands under the 180-day rule on `today`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,6 +155,11 @@ pub fn build_unpaid_bills(
     cycle: Option<ReturnCycle>,
     pack: &RulePack,
 ) -> Result<Outcome<UnpaidBillsWorking>, GstError> {
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let this_month = month_of(today)?;
     match check_registration(books, gstin, this_month)? {
         Outcome::Value(()) => {}

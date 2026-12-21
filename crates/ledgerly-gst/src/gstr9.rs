@@ -57,6 +57,7 @@ use crate::GstError;
 use crate::gstr1::{Bucket, build_gstr1};
 use crate::gstr3b::build_gstr3b;
 use crate::pack::RulePack;
+use crate::registration::registration_books;
 
 /// The taxable value and tax of a table 4 row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -375,6 +376,11 @@ pub fn build_gstr9(
             ),
         ));
     }
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let mut sums = Sums::default();
     let mut from = year.start;
     while from <= end {

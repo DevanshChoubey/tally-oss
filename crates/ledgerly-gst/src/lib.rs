@@ -21,6 +21,7 @@ pub mod posted_tax;
 pub mod rcm;
 pub mod rcm_documents;
 pub mod recon2b;
+pub mod registration;
 pub mod rule37_period;
 pub mod rule42_report;
 pub mod rule42_text;

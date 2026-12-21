@@ -664,9 +664,12 @@ fn the_gstin_must_be_a_registration_of_the_company() {
 
 #[test]
 fn a_company_with_two_registrations_is_unsupported() {
-    // provenance: derived — vouchers carry no GSTIN, so with two registrations the figures of one
-    // cannot be told from the other's (never guess).
-    let mut books = books_with(vec![]);
+    // provenance: derived — a voucher that records no GSTIN cannot be told to be of either of two
+    // registrations (never guess). Until round s110 no voucher could record one, so the case was
+    // shown on empty books; empty books have nothing to confuse now, so an unrecorded sale is put
+    // in them. A company whose vouchers do record theirs is in s110_registrations.rs.
+    let sale = item_sale(1, date!(2026 - 01 - 15), KARNATAKA, &[1_000_000]);
+    let mut books = books_with(vec![sale]);
     books.company.registrations.push(GstRegistration {
         gstin: other_gstin(),
         state: state(MAHARASHTRA),

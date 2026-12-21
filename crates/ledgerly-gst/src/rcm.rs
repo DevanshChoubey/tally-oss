@@ -108,7 +108,7 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     BaseVoucherKind, Company, EntityKind, GstHistory, Masters, RegistrationType, StockItem,
-    TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus,
+    TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus, registrations_for,
 };
 
 use crate::GstError;
@@ -336,7 +336,7 @@ fn evaluate(
         ));
     }
     if let Some(company) = company {
-        supported!(recipient_ok(company, tos));
+        supported!(recipient_ok(company, v, tos));
     }
     let supplier = supported!(supplier_of(v, masters)?);
     let taxable: Vec<Base> = supported!(collect_bases(v, masters, tos)?)
@@ -552,26 +552,31 @@ fn check_scope(v: &Voucher, masters: &Masters) -> Result<Outcome<()>, GstError> 
     }
 }
 
-/// The recipient must be a registered regular taxpayer on the time of supply.
-fn recipient_ok(company: &Company, tos: Date) -> Outcome<()> {
+/// The recipient, the registration the purchase belongs to, must be a regular taxpayer on the time
+/// of supply.
+fn recipient_ok(company: &Company, v: &Voucher, tos: Date) -> Outcome<()> {
     if !company.features.gst {
         return Outcome::unsupported(
             "reverse charge for a company without GST",
             "GST is not enabled for this company; enable it in the company features",
         );
     }
-    let regs: Vec<_> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= tos)
-        .collect();
-    if regs.is_empty() {
+    let own = match registrations_for(company, v) {
+        Ok(own) => own,
+        Err(e) => {
+            return Outcome::unsupported(
+                "reverse charge with several registrations",
+                e.to_string(),
+            );
+        }
+    };
+    let Some(registration) = own.iter().find(|r| r.effective_from <= tos) else {
         return Outcome::unsupported(
             format!("reverse charge on a supply dated {tos}"),
             "the company has no GST registration in force on the time of supply",
         );
-    }
-    if regs.iter().any(|r| r.composition) {
+    };
+    if registration.composition {
         return Outcome::unsupported(
             "reverse charge for a composition taxpayer",
             "a composition recipient's reverse-charge liability is not computed",

@@ -84,11 +84,13 @@ use ledgerly_core::{
 use ledgerly_model::{
     BaseVoucherKind, Company, GstClassification, GstHistory, GstRegistration, LedgerLine, Masters,
     RegistrationType, StockItem, TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus,
+    registrations_for,
 };
 
 use crate::GstError;
 use crate::classify::{SUPPLY_OPTION_KEY, SupplyKind, classify_line};
 use crate::pack::{PackEntry, RuleSet};
+use crate::registration::{own_registration_party, own_supply_reason};
 
 /// Pack entry ids that hold a rate slab (`igst_percent`, `cgst_percent`, `sgst_percent` params).
 ///
@@ -682,11 +684,11 @@ fn bill_of_supply_scope(
     company: &Company,
     tos: Date,
 ) -> Result<Outcome<()>, GstError> {
-    let regs: Vec<&GstRegistration> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= tos)
-        .collect();
+    let own = match registrations_for(company, v) {
+        Ok(own) => own,
+        Err(e) => return bill_unsupported(v, e),
+    };
+    let regs: Vec<&GstRegistration> = own.iter().filter(|r| r.effective_from <= tos).collect();
     let [registration] = regs.as_slice() else {
         return bill_unsupported(
             v,
@@ -829,6 +831,12 @@ fn check_scope(
             );
         }
     };
+    if let Some(own) = own_registration_party(v, masters, company) {
+        return unsupported(
+            "GST between two registrations of the company",
+            own_supply_reason(v, own),
+        );
+    }
     match v.mode {
         VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => Ok(Outcome::Value(supplier)),
         VoucherMode::AsVoucher => unsupported(
@@ -851,32 +859,28 @@ fn time_of_supply(v: &Voucher) -> Outcome<Date> {
     }
 }
 
-/// The state of the company's single registration that supplies on `tos`.
-fn company_supplier_state(company: &Company, tos: Date) -> Outcome<StateCode> {
-    let regs: Vec<&GstRegistration> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= tos)
-        .collect();
-    let Some(first) = regs.first() else {
+/// The state of the registration of the company that supplies on `tos`: the voucher's own
+/// (round s110).
+fn company_supplier_state(v: &Voucher, company: &Company, tos: Date) -> Outcome<StateCode> {
+    let own = match registrations_for(company, v) {
+        Ok(own) => own,
+        Err(e) => {
+            return Outcome::unsupported("GST with several registrations", e.to_string());
+        }
+    };
+    let Some(registration) = own.iter().find(|r| r.effective_from <= tos) else {
         return Outcome::unsupported(
             format!("GST on a supply dated {tos}"),
             "the company has no GST registration in force on the time of supply",
         );
     };
-    if regs.iter().any(|r| r.composition) {
+    if registration.composition {
         return Outcome::unsupported(
             "GST by a composition taxpayer",
             "a composition supplier does not charge tax on its invoices; not computed",
         );
     }
-    if regs.iter().any(|r| r.state != first.state) {
-        return Outcome::unsupported(
-            "GST with registrations in several states",
-            "the voucher does not say which registration supplies; not computed",
-        );
-    }
-    Outcome::Value(first.state)
+    Outcome::Value(registration.state)
 }
 
 /// How the recipient of a sales or credit-note voucher is taxed.
@@ -985,7 +989,7 @@ fn supply_heads(
 ) -> Result<Outcome<TaxHeads>, GstError> {
     let supplier = match supplier {
         Supplier::Company => {
-            let state = supported!(company_supplier_state(company, tos));
+            let state = supported!(company_supplier_state(v, company, tos));
             match supported!(recipient_rule(v, masters)?) {
                 // IGST Act s.7(5)(a) and (b): inter-State whatever the place of supply, which for
                 // an export is outside India and so is not asked for.
