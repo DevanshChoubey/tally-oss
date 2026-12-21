@@ -439,6 +439,26 @@ fn what_the_form_cannot_carry_is_listed_not_dropped() {
     );
 }
 
+// Round s110, derived: the vouchers cannot be written, as a folder has their name, so the masters of
+// the earlier export stay as they were and no part of a file is left.
+#[test]
+fn an_export_that_fails_leaves_the_earlier_files_as_they_were() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = company_a(dir.path());
+    let out = dir.path().join("export");
+    std::fs::create_dir_all(out.join("vouchers.xml")).unwrap();
+    std::fs::write(out.join("masters.xml"), "earlier").unwrap();
+    match a.export_tally_xml(&out) {
+        Err(ApiError::FileExport { path, .. }) => assert_eq!(path, out.join("vouchers.xml")),
+        other => panic!("expected the export to fail, got {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read_to_string(out.join("masters.xml")).unwrap(),
+        "earlier"
+    );
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 2);
+}
+
 #[test]
 fn a_user_without_the_right_to_print_reports_cannot_export() {
     // derived: Data Entry is a predefined level; a level whose Disallow list holds Print of

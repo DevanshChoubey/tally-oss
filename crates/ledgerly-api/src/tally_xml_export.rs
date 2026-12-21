@@ -36,22 +36,42 @@ pub struct XmlExportSummary {
     pub left_out: Vec<LeftOut>,
 }
 
-fn write_atomically(path: &Path, text: &str) -> Result<(), ApiError> {
-    let failed = |e: std::io::Error| ApiError::FileExport {
-        path: path.to_owned(),
-        reason: e.to_string(),
+/// Writes the two files whole or neither: both are written beside their places first and only then
+/// put there, so a full disk does not leave new masters next to the vouchers of an earlier export.
+fn write_both(files: [(&Path, &str); 2]) -> Result<(), ApiError> {
+    let parts = files.map(|(path, _)| {
+        let mut part = path.as_os_str().to_owned();
+        part.push(".part");
+        PathBuf::from(part)
+    });
+    let failed = |path: &Path, e: std::io::Error| {
+        for part in &parts {
+            // What is left of a failed export; the reason that matters is the one returned.
+            drop(std::fs::remove_file(part));
+        }
+        ApiError::FileExport {
+            path: path.to_owned(),
+            reason: e.to_string(),
+        }
     };
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
-    let part = PathBuf::from(part);
-    let body = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>{text}");
-    std::fs::write(&part, body).map_err(failed)?;
-    std::fs::rename(&part, path).map_err(failed)
+    for ((path, text), part) in files.iter().zip(&parts) {
+        // A folder in the file's place would refuse it only after the other was put in its own.
+        if path.is_dir() {
+            let taken = std::io::Error::other("a folder has this name");
+            return Err(failed(path, taken));
+        }
+        let body = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>{text}");
+        std::fs::write(part, body).map_err(|e| failed(path, e))?;
+    }
+    for ((path, _), part) in files.iter().zip(&parts) {
+        std::fs::rename(part, path).map_err(|e| failed(path, e))?;
+    }
+    Ok(())
 }
 
 impl Api {
     /// Writes the company's masters and vouchers to `dir/masters.xml` and `dir/vouchers.xml` in
-    /// the import form, each file whole or not at all. Anything the form cannot carry yet is in
+    /// the import form, both files whole or neither. Anything the form cannot carry yet is in
     /// [`XmlExportSummary::left_out`], never dropped silently.
     ///
     /// Under security control the user needs the right to print reports: the files hold every
@@ -78,8 +98,7 @@ impl Api {
             path: vouchers_path.clone(),
             reason: e.to_string(),
         })?;
-        write_atomically(&masters_path, &masters)?;
-        write_atomically(&vouchers_path, &vouchers)?;
+        write_both([(&masters_path, &masters), (&vouchers_path, &vouchers)])?;
         Ok(Outcome::Value(XmlExportSummary {
             masters_path,
             vouchers_path,
