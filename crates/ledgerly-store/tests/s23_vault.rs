@@ -301,7 +301,7 @@ fn a_changed_byte_is_refused_as_damage() {
 /// as little-endian u32 (module doc of the vault). This program writes 64 MiB = 65536 KiB, 3 and 4
 /// (RFC 9106, second recommended option). A header that asks for more than four times one of them
 /// (262144 KiB, 12, 16) is refused for what it asks, with the right password too, and before the
-/// password is looked at; the largest value, u32::MAX KiB, would be 4 TiB.
+/// password is looked at; the largest value, `u32::MAX` KiB, would be 4 TiB.
 #[test]
 fn a_header_asking_for_far_more_than_we_write_is_refused_before_the_work() {
     let dir = tempfile::tempdir().unwrap();
