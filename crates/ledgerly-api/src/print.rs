@@ -591,7 +591,9 @@ impl Api {
                 vpa,
                 name: payee_name.as_str(),
             });
+        let letterhead = self.letterhead()?;
         let extras = InvoiceExtras {
+            letterhead: Some(&letterhead),
             upi,
             edoc: (edoc.irn.is_some() || edoc.ewb_no.is_some()).then_some(edoc),
         };

@@ -4601,3 +4601,11 @@ name = "English"
 "s109.group.form.same_name" = "Two member companies are named {name}. Rename one of them first."
 "s109.group.form.starts_before" = "The books of {name} begin on {date}. Start the group on or after that day."
 "s109.group.form.file" = "The group company file {path} cannot be used: {reason}"
+
+# Invoice printing (round s110)
+"invoice_print.title" = "Invoice printing"
+"invoice_print.lead" = "What the company prints on its invoices. A field left blank prints nothing. A change is kept in the audit trail."
+"invoice_print.terms" = "Terms or declaration"
+"invoice_print.terms_hint" = "Printed at the foot of a tax invoice and a proforma invoice, in the words typed here."
+"invoice_print.saved" = "Invoice printing saved."
+"invoice_print.lost" = "The engine stopped before it answered. Open the company again."

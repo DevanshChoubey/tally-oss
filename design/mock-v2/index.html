@@ -5216,7 +5216,7 @@ function updatesPane(st){
    Alters the open company, as the product's Company menu does (Alt+K). The financial year never changes; the date
    the books begin, the state and a feature in use change only while the books allow it, and the engine says why not. */
 SCREENS.company={title:'Company details',default:'details',
- render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn" data-go="${hashFor('lan')}">${ic('link')}Several computers</button><button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+ render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn" data-go="${hashFor('invoice-printing')}">${ic('file')}Invoice printing</button><button class="btn" data-go="${hashFor('lan')}">${ic('link')}Several computers</button><button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
   if(st==='loading')return head+`<div class="card pad">${skelGroup('Loading the company details',`<div class="skel-form">${[1,2,3,4,5,6].map(()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`)}</div>`;
   const bad=st==='refused';const off=bad;
   const note=bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>Inventory cannot be switched off: the books hold stock items.</span></div>`:'';
@@ -6871,7 +6871,7 @@ function printPaperInvoice(){
    +ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value','GST','Amount'],items,['l','l','l','r','l','r','r','r','r'])
    +'<div style="margin-top:10px;font-weight:600">Tax summary</div>'
    +ptable(['HSN/SAC','Taxable value','CGST rate','CGST','SGST rate','SGST','IGST rate','IGST','Total tax'],tax,['l','r','r','r','r','r','r','r','r'])
-   +`<div style="margin-top:12px;text-align:right">Taxable value ${inr(inv.taxable)}<br>Total tax ${inr((inv.cgst||0)+(inv.sgst||0)+(inv.igst||0))}<br>Round off ${inr(inv.ro)}<br><b>Grand total ${inr(inv.total)}</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">${inWords}</div><div style="margin-top:10px;color:#4a4741">Goods once sold will not be taken back.</div>`;
+   +`<div style="margin-top:12px;text-align:right">Taxable value ${inr(inv.taxable)}<br>Total tax ${inr((inv.cgst||0)+(inv.sgst||0)+(inv.igst||0))}<br>Round off ${inr(inv.ro)}<br><b>Grand total ${inr(inv.total)}</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">${inWords}</div>`;
 }
 /* An export invoice priced in dollars (s26): "Show Base & Foreign Currency for Total" prints the party's
    foreign amount under the grand total (help.tallysolutions.com/create-and-print-a-sales-invoice-with-
@@ -6885,7 +6885,7 @@ function printPaperForexInvoice(){
    +ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value','GST','Amount'],items,['l','l','l','r','l','r','r','r','r'])
    +'<div style="margin-top:10px;font-weight:600">Tax summary</div>'
    +ptable(['HSN/SAC','Taxable value','CGST rate','CGST','SGST rate','SGST','IGST rate','IGST','Total tax'],[],['l','r','r','r','r','r','r','r','r'])
-   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div><div style="margin-top:10px;color:#4a4741">Goods once sold will not be taken back.</div>`;
+   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div>`;
 }
 function printPaperDayBook(){
   const day=VOUCHERS.filter(v=>v.date==='20-11-2026');

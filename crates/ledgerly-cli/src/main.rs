@@ -22,6 +22,7 @@ mod edoc;
 mod forex;
 mod paid_from;
 mod payroll;
+mod printing;
 mod rcm;
 mod rule42;
 mod stock;
@@ -248,6 +249,12 @@ enum Cmd {
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
+    /// What the company prints on its invoices: its terms. Nothing prints until it is set.
+    InvoicePrinting {
+        /// What to do.
+        #[command(subcommand)]
+        what: printing::InvoicePrintingCmd,
+    },
     /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
     /// stock held per godown and batch on a date (the book side of a physical count), and the
     /// sales and purchase orders outstanding.
@@ -583,6 +590,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::ChequeLayout { what } => {
             let _span = tracing::info_span!("command", name = "cheque-layout").entered();
             cheques::run_layout(what)
+        }
+        Cmd::InvoicePrinting { what } => {
+            let _span = tracing::info_span!("command", name = "invoice-printing").entered();
+            printing::run_settings(what)
         }
         Cmd::PrintCheque(args) => {
             let _span = tracing::info_span!("command", name = "print-cheque").entered();

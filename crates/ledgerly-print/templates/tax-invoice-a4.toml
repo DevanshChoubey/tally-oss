@@ -27,7 +27,3 @@ slots = ["taxable_total", "tax_total", "round_off", "grand_total"]
 [[block]]
 kind = "amount_in_words"
 title = "Amount in words"
-
-[[block]]
-kind = "text"
-text = "Goods once sold will not be taken back."

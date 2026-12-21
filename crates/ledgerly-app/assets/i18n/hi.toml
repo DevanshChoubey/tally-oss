@@ -4632,3 +4632,11 @@ name = "हिन्दी"
 "s109.group.form.same_name" = "दो सदस्य कंपनियों का नाम {name} है। पहले उनमें से एक का नाम बदलें।"  # unsourced
 "s109.group.form.starts_before" = "{name} की बही {date} को शुरू होती है। समूह को उसी दिन या उसके बाद से शुरू करें।"  # unsourced
 "s109.group.form.file" = "समूह कंपनी की फ़ाइल {path} काम में नहीं ली जा सकती: {reason}"  # unsourced
+
+# Invoice printing (round s110)
+"invoice_print.title" = "इनवॉइस की छपाई"  # unsourced
+"invoice_print.lead" = "कंपनी अपने इनवॉइस पर क्या छापती है। खाली छोड़ा गया खाना कुछ नहीं छापता। हर बदलाव ऑडिट ट्रेल में रहता है।"  # unsourced
+"invoice_print.terms" = "शर्तें या घोषणा"  # unsourced
+"invoice_print.terms_hint" = "टैक्स इनवॉइस और प्रोफ़ॉर्मा इनवॉइस के नीचे, यहाँ लिखे शब्दों में ही छपती हैं।"  # unsourced
+"invoice_print.saved" = "इनवॉइस की छपाई सेव हुई।"  # unsourced
+"invoice_print.lost" = "जवाब देने से पहले इंजन रुक गया। कंपनी फिर से खोलें।"  # unsourced

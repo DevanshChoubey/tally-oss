@@ -735,6 +735,15 @@ mod data {
             Ok(amount_in_words(self.grand_total()?))
         }
 
+        /// Whether the document asks the party to pay: a tax invoice or a proforma invoice, not a
+        /// credit or debit note. Only these carry the company's terms.
+        pub(super) fn asks_payment(&self) -> bool {
+            match self.kind {
+                DocKind::TaxInvoice | DocKind::ProformaInvoice => true,
+                DocKind::CreditNote | DocKind::DebitNote => false,
+            }
+        }
+
         /// The voucher number, for a payment note.
         pub(super) fn number(&self) -> Option<&str> {
             self.v.number.as_deref()
@@ -1682,11 +1691,14 @@ mod page {
     }
 }
 
+mod foot;
+
 use ledgerly_bank::upi::upi_payload;
 use ledgerly_core::Paise;
 use ledgerly_model::{Books, StoredGst, Voucher};
 use qrcode::{Color, QrCode};
 
+use crate::letterhead::Letterhead;
 use crate::setup::{Paper, PrintSetup};
 use crate::template::{Block, BlockBody, ItemColumn, PrintError, Slot, TaxColumn, Template};
 pub use data::{GroupTax, TaxGroup};
@@ -1841,6 +1853,8 @@ pub struct InvoiceExtras<'a> {
     pub upi: Option<UpiPayee<'a>>,
     /// The e-invoice and e-way bill facts.
     pub edoc: Option<EDocPrint<'a>>,
+    /// The company's own printed matter (round s110); `None` prints none.
+    pub letterhead: Option<&'a Letterhead>,
 }
 
 /// Like [`render_invoice_pages_grouped`], with the [`InvoiceExtras`] printed.
@@ -1887,6 +1901,11 @@ pub fn render_invoice_pages_extras(
     {
         canvas.paragraph("Scan to pay with UPI", BODY, true)?;
         render_upi(&mut canvas, &invoice, Some(payee))?;
+    }
+    if let Some(own) = extras.letterhead
+        && invoice.asks_payment()
+    {
+        foot::terms(&mut canvas, own)?;
     }
     canvas.finish(setup)
 }

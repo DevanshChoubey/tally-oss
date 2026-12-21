@@ -13,6 +13,7 @@
 
 pub mod details;
 pub mod form;
+pub mod printing;
 
 #[cfg(test)]
 mod s14_tests;

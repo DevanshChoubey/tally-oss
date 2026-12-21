@@ -52,6 +52,7 @@ mod gstr9;
 mod home;
 mod insert_voucher;
 mod invoice_forex;
+mod invoice_settings;
 mod itc_adjustment;
 mod itc_draft;
 pub mod lan;
@@ -234,6 +235,7 @@ pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
 pub use home::{
     CUSTOMER_LATE_DAYS, CashAndBank, HomeFigures, LateBills, MonthSales, SUPPLIER_LATE_DAYS,
 };
+pub use invoice_settings::{InvoiceSettings, MAX_TERMS_CHARS};
 pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
