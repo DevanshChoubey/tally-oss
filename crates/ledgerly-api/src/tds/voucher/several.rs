@@ -32,6 +32,7 @@ use ledgerly_core::{LedgerId, Outcome, Paise, SignedAmount, Unsupported};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher};
 use ledgerly_tds::{DeductionStatus, EarlierCredit, TdsInput, TdsNature, TdsWorking, deduct_tds};
 
+use super::advance::stored_advance_tds;
 use super::cover::{CreditBook, settle};
 use super::{TDS_WORKING_KEY, duty_ledger, json, signed, voucher_ref};
 use crate::error::ApiError;
@@ -68,6 +69,51 @@ pub(super) fn workings_text(workings: &[TdsWorking]) -> Result<String, ApiError>
 
 fn add(a: Paise, b: Paise) -> Result<Paise, ApiError> {
     Ok(a.checked_add(b).map_err(ledgerly_tds::TdsError::from)?)
+}
+
+/// The sum a working was made on, before the part a taxed advance covered left its base.
+fn worked_sum(w: &TdsWorking) -> Result<Paise, ApiError> {
+    let mut sum = w.base;
+    if w.status == DeductionStatus::Deducted {
+        for c in w.advance_cover.iter().filter(|c| c.taxed) {
+            sum = add(sum, c.amount)?;
+        }
+    }
+    Ok(sum)
+}
+
+/// The sums of `v` by nature of payment (an advance payment's own sum is not among them unless
+/// it was worked).
+///
+/// A voucher worked for TDS keeps the natures of its stored workings, so giving a ledger another
+/// nature later does not move its old bills. A ledger given its first nature after the voucher
+/// was saved adds its sum: the workings then still agree with today's lines, and the rest is
+/// new. A voucher with no working (saved before the ledger had a nature, entered by hand, or
+/// imported) has only today's natures to go by, and is read with them.
+pub(super) fn sums_by_nature(
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+) -> Result<BTreeMap<TdsNature, Paise>, ApiError> {
+    let mut today: BTreeMap<TdsNature, Paise> = BTreeMap::new();
+    for line in &v.ledger_lines {
+        if let Some(TdsLedgerRole::Expense { nature }) = roles.get(&line.ledger) {
+            let sum = today.entry(*nature).or_insert(Paise::ZERO);
+            *sum = add(*sum, signed(line)?)?;
+        }
+    }
+    // An advance's working is on the payment itself; `advance_amount` adds its sum.
+    if stored_advance_tds(v).is_some() {
+        return Ok(today);
+    }
+    let mut worked: BTreeMap<TdsNature, Paise> = BTreeMap::new();
+    for w in readable_workings(v) {
+        let sum = worked.entry(w.nature).or_insert(Paise::ZERO);
+        *sum = add(*sum, worked_sum(&w)?)?;
+    }
+    if worked.is_empty() || worked.iter().all(|(n, sum)| today.get(n) == Some(sum)) {
+        return Ok(today);
+    }
+    Ok(worked)
 }
 
 /// Whether the vouchers in the books already caught up the sum of `nature` on each voucher: the

@@ -46,7 +46,9 @@ pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, shift_credit};
 pub(crate) use several::readable_workings;
 pub use several::stored_tds_workings;
-use several::{Part, caught_up, deducted_on, duty_lines, work_parts, workings_text};
+use several::{
+    Part, caught_up, deducted_on, duty_lines, sums_by_nature, work_parts, workings_text,
+};
 
 use super::TaxKind;
 use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
@@ -357,7 +359,8 @@ fn tds_shape(
     })))
 }
 
-/// The earlier sums to `party` this year, by nature, with whether tax was deducted on them.
+/// The earlier sums to `party` this year, by nature, with whether tax was deducted on them. The
+/// natures are those each voucher was worked with ([`several::sums_by_nature`]).
 fn earlier_credits(
     books: &Books,
     roles: &BTreeMap<LedgerId, TdsLedgerRole>,
@@ -381,15 +384,7 @@ fn earlier_credits(
         if !v.ledger_lines.iter().any(|l| l.ledger == party) {
             continue;
         }
-        let mut by_nature: BTreeMap<TdsNature, Paise> = BTreeMap::new();
-        for line in &v.ledger_lines {
-            if let Some(TdsLedgerRole::Expense { nature }) = roles.get(&line.ledger) {
-                let e = by_nature.entry(*nature).or_insert(Paise::ZERO);
-                *e = e
-                    .checked_add(signed(line)?)
-                    .map_err(ledgerly_tds::TdsError::from)?;
-            }
-        }
+        let mut by_nature = sums_by_nature(v, roles)?;
         if let Some((nature, amount)) = advance_amount(books, roles, v, party)? {
             let e = by_nature.entry(nature).or_insert(Paise::ZERO);
             *e = e
