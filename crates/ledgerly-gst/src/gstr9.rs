@@ -57,6 +57,7 @@ use crate::GstError;
 use crate::gstr1::{Bucket, build_gstr1};
 use crate::gstr3b::build_gstr3b;
 use crate::pack::RulePack;
+use crate::voucher_label::voucher_name;
 
 /// The taxable value and tax of a table 4 row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -391,11 +392,11 @@ pub fn build_gstr9(
                     return Ok(Outcome::unsupported(
                         format!("GSTR-9 for {}", year.label()),
                         format!(
-                            "GSTR-1 of {} {} is not complete: voucher {} {}",
+                            "GSTR-1 of {} {} is not complete: {}: {}",
                             from.month(),
                             from.year(),
-                            stop.voucher.0,
-                            stop.reason.as_deref().unwrap_or("is not placed")
+                            voucher_name(books, stop.voucher),
+                            stop.reason.as_deref().unwrap_or("it is not placed")
                         ),
                     ));
                 }

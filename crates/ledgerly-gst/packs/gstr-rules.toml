@@ -18,17 +18,26 @@ legal_ref = "Rule 59(4) of the CGST Rules, 2017 as amended by Notification No. 1
 [entry.params]
 invoice_value_rupees = "100000"
 
-# Table 12 and credit notes. The GSTR-1 user guide (read 2026-11-21) says the Table 12 B2B figures
-# must match the totals of Tables 4, 6B, 6C, 8, 9A, 9B, 9C and 15, which include credit and debit
-# notes, but it never says that notes reduce the HSN rows (net) or stay out of them (exclude).
-# The TallyPrime HSN/SAC summary page
-# <https://help.tallysolutions.com/tally-prime/gstr-1/hsn-sac-summary/> is silent on notes too.
+# Table 12 and credit and debit notes: the HSN rows are net of them (a credit note is taken off, a
+# debit note on a customer is added). Read on 2026-12-21:
+# * CGST Rules 2017, FORM GSTR-9, instruction for Tables 17 and 18
+#   <https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf>: "Quantity is to be
+#   reported net of returns. Table 12 of FORM GSTR-1 may be used for filling up details in Table 17."
+# * GSTN advisory "Reporting of HSN codes in Table 12 of GSTR-1/1A"
+#   <https://tutorial.gst.gov.in/downloads/news/updated_advisory_hsn_table12_25042025.pdf>: the
+#   portal validates the value of the B2B tab with Tables 4A, 4B, 6B, 6C, 8, 9A, 9B (registered),
+#   9C, 15 and 15A, and that of the B2C tab with 5A, 6A, 7A, 7B, 8, 9A, 9B (unregistered), 9C, 10,
+#   15 and 15A. Table 7 is itself net of notes, and the GSTR-1 user guide gives the total of 9B
+#   (7.12) as "the net of debit notes and credit notes".
+# * The product practice agrees: "when a return contains both sales and sales return of equal value,
+#   the net HSN Summary will appear as zero" <https://help.tallysolutions.com/india-gst-faq-tally/>
+#   (page of 30 November 2026).
 [[entry]]
 id = "gstr1.hsn_credit_notes"
 effective_from = "2024-08-01"
-pending = true
+legal_ref = "CGST Rules 2017, FORM GSTR-9, instruction for Tables 17 and 18 (quantity net of returns, from Table 12 of FORM GSTR-1), with the GSTN advisory on Table 12 of 25 April 2025 (its value is validated with Table 9B)"
 [entry.params]
-source_note = "tutorial.gst.gov.in GSTR-1 user guide and help.tallysolutions.com HSN/SAC summary page read 2026-11-21: neither states whether credit notes reduce the Table 12 rows (net) or are left out (exclude)"
+treatment = "net"
 
 # CGST Act s.17(5), text read in the CBIC copy of the Act <https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf>
 # on 2026-11-25 (extracted with pdftotext): (a) "motor vehicles for transportation of persons having

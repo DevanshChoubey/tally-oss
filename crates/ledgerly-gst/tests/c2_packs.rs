@@ -11,9 +11,10 @@
 //! * CGST Act s.17(5), <https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf>: it names no HSN
 //!   or SAC code and its exceptions depend on use, so no category list can be read from it. Those
 //!   three entries are `pending`, and ITC under them is `Unsupported`.
-//! * `gstr1.hsn_credit_notes`: neither the GSTR-1 user guide nor
-//!   <https://help.tallysolutions.com/tally-prime/gstr-1/hsn-sac-summary/> says whether notes reduce
-//!   Table 12, so the entry is `pending`.
+//! * `gstr1.hsn_credit_notes`: Table 12 is net of notes. CGST Rules 2017, FORM GSTR-9, instruction
+//!   for Tables 17 and 18 <https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf>
+//!   (read 2026-12-21): "Quantity is to be reported net of returns. Table 12 of FORM GSTR-1 may be
+//!   used for filling up details in Table 17." It was `pending` until that source was found.
 
 #![allow(
     clippy::unwrap_used,
@@ -76,23 +77,20 @@ fn b2cl_threshold_is_not_given_before_1_august_2024() {
     ));
 }
 
-/// Derived: no source states how Table 12 treats credit notes, so the entry is pending and
-/// evaluates to `Unsupported`.
+/// Derived: the instruction quoted in the module docs takes returns off the quantities of Table 12,
+/// so the entry is verified, names that form, and its treatment is `net`. (Round s110 changed this
+/// test: it said `pending` while no source had been found.)
 #[test]
-fn hsn_credit_note_treatment_is_pending() {
-    let pack = rules();
-    let set = on(&pack, date!(2026 - 10 - 05));
-    assert!(matches!(
-        set.get(HSN_CREDIT_NOTES_ID),
-        Outcome::Unsupported(_)
-    ));
-    let entry = pack
-        .entries()
-        .iter()
-        .find(|e| e.id() == HSN_CREDIT_NOTES_ID)
-        .unwrap();
-    assert!(entry.is_pending());
-    assert!(entry.params().contains_key("source_note"));
+fn hsn_credit_note_treatment_is_net() {
+    let set = on(&rules(), date!(2026 - 10 - 05));
+    let Outcome::Value(entry) = set.get(HSN_CREDIT_NOTES_ID) else {
+        panic!("the Table 12 treatment of notes must be verified");
+    };
+    assert_eq!(
+        entry.params().get("treatment").map(String::as_str),
+        Some("net")
+    );
+    assert!(entry.legal_ref().unwrap().contains("GSTR-9"));
 }
 
 /// Derived from the Act text (CGST Act s.17(5), cbic-gst.gov.in, read 2026-11-25): the section names

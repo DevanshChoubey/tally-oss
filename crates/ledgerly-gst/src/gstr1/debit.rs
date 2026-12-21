@@ -19,9 +19,9 @@
 //!   So a debit note on a B2CS invoice adds to the Table 7 row of its place and rate.
 //!
 //! A debit note is placed like the credit note of the same invoice, with the Note Type Debit and
-//! added where a credit note is taken off. Table 12 is not worked for it: no source read says
-//! whether a debit note adds to the HSN rows, so the voucher is named as `NeedsCorrection` and
-//! Table 12 is short by it. Held back, each with a reason that names the note:
+//! added where a credit note is taken off, in Table 12 too (round s110; the sources are at
+//! `gstr1.hsn_credit_notes` in the rule pack). A price rise has no quantity, so it adds value and
+//! tax alone. Held back, each with a reason that names the note:
 //!
 //! * a note with an e-commerce operator on it or on its invoice;
 //! * a note with an exempt, nil-rated or non-GST line, or one on a deemed export, a supply to an
@@ -39,8 +39,8 @@ use ledgerly_gst_formats::gstr1::{
 use ledgerly_model::{Books, Voucher};
 
 use super::{
-    Ctx, Group, Inv, LineClass, Part, Placement, Recipient, Step, Stop, document_number, is_inter,
-    judge_numbered, judge_outward, needs, original_invoice, rate_groups, status_gate,
+    Ctx, Group, Inv, LineClass, Part, Placement, Recipient, Step, Stop, document_number, hsn_parts,
+    is_inter, judge_numbered, judge_outward, needs, original_invoice, rate_groups, status_gate,
     stored_gst_mismatch,
 };
 use crate::GstError;
@@ -95,14 +95,6 @@ fn label(v: &Voucher) -> String {
     v.number
         .as_deref()
         .map_or_else(|| "a debit note".to_owned(), |n| format!("debit note {n}"))
-}
-
-/// Why Table 12 cannot take a debit note.
-fn table_12_gap(v: &Voucher) -> String {
-    format!(
-        "unsupported: {}: Table 12 for a debit note on a customer's invoice: no source read says whether it adds to the HSN rows; adjust Table 12 for it in the portal by hand",
-        label(v)
-    )
 }
 
 /// What the note's invoice was reported as.
@@ -291,12 +283,13 @@ pub(super) fn build(
         inv_type: B2bInvoiceType::Regular,
         items,
     };
+    let (hsn, hsn_gap) = hsn_parts(c, true)?;
     let placement = place(c, recipient, &basis, inv, &groups);
     Ok(placement.map(|placement| Part {
         placement,
         nil: Vec::new(),
-        hsn: Vec::new(),
-        hsn_gap: Some(table_12_gap(c.v)),
+        hsn,
+        hsn_gap,
         registered: recipient.registered(),
         eco: None,
     }))
