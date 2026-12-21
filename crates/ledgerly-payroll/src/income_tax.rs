@@ -34,7 +34,7 @@
 //! (HRA, LTA, declarations); employer NPS contributions; reimbursements and earnings marked not
 //! taxable.
 
-use ledgerly_core::{Date, Decimal, Outcome, Paise, RoundingRule, round_rupees_to_paise};
+use ledgerly_core::{Date, Decimal, Month, Outcome, Paise, RoundingRule, round_rupees_to_paise};
 use serde::{Deserialize, Serialize};
 
 use crate::error::PayrollError;
@@ -247,6 +247,17 @@ pub fn monthly_tds(input: &TaxInput) -> Result<Outcome<TaxWorking>, PayrollError
                 ));
             };
             let age = age_at_year_end(born);
+            // Born on 1 April: sixty (or eighty) on the first day of the next year. As
+            // `PayeeAge::senior_citizen` does, the case is left to the user: the circular on it
+            // (CBDT 28/2016) could not be opened to be read.
+            if (born.month(), born.day()) == (Month::April, 1) && (age == 59 || age == 79) {
+                return Ok(Outcome::unsupported(
+                    what,
+                    "the employee turns sixty or eighty on the first day of the next year; \
+                     whether that age is reached on the day before, in this year, is not settled \
+                     in what Ledgerly read, and the regular regime's slabs depend on it",
+                ));
+            }
             if age >= 80 {
                 slab_tax(ti, &REGULAR_80_AND_OVER)?
             } else if age >= 60 {

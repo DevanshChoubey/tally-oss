@@ -199,3 +199,31 @@ fn cases_without_a_source_are_refused() {
         ..monthly(APRIL, TaxRegime::Regular, 50_000)
     }));
 }
+
+#[test]
+fn a_birthday_on_the_first_of_april_after_the_year_is_refused_in_the_regular_regime() {
+    // provenance: derived. 5,00,000 less 50,000 = 4,50,000. Born 31-3-1967: sixty on 31-3-2027,
+    // in the year; 5% above 3,00,000 = 7,500. Born 2-4-1967: under sixty; 5% above 2,50,000 =
+    // 10,000. Born 1-4-1967: the slabs differ by whether sixty is reached on 31-3-2027 or on
+    // 1-4-2027, which is not settled in what was read. The new regime has no age in it.
+    let born = |d: Date, regime| TaxInput {
+        date_of_birth: Some(d),
+        salary_to_date: rs(5_00_000),
+        ..input(date!(2027 - 03 - 01), regime)
+    };
+    assert_eq!(
+        work(&born(date!(1967 - 03 - 31), TaxRegime::Regular)).tax,
+        rs(7_500)
+    );
+    assert_eq!(
+        work(&born(date!(1967 - 04 - 02), TaxRegime::Regular)).tax,
+        rs(10_000)
+    );
+    for d in [date!(1967 - 04 - 01), date!(1947 - 04 - 01)] {
+        match monthly_tds(&born(d, TaxRegime::Regular)).unwrap() {
+            Outcome::Unsupported(u) => assert!(u.reason.contains("sixty or eighty"), "{u:?}"),
+            Outcome::Value(w) => panic!("expected a refusal, got {w:?}"),
+        }
+        work(&born(d, TaxRegime::Section202));
+    }
+}
