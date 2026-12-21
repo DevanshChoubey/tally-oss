@@ -242,3 +242,19 @@ fn slabs_revised_inside_the_month_are_refused() {
     let w = worked(november(&hra(date!(2026 - 11 - 01)), 30, &[]));
     assert_eq!(w.amount_of(HRA), Some(rs(4_000)));
 }
+
+#[test]
+fn september_2026_on_20_000_gives_the_employers_heads_of_the_faq() {
+    // provenance: derived from EPFO's FAQ Q7 split (`pf.rs`): 15,000 x 16/30 + 20,000 x 14/30 =
+    // 17,333.33. EPS 8.33% = 1,443.87, 1,444; 12% = 2,080, less 1,444 = 636; EDLI 0.5% = 86.67,
+    // the establishment's total to the rupee 87.
+    let i = member(date!(1990 - 06 - 15), date!(2026 - 09 - 01));
+    match pf_shares(&i).unwrap() {
+        Outcome::Value(s) => {
+            assert_eq!((s.eps, s.employer_epf), (rs(1_444), rs(636)));
+            let edli = ledgerly_payroll::pf::establishment_total(&[s.edli], false).unwrap();
+            assert_eq!(edli, rs(87));
+        }
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
