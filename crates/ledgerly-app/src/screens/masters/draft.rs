@@ -530,18 +530,7 @@ impl MasterDraft {
             MasterSnapshot::Ledger(l) => {
                 Outcome::Value(MasterDraft::Ledger(Box::new(ledger_draft(l))))
             }
-            MasterSnapshot::Unit(u) => match u.kind {
-                UnitKind::Simple => Outcome::Value(MasterDraft::Unit(UnitDraft {
-                    symbol: u.symbol.clone(),
-                    formal_name: u.formal_name.clone(),
-                    decimals: u.decimals.to_string(),
-                    uqc: u.uqc.clone().unwrap_or_default(),
-                })),
-                UnitKind::Compound { .. } => Outcome::unsupported(
-                    "compound unit form",
-                    "compound units (a box of twelve) are listed but not edited here yet",
-                ),
-            },
+            MasterSnapshot::Unit(u) => unit_draft(u),
             MasterSnapshot::StockGroup(g) => Outcome::Value(MasterDraft::StockGroup(TreeDraft {
                 name: g.name.clone(),
                 parent: g.parent.map(|p| p.0),
@@ -847,6 +836,22 @@ fn stock_item_draft(i: &StockItem) -> StockItemDraft {
         // Shown exactly as stored, so an unchanged row saves the same rate.
         standard_prices: rate_rows(&i.standard_prices),
         standard_costs: rate_rows(&i.standard_costs),
+    }
+}
+
+/// The form of an existing unit; a compound unit has none.
+fn unit_draft(u: &ledgerly_model::Unit) -> Outcome<MasterDraft> {
+    match u.kind {
+        UnitKind::Simple => Outcome::Value(MasterDraft::Unit(UnitDraft {
+            symbol: u.symbol.clone(),
+            formal_name: u.formal_name.clone(),
+            decimals: u.decimals.to_string(),
+            uqc: u.uqc.clone().unwrap_or_default(),
+        })),
+        UnitKind::Compound { .. } => Outcome::unsupported(
+            "compound unit form",
+            "compound units (a box of twelve) are listed but not edited here yet",
+        ),
     }
 }
 

@@ -18,6 +18,7 @@ use ledgerly_core::{DrCr, GroupId, Paise, SignedAmount, VoucherId, VoucherTypeId
 use ledgerly_model::{Books, Ledger};
 
 use crate::budgets::under_group;
+use crate::figures::{Sides, row_fig};
 use crate::{Cell, DrillKey, Report, ReportError, ReportFilter, ReportParams, ReportRow, RowKind};
 
 /// The label of the line under a filtered trial balance.
@@ -95,7 +96,7 @@ pub(crate) fn selected_ledgers(
     known(books, &params.filter)?;
     let mut rows = Vec::new();
     let mut difference = None;
-    let (mut dr, mut cr) = (Paise::ZERO, Paise::ZERO);
+    let mut shown = Sides::nil();
     for mut row in whole.rows {
         if row.kind == RowKind::Difference {
             difference = Some(row);
@@ -114,7 +115,7 @@ pub(crate) fn selected_ledgers(
         if !passes(books, master, &params.filter)? {
             continue;
         }
-        add_cells(&row.cells, &mut dr, &mut cr)?;
+        shown.add(&row_fig(&row.cells)?)?;
         row.depth = 0;
         rows.push(row);
     }
@@ -123,10 +124,7 @@ pub(crate) fn selected_ledgers(
         label: LEDGERS_SHOWN.to_owned(),
         depth: 0,
         kind: RowKind::Subtotal,
-        cells: vec![
-            Cell::Amount(SignedAmount::dr(dr)),
-            Cell::Amount(SignedAmount::cr(cr)),
-        ],
+        cells: shown.totals(),
     });
     rows.extend(difference);
     let mut notes = whole.notes;

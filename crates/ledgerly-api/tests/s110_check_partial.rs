@@ -521,3 +521,83 @@ fn a_cancelled_file_check_stops_with_a_reason_and_no_result() {
         .unwrap_err();
     assert!(err.to_string().contains("cancelled"), "{err}");
 }
+
+/// [`Other`] asked for 2026-27, and another for 2027-28.
+struct TwoYears(Other, Other);
+
+impl TallyTransport for TwoYears {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        match between(xml_request, "SVFROMDATE") {
+            Some("20270401") => self.1.post(xml_request),
+            _ => self.0.post(xml_request),
+        }
+    }
+}
+
+#[test]
+fn without_stock_a_later_year_is_compared_whole_with_the_profit_brought_forward() {
+    // derived: 2026-27 has Sales Cr 12000 and Rent Dr 3000, a profit of 9000. In 2027-28 nothing
+    // is posted, so both start and end the year at nil and the Profit & Loss A/c stands at
+    // Cr 9000, "carried forward as the opening balance of the ledger"
+    // (help.tallysolutions.com, Ledgers and Groups in TallyPrime, read 2026-12-21). Current Assets
+    // holds Asha Dr 10000 and Bina Dr 2000 beside Petty Cash Cr 3000.
+    let ledgers = |sales, rent| {
+        vec![
+            l("Asha", "Sundry Debtors", true, "0", "-10000.00"),
+            l("Bina", "Sundry Debtors", true, "0", "-2000.00"),
+            l("Sales", "Sales Accounts", false, "0", sales),
+            l("Rent", "Indirect Expenses", false, "0", rent),
+            l("Petty Cash", "Cash-in-Hand", false, "0", "3000.00"),
+        ]
+    };
+    let assets = ("Current Assets", "-12000.00", "3000.00");
+    let first = Other {
+        ledgers: ledgers("12000.00", "-3000.00"),
+        trial_balance: vec![
+            assets,
+            ("Sales Accounts", "", "12000.00"),
+            ("Indirect Expenses", "-3000.00", ""),
+        ],
+    };
+    let mut second = Other {
+        ledgers: ledgers("0", "0"),
+        trial_balance: vec![assets, ("Profit &amp; Loss A/c", "", "9000.00")],
+    };
+    let brought = l("Profit &amp; Loss A/c", "", false, "0", "9000.00");
+    second.ledgers.push(brought);
+    let other = TwoYears(first, second);
+
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Clock::Fixed(OffsetDateTime::new_utc(
+        date!(2027 - 05 - 10),
+        time::Time::MIDNIGHT,
+    ));
+    let mut api = Api::create(&dir.path().join("company.ledgerly"), &company(), clock).unwrap();
+    let Outcome::Value(_) = api
+        .import_tally_with(&other, "Test Traders", &CancelToken::new())
+        .unwrap()
+    else {
+        panic!("the import was refused");
+    };
+    let Outcome::Value(check) = api
+        .check_tally_with(&other, "Test Traders", &CancelToken::new())
+        .unwrap()
+    else {
+        panic!("the check was refused");
+    };
+    let year = &check.periods[1];
+    let line = find(&year.unplaced, "Profit & Loss A/c");
+    assert_eq!(
+        (line.ours, line.theirs, &line.status),
+        (Some(credit(9_000)), Some(credit(9_000)), &LineStatus::Match)
+    );
+    let line = find(&year.trial_balance, "Profit & Loss A/c");
+    assert_eq!(line.status, LineStatus::Match);
+    assert_eq!(
+        find(&year.profit_loss, "Sales").ours,
+        Some(ReconAmount::ZERO)
+    );
+    let profit = &year.net_profit.as_ref().unwrap().lines[0];
+    assert_eq!(profit.ours, Some(ReconAmount::ZERO));
+    assert_eq!((year.differences(), year.left_out()), (0, 0), "{check}");
+}
