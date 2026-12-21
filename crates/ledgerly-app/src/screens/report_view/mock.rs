@@ -442,6 +442,8 @@ pub(super) enum Mock {
         /// Receivables, else payables.
         receivable: bool,
     },
+    /// The Sales Register and the Purchase Register (round s110).
+    Register(super::register_look::RegisterLook),
 }
 
 impl Mock {
@@ -481,10 +483,10 @@ impl Mock {
             | ReportKind::GroupLedgers(_)
             | ReportKind::LedgerVouchers(_)
             | ReportKind::DayBook
-            | ReportKind::Register(_)
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
             | ReportKind::Forex(ForexReport::Ledger(_) | ForexReport::LedgerVouchers(_)) => None,
+            ReportKind::Register(kind) => super::register_look::mock_of(*kind),
             ReportKind::Analysis(kind) => super::flow_look::mock_of(kind),
         }
     }
@@ -507,6 +509,7 @@ impl Mock {
             Mock::ForexOutstanding { receivable: false } => "Payables in a foreign currency",
             Mock::Ratios => "Ratio Analysis",
             Mock::Flow(f) => f.page_title(),
+            Mock::Register(r) => r.page_title(),
         }
     }
 
@@ -525,7 +528,8 @@ impl Mock {
             | Mock::CostSummary
             | Mock::Cheques
             | Mock::Forex
-            | Mock::ForexOutstanding { .. } => self.page_title(),
+            | Mock::ForexOutstanding { .. }
+            | Mock::Register(_) => self.page_title(),
         }
     }
 
@@ -544,7 +548,8 @@ impl Mock {
             | Mock::ProfitLoss
             | Mock::Audit(_)
             | Mock::Cheques
-            | Mock::ForexOutstanding { .. } => self.page_title(),
+            | Mock::ForexOutstanding { .. }
+            | Mock::Register(_) => self.page_title(),
         }
     }
 
@@ -613,6 +618,7 @@ impl Mock {
                 )
             }
             Mock::Flow(f) => f.subtitle(period),
+            Mock::Register(_) => super::register_look::RegisterLook::subtitle(period),
             Mock::Audit(AuditTab::Integrity) => crate::i18n::t("report.sub.audit_integrity"),
             Mock::Audit(AuditTab::EditLog | AuditTab::AfterLock) => tf(
                 "report.sub.audit_period",
@@ -665,6 +671,7 @@ impl Mock {
                 ("F2", "Period"),
             ],
             Mock::Flow(f) => f.keys(),
+            Mock::Register(r) => r.keys(),
         }
     }
 }
@@ -1059,7 +1066,8 @@ pub(super) fn provisional_banner(
         | Mock::Forex
         | Mock::ForexOutstanding { .. }
         | Mock::Ratios
-        | Mock::Flow(_) => None,
+        | Mock::Flow(_)
+        | Mock::Register(_) => None,
     }
 }
 

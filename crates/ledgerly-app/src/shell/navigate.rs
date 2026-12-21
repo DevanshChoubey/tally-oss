@@ -171,7 +171,27 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Forex(ForexReport::LedgerVouchers(ledger)) => {
             Some(format!("forex-vouchers:{}", ledger.0))
         }
-        ReportKind::Register(_) => None,
+        // The registers with a screen (round s110); no screen opens another kind's.
+        ReportKind::Register(BaseVoucherKind::Sales) => plain("sales-register"),
+        ReportKind::Register(BaseVoucherKind::Purchase) => plain("purchase-register"),
+        ReportKind::Register(
+            BaseVoucherKind::Contra
+            | BaseVoucherKind::Payment
+            | BaseVoucherKind::Receipt
+            | BaseVoucherKind::Journal
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
+            | BaseVoucherKind::Memorandum
+            | BaseVoucherKind::ReversingJournal
+            | BaseVoucherKind::ReceiptNote
+            | BaseVoucherKind::DeliveryNote
+            | BaseVoucherKind::RejectionIn
+            | BaseVoucherKind::RejectionOut
+            | BaseVoucherKind::StockJournal
+            | BaseVoucherKind::PhysicalStock
+            | BaseVoucherKind::SalesOrder
+            | BaseVoucherKind::PurchaseOrder,
+        ) => None,
         ReportKind::Outstanding { receivable } => {
             if *receivable {
                 plain("receivables")
@@ -217,6 +237,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "balance-sheet" => Some(ReportKind::BalanceSheet),
         "profit-and-loss" => Some(ReportKind::ProfitAndLoss),
         "day-book" => Some(ReportKind::DayBook),
+        "sales-register" => Some(ReportKind::Register(BaseVoucherKind::Sales)),
+        "purchase-register" => Some(ReportKind::Register(BaseVoucherKind::Purchase)),
         "receivables" => Some(ReportKind::Outstanding { receivable: true }),
         "payables" => Some(ReportKind::Outstanding { receivable: false }),
         "stock-summary" => Some(ReportKind::StockSummary),
@@ -291,6 +313,14 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Balance Sheet", ReportKind::BalanceSheet),
         ("Profit and Loss", ReportKind::ProfitAndLoss),
         ("Day Book", ReportKind::DayBook),
+        (
+            "Sales Register",
+            ReportKind::Register(BaseVoucherKind::Sales),
+        ),
+        (
+            "Purchase Register",
+            ReportKind::Register(BaseVoucherKind::Purchase),
+        ),
         ("Stock Summary", ReportKind::StockSummary),
         ("Godown Summary", ReportKind::GodownSummary),
         ("Batch Summary", ReportKind::BatchSummary),
@@ -1220,12 +1250,20 @@ pub fn default_period(books: &Books) -> Result<Period, NavError> {
 }
 
 /// The parameters a report of `kind` opens with in `books`:
-/// [`ledgerly_api::default_report_params`].
+/// [`ledgerly_api::default_report_params`], except that a register opens by month, whose vouchers
+/// Enter then opens ("The report displays a month-wise view",
+/// <https://help.tallysolutions.com/how-to-work-with-sales-register-in-tallyprime/>, read
+/// 2026-12-21).
 ///
 /// # Errors
 /// [`NavError::Period`] when the company's financial year is not a valid period.
 pub fn default_params(kind: ReportKind, books: &Books) -> Result<ReportParams, NavError> {
-    Ok(ledgerly_api::default_report_params(kind, books)?)
+    let by_month = matches!(kind, ReportKind::Register(_));
+    let mut params = ledgerly_api::default_report_params(kind, books)?;
+    if by_month {
+        params.columns = ledgerly_api::ColumnSpec::Monthly;
+    }
+    Ok(params)
 }
 
 /// A worker-mode report screen for `kind`: it asks the API worker for the report on its first

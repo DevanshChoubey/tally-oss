@@ -294,6 +294,7 @@ fn column_heading<'a>(report: &ViewReport, name: &'a str) -> &'a str {
             "Value Dr" => "Value",
             "Cost Dr" => "Cost",
             "Rate Dr" => "Rate",
+            "Amount Dr" => "Amount",
             other => other,
         }
     }
@@ -339,7 +340,9 @@ pub fn repeats_label(report: &ViewReport, i: usize) -> bool {
 #[must_use]
 pub fn column_cell_text(heading: &str, cell: &ViewCell) -> String {
     match side_word(heading) {
-        "Debit" | "Open Dr" | "Value Dr" | "Cost Dr" | "Rate Dr" => amount_on_side(cell, DrCr::Dr),
+        "Debit" | "Open Dr" | "Value Dr" | "Cost Dr" | "Rate Dr" | "Amount Dr" => {
+            amount_on_side(cell, DrCr::Dr)
+        }
         "Credit" | "Open Cr" => amount_on_side(cell, DrCr::Cr),
         _ => cell_text(cell),
     }

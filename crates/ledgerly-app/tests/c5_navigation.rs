@@ -514,7 +514,7 @@ fn picks_that_open_no_screen_say_why_and_change_nothing() {
 #[test]
 fn report_keys_round_trip_and_unopenable_reports_have_no_key() {
     // provenance: derived. Every menu entry has a key that names the same report again. A
-    // register has no key yet.
+    // register that no screen opens (the Journal's; round s110 opened Sales and Purchase) has none.
     for entry in menu_entries() {
         let PaletteTarget::Report(key) = &entry.target else {
             panic!("a menu entry is a report");
@@ -955,7 +955,8 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
     // and Funds Flow (s26, the mock's cash-flow and funds-flow states), Unadjusted Forex
     // Gain/Loss (s26, the mock's forex state), Bills Receivable and Bills Payable (named so in s30, UX review F-22), Receivables
     // and Payables in a Foreign Currency (s26, the mock's forex.receivables state), Integrity
-    // Certificate: the menu has eighteen entries), each written as its page is (s30, F-22). The sidebar names none of the ones that the mock does not show.
+    // Certificate, and the Sales and Purchase Registers after the Day Book
+    // (s110): the menu has twenty entries), each written as its page is (s30, F-22). The sidebar names none of the ones that the mock does not show.
     let titles: Vec<String> = menu_entries().into_iter().map(|e| e.title).collect();
     assert_eq!(
         titles,
@@ -964,6 +965,8 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
             "Balance sheet",
             "Profit and loss",
             "Day book",
+            "Sales register",
+            "Purchase register",
             "Stock summary",
             "Godown summary",
             "Batch summary",
