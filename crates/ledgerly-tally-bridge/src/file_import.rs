@@ -55,6 +55,7 @@ use ledgerly_core::{
     BatchId, Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount,
     StateCode, StockItemId, TallyRef, VoucherId, VoucherTypeId, round_rupees_to_paise,
 };
+use ledgerly_model::cash_buyer::registered_buyer_note;
 use ledgerly_model::{
     Batch, BillAllocation, BillRefKind, BillWiseConfig, Books, CostCategory, CostCentre, Godown,
     Group, GstClassification, Ledger, LedgerLine, Masters, NumberingConfig, NumberingMethod,
@@ -1084,7 +1085,6 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         .unwrap_or(false);
     let supply = crate::supply::read_supply(&v.extra);
     dropped.extend(supply.notes.iter().cloned());
-    dropped.extend(crate::cash_buyer::note(masters, vt.base, party, &v.extra));
     let mut extra = voucher_extra(v);
     supply.consume(&mut extra);
     let number = match vt.numbering.method {
@@ -1131,6 +1131,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         NoteSide::Customer => voucher.rare.customer_debit_note = true,
         NoteSide::Unsure(note) => dropped.push(note),
     }
+    dropped.extend(registered_buyer_note(masters, vt.base, &voucher));
     Ok(VoucherPlan {
         voucher,
         new_batches: stock.new_batches,

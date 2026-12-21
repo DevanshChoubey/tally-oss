@@ -235,6 +235,7 @@ use ledgerly_core::{
     Date, Decimal, Gstin, LedgerId, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode,
     Unsupported, VoucherId, round_rupees_to_paise,
 };
+use ledgerly_model::cash_buyer::registered_buyer_note;
 use ledgerly_model::{
     BaseVoucherKind, Books, EcommerceSection, Masters, RegistrationType, Taxability, Voucher,
     VoucherMode, VoucherStatus,
@@ -2203,6 +2204,20 @@ fn inter_state_key(
                 .ledgers
                 .get(&party_id)
                 .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
+            // A cash sale whose source names a registered buyer: the tax of 3.1(a) is the same
+            // whoever the buyer is, but 3.2 takes supplies to unregistered persons.
+            let masters = &scope.books.masters;
+            let base = masters.voucher_types.get(&v.type_id).map(|t| t.base);
+            if let Some(note) = base.and_then(|b| registered_buyer_note(masters, b, v)) {
+                rc_unsupported(
+                    &mut totals.inter_state_unsupported,
+                    Unsupported {
+                        what: "GSTR-3B table 3.2".to_owned(),
+                        reason: format!("{}: {note}", label(v)),
+                    },
+                );
+                return Ok(None);
+            }
             let registration = party.party.as_ref().map(|d| d.registration);
             // Cash or a bank as the party is a cash sale, as with no party (round s110).
             let cash_sale = is_money_ledger(&scope.books.masters, party);

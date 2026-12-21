@@ -25,12 +25,12 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, Bucket, Command, InterStateRecipient};
-use ledgerly_core::{LedgerId, Outcome, Paise, Period, VoucherId};
-use ledgerly_gst_formats::gstr1::ItemTax;
+use ledgerly_core::{FinancialYear, LedgerId, Outcome, Paise, Period, VoucherId};
+use ledgerly_gst_formats::gstr1::{ItemTax, RecipientId};
 use ledgerly_model::{BaseVoucherKind, ReservedGroup, Voucher, VoucherMode};
 use s23_fixture::{
-    COMPANY, PURCHASE, SUPPLIER, company_file, gstin_of, invoice, items, note_of, ok, plain,
-    save_note, state,
+    BUYER_GSTIN, COMPANY, MH_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, invoice, items,
+    note_of, ok, plain, save_note, state,
 };
 use time::macros::date;
 
@@ -151,4 +151,62 @@ fn a_plain_purchases_ledger_takes_the_items_gst_details() {
     assert_eq!(w.itc_all_other.central, Paise::new(45_000));
     assert_eq!(w.itc_all_other.state_ut, Paise::new(45_000));
     assert_eq!(w.itc_all_other.integrated, Paise::ZERO);
+}
+
+// The same sale to Maharashtra, whose source names the Maharashtra buyer's GSTIN (kept by the
+// import, plain or as an element with its type): it is no sale to an unregistered person, so
+// GSTR-1 and the GSTR-9 over it name it, and GSTR-3B gives the tax of 3.1(a), IGST 1,800.00, the
+// same whoever the buyer is, but not 3.2. With the buyer's ledger as the party it is a Table 4
+// invoice, and 3.2 is worked out: nil, as the buyer is registered.
+#[test]
+fn a_cash_sale_that_names_a_registered_buyer_waits_for_its_ledger() {
+    let buyer = gstin_of(BUYER_GSTIN);
+    for kept in [
+        buyer.to_string(),
+        format!("<PARTYGSTIN TYPE=\"String\">{buyer}</PARTYGSTIN>"),
+    ] {
+        let (_dir, mut api) = company_file();
+        let cash = cash(&api);
+        let mut sale = note_of(BaseVoucherKind::Sales, cash, Some(27), 10, 1_000_000);
+        sale.rare.extra.insert("PARTYGSTIN".to_owned(), kept);
+        let id = save_note(&mut api, "INV/0001", sale);
+        let gstin = gstin_of(COMPANY);
+
+        let ret = ok(api.gstr1(&gstin, october()));
+        assert_eq!(ret.buckets[0].bucket, Bucket::NeedsCorrection);
+        let reason = ret.buckets[0].reason.as_deref().unwrap();
+        assert!(reason.contains(&buyer.to_string()), "{reason}");
+        assert!(reason.contains("Create a ledger"), "{reason}");
+        assert_eq!(
+            ret.gstr1.b2cs,
+            [] as [ledgerly_gst_formats::gstr1::B2csRow; 0]
+        );
+        let year = FinancialYear::april(2026).unwrap();
+        match api.gstr9(&gstin, year, date!(2027 - 04 - 30)).unwrap() {
+            Outcome::Unsupported(u) => assert!(u.reason.contains("INV/0001"), "{}", u.reason),
+            Outcome::Value(w) => panic!("the year was added up without the sale: {w:?}"),
+        }
+        let three_b = ok(api.gstr3b(&gstin, october()));
+        assert_eq!(three_b.outward_taxable_value, Paise::new(1_000_000));
+        assert_eq!(three_b.outward_tax.integrated, Paise::new(180_000));
+        match &three_b.inter_state_supplies {
+            Outcome::Unsupported(u) => assert!(u.reason.contains("INV/0001"), "{}", u.reason),
+            Outcome::Value(rows) => panic!("3.2 took a registered buyer: {rows:?}"),
+        }
+
+        let mut fixed = ok(api.books()).vouchers.get(&id).unwrap().clone();
+        fixed.party = Some(MH_BUYER);
+        for line in &mut fixed.ledger_lines {
+            if line.ledger == cash {
+                line.ledger = MH_BUYER;
+            }
+        }
+        ok(api.execute(Command::AlterVoucher(fixed)));
+        let ret = ok(api.gstr1(&gstin, october()));
+        assert!(ret.is_complete(), "{:?}", ret.buckets);
+        assert_eq!(ret.gstr1.b2b.len(), 1);
+        assert_eq!(ret.gstr1.b2b[0].ctin, RecipientId::Gstin(buyer.clone()));
+        let three_b = ok(api.gstr3b(&gstin, october()));
+        assert_eq!(three_b.inter_state_supplies, Outcome::Value(Vec::new()));
+    }
 }
