@@ -19,7 +19,9 @@ mod s23_fixture;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command, GstFiling, RegistrationCancellation};
-use ledgerly_core::{Clock, Date, GodownId, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
+use ledgerly_core::{
+    Clock, Date, Decimal, GodownId, Gstin, LedgerId, Outcome, Paise, Period, VoucherId,
+};
 use ledgerly_model::{BaseVoucherKind, Godown, JournalSide, ReservedGroup, Voucher, VoucherMode};
 use s23_fixture::{COMPANY, KA_BUYER, SALES, gstin_of, invoice, items, ok, party, vtype};
 use time::macros::{date, datetime};
@@ -353,6 +355,26 @@ fn a_restored_registration_gives_time_to_its_own_purchases_only() {
         Some(Outcome::Unsupported(u)) => assert!(u.reason.contains("s.16(6)"), "{u:?}"),
         other => panic!("{other:?}"),
     }
+}
+
+// derived: Rule 46(b) lets each GSTIN have an invoice 1, here to one buyer: Karnataka's of 1 Widget
+// on 5 October and Maharashtra's of 3 on 20 October. A note of Karnataka on invoice 1 is about 1
+// Widget of 5 October, not the later invoice.
+#[test]
+fn the_invoice_shown_beside_a_note_is_of_the_notes_gstin() {
+    let (_dir, mut api) = two();
+    post(&mut api, sale(1, Some(ka()), 1_000_000));
+    let mut later = sale(2, Some(mh()), 2_000_000);
+    later.inventory_lines = items(3, 2_000_000, SALES).into();
+    later.date = date!(2026 - 10 - 20);
+    post(&mut api, later);
+    let shown = |own: Gstin| {
+        let found =
+            ok(api.invoiced_against_of(BaseVoucherKind::CreditNote, KA_BUYER, "1", Some(&own)));
+        (found.date, found.lines[0].qty.0)
+    };
+    assert_eq!(shown(ka()), (SALE_DAY, Decimal::from(1)));
+    assert_eq!(shown(mh()), (date!(2026 - 10 - 20), Decimal::from(3)));
 }
 
 /// A transfer of one Widget worth 100.00 from Main Location to the Pune store.

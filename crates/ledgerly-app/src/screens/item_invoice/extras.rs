@@ -32,7 +32,7 @@ type OpenReply = Result<Outcome<Vec<OpenBill>>, String>;
 type InvoicedReply = Result<Outcome<InvoicedAgainst>, String>;
 
 /// What the invoiced-quantity answer is for: the note's kind, its party and the reference typed.
-pub(crate) type InvoicedKey = (BaseVoucherKind, LedgerId, String);
+pub(crate) type InvoicedKey = (BaseVoucherKind, LedgerId, String, Option<Gstin>);
 
 /// The balance line's content.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,9 +324,9 @@ impl Extras {
             return self.invoiced_ticket.is_some();
         };
         if self.invoiced_ticket.is_none() && self.invoiced_for.as_ref() != Some(&key) {
-            let (kind, party, reference) = key.clone();
+            let (kind, party, reference, own) = key.clone();
             let ticket = worker.run(move |api: &mut Api| {
-                api.invoiced_against(kind, party, &reference)
+                api.invoiced_against_of(kind, party, &reference, own.as_ref())
                     .map_err(|e| e.to_string())
             });
             self.invoiced_ticket = Some((key, ticket));

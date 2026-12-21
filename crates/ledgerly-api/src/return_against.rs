@@ -4,7 +4,7 @@
 //! purchase return goes against the supplier's bill. The note screen shows the invoice's date and
 //! quantities beside the lines; they come from here, never from the screen.
 
-use ledgerly_core::{Date, LedgerId, MoneyError, Outcome, Qty, StockItemId};
+use ledgerly_core::{Date, Gstin, LedgerId, MoneyError, Outcome, Qty, StockItemId};
 use ledgerly_model::{BaseVoucherKind, VoucherStatus};
 
 use ledgerly_gst::GstError;
@@ -79,6 +79,22 @@ impl Api {
         party: LedgerId,
         reference: &str,
     ) -> Result<Outcome<InvoicedAgainst>, ApiError> {
+        self.invoiced_against_of(kind, party, reference, None)
+    }
+
+    /// [`Api::invoiced_against`] for a note of the company's GSTIN `own` (round s110): an invoice
+    /// that records another GSTIN is not found, since each GSTIN numbers its own (CGST Rule 46(b))
+    /// and has its own purchases. `None` when the note does not say, or the company has one GSTIN.
+    ///
+    /// # Errors
+    /// As [`Api::invoiced_against`].
+    pub fn invoiced_against_of(
+        &self,
+        kind: BaseVoucherKind,
+        party: LedgerId,
+        reference: &str,
+        own: Option<&Gstin>,
+    ) -> Result<Outcome<InvoicedAgainst>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -103,7 +119,12 @@ impl Api {
             } else {
                 v.number.as_deref()
             };
+            let of_another = match (own, &v.rare.gst_registration) {
+                (Some(own), Some(held)) => own != held,
+                (None, _) | (_, None) => false,
+            };
             is_original
+                && !of_another
                 && v.party == Some(party)
                 && v.status != VoucherStatus::Cancelled
                 && !wanted.is_empty()
