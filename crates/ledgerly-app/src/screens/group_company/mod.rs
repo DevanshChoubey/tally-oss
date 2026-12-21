@@ -9,6 +9,7 @@
 mod form;
 mod period;
 mod report;
+mod table;
 mod words;
 
 pub use form::GroupFormScreen;

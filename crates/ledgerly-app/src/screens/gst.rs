@@ -569,6 +569,8 @@ pub struct GstScreen {
     vouchers: VoucherFold,
     /// The selected section of the GSTR-1 table (J / K), when the table is loaded.
     section_focus: usize,
+    /// The vouchers the return holds back, in the return's order.
+    held_vouchers: Vec<VoucherId>,
     /// Set when the user asked to fix the item master from the side card, until taken.
     fix_request: Option<FixRequest>,
     /// The engine's comparison of GSTR-1 with GSTR-3B table 3.1(a), as the line under the table.
@@ -669,6 +671,7 @@ impl GstScreen {
             sections_loaded: false,
             vouchers: VoucherFold::Folded,
             section_focus: 0,
+            held_vouchers: Vec::new(),
             fix_request: None,
             agreement: None,
             year: None,
@@ -828,6 +831,11 @@ impl GstScreen {
             .min(self.sections.len().saturating_sub(1));
     }
 
+    /// Supplies the vouchers the return holds back (the last row of the section table).
+    pub fn set_held(&mut self, held: Vec<VoucherId>) {
+        self.held_vouchers = held;
+    }
+
     /// Whether the voucher table behind the section table is unfolded.
     #[must_use]
     pub fn vouchers_shown(&self) -> bool {
@@ -846,6 +854,7 @@ impl GstScreen {
     /// Forgets the GSTR-1 section table (the return could not be built).
     pub fn clear_sections(&mut self) {
         self.sections = Vec::new();
+        self.held_vouchers = Vec::new();
         self.sections_loaded = false;
         self.section_focus = 0;
         self.agreement = None;
@@ -914,11 +923,37 @@ impl GstScreen {
         self.selected_needs_correction()?.note.as_deref()
     }
 
-    /// Whether the side card offers "Fix the item master" (a table 12 short of an HSN).
+    /// Whether the side card offers "Fix the item master": Table 12 is short of an item's HSN or
+    /// its unit's code. Any other reason (a debit note's, a ledger line's) is not in the item
+    /// master, so when its voucher is known the card offers the voucher instead.
     #[must_use]
     pub fn side_card_offers_the_item_master(&self) -> bool {
         self.selected_needs_correction()
             .is_some_and(|s| s.code == "12")
+            && self.voucher_to_fix().is_none()
+    }
+
+    /// The voucher Enter opens to fix the selected section: the first voucher held back on the
+    /// "held" row, or the one whose reason the section gives when that reason is not about a
+    /// stock item or a unit. `None` when no voucher is known or the fix is in the item master.
+    #[must_use]
+    pub fn voucher_to_fix(&self) -> Option<VoucherId> {
+        let section = self.selected_section()?;
+        if section.code == "held" {
+            return self.held_vouchers.first().copied();
+        }
+        let reason = self.side_card_reason()?;
+        // The engine's own sentences (`hsn_facts` of the GST crate) begin with what is short.
+        if ["item `", "unit `"].iter().any(|s| reason.starts_with(s)) {
+            return None;
+        }
+        let Feed::Loaded(items) = &self.gstr1 else {
+            return None;
+        };
+        items
+            .iter()
+            .find(|i| i.bucket == Bucket::NeedsCorrection && i.detail == reason)
+            .and_then(|i| i.voucher)
     }
 
     /// Whether the user asked to fix the item master, once.
@@ -1062,6 +1097,8 @@ impl GstScreen {
     fn open_section(&mut self) {
         if self.side_card_offers_the_item_master() {
             self.fix_request = Some(FixRequest::ItemMaster);
+        } else if let Some(voucher) = self.voucher_to_fix() {
+            self.drill = Some(voucher);
         } else if self.selected_section().is_some() {
             self.notice = Some("Nothing to fix in this section.".to_owned());
         }

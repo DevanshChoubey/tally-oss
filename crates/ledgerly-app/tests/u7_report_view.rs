@@ -917,3 +917,49 @@ fn the_generic_report_names_its_move_keys_as_the_other_reports_do() {
         ("J / K", "Move")
     );
 }
+
+// ---- round s110: the period field ------------------------------------------------------------
+
+fn typed(text: &str) -> RawInput {
+    RawInput {
+        events: vec![egui::Event::Text(text.to_owned())],
+        ..RawInput::default()
+    }
+}
+
+#[test]
+fn a_date_typed_in_the_period_field_replaces_the_one_it_opened_with() {
+    // derived: F2 opens the field on the period shown, 1 April 2025 to 31 March 2026; typing a date
+    // in each field gives that date, not "01-04-202501-05-2025".
+    let host = host();
+    let mut s = screen_for(&host, ViewDetail::Condensed);
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut s, RawInput::default());
+    frame(&ctx, &mut s, key(Key::F2, Modifiers::NONE));
+    frame(&ctx, &mut s, RawInput::default());
+    frame(&ctx, &mut s, typed("01-05-2025"));
+    frame(&ctx, &mut s, key(Key::Tab, Modifiers::NONE));
+    frame(&ctx, &mut s, RawInput::default());
+    frame(&ctx, &mut s, typed("30-06-2025"));
+    frame(&ctx, &mut s, key(Key::Enter, Modifiers::NONE));
+    assert!(!s.period_editor_open(), "{:?}", s.notice());
+    let asked = host.refreshes.borrow();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].period.from(), date!(2025 - 05 - 01));
+    assert_eq!(asked[0].period.to(), date!(2025 - 06 - 30));
+}
+
+#[test]
+fn esc_takes_the_message_about_the_typed_dates_away_with_the_field() {
+    let host = host();
+    let mut s = screen_for(&host, ViewDetail::Condensed);
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut s, RawInput::default());
+    frame(&ctx, &mut s, key(Key::F2, Modifiers::NONE));
+    s.set_period_text("01-04-202621-12-2026", "30-06-2025");
+    frame(&ctx, &mut s, key(Key::Enter, Modifiers::NONE));
+    assert!(error_text(&s).contains("not a date"));
+    frame(&ctx, &mut s, key(Key::Escape, Modifiers::NONE));
+    assert!(!s.period_editor_open());
+    assert!(s.notice().is_none(), "{:?}", s.notice());
+}

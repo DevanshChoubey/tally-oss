@@ -335,7 +335,10 @@ impl MasterError {
     pub fn text(&self) -> String {
         use crate::i18n::{t, tf};
         match self {
-            MasterError::NameEmpty { field } => tf("masters.err.name_empty", &[("field", field)]),
+            MasterError::NameEmpty { field } => tf(
+                "masters.err.name_empty",
+                &[("field", &crate::i18n::lit(field))],
+            ),
             MasterError::NameTaken { name } => tf("masters.err.name_taken", &[("name", name)]),
             MasterError::Invalid { field, reason } => tf(
                 "masters.err.invalid",
@@ -436,6 +439,8 @@ struct FormState {
     /// The draft as it was when Enter on the last field asked whether to accept it. A second
     /// Enter there saves it; Esc, or any change, takes the question back.
     accepting: Option<MasterDraft>,
+    /// The draft the last save refused: its error is shown until the draft changes.
+    refused: Option<MasterDraft>,
 }
 
 #[derive(Clone, Copy)]
@@ -904,6 +909,7 @@ impl MastersScreen {
             at: None,
             resume: None,
             accepting: None,
+            refused: None,
         }));
     }
 
@@ -963,6 +969,11 @@ impl MastersScreen {
     /// open so the user can fix it.
     pub fn save(&mut self, books: &Books) -> Result<(), MasterError> {
         let result = self.save_inner(books);
+        if result.is_err()
+            && let Mode::Form(form) = &mut self.mode
+        {
+            form.refused = Some(form.draft.clone());
+        }
         self.record(result)
     }
 
@@ -1764,6 +1775,15 @@ impl MastersScreen {
                         );
                     }
                 });
+        }
+        // An error about what was typed goes once the form holds something else.
+        if let Mode::Form(form) = &mut self.mode
+            && form.refused.as_ref().is_some_and(|r| *r != form.draft)
+        {
+            form.refused = None;
+            if matches!(self.notice, Some(Notice::Error(_))) {
+                self.notice = None;
+            }
         }
         if clicks.past_last {
             self.accept_or_ask(books);
