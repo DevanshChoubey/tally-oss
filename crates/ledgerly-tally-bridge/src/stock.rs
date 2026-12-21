@@ -1306,7 +1306,8 @@ pub(crate) fn line_cost(
 #[derive(Debug, Default)]
 pub(crate) struct VoucherStock {
     /// Ledger lines of the inventory lines' accounting allocations (the sales or purchase
-    /// ledger), in order. The books post ledger lines only.
+    /// ledger), in order, items of one ledger on one line (`crate::same_ledger`). The books post
+    /// ledger lines only.
     pub(crate) ledger_lines: Vec<LedgerLine>,
     /// The inventory lines.
     pub(crate) inventory: Vec<InventoryLine>,
@@ -1396,6 +1397,7 @@ pub(crate) fn voucher_stock(
             .iter()
             .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST")
             .collect();
+        let mut item_cost = Vec::new();
         let ledger = match allocations.as_slice() {
             [] if needs_ledger(kind) => {
                 return Err(unsupported(
@@ -1444,7 +1446,8 @@ pub(crate) fn voucher_stock(
                         node.name, entry.stock_item
                     ));
                 }
-                out.ledger_lines.push(LedgerLine {
+                item_cost.clone_from(&cost);
+                let line = LedgerLine {
                     rare: ledgerly_model::LineRare::new(),
                     ledger: id,
                     amount: ledgerly_core::SignedAmount {
@@ -1453,7 +1456,13 @@ pub(crate) fn voucher_stock(
                     },
                     bills: Vec::new().into(),
                     cost: cost.into(),
-                });
+                };
+                crate::same_ledger::add_line(&mut out.ledger_lines, line).map_err(|e| {
+                    MapError::Money {
+                        context: format!("{label}, the lines of '{}'", alloc.ledger_name),
+                        source: e,
+                    }
+                })?;
                 Some(id)
             }
             [..] => {
@@ -1476,7 +1485,9 @@ pub(crate) fn voucher_stock(
                 node.name, entry.stock_item
             ));
         }
-        let line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
+        let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
+        // The item keeps its own cost centres: its ledger line may hold those of other items too.
+        line.refs.cost = item_cost.into();
         out.inventory.push(line);
     }
     for (ledger_entry, node) in voucher_mode {

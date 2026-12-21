@@ -187,8 +187,12 @@ fn diff_vouchers(
     let mut vouchers = base.vouchers.clone();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
-            check_forex_kept(fin, before, v)?;
-            let after = merge::voucher(before, v);
+            let mut v = v.clone();
+            if !before.rare.forex.is_empty() && v.rare.forex.is_empty() {
+                keep_line_layout(before, &mut v);
+            }
+            check_forex_kept(fin, before, &v)?;
+            let after = merge::voucher(before, &v);
             if after != *before {
                 if lock.is_some_and(|until| before.date <= until)
                     && read_differently_only(before, &after)
@@ -221,12 +225,28 @@ fn diff_vouchers(
 }
 
 /// Whether `after` differs from `before` only in what a newer reading of the same export adds:
-/// that a debit note was raised on a customer (round s110). A lock on the period must not refuse
-/// the whole pull for that.
+/// that a debit note was raised on a customer, items of one ledger on one line, and an item's own
+/// cost centres (round s110). A lock on the period must not refuse the whole pull for that.
 fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
     let mut same = after.clone();
     same.rare.customer_debit_note = before.rare.customer_debit_note;
+    keep_line_layout(before, &mut same);
     same == *before
+}
+
+/// Gives `v` the lines of `before` as they are laid out there, when both post the same amounts,
+/// bills and cost centres to the same ledgers: books pulled before round s110 hold one ledger line
+/// per item. A voucher's foreign amounts are kept by the position of their line, so they need it.
+fn keep_line_layout(before: &Voucher, v: &mut Voucher) {
+    if !crate::same_ledger::same_postings(&before.ledger_lines, &v.ledger_lines) {
+        return;
+    }
+    v.ledger_lines.clone_from(&before.ledger_lines);
+    for (line, held) in v.inventory_lines.iter_mut().zip(&before.inventory_lines) {
+        if held.refs.cost.is_empty() {
+            line.refs.cost.clone_from(&held.refs.cost);
+        }
+    }
 }
 
 /// Creates what `fresh` holds that `base` does not, and alters what `merge(base, fresh)` changes.

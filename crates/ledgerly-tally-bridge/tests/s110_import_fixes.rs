@@ -147,3 +147,135 @@ fn a_debit_note_that_may_be_a_customers_is_named() {
         assert!(said[0].contains("GSTR-1 leaves out"), "{said:?}");
     }
 }
+
+fn stock_masters() -> String {
+    let item = |name: &str| {
+        format!(
+            "<STOCKITEM NAME=\"{name}\"><GUID>si-{name}</GUID><ALTERID>1</ALTERID>\
+             <NAME>{name}</NAME><PARENT/><BASEUNITS>nos</BASEUNITS>\
+             </STOCKITEM>"
+        )
+    };
+    let centre = |name: &str| {
+        format!(
+            "<COSTCENTRE NAME=\"{name}\"><GUID>cc-{name}</GUID><ALTERID>1</ALTERID>\
+             <NAME>{name}</NAME><PARENT/><CATEGORY>Primary Cost Category</CATEGORY></COSTCENTRE>"
+        )
+    };
+    [
+        "<UNIT NAME=\"nos\"><GUID>u-nos</GUID><ALTERID>1</ALTERID><NAME>nos</NAME>\
+         <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT></UNIT>\
+         <COSTCATEGORY NAME=\"Primary Cost Category\"><GUID>cat</GUID><ALTERID>1</ALTERID>\
+         <NAME>Primary Cost Category</NAME></COSTCATEGORY>"
+            .to_owned(),
+        centre("North"),
+        centre("South"),
+        item("Pen"),
+        item("Ink"),
+        item("Pad"),
+        masters(),
+    ]
+    .concat()
+}
+
+/// An item bought for `rupees`, one of it, its value on `ledger` and, when given, all of it on
+/// cost centre `centre`.
+fn bought(item: &str, rupees: i64, ledger: &str, centre: Option<&str>) -> String {
+    let cost = centre.map_or_else(String::new, |c| {
+        format!(
+            "<CATEGORYALLOCATIONS.LIST><CATEGORY>Primary Cost Category</CATEGORY>\
+             <COSTCENTREALLOCATIONS.LIST><NAME>{c}</NAME><AMOUNT>-{rupees}.00</AMOUNT>\
+             </COSTCENTREALLOCATIONS.LIST></CATEGORYALLOCATIONS.LIST>"
+        )
+    });
+    format!(
+        "<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>{item}</STOCKITEMNAME>\
+         <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><RATE>{rupees}.00/nos</RATE>\
+         <AMOUNT>-{rupees}.00</AMOUNT><ACTUALQTY> 1 nos</ACTUALQTY><BILLEDQTY> 1 nos</BILLEDQTY>\
+         <ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>{ledger}</LEDGERNAME>\
+         <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-{rupees}.00</AMOUNT>{cost}\
+         </ACCOUNTINGALLOCATIONS.LIST></ALLINVENTORYENTRIES.LIST>"
+    )
+}
+
+/// The ledger lines of `v` as signed paise, debits positive.
+fn amounts(v: &Voucher) -> Vec<i64> {
+    v.ledger_lines
+        .iter()
+        .map(|l| l.amount.to_signed().unwrap().get())
+        .collect()
+}
+
+// derived: 1,000 + 500 + 250 = 1,750 on Purchase; IGST at 18 per cent 315; Cr supplier 2,065. The
+// purchase ledger is posted once and each item keeps its own value.
+#[test]
+fn items_on_one_purchase_ledger_post_one_line() {
+    let body = [
+        line("Supplier", 2065),
+        line("IGST", -315),
+        bought("Pen", 1000, "Purchase", None),
+        bought("Ink", 500, "Purchase", None),
+        bought("Pad", 250, "Purchase", None),
+    ]
+    .concat();
+    let got = import(
+        &stock_masters(),
+        &voucher("Purchase", "P1", "Supplier", &body),
+    );
+    let v = &posted(&got)[0];
+    assert_eq!(amounts(v), vec![-206_500, 31_500, 175_000]);
+    let items: Vec<i64> = v.inventory_lines.iter().map(|l| l.amount.get()).collect();
+    assert_eq!(items, vec![100_000, 50_000, 25_000]);
+}
+
+// derived: North 1,000 + 250 = 1,250 and South 500 add up to the line of 1,750; each item keeps
+// its own centre.
+#[test]
+fn cost_centres_are_added_up_on_the_line_and_kept_on_the_items() {
+    let body = [
+        line("Supplier", 1750),
+        bought("Pen", 1000, "Purchase", Some("North")),
+        bought("Ink", 500, "Purchase", Some("South")),
+        bought("Pad", 250, "Purchase", Some("North")),
+    ]
+    .concat();
+    let got = import(
+        &stock_masters(),
+        &voucher("Purchase", "P2", "Supplier", &body),
+    );
+    let v = &posted(&got)[0];
+    assert_eq!(amounts(v), vec![-175_000, 175_000]);
+    let parts: Vec<i64> = v.ledger_lines[1]
+        .cost
+        .iter()
+        .map(|c| c.amount.get())
+        .collect();
+    assert_eq!(parts, vec![125_000, 50_000]);
+    let own: Vec<i64> = v
+        .inventory_lines
+        .iter()
+        .map(|l| l.refs.cost[0].amount.get())
+        .collect();
+    assert_eq!(own, vec![100_000, 50_000, 25_000]);
+}
+
+// derived: a line of 1,500 with only 1,000 allocated is not one the books take, so the item with
+// no cost centre keeps its own line; another ledger is another line.
+#[test]
+fn lines_that_would_lose_something_stay_apart() {
+    let body = [
+        line("Supplier", 1750),
+        bought("Pen", 1000, "Purchase", Some("North")),
+        bought("Ink", 500, "Purchase", None),
+        bought("Pad", 250, "Sales", None),
+    ]
+    .concat();
+    let got = import(
+        &stock_masters(),
+        &voucher("Purchase", "P3", "Supplier", &body),
+    );
+    assert_eq!(
+        amounts(&posted(&got)[0]),
+        vec![-175_000, 100_000, 50_000, 25_000]
+    );
+}
