@@ -255,6 +255,85 @@ fn the_pay_slip_shows_the_month_and_the_year_to_date() {
 }
 
 #[test]
+fn the_year_to_date_lists_a_pay_head_paid_only_earlier() {
+    // provenance: derived — Meera: Conveyance 1,000 in April only, HRA 20,000 in both months. May's
+    // slip counts 41,000 for the year, so it has to list the 1,000.
+    let (_dir, mut api) = file();
+    for (from, to, id, lines) in [
+        (
+            date!(2026 - 04 - 01),
+            date!(2026 - 04 - 30),
+            9101,
+            vec![(HRA, Some(20_000)), (CONVEYANCE, Some(1_000))],
+        ),
+        (
+            date!(2026 - 05 - 01),
+            date!(2026 - 05 - 31),
+            9102,
+            vec![(HRA, Some(20_000))],
+        ),
+    ] {
+        ok(api
+            .put_salary_details(&salary(SalaryOwner::Group(OFFICE), from, &lines))
+            .unwrap());
+        let draft = value(api.payroll_draft(&PayrollFill {
+            process: Process::Salary,
+            from,
+            to,
+            group: Some(OFFICE),
+            ledger: SALARY_PAYABLE,
+            date: to,
+            id: VoucherId(id),
+            user_values: BTreeMap::new(),
+        }));
+        value(api.execute(Command::PostVoucher(draft.voucher)));
+    }
+    let slip = value(api.pay_slip(MEERA, date!(2026 - 05 - 01), date!(2026 - 05 - 31)));
+    let lines: Vec<(LedgerId, Paise, Paise)> = slip
+        .lines
+        .iter()
+        .map(|l| (l.pay_head, l.amount, l.year_to_date))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            (HRA, rs(20_000), rs(40_000)),
+            (CONVEYANCE, Paise::ZERO, rs(1_000))
+        ]
+    );
+}
+
+#[test]
+fn a_salary_its_contributions_were_worked_from_is_not_cancelled_first() {
+    // provenance: derived — November's PF (9003) and ESI (9004) contributions pay the employees of
+    // its salary (9002). October's salary has none and no income tax follows it: it is cancelled.
+    let (_dir, mut api) = factory_books();
+    match api.execute(Command::CancelVoucher(VoucherId(9002))) {
+        Ok(Outcome::Unsupported(u)) => {
+            assert!(u.reason.contains("PF Contribution"), "{}", u.reason);
+            assert!(u.reason.contains("ESI Contribution"), "{}", u.reason);
+        }
+        other => panic!("{other:?}"),
+    }
+    refused(api.execute(Command::DeleteVoucher(VoucherId(9002))));
+    for id in [9001, 9003, 9004, 9002] {
+        value(api.execute(Command::CancelVoucher(VoucherId(id))));
+    }
+}
+
+#[test]
+fn a_pay_head_posted_keeps_its_type() {
+    // provenance: derived — HRA as a deduction would turn the posted earnings into deductions in
+    // every report. Its rounding changes nothing posted, and is saved.
+    let (_dir, mut api) = factory_books();
+    let deduction = head(HRA, PayHeadType::Deductions, Calculation::FlatRate);
+    refused(api.put_pay_head(&deduction));
+    let mut hra = head(HRA, PayHeadType::Earnings, Calculation::FlatRate);
+    hra.rounding.method = RoundingMethod::Upward;
+    ok(api.put_pay_head(&hra).unwrap());
+}
+
+#[test]
 fn the_pay_sheet_lists_each_employee_by_pay_head() {
     // provenance: derived — Arjun, November: Basic 12,000 × 27 / 30 = 10,800; HRA 4,000;
     // earnings 14,800; PF 12% of 10,800 = 1,296; ESI 0.75% of 14,800 = 111.00; PT 200;

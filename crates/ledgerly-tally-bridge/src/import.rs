@@ -585,7 +585,13 @@ fn map_again(
         &mapped.state_pending,
         Some(base.company.state),
     );
-    let rebased = match rebase(mapped.events, &mapped.reverse_charge_unsaid, base, lock) {
+    let rebased = match rebase(
+        mapped.events,
+        &mapped.reverse_charge_unsaid,
+        &mapped.gst_unread,
+        base,
+        lock,
+    ) {
         Ok(rebased) => rebased,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
