@@ -17,10 +17,11 @@
 //! numbers as they are, or go back.
 
 use egui::{Key, Modifiers, Ui};
-use ledgerly_api::{Command, DeletionPreview, SavedVoucher, VoucherAction};
+use ledgerly_api::{Command, DeletionPreview, SavedVoucher, StockBelowZero, VoucherAction};
 use ledgerly_core::{Outcome, VoucherId};
 
 use super::Shell;
+use super::credit_question::short_words;
 use super::stack::ScreenStack;
 use super::submit::{self, VoucherNote};
 use super::voucher_note::voucher_words;
@@ -46,6 +47,8 @@ enum Change {
 struct Read {
     saved: SavedVoucher,
     deletion: Option<DeletionPreview>,
+    /// What the change would take below zero in stock (round s110).
+    short: Vec<StockBelowZero>,
 }
 
 /// How far the question has come.
@@ -69,6 +72,8 @@ pub(super) struct VoucherQuestion {
     id: VoucherId,
     change: Change,
     step: Step,
+    /// What the change would take below zero in stock, said under the question.
+    short: Vec<StockBelowZero>,
 }
 
 /// The engine's reason as a sentence: a capital first and a full stop last.
@@ -100,6 +105,20 @@ impl VoucherQuestion {
 
     /// The words under the heading: the voucher and what will happen to it, or why not.
     fn body(&self, tr: &Tr) -> String {
+        let words = self.step_words(tr);
+        match &self.step {
+            Step::Asking(..) | Step::Choosing(..) if !self.short.is_empty() => {
+                format!("{words}\n\n{}", short_words(&self.short, tr))
+            }
+            Step::Asking(..)
+            | Step::Choosing(..)
+            | Step::Reading(_)
+            | Step::Doing(..)
+            | Step::Refused(_) => words,
+        }
+    }
+
+    fn step_words(&self, tr: &Tr) -> String {
         match &self.step {
             Step::Reading(_) => tr.t("voucher.ask.reading"),
             Step::Asking(v, Some(shown)) if shown.moved > 0 => deletion_body(tr, v, shown),
@@ -165,7 +184,9 @@ impl VoucherQuestion {
 
     /// What the engine read, as the next step of the question.
     fn after_read(change: Change, read: Read) -> Step {
-        let Read { saved, deletion } = read;
+        let Read {
+            saved, deletion, ..
+        } = read;
         if change == Change::Delete
             && let Some(shown) = deletion.as_ref()
             && shown.held.is_some()
@@ -188,7 +209,10 @@ impl VoucherQuestion {
         match &mut self.step {
             Step::Reading(call) => {
                 self.step = match call.poll()? {
-                    Done::Ready(Ok(read)) => Self::after_read(self.change, read),
+                    Done::Ready(Ok(mut read)) => {
+                        self.short = std::mem::take(&mut read.short);
+                        Self::after_read(self.change, read)
+                    }
                     Done::Ready(Err(why)) => Step::Refused(why),
                     Done::Lost => Step::Refused(lost()),
                 };
@@ -322,7 +346,16 @@ impl Shell {
                 } else {
                     None
                 };
-                Ok(Read { saved, deletion })
+                let cmd = match change {
+                    Change::Cancel => Command::CancelVoucher(id),
+                    Change::Delete => Command::DeleteVoucher(id),
+                };
+                let short = api.stock_left_short(cmd).map_err(|e| e.to_string())?;
+                Ok(Read {
+                    saved,
+                    deletion,
+                    short,
+                })
             }
             Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
             Err(e) => Err(e.to_string()),
@@ -333,6 +366,7 @@ impl Shell {
             id,
             change,
             step: Step::Reading(call),
+            short: Vec::new(),
         });
     }
 

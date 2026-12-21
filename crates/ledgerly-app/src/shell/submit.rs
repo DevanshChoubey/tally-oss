@@ -161,6 +161,11 @@ pub(crate) fn take_voucher_note() -> Option<VoucherNote> {
     })
 }
 
+/// Whether the calling thread has a shell that can draw a question.
+pub(super) fn has_shell() -> bool {
+    DOMAIN.with(|d| d.borrow().is_some())
+}
+
 /// Hands a held save to the shell of the calling thread's domain; back when there is none, so the
 /// save is refused rather than left waiting for nobody.
 pub(super) fn raise_credit_question(asked: CreditAsked) -> Result<(), CreditAsked> {
@@ -303,7 +308,7 @@ pub fn send_shown_voucher(
         let mut post = Some(Command::PostVoucher(voucher));
         let mut last = CommandReply::Failed("nothing to send".to_owned());
         // Each command leaves the queue as it is sent: a second run, after the user's answer about
-        // a party's credit, sends only the voucher.
+        // a party's credit or the stock, sends only the voucher.
         while let Some(cmd) = before.pop_front().or_else(|| post.take()) {
             last = match api.execute_shown(cmd, shown.as_deref()) {
                 Ok(Outcome::Value(result)) => {

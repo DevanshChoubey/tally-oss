@@ -33,6 +33,10 @@ pub enum ApiError {
     /// confirmed.
     #[error("{0}")]
     CreditLimit(crate::credit_limit::CreditRefusal),
+    /// The change would take stock below zero. Nothing was written; the text has the quantities
+    /// and says whether it may be confirmed.
+    #[error("{0}")]
+    StockBelowZero(crate::stock_gate::StockRefusal),
     /// The store failed. When a commit failed, nothing was written.
     #[error(transparent)]
     Store(#[from] StoreError),

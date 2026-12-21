@@ -84,6 +84,7 @@ mod search;
 pub mod security;
 pub mod shared;
 mod sheet_import;
+mod stock_gate;
 mod stock_tracking;
 mod tally_file_import;
 mod tally_import;
@@ -318,6 +319,7 @@ pub use sheet_import::{
     SHARED_TEMPLATES_FILE, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
     SheetPlan, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
+pub use stock_gate::{STOCK_POLICY_KEY, StockBelowZero, StockRefusal, stock_text};
 pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
 };

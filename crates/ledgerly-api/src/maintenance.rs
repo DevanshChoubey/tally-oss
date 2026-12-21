@@ -18,8 +18,10 @@ use crate::error::ApiError;
 use crate::facade::Api;
 
 /// The engine's verdict on a voucher proposal. Nothing was written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoucherCheck {
+    /// What posting it would leave short in stock, in sentences; empty when nothing.
+    pub warnings: Vec<String>,
     /// Number of audit events that posting the voucher would write. Computed by the engine.
     pub events_that_would_be_written: usize,
 }
@@ -111,7 +113,14 @@ impl Api {
             Outcome::Value(events) => events,
             Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
         };
+        if let Some(reason) = self.stock_refusal(&events)? {
+            return Err(ApiError::Engine(ledgerly_engine::EngineError::Invalid {
+                field: "stock".to_owned(),
+                reason,
+            }));
+        }
         Ok(Outcome::Value(VoucherCheck {
+            warnings: self.stock_warnings(&events)?,
             events_that_would_be_written: events.len(),
         }))
     }

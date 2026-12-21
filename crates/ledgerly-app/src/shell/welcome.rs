@@ -370,7 +370,7 @@ pub fn company_from_form(name: &str, state: &str, fy_year: &str) -> Result<Compa
         books_begin: fy_start,
         entity_kind: EntityKind::Company,
         features: Features::default(),
-        negative_stock: NegativeStockPolicy::Block,
+        negative_stock: NegativeStockPolicy::Warn,
         keyboard_preset: None,
     })
 }

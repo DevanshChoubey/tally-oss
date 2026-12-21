@@ -117,6 +117,9 @@ pub struct Api {
     /// What a voucher past a party's credit terms meets at saving, for this session only
     /// (`credit_limit.rs`).
     pub(crate) credit: crate::credit_limit::CreditGate,
+    /// What a voucher that takes stock below zero meets at saving, for this session only
+    /// (`stock_gate.rs`).
+    pub(crate) stock: crate::stock_gate::StockGate,
 }
 
 /// The state of the books cache.
@@ -176,6 +179,7 @@ impl Api {
             import_last_year: None,
             session: crate::users::Session::default(),
             credit: crate::credit_limit::CreditGate::default(),
+            stock: crate::stock_gate::StockGate::default(),
         };
         api.reload()?;
         Ok(api)
@@ -249,6 +253,7 @@ impl Api {
             import_last_year: None,
             session: crate::users::Session::default(),
             credit: crate::credit_limit::CreditGate::default(),
+            stock: crate::stock_gate::StockGate::default(),
         };
         api.reload()?;
         Ok(api)
@@ -380,7 +385,7 @@ impl Api {
             self.guard_change(&events, &self.actor)?;
             let actor = self.actor.clone();
             let mut meta = audit_meta(&actor, self.clock);
-            meta.reason = self.credit_gate(&events, &actor)?;
+            meta.reason = self.save_gates(&events, &actor)?;
             match self.save(&events, &meta) {
                 Ok(receipt) => return Ok(Outcome::Value(Committed::Saved(events, receipt))),
                 // Another writer was first: the command is worked out again, on the newest books.
@@ -395,6 +400,22 @@ impl Api {
                 Err(e) => return Err(e),
             }
         }
+    }
+
+    /// What a save must answer for before it is written: the stock it leaves (`stock_gate.rs`) and
+    /// its parties' credit (`credit_limit.rs`). `Ok` with the reason for its audit record, or the
+    /// error that holds it back.
+    pub(crate) fn save_gates(
+        &mut self,
+        events: &[Event],
+        actor: &Actor,
+    ) -> Result<Option<String>, ApiError> {
+        let stock = self.stock_gate(events, actor)?;
+        let credit = self.credit_gate(events, actor)?;
+        Ok(match (stock, credit) {
+            (Some(stock), Some(credit)) => Some(format!("{stock} {credit}")),
+            (one, other) => one.or(other),
+        })
     }
 
     /// [`Api::execute`] for a new voucher whose screen shows `shown` as its number. When another
