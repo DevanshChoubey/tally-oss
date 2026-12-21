@@ -1,5 +1,6 @@
-//! Stock below zero at saving (round s110). What a change does to the stock is
-//! worked out by [`ledgerly_stock::negative::shortages`]; this module decides what a change that leaves
+//! Stock below zero and goods returned at saving (round s110). What a change does to the stock is
+//! worked out by [`ledgerly_stock::negative::shortages`] and
+//! [`ledgerly_stock::over_return::over_returns`]; this module decides what a change that leaves
 //! too little does. Every save goes through it: a voucher posted, altered, inserted, cancelled or
 //! deleted, whichever screen or command sends it.
 //!
@@ -29,13 +30,20 @@
 //! - Under **refuse** nothing is written, and the text says where the choice is changed.
 //! - **Imports** bring in books as they were kept and are never held back: the import names what
 //!   falls short in its notes, under either choice.
+//!
+//! # More goods returned than went out
+//!
+//! This is refused whatever the company chose: it would create stock. An import notes it.
 
 use std::collections::BTreeSet;
 use std::fmt::{self, Write as _};
 
-use ledgerly_core::{Date, Decimal, Outcome};
+use ledgerly_core::{Date, Decimal, Outcome, VoucherId};
+use ledgerly_engine::EngineError;
 use ledgerly_model::{Books, NegativeStockPolicy, StockMove};
 use ledgerly_stock::negative::{Shortage, negative_episode, shortages};
+use ledgerly_stock::over_return::{OverReturn, ReturnedAgainst, over_returns};
+use ledgerly_stock::tracking::TrackingSide;
 use ledgerly_store::follow::books_after;
 use ledgerly_store::{Actor, Event, StoreError};
 
@@ -110,6 +118,8 @@ pub(crate) struct StockGate {
 #[derive(Debug, Default)]
 struct Found {
     short: Vec<StockBelowZero>,
+    /// One sentence for each item of which more would be returned than went out.
+    returned: Vec<String>,
 }
 
 fn quantity(q: Decimal, unit: &str) -> String {
@@ -186,15 +196,66 @@ fn item_name(books: &Books, id: ledgerly_core::StockItemId) -> String {
         .map_or_else(|| format!("stock item {}", id.0), |i| i.name.clone())
 }
 
+/// Why more cannot be returned: what went out and what would be back.
+fn return_text(books: &Books, r: &OverReturn) -> String {
+    let item = item_name(books, r.item);
+    let unit = unit_of(books, r.item);
+    let party = books
+        .masters
+        .ledgers
+        .get(&r.party)
+        .map_or_else(|| format!("ledger {}", r.party.0), |l| l.name.clone());
+    let (moved, returned) = (quantity(r.moved, &unit), quantity(r.returned, &unit));
+    match &r.against {
+        ReturnedAgainst::Tracking(side, number) => {
+            let (note, verb) = match side {
+                TrackingSide::Sales => ("delivery note", "delivered to"),
+                TrackingSide::Purchase => ("receipt note", "received from"),
+            };
+            if r.moved.is_zero() {
+                format!(
+                    "No {note} of {party} up to {} has {item} under tracking number {number}, so \
+                     none can be returned against it.",
+                    r.date
+                )
+            } else {
+                format!(
+                    "{returned} of {item} would be returned under tracking number {number} by {}, \
+                     but only {moved} were {verb} {party} under it.",
+                    r.date
+                )
+            }
+        }
+        ReturnedAgainst::Invoice(side, number) => {
+            let what = match side {
+                TrackingSide::Sales => "invoice",
+                TrackingSide::Purchase => "bill",
+            };
+            if r.moved.is_zero() {
+                format!(
+                    "{item} is not on {what} {number} of {party}, so none can be returned against it."
+                )
+            } else {
+                format!(
+                    "{returned} of {item} would be returned against {what} {number} of {party}, \
+                     but the {what} has only {moved}."
+                )
+            }
+        }
+    }
+}
+
 fn stock_error(e: ledgerly_stock::StockError) -> ApiError {
     ApiError::Engine(crate::manufacture::stock_invalid("stock", e))
 }
 
-/// The items on the stock lines of the vouchers `events` change, before and after.
-fn touched(events: &[Event]) -> BTreeSet<ledgerly_core::StockItemId> {
+/// The vouchers `events` change, and the items on their stock lines before and after.
+fn touched(events: &[Event]) -> (BTreeSet<VoucherId>, BTreeSet<ledgerly_core::StockItemId>) {
+    let mut ids = BTreeSet::new();
     let mut items = BTreeSet::new();
     for event in events {
         let mut note = |v: &ledgerly_model::Voucher| {
+            ids.insert(v.id);
             items.extend(v.inventory_lines.iter().map(|l| l.item));
         };
         if let Event::VoucherAltered { before, after } = event {
@@ -207,7 +268,7 @@ fn touched(events: &[Event]) -> BTreeSet<ledgerly_core::StockItemId> {
             note(v);
         }
     }
-    items
+    (ids, items)
 }
 
 /// What `events` do to the stock of `books`. `below` says whether stock below zero is looked for.
@@ -219,7 +280,12 @@ fn find(events: &[Event], books: &Books, below: bool) -> Result<Found, ApiError>
         Ok(None) | Err(StoreError::Unsupported { .. }) => return Ok(Found::default()),
         Err(e) => return Err(e.into()),
     };
-    let items = touched(events);
+    let (ids, items) = touched(events);
+    let returned = over_returns(books, &after, &ids)
+        .map_err(stock_error)?
+        .iter()
+        .map(|r| return_text(&after, r))
+        .collect();
     let short = if below {
         shortages(
             &items,
@@ -234,7 +300,14 @@ fn find(events: &[Event], books: &Books, below: bool) -> Result<Found, ApiError>
     } else {
         Vec::new()
     };
-    Ok(Found { short })
+    Ok(Found { short, returned })
+}
+
+fn too_many_returned(returned: &[String]) -> ApiError {
+    ApiError::Engine(EngineError::Invalid {
+        field: "goods returned".to_owned(),
+        reason: returned.join(" "),
+    })
 }
 
 impl Api {
@@ -308,7 +381,7 @@ impl Api {
         self.stock.question.take()
     }
 
-    /// What the changes of an import left short, since last asked.
+    /// What the changes of an import left short or returned in excess, since last asked.
     pub(crate) fn take_stock_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.stock.notes)
     }
@@ -340,21 +413,29 @@ impl Api {
         Ok((policy, found))
     }
 
-    /// Holds `events` back when they leave too little stock and nobody said yes,; otherwise the reason their audit record gives, or `None`.
+    /// Holds `events` back when they leave too little stock and nobody said yes, or return more
+    /// than went out; otherwise the reason their audit record gives, or `None`.
     pub(crate) fn stock_gate(
         &mut self,
         events: &[Event],
         actor: &Actor,
     ) -> Result<Option<String>, ApiError> {
         self.stock.question = None;
-        let (policy, Found { short }) = self.stock_found(events)?;
+        let (policy, Found { short, returned }) = self.stock_found(events)?;
         if matches!(actor, Actor::Import { .. }) {
-            if short.is_empty() {
+            let mut said = returned;
+            if !short.is_empty() {
+                said.push(stock_text(&short));
+            }
+            if said.is_empty() {
                 return Ok(None);
             }
-            let text = stock_text(&short);
-            self.stock.notes.push(text.clone());
+            let text = said.join(" ");
+            self.stock.notes.append(&mut said);
             return Ok(Some(format!("Imported without a question. {text}")));
+        }
+        if !returned.is_empty() {
+            return Err(too_many_returned(&returned));
         }
         if short.is_empty() {
             return Ok(None);
@@ -389,6 +470,9 @@ impl Api {
     /// typed. A change that is only asked about can be saved, so it is `None`.
     pub(crate) fn stock_refusal(&self, events: &[Event]) -> Result<Option<String>, ApiError> {
         let (policy, found) = self.stock_found(events)?;
+        if !found.returned.is_empty() {
+            return Ok(Some(too_many_returned(&found.returned).to_string()));
+        }
         if found.short.is_empty() || policy != NegativeStockPolicy::Block {
             return Ok(None);
         }
