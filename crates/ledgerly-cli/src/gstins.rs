@@ -43,7 +43,8 @@ pub(crate) enum GstinCmd {
     /// to. The returns refuse a company with several GSTINs until none is left.
     Unrecorded(Range),
     /// Record a GSTIN on every voucher in a date range that carries GST and does not say which it
-    /// belongs to. One that names another GSTIN is left as it is. All or nothing.
+    /// belongs to. One that names another GSTIN is left as it is. All or nothing. Then prints each
+    /// voucher of the dates under that GSTIN whose tax is not what its State gives.
     Record {
         /// The vouchers.
         #[command(flatten)]
@@ -124,10 +125,19 @@ pub(crate) fn run(cmd: &GstinCmd) -> anyhow::Result<ExitCode> {
             let (from, to) = range.dates()?;
             let gstin = parse_gstin(gstin)?;
             let mut api = open_company_for_changes(&range.file)?;
-            Ok(counted(
-                "recorded",
-                api.record_registration_between(&gstin, from, to)?,
-            ))
+            let recorded = api.record_registration_between(&gstin, from, to)?;
+            if matches!(recorded, Outcome::Unsupported(_)) {
+                return Ok(counted("recorded", recorded));
+            }
+            let wrong = match api.vouchers_taxed_otherwise(&gstin, from, to)? {
+                Outcome::Value(wrong) => wrong,
+                Outcome::Unsupported(u) => vec![u.reason],
+            };
+            let done = counted("recorded", recorded);
+            for line in wrong {
+                println!("tax\t{line}");
+            }
+            Ok(done)
         }
     }
 }

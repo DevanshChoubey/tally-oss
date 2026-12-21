@@ -4,16 +4,28 @@
 //! Which registration a voucher belongs to is answered by
 //! [`ledgerly_model::voucher_registration::registration_for`] and nowhere else.
 
-use ledgerly_core::{Date, Gstin, Outcome, VoucherId};
+use std::collections::BTreeSet;
+
+use ledgerly_core::{Date, Gstin, Outcome, Unsupported, VoucherId};
 use ledgerly_engine::registration::record_registration;
 use ledgerly_gst::GstError;
+use ledgerly_gst::pack::RulePack;
+use ledgerly_gst::posted_tax::{posted_tax_difference, stored_tax_difference};
 use ledgerly_gst::registration::{needs_registration, own_registration_party, own_supply_reason};
+use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{
-    Books, Company, GstRegistration, Voucher, registration_for, registrations_for,
+    Books, Company, GstRegistration, Voucher, VoucherStatus, registration_for, registrations_for,
 };
+use ledgerly_store::Event;
 
+use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::gst::bundled_pack;
+use crate::security::{Action, ReportFacility};
+use crate::voucher_gst::{compute_for, tax_side};
+
+const RECORDING: &str = "recording the GSTIN of saved vouchers";
 
 /// The registration a document of `v` is issued under, whose address the company's record holds;
 /// `None` when the company has none, or why it cannot be shown, in words.
@@ -49,7 +61,8 @@ pub(crate) fn document_registration<'a>(
 }
 
 /// What stops a voucher a user enters in a company with several GSTINs, or `None`: a supply
-/// between two of its registrations, or a registration not in force on the date. One that records
+/// between two of its registrations, or a registration not in force on the date while another is
+/// ([`is_too_early`]). One that records
 /// none is let through, as the returns name it; the screens ask with [`registration_question`].
 ///
 /// # Errors
@@ -68,12 +81,101 @@ pub(crate) fn entry_refusal(v: &Voucher, books: &Books) -> Result<Option<String>
     let Ok(own) = registration_for(company, v) else {
         return Ok(None);
     };
-    Ok((own.effective_from > v.date).then(|| {
+    Ok(is_too_early(company, own, v.date).then(|| {
         format!(
             "GSTIN {} takes effect on {}, after the voucher's date {}",
             own.gstin, own.effective_from, v.date
         )
     }))
+}
+
+/// Whether a document of `on` cannot be of `own`, which takes effect later, while another of the
+/// company's GSTINs is in force. When none is, the document is from before the company was
+/// registered: it has to be recorded under one of them all the same, or no return could be made,
+/// and the return says that the registration was not in force.
+fn is_too_early(company: &Company, own: &GstRegistration, on: Date) -> bool {
+    let in_force = |r: &GstRegistration| r.effective_from <= on;
+    !in_force(own) && company.registrations.iter().any(in_force)
+}
+
+/// How the tax a voucher posts stands to the tax its registration's State gives.
+enum TaxFit {
+    /// The same.
+    Fits,
+    /// Another: the head and both amounts, in words.
+    Differs(String),
+    /// Not known: the voucher posts no tax of its own, or its tax is not worked out (the returns
+    /// then say why).
+    Unknown,
+}
+
+fn tax_fit(books: &Books, v: &Voucher, pack: &RulePack) -> Result<TaxFit, GstError> {
+    let live = match v.status {
+        VoucherStatus::Regular | VoucherStatus::PostDated => true,
+        VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+    };
+    let base = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
+    if !live || v.reverse_charge || base.and_then(tax_side).is_none() {
+        return Ok(TaxFit::Unknown);
+    }
+    let Outcome::Value(tax) = compute_for(books, v, pack)? else {
+        return Ok(TaxFit::Unknown);
+    };
+    let differs = match posted_tax_difference(v, &books.masters, &tax)? {
+        Some(d) => Some(d),
+        None => stored_tax_difference(v, &tax)?,
+    };
+    Ok(differs.map_or(TaxFit::Fits, |d| {
+        TaxFit::Differs(format!(
+            "it posts {} of Rs {} and that GSTIN's State gives Rs {}",
+            d.head,
+            d.posted.to_rupees(),
+            d.computed.to_rupees()
+        ))
+    }))
+}
+
+/// Why `v`, which records no GSTIN, is not `gstin`'s: its tax differs from what that GSTIN's State
+/// gives and is what another GSTIN of the company gives. `None` when `gstin`'s fits, and when none
+/// does: the tax is then wrong whoever's the voucher is.
+fn fits_another(
+    books: &Books,
+    v: &Voucher,
+    gstin: &Gstin,
+    pack: &RulePack,
+) -> Result<Option<String>, GstError> {
+    let mut tried = v.clone();
+    tried.rare.gst_registration = Some(gstin.clone());
+    let TaxFit::Differs(why) = tax_fit(books, &tried, pack)? else {
+        return Ok(None);
+    };
+    for other in books.company.registrations.iter().map(|r| &r.gstin) {
+        tried.rare.gst_registration = Some(other.clone());
+        if matches!(tax_fit(books, &tried, pack)?, TaxFit::Fits) {
+            return Ok(Some(format!(
+                "{}: {why}; its tax is that of GSTIN {other}",
+                voucher_name(v)
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// The refusal of recording vouchers whose tax is that of another GSTIN, naming the first few.
+fn taxed_for_another(gstin: &Gstin, named: &[String]) -> String {
+    const LISTED: usize = 5;
+    let more = match named.len().saturating_sub(LISTED) {
+        0 => String::new(),
+        n => format!("; and {n} more"),
+    };
+    let shown: Vec<&str> = named.iter().take(LISTED).map(String::as_str).collect();
+    format!(
+        "nothing was recorded: {} voucher(s) of these dates do not have the tax of GSTIN {gstin}. \
+         {}{more}. A document keeps the GSTIN recorded on it, so open each of these and choose its \
+         own GSTIN, or cancel it and enter it again with the right tax; then record the rest",
+        named.len(),
+        shown.join("; ")
+    )
 }
 
 /// Whether the user still has to say which of the company's GSTINs `v` belongs to.
@@ -191,6 +293,7 @@ impl Api {
     /// GSTINs they belong to. None for a company with one.
     ///
     /// # Errors
+    /// [`ApiError::AccessDenied`] for a user without the GST reports, which name these vouchers;
     /// [`ApiError::Gst`] when a voucher type is missing; [`ApiError::Stale`] after a saved change
     /// whose reload failed.
     pub fn vouchers_without_registration(
@@ -198,20 +301,58 @@ impl Api {
         from: Date,
         to: Date,
     ) -> Result<Outcome<usize>, ApiError> {
+        self.guard_report(ReportFacility::GstReports, Action::Display)?;
         match self.cached_books()? {
             Outcome::Value(books) => Ok(Outcome::Value(unrecorded(books, from, to)?.len())),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
     }
 
+    /// The vouchers dated in `from..=to` that record `gstin` and post another tax than that
+    /// GSTIN's State gives, each named with the difference. A sale entered with CGST and SGST
+    /// belongs to the State it was entered for: recorded under a GSTIN of another State its tax is
+    /// IGST (IGST Act s.7 and s.8). None for a company with one GSTIN.
+    ///
+    /// # Errors
+    /// [`ApiError::AccessDenied`] for a user without the GST reports; [`ApiError::Gst`] when a
+    /// master is missing; [`ApiError::Stale`] after a saved change whose reload failed.
+    pub fn vouchers_taxed_otherwise(
+        &self,
+        gstin: &Gstin,
+        from: Date,
+        to: Date,
+    ) -> Result<Outcome<Vec<String>>, ApiError> {
+        self.guard_report(ReportFacility::GstReports, Action::Display)?;
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let pack = bundled_pack()?;
+        let mut out = Vec::new();
+        for v in books.vouchers.values() {
+            if v.rare.gst_registration.as_ref() != Some(gstin) || v.date < from || v.date > to {
+                continue;
+            }
+            if let TaxFit::Differs(why) = tax_fit(books, v, &pack)? {
+                out.push(format!("{}: {why}", voucher_name(v)));
+            }
+        }
+        Ok(Outcome::Value(out))
+    }
+
     /// Records `gstin` on every voucher dated in `from..=to` that needs a registration and
     /// records none, cancelled ones included, as one audited change; gives how many. This is the
     /// user's statement that they belong to it: a voucher that records another is left as it is.
-    /// All or nothing: a voucher in the locked period stops it.
+    /// All or nothing: a voucher in the locked period stops it, and `Unsupported` names one dated
+    /// before the GSTIN took effect while another was in force, one whose IRN or e-way bill was
+    /// given under the company's first GSTIN, and those whose tax is what another GSTIN's State
+    /// gives and this one's does not: a document's GSTIN is not changed later.
+    /// [`Api::vouchers_taxed_otherwise`] names those recorded whose tax is no GSTIN's.
     ///
     /// # Errors
     /// [`ApiError::Engine`] when the GSTIN is not the company's or a voucher is in the locked
-    /// period; [`ApiError::AccessDenied`] when the user may not alter vouchers;
+    /// period; [`ApiError::AccessDenied`] when the user may not see the GST reports or alter the
+    /// vouchers;
     /// [`ApiError::Store`] when the change cannot be committed.
     pub fn record_registration_between(
         &mut self,
@@ -219,14 +360,27 @@ impl Api {
         from: Date,
         to: Date,
     ) -> Result<Outcome<usize>, ApiError> {
+        self.guard_report(ReportFacility::GstReports, Action::Display)?;
         let lock = self.lock();
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let mut events = Vec::new();
+        let documents = self.vouchers_with_documents()?;
+        let pack = bundled_pack()?;
+        let (mut events, mut anothers) = (Vec::new(), Vec::new());
         for id in unrecorded(books, from, to)? {
+            if let Some(v) = books.vouchers.get(&id) {
+                if let Some(reason) = self.recording_refusal(books, v, gstin, &documents)? {
+                    return Ok(Outcome::unsupported(RECORDING, reason));
+                }
+                anothers.extend(fits_another(books, v, gstin, &pack)?);
+            }
             events.extend(record_registration(id, gstin, books, lock)?);
+        }
+        if !anothers.is_empty() {
+            let reason = taxed_for_another(gstin, &anothers);
+            return Ok(Outcome::unsupported(RECORDING, reason));
         }
         let count = events.len();
         if count > 0 {
@@ -234,5 +388,100 @@ impl Api {
             self.commit_as(&events, &actor)?;
         }
         Ok(Outcome::Value(count))
+    }
+
+    /// Why the saved voucher `v` cannot be recorded as `gstin`'s. `documents` are the vouchers with
+    /// an e-invoice or e-way bill record.
+    fn recording_refusal(
+        &self,
+        books: &Books,
+        v: &Voucher,
+        gstin: &Gstin,
+        documents: &BTreeSet<VoucherId>,
+    ) -> Result<Option<String>, ApiError> {
+        let company = &books.company;
+        let own = company.registrations.iter().find(|r| r.gstin == *gstin);
+        if let Some(own) = own.filter(|own| is_too_early(company, own, v.date)) {
+            return Ok(Some(format!(
+                "GSTIN {gstin} takes effect on {}, after {}; record that one under the GSTIN it \
+                 was issued by",
+                own.effective_from,
+                voucher_name(v)
+            )));
+        }
+        if documents.contains(&v.id) {
+            self.document_of_the_first(books, v, gstin)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// The vouchers an e-invoice or e-way bill was recorded for at any time.
+    fn vouchers_with_documents(&self) -> Result<BTreeSet<VoucherId>, ApiError> {
+        let mut out = BTreeSet::new();
+        for record in self.journal()?.iter() {
+            if let Event::EDocRecorded(event) = &record.event {
+                out.insert(event.voucher());
+            }
+        }
+        Ok(out)
+    }
+
+    /// Why `v` cannot be `gstin`'s: its IRN or e-way bill is active, and both are made only for the
+    /// company's first GSTIN ([`document_registration`]), which the portal holds as the supplier.
+    fn document_of_the_first(
+        &self,
+        books: &Books,
+        v: &Voucher,
+        gstin: &Gstin,
+    ) -> Result<Option<String>, ApiError> {
+        let Some(first) = books.company.registrations.first() else {
+            return Ok(None);
+        };
+        if first.gstin == *gstin {
+            return Ok(None);
+        }
+        let status = self.edoc_events_of(v.id)?;
+        let held = if let Some(irn) = status.irn.as_ref().filter(|_| status.irn_active()) {
+            format!("IRN {}", irn.irn)
+        } else if let Some(ewb) = status.active_ewb() {
+            format!("e-way bill {}", ewb.ewb_no)
+        } else {
+            return Ok(None);
+        };
+        Ok(Some(format!(
+            "{} has the active {held}, made under GSTIN {}, so it cannot be of {gstin}; cancel it \
+             on the portal and record that first",
+            voucher_name(v),
+            first.gstin
+        )))
+    }
+
+    /// The refusal of an alteration that gives a voucher with an active IRN or e-way bill another
+    /// GSTIN of the company than the one they were made under.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read.
+    pub(crate) fn document_gstin_guard(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Option<Unsupported>, ApiError> {
+        let Command::AlterVoucher(after) = cmd else {
+            return Ok(None);
+        };
+        let (Some(before), Some(gstin)) =
+            (books.vouchers.get(&after.id), &after.rare.gst_registration)
+        else {
+            return Ok(None);
+        };
+        if before.rare.gst_registration.as_ref() == Some(gstin) {
+            return Ok(None);
+        }
+        let reason = self.document_of_the_first(books, before, gstin)?;
+        Ok(reason.map(|reason| Unsupported {
+            what: "changing the GSTIN of a voucher".to_owned(),
+            reason,
+        }))
     }
 }

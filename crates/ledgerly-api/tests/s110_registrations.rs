@@ -18,9 +18,11 @@ mod s23_fixture;
 
 use std::fmt::Debug;
 
-use ledgerly_api::{Api, ApiError, Command, GstFiling, RegistrationCancellation};
+use ledgerly_api::{
+    Api, ApiError, Command, GstFiling, RegistrationCancellation, parse_ewb_response,
+};
 use ledgerly_core::{
-    Clock, Date, Decimal, GodownId, Gstin, LedgerId, Outcome, Paise, Period, VoucherId,
+    Clock, Date, Decimal, GodownId, Gstin, LedgerId, Outcome, Paise, Period, Rate, VoucherId,
 };
 use ledgerly_model::{BaseVoucherKind, Godown, JournalSide, ReservedGroup, Voucher, VoucherMode};
 use s23_fixture::{COMPANY, KA_BUYER, SALES, gstin_of, invoice, items, ok, party, vtype};
@@ -460,4 +462,92 @@ fn a_transfer_between_godowns_is_named_as_not_checked() {
     assert!(!said.contains("2026-11-10"), "{said}");
     let december = Period::new(date!(2026 - 12 - 01), date!(2026 - 12 - 31)).unwrap();
     assert_eq!(ok(api.unchecked_stock_journals(december)), None);
+}
+
+// derived: a sale of 10,000.00 entered while Karnataka was the only GSTIN, supplied in Karnataka,
+// has CGST 900.00 and SGST 900.00 (IGST Act s.8). Under Maharashtra it would be inter-State (s.7),
+// IGST 1,800.00 and no CGST, and Karnataka's tax fits it: recording it as Maharashtra's is refused
+// by name, and nothing is recorded.
+#[test]
+fn a_sale_with_the_tax_of_one_gstin_is_not_recorded_under_another() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let reason = refusal(api.record_registration_between(&mh(), from, to));
+    for part in [
+        "voucher 1 of",
+        "CGST of Rs 900",
+        "gives Rs 0",
+        ka().as_str(),
+    ] {
+        assert!(reason.contains(part), "{part}: {reason}");
+    }
+    assert_eq!(ok(api.vouchers_without_registration(from, to)), 1);
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+    let none = Vec::<String>::new();
+    assert_eq!(ok(api.vouchers_taxed_otherwise(&ka(), from, to)), none);
+}
+
+// derived: Maharashtra's GSTIN takes effect on 1 November 2026 and Karnataka's was in force on 5
+// October, so a sale of 5 October was not made under Maharashtra's. A purchase is taxed by the
+// supplier's State and the place of supply, so its tax alone would not show it.
+#[test]
+fn a_voucher_from_before_a_gstin_took_effect_is_not_recorded_under_it() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 11 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let reason = refusal(api.record_registration_between(&mh(), from, to));
+    assert!(reason.contains("takes effect on 2026-11-01"), "{reason}");
+    assert!(reason.contains("voucher 1 of"), "{reason}");
+    assert_eq!(ok(api.vouchers_without_registration(from, to)), 1);
+}
+
+// derived: the e-way bill of the sale was made for the company's one GSTIN of the day, Karnataka's,
+// and the portal holds that as the supplier. The two GSTINs are of one State here, so the tax is
+// the same under both and only the bill tells them apart.
+#[test]
+fn a_sale_with_an_eway_bill_stays_with_the_gstin_the_bill_names() {
+    const ANSWER: &str = r#"{"ewayBillNo":191008688443,"ewayBillDate":"05/10/2026 03:18:00 PM","validUpto":"06/10/2026 11:59:00 PM","alert":""}"#;
+    let (_dir, mut api) = s23_fixture::company_file();
+    let id = post(&mut api, sale(1, None, 1_000_000));
+    ok(api.record_ewb(id, &parse_ewb_response(ANSWER).unwrap()));
+    let second = gstin_of("29ABCDE1234F2Z");
+    ok(api.add_gst_registration(&second, date!(2026 - 04 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let mut altered = ok(api.books()).vouchers.get(&id).unwrap().clone();
+    altered.rare.gst_registration = Some(second.clone());
+    for reason in [
+        refusal(api.record_registration_between(&second, from, to)),
+        refusal(api.execute(Command::AlterVoucher(altered))),
+    ] {
+        assert!(reason.contains("e-way bill 191008688443"), "{reason}");
+        assert!(reason.contains(ka().as_str()), "{reason}");
+    }
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+}
+
+// derived: the sale holds CGST 900.00 and SGST 900.00, 18 per cent of 10,000.00. With the item
+// since changed to 5 per cent, Karnataka's State gives CGST 250.00 and Maharashtra's IGST 500.00:
+// the tax is neither's, so the sale is recorded as the user says and named with both amounts.
+#[test]
+fn a_sale_whose_tax_is_no_gstins_is_recorded_and_named() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), false));
+    let mut item = s23_fixture::widget();
+    item.gst_history[0].rate_percent = Some(Rate(Decimal::from(5)));
+    ok(api.execute(Command::AlterStockItem(item)));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+    let named = ok(api.vouchers_taxed_otherwise(&ka(), from, to));
+    assert_eq!(named.len(), 1, "{named:?}");
+    for part in ["voucher 1 of", "CGST of Rs 900.00", "Rs 250.00"] {
+        assert!(named[0].contains(part), "{part}: {named:?}");
+    }
+    assert_eq!(
+        ok(api.vouchers_taxed_otherwise(&ka(), to, to)),
+        Vec::<String>::new()
+    );
 }

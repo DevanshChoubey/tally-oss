@@ -563,6 +563,9 @@ impl Api {
         if let Some(u) = self.irn_kind_guard(cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }
+        if let Some(u) = self.document_gstin_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         if let Some(u) = self.optional_guard(cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }
