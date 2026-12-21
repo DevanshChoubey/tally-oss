@@ -84,3 +84,29 @@ fn the_choice_is_printed_set_and_followed() {
         "{err}"
     );
 }
+
+/// The first receipt note and the first delivery note both take their own number, 1, as their
+/// tracking number (the delivery note and receipt note pages, read 2026-12-21).
+#[test]
+fn the_first_note_of_each_side_is_posted_with_its_own_number() {
+    let (_dir, file) = company();
+    for (kind, party) in [("receipt-note", "Supplier"), ("delivery-note", "Ka Buyer")] {
+        let out = note(&file, kind, party, "item=Widget,qty=5,rate=10");
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(text(&out.stdout).ends_with("\t1\n"), "{out:?}");
+    }
+}
+
+#[test]
+fn an_item_with_a_comma_in_its_name_is_quoted() {
+    let (dir, mut api) = company_file();
+    let mut kit = s23_fixture::widget();
+    "Drip kit, 1 acre".clone_into(&mut kit.name);
+    s23_fixture::ok(api.execute(ledgerly_api::Command::AlterStockItem(kit)));
+    drop(api);
+    let file = dir.path().join("company.ledgerly");
+    let file = file.to_string_lossy();
+    let line = r#"item="Drip kit, 1 acre",qty=2,rate=150"#;
+    let out = note(&file, "receipt-note", "Supplier", line);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+}
