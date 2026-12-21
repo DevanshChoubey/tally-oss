@@ -18,6 +18,8 @@
 //!   s.2(26), for ESI an employee is one drawing wages up to the ceiling notified; s.2(31), an
 //!   "exempted employee" is one whose wage the Central Government notifies and who is not liable
 //!   to pay the employee's contribution.
+//!   s.2(88), wages are what would be payable "if the terms of employment, express or implied,
+//!   were fulfilled", so the ceiling is tested on the monthly rate and not on pay after absence;
 //! * Social Security (Central) Rules 2026, G.S.R. 344(E)
 //!   (<https://www.labour.gov.in/static/uploads/2026/05/49aa9b62c2125499c37399b90e969d67.pdf>):
 //!   rule 2(h), average daily wages during a wage period: on a time rate, the wage for the complete
@@ -34,7 +36,7 @@
 //!
 //! Not built (Unsupported): wage months before June 2026 (the first whole month under the 2026
 //! rules; the rounding rule in force before 8-5-2026 was not read); low wages whose average daily
-//! wage cannot be told (piece rates, daily rates, part months); wages above the ceiling when
+//! wage cannot be told (piece rates, daily rates, variable pay); wages above the ceiling when
 //! nothing shows whether they were within it at the start of the contribution period.
 
 use ledgerly_core::{Date, Decimal, Outcome, Paise, RoundingRule, round_rupees_to_paise};
@@ -66,16 +68,29 @@ pub fn contribution_period_start(on: Date) -> Option<Date> {
     Date::from_calendar_date(year, month, 1).ok()
 }
 
-/// What the month's wages say about the employee's rate of pay.
+/// How the employee is paid, for the average daily wage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EsiPay {
-    /// Fixed monthly rates, paid for the whole month.
-    FullMonth,
-    /// Fixed monthly rates, paid for part of the month.
-    PartMonth,
+    /// Fixed monthly rates.
+    Monthly,
     /// Anything else (piece rates, daily rates, typed or variable pay).
     Other,
+}
+
+/// Whether the figures of an earlier month show that the employee was covered in it: `None` when
+/// a nil share may be either the exemption or a month mostly absent above the ceiling.
+pub fn was_covered(wages: Paise, share: Paise, disabled: bool) -> Option<bool> {
+    if !share.is_zero() {
+        Some(true)
+    } else if wages.is_zero() {
+        None
+    } else if wages > esi_ceiling(disabled) || wages > Paise::new(176_00 * 31) {
+        // Too much for the exemption, so the nil share is an employee not covered.
+        Some(false)
+    } else {
+        None
+    }
 }
 
 /// One employee's ESI for one wage month.
@@ -98,6 +113,9 @@ pub struct EsiShares {
 pub struct EsiInput {
     /// The ESI wages for the month.
     pub wages: Paise,
+    /// The same wages at the full monthly rates, before any absence: what is payable "if the terms
+    /// of employment ... were fulfilled" (s.2(88)).
+    pub full_wages: Paise,
     /// First day of the wage month.
     pub from: Date,
     /// Days in the wage month (for the average daily wage).
@@ -106,11 +124,10 @@ pub struct EsiInput {
     pub disabled: bool,
     /// Whether the employee has an ESI number on record.
     pub registered: bool,
-    /// What the wages say about the rate of pay.
+    /// How the employee is paid.
     pub pay: EsiPay,
-    /// Whether these rates of pay were in force, and the employee employed, on the first day of
-    /// the month.
-    pub from_first_day: bool,
+    /// The day from which the employee has been employed at these rates of pay.
+    pub rates_since: Date,
     /// Whether the employee was covered in an earlier month of the contribution period; `None`
     /// when no earlier month is recorded.
     pub covered_earlier: Option<bool>,
@@ -127,18 +144,17 @@ fn up_to_rupee(v: Decimal) -> Result<Paise, PayrollError> {
 
 /// Whether an employee whose wages are above the ceiling is covered, or why it cannot be said.
 fn covered_above(input: &EsiInput) -> Result<bool, &'static str> {
+    // Fixed rates above the ceiling since the contribution period began: the wages were never
+    // within it.
+    if input.pay == EsiPay::Monthly
+        && contribution_period_start(input.from).is_some_and(|start| input.rates_since <= start)
+    {
+        return Ok(false);
+    }
     match input.covered_earlier {
         // Within the ceiling earlier in the period: covered to its end.
         Some(covered) => Ok(covered),
         None if !input.registered => Ok(false),
-        // The period's first month at fixed rates in force from its first day: the wages were
-        // above the ceiling at the beginning of the period, not after it.
-        None if input.from_first_day
-            && input.pay != EsiPay::Other
-            && contribution_period_start(input.from) == Some(input.from) =>
-        {
-            Ok(false)
-        }
         None => Err(
             "wages are above the ESI ceiling for an employee with an ESI number, and nothing recorded shows whether they were within it when the contribution period began; enter the period's earlier salary, or take the ESI number off an employee who is not covered",
         ),
@@ -146,26 +162,31 @@ fn covered_above(input: &EsiInput) -> Result<bool, &'static str> {
 }
 
 /// Whether the employee's own share is exempt, or why it cannot be said.
-fn exempt(input: &EsiInput, wages: Decimal) -> Result<Result<bool, &'static str>, PayrollError> {
-    let limit = Decimal::from(176_u8);
-    let over = |days: u8| {
-        limit
+fn exempt(input: &EsiInput) -> Result<Result<bool, &'static str>, PayrollError> {
+    let limit = |days: u8| {
+        Decimal::from(176_u8)
             .checked_mul(Decimal::from(days))
-            .map(|most| wages > most)
             .ok_or_else(overflow)
     };
-    if input.wages.is_zero() {
-        return Ok(Ok(false));
-    }
     match input.pay {
-        EsiPay::FullMonth => Ok(Ok(!over(26)?)),
-        // The whole month's wages are no less than these.
-        EsiPay::PartMonth if over(26)? => Ok(Ok(false)),
-        // No count of days worked is more than the month's.
-        EsiPay::Other if over(input.days)? => Ok(Ok(false)),
-        EsiPay::PartMonth | EsiPay::Other => Ok(Err(
-            "the average daily wage may be Rs 176 or less, when the employee's share is exempt, and the month's pay does not show the wage for a complete month at a fixed rate",
+        // Rule 2(h)(i): the wages of the complete month, divided by 26.
+        EsiPay::Monthly => Ok(Ok(input.full_wages.to_rupees() <= limit(26)?)),
+        // Rule 2(h)(ii) divides by the days worked, which are no more than the month's.
+        EsiPay::Other if input.wages.to_rupees() > limit(input.days)? => Ok(Ok(false)),
+        EsiPay::Other => Ok(Err(
+            "the average daily wage may be Rs 176 or less, when the employee's share is exempt; it cannot be told for pay that is not at fixed monthly rates",
         )),
+    }
+}
+
+/// No contribution on `wages`, for the reason in `working`.
+fn nil(wages: Paise, working: String) -> EsiShares {
+    EsiShares {
+        wages,
+        covered: false,
+        employee: Paise::ZERO,
+        employer: Paise::ZERO,
+        working,
     }
 }
 
@@ -190,29 +211,30 @@ pub fn esi_shares(input: &EsiInput) -> Result<Outcome<EsiShares>, PayrollError> 
     if input.days == 0 {
         return Err(PayrollError::invalid("days", "a month has days"));
     }
+    if input.wages.is_zero() {
+        return Ok(Outcome::Value(nil(
+            Paise::ZERO,
+            "no wages this month".to_owned(),
+        )));
+    }
     let ceiling = esi_ceiling(input.disabled);
-    let above = input.wages > ceiling;
+    let above = input.full_wages > ceiling;
     if above {
         match covered_above(input) {
             Ok(true) => {}
             Ok(false) => {
-                return Ok(Outcome::Value(EsiShares {
-                    wages: input.wages,
-                    covered: false,
-                    employee: Paise::ZERO,
-                    employer: Paise::ZERO,
-                    working: format!(
-                        "wages {} above the ceiling {}: not covered",
-                        input.wages.to_rupees(),
-                        ceiling.to_rupees()
-                    ),
-                }));
+                let working = format!(
+                    "wages {} a month above the ceiling {}: not covered",
+                    input.full_wages.to_rupees(),
+                    ceiling.to_rupees()
+                );
+                return Ok(Outcome::Value(nil(input.wages, working)));
             }
             Err(reason) => return Ok(Outcome::unsupported(what, reason)),
         }
     }
     let wages = input.wages.to_rupees();
-    let exempt = match exempt(input, wages)? {
+    let exempt = match exempt(input)? {
         Ok(e) => e,
         Err(reason) => return Ok(Outcome::unsupported(what, reason)),
     };

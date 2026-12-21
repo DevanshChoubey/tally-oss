@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Decimal, LedgerId, Outcome, Paise, Rate};
+use ledgerly_core::{LedgerId, Outcome, Paise, Rate};
 use serde::{Deserialize, Serialize};
 
 use crate::check::round;
@@ -80,7 +80,8 @@ fn nil(base: Paise, why: &str) -> Outcome<StatutoryAmount> {
     })
 }
 
-/// The amount of a statutory pay head (other than income tax) on `base`.
+/// The amount of a statutory pay head (other than income tax) on `base`. `full_base` is the base
+/// at the full monthly rates of pay, before any absence (used for ESI).
 ///
 /// # Errors
 /// [`PayrollError`] on overflow.
@@ -89,6 +90,7 @@ pub fn amount(
     ty: StatutoryType,
     base: Paise,
     input: &PayInput<'_>,
+    full_base: Paise,
     worked: &BTreeMap<LedgerId, Paise>,
 ) -> Result<Outcome<StatutoryAmount>, PayrollError> {
     match ty {
@@ -96,7 +98,7 @@ pub fn amount(
         | StatutoryType::EpsAccount
         | StatutoryType::EdliContribution
         | StatutoryType::AdminCharges => pf_amount(head, ty, base, input),
-        StatutoryType::EmployeeStateInsurance => esi_amount(head, base, input, worked),
+        StatutoryType::EmployeeStateInsurance => esi_amount(head, base, full_base, input, worked),
         StatutoryType::ProfessionalTax => Ok(pt_amount(base, input)),
         StatutoryType::NpsTier1 | StatutoryType::NpsTier2 => Ok(Outcome::unsupported(
             ty.label(),
@@ -179,43 +181,23 @@ fn pf_amount(
     }))
 }
 
-/// What the earnings worked so far say about the employee's rate of pay.
-fn esi_pay(
-    input: &PayInput<'_>,
-    worked: &BTreeMap<LedgerId, Paise>,
-) -> Result<EsiPay, PayrollError> {
-    let mut pay = EsiPay::FullMonth;
+/// How the employee is paid, from the earnings worked so far.
+fn esi_pay(input: &PayInput<'_>, worked: &BTreeMap<LedgerId, Paise>) -> EsiPay {
     for l in &input.details.lines {
-        let Some(h) = input.heads.get(&l.pay_head) else {
+        let Some(h) = input
+            .heads
+            .get(&l.pay_head)
+            .filter(|h| h.kind == PayHeadType::Earnings)
+        else {
             continue;
         };
-        if h.kind != PayHeadType::Earnings {
-            continue;
-        }
-        let Some(amount) = worked.get(&l.pay_head) else {
-            return Ok(EsiPay::Other);
-        };
-        if amount.is_zero() && h.income == IncomeType::Variable {
-            continue;
-        }
-        if h.income != IncomeType::Fixed {
-            return Ok(EsiPay::Other);
-        }
-        match &h.calculation {
-            Calculation::FlatRate | Calculation::Computed { .. } => {}
-            Calculation::OnAttendance {
+        let monthly = match &h.calculation {
+            Calculation::FlatRate
+            | Calculation::Computed { .. }
+            | Calculation::OnAttendance {
                 period: CalcPeriod::Months,
                 ..
-            } => {
-                let rate = l.rate.map_or(Decimal::ZERO, Paise::to_rupees);
-                let full = round(rate, h.rounding)?;
-                if *amount > full {
-                    return Ok(EsiPay::Other);
-                }
-                if *amount < full {
-                    pay = EsiPay::PartMonth;
-                }
-            }
+            } => h.income == IncomeType::Fixed,
             Calculation::OnAttendance {
                 period: CalcPeriod::Days,
                 ..
@@ -223,31 +205,35 @@ fn esi_pay(
             | Calculation::UserDefined
             | Calculation::OnProduction { .. }
             | Calculation::Statutory { .. }
-            | Calculation::IncomeTaxSlab => return Ok(EsiPay::Other),
+            | Calculation::IncomeTaxSlab => false,
+        };
+        // A head that is not a fixed monthly rate, or not worked yet, matters unless it paid
+        // nothing.
+        let paid = worked.get(&l.pay_head);
+        if paid.is_none() || !monthly && paid.is_some_and(|a| !a.is_zero()) {
+            return EsiPay::Other;
         }
     }
-    let e = input.employee;
-    if e.joined > input.from || e.resigned.is_some_and(|r| r < input.to) {
-        pay = EsiPay::PartMonth;
-    }
-    Ok(pay)
+    EsiPay::Monthly
 }
 
 fn esi_amount(
     head: &PayHead,
     base: Paise,
+    full_base: Paise,
     input: &PayInput<'_>,
     worked: &BTreeMap<LedgerId, Paise>,
 ) -> Result<Outcome<StatutoryAmount>, PayrollError> {
     let e = input.employee;
     let s = match esi_shares(&EsiInput {
         wages: base,
+        full_wages: full_base,
         from: input.from,
         days: days_in_month(input.from),
         disabled: e.esi.disabled,
         registered: !e.esi.esi_number.trim().is_empty(),
-        pay: esi_pay(input, worked)?,
-        from_first_day: e.joined <= input.from && input.details.from <= input.from,
+        pay: esi_pay(input, worked),
+        rates_since: e.joined.max(input.details.from),
         covered_earlier: input.statutory.esi_covered_earlier,
     })? {
         Outcome::Value(s) => s,

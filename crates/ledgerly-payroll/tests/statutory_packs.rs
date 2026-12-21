@@ -179,12 +179,13 @@ fn edli_and_admin_are_rounded_for_the_establishment_with_the_admin_minimum() {
 fn esi(wages: Paise, from: Date, registered: bool) -> Outcome<EsiShares> {
     esi_shares(&EsiInput {
         wages,
+        full_wages: wages,
         from,
         days: from.month().length(from.year()),
         disabled: false,
         registered,
         pay: EsiPay::Other,
-        from_first_day: true,
+        rates_since: from,
         covered_earlier: None,
     })
     .unwrap()

@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, VoucherStatus};
 use ledgerly_payroll::compute::is_calendar_month;
-use ledgerly_payroll::esi::{contribution_period_start, esi_ceiling};
+use ledgerly_payroll::esi::{contribution_period_start, was_covered};
 use ledgerly_payroll::masters::{
     AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayHeadType,
     StatutoryType,
@@ -274,8 +274,7 @@ fn tax_to_date(
 }
 
 /// Whether the employee was covered by ESI in a month of the contribution period before `from`,
-/// from the posted payroll vouchers: a contribution was made, or the wages were within the
-/// ceiling (an exempt employee's own share is nil). `None` when no such month is posted.
+/// from the posted payroll vouchers. `None` when no posted month shows it.
 fn esi_covered_earlier(
     e: &Employee,
     from: Date,
@@ -283,7 +282,6 @@ fn esi_covered_earlier(
     heads: &BTreeMap<LedgerId, PayHead>,
 ) -> Option<bool> {
     let start = contribution_period_start(from)?;
-    let ceiling = esi_ceiling(e.esi.disabled);
     posted
         .iter()
         .map(|p| &p.record)
@@ -295,8 +293,7 @@ fn esi_covered_earlier(
                 .get(&l.pay_head)
                 .is_some_and(|h| h.statutory == Some(StatutoryType::EmployeeStateInsurance))
         })
-        .filter_map(|l| l.base.filter(|b| !b.is_zero()).map(|b| (b, l.amount)))
-        .map(|(wages, amount)| !amount.is_zero() || wages <= ceiling)
+        .filter_map(|l| was_covered(l.base?, l.amount, e.esi.disabled))
         .reduce(|a, b| a || b)
 }
 

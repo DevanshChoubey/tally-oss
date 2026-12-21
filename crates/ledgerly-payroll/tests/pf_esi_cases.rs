@@ -20,11 +20,14 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::*;
-use ledgerly_core::{Date, LedgerId, Outcome, Paise};
-use ledgerly_payroll::esi::{EsiInput, EsiPay, EsiShares, contribution_period_start, esi_shares};
+use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise};
+use ledgerly_payroll::esi::{
+    EsiInput, EsiPay, EsiShares, contribution_period_start, esi_shares, was_covered,
+};
 use ledgerly_payroll::masters::{
-    Calculation, ComputeOn, Employee, PayHead, PayHeadType, PfDetails, SalaryDetails, SalaryLine,
-    SalaryOwner, StatutoryType,
+    AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
+    PayHead, PayHeadType, PerDayBasis, PfDetails, SalaryDetails, SalaryLine, SalaryOwner,
+    StatutoryType,
 };
 use ledgerly_payroll::pf::{PfInput, PfShares, pf_shares};
 use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate};
@@ -163,12 +166,13 @@ fn the_half_of_remuneration_limit() {
 fn insured(wages: Paise, from: Date) -> EsiInput {
     EsiInput {
         wages,
+        full_wages: wages,
         from,
         days: from.month().length(from.year()),
         disabled: false,
         registered: true,
-        pay: EsiPay::FullMonth,
-        from_first_day: true,
+        pay: EsiPay::Monthly,
+        rates_since: date!(2026 - 04 - 01),
         covered_earlier: None,
     }
 }
@@ -189,40 +193,63 @@ fn an_average_daily_wage_up_to_176_exempts_the_employees_share_only() {
     assert_eq!((s.employee, s.employer), (Paise::ZERO, rs(149)));
     let s = esi(&insured(rs(4_577), from));
     assert_eq!((s.employee, s.employer), (rs(35), rs(149)));
-    // A part month: over 4,576 the whole month's wages are over it too; under it they are unknown.
-    let mut part = insured(rs(4_577), from);
-    part.pay = EsiPay::PartMonth;
-    assert_eq!(esi(&part).employee, rs(35));
-    part.wages = rs(4_576);
-    assert!(esi_shares(&part).unwrap().is_unsupported());
+    // Absence does not make the daily wage low: 16,000 a month with 10 of 31 days present pays
+    // 5,161, and 16,000 / 26 = 615.38. 5,161 x 0.75% = 38.7075, so 39; x 3.25% = 167.7325, so 168.
+    let mut part = insured(rs(5_161), date!(2026 - 12 - 01));
+    part.full_wages = rs(16_000);
+    let s = esi(&part);
+    assert_eq!((s.employee, s.employer), (rs(39), rs(168)));
     // Other pay: only wages over 176 × 30 = 5,280 are over it for any count of days.
     let mut other = insured(rs(5_280), from);
     other.pay = EsiPay::Other;
     assert!(esi_shares(&other).unwrap().is_unsupported());
     // 5,281 × 0.75% = 39.6075 → 40.
     other.wages = rs(5_281);
+    other.full_wages = other.wages;
     assert_eq!(esi(&other).employee, rs(40));
 }
 
 #[test]
 fn an_employee_covered_earlier_in_the_period_stays_covered_above_the_ceiling() {
     // provenance: derived: Ministry of Labour FAQs 123 and 124: payable till the end of the
-    // contribution period, on the wages: 24,000 × 0.75% = 180; × 3.25% = 780.
+    // contribution period, on the wages: 24,000 x 0.75% = 180; x 3.25% = 780. The rate went
+    // above the ceiling on 1 December, inside the period that began on 1 October.
     let mut i = insured(rs(24_000), date!(2026 - 12 - 01));
+    i.rates_since = date!(2026 - 12 - 01);
     i.covered_earlier = Some(true);
     let s = esi(&i);
     assert!(s.covered);
     assert_eq!((s.employee, s.employer), (rs(180), rs(780)));
     i.covered_earlier = Some(false);
     assert!(!esi(&i).covered);
-    // Nothing recorded earlier in the period: refused in December; in October, the period's first
-    // month, fixed rates above the ceiling from its first day mean the employee is not covered.
+    // Nothing shows whether the wages were within the ceiling when the period began.
     i.covered_earlier = None;
     assert!(esi_shares(&i).unwrap().is_unsupported());
-    i.from = date!(2026 - 10 - 01);
+    // At the same fixed rate since before 1 October: never within it, so not covered.
+    i.rates_since = date!(2026 - 10 - 01);
     assert!(!esi(&i).covered);
-    i.pay = EsiPay::Other;
-    assert!(esi_shares(&i).unwrap().is_unsupported());
+}
+
+#[test]
+fn the_ceiling_is_tested_on_the_rate_of_wages_and_not_on_pay_after_absence() {
+    // provenance: derived: Code on Social Security s.2(26) and s.2(88), wages payable if the terms
+    // of employment were fulfilled: 24,000 a month is above 21,000, whatever 25 of 31 days pay
+    // (24,000 x 25 / 31 = 19,354.84, 19,355).
+    let mut i = insured(rs(19_355), date!(2026 - 12 - 01));
+    i.full_wages = rs(24_000);
+    let s = esi(&i);
+    assert!(!s.covered);
+    assert_eq!((s.employee, s.employer), (Paise::ZERO, Paise::ZERO));
+}
+
+#[test]
+fn what_a_posted_month_shows_of_cover() {
+    // provenance: derived: a contribution means cover; a nil share on more than 176 x 31 = 5,456
+    // cannot be the exemption, so the employee was not covered; on less it may be either.
+    assert_eq!(was_covered(rs(18_000), rs(135), false), Some(true));
+    assert_eq!(was_covered(rs(19_355), Paise::ZERO, false), Some(false));
+    assert_eq!(was_covered(rs(5_456), Paise::ZERO, false), None);
+    assert_eq!(was_covered(Paise::ZERO, Paise::ZERO, false), None);
 }
 
 #[test]
@@ -368,4 +395,78 @@ fn the_salary_exempts_a_low_flat_wage_from_the_employees_esi() {
         (date!(2026 - 11 - 01), date!(2026 - 11 - 30)),
     ));
     assert_eq!(w.amount_of(ESI_EE), Some(Paise::ZERO));
+}
+
+#[test]
+fn absence_neither_brings_an_employee_under_the_ceiling_nor_stops_the_salary() {
+    // provenance: derived: Basic on attendance and HRA at half of it, 25 of December's 31 days.
+    // Rate 16,000 + 8,000 = 24,000, above 21,000 since April: nil, though the month pays
+    // 16,000 x 25 / 31 = 12,903 (12,903.23) and 6,451.50, to the rupee 6,452: 19,355.
+    // At 10,000 (rate 15,000) with 10 days: Basic 3,226 (3,225.81), HRA 1,613: 4,839; the daily
+    // wage is 15,000 / 26 = 576.92, not exempt: 4,839 x 0.75% = 36.2925, so 37.
+    for (basic, days, share) in [(16_000, 25, Paise::ZERO), (10_000, 10, rs(37))] {
+        let basic_head = head(
+            BASIC,
+            PayHeadType::Earnings,
+            Calculation::OnAttendance {
+                attendance: AttendanceTypeId(1),
+                period: CalcPeriod::Months,
+                per_day: PerDayBasis::CalendarPeriod,
+            },
+        );
+        let hra = head(
+            HRA,
+            PayHeadType::Earnings,
+            Calculation::Computed {
+                compute: basic_only(),
+                revisions: percent_slab(date!(2026 - 04 - 01), pct(50, 0)),
+            },
+        );
+        let esi_head = statutory(
+            ESI_EE,
+            PayHeadType::EmployeeStatutoryDeductions,
+            StatutoryType::EmployeeStateInsurance,
+            ComputeOn::CurrentEarningsTotal,
+        );
+        let e = ravi();
+        let details = SalaryDetails {
+            owner: SalaryOwner::Employee(e.id),
+            from: date!(2026 - 04 - 01),
+            lines: [(BASIC, Some(rs(basic))), (HRA, None), (ESI_EE, None)]
+                .into_iter()
+                .map(|(pay_head, rate)| SalaryLine { pay_head, rate })
+                .collect(),
+        };
+        let heads: BTreeMap<LedgerId, PayHead> = [basic_head, hra, esi_head]
+            .into_iter()
+            .map(|h| (h.ledger, h))
+            .collect();
+        let present = AttendanceType {
+            id: AttendanceTypeId(1),
+            name: "Present".to_owned(),
+            under: None,
+            kind: AttendanceKind::AttendanceWithPay,
+            unit: "Days".to_owned(),
+        };
+        let w = value(
+            compute_pay(&PayInput {
+                employee: &e,
+                heads: &heads,
+                attendance_types: &BTreeMap::from([(AttendanceTypeId(1), present)]),
+                details: &details,
+                from: date!(2026 - 12 - 01),
+                to: date!(2026 - 12 - 31),
+                attendance: &BTreeMap::from([(AttendanceTypeId(1), Decimal::from(days))]),
+                user_values: &BTreeMap::new(),
+                statutory: &StatutoryContext {
+                    pf_rate: Some(pct(12, 0)),
+                    tax_to_date: TaxToDate::default(),
+                    esi_covered_earlier: None,
+                },
+                process: Process::Salary,
+            })
+            .unwrap(),
+        );
+        assert_eq!(w.amount_of(ESI_EE), Some(share), "{basic}");
+    }
 }
