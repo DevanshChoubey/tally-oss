@@ -364,7 +364,9 @@ struct CheckFileArgs {
 /// What `export` can write.
 #[derive(Debug, Subcommand)]
 enum ExportCmd {
-    /// GSTR-1 for one period, as JSON.
+    /// GSTR-1 for one period, as JSON. A voucher in it that should be checked before filing, such
+    /// as one whose source gave another GSTIN than the customer's ledger, is named on standard
+    /// error.
     Gstr1(Gstr1Args),
     /// The amendment tables of a GSTR-1 (9A, 9C, 10 and 11(II)), as tab-separated text: what the
     /// books now differ by from the earlier returns recorded with `gstr1-filed record`. Not a
@@ -895,6 +897,12 @@ fn export_gstr1(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
             match &args.out {
                 Some(path) => write_atomic(path, json.as_bytes())?,
                 None => println!("{json}"),
+            }
+            // The file is made; what its figures rest on and the books cannot settle is said.
+            if let Outcome::Value(ret) = api.gstr1(&gstin, period)? {
+                for line in api.gstr1_check_lines(&ret)? {
+                    eprintln!("check: {line}");
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
