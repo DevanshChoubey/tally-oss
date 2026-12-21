@@ -412,7 +412,12 @@ fn hits_make_rows_and_an_unavailable_hit_makes_a_note_not_a_row() {
         got,
         vec![
             (PaletteTarget::Master("ledger:7".to_owned()), "Ghee"),
-            (PaletteTarget::Voucher("voucher:9".to_owned()), "Voucher #9"),
+            // derived: round s110. The id 9 of the company file is not a number the user knows
+            // (engineering rule B3); the date stands in the detail.
+            (
+                PaletteTarget::Voucher("voucher:9".to_owned()),
+                "Voucher with no number"
+            ),
         ]
     );
     assert_eq!(unavailable_reason(&hits), Some("books blocked"));

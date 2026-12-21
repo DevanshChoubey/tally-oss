@@ -156,6 +156,12 @@ impl AttendanceTab {
         self.form().is_some_and(|f| f.pick.is_some())
     }
 
+    /// Whether a form is open.
+    #[must_use]
+    pub(super) fn is_editing(&self) -> bool {
+        matches!(self.mode, Mode::Form(_))
+    }
+
     /// Whether a write or an Autofill is running.
     #[must_use]
     pub fn busy(&self) -> bool {

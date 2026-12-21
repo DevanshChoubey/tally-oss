@@ -477,7 +477,7 @@ impl ItemInvoiceScreen {
             Err(e) => return self.fail(e.to_string()),
         };
         if amount.is_zero() {
-            return self.fail("An amount of zero allocates nothing.".to_owned());
+            return self.fail(crate::i18n::lit("An amount of zero allocates nothing."));
         }
         if let Some(part) = self.cost_part_mut(k) {
             part.amount_text = amount.to_rupees().to_string();

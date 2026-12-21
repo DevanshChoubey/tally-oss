@@ -54,7 +54,7 @@ fn ruled(ui: &mut Ui, items: &[(&str, Option<&str>)], selected: usize) -> TabsRe
     let t = tokens(ui);
     let bw = border_width(kind(ui));
     let slot = ui.painter().add(Shape::Noop);
-    let (out, bottom) = strip(ui, items, Some(selected), &t);
+    let (out, bottom) = strip(ui, items, Some(selected), &t, true);
     let clip = ui.max_rect();
     let y = bottom + bw / 2.0;
     ui.painter().set(
@@ -72,7 +72,7 @@ fn ruled(ui: &mut Ui, items: &[(&str, Option<&str>)], selected: usize) -> TabsRe
 pub fn tab_strip(ui: &mut Ui, labels: &[&str], selected: Option<usize>) -> TabsResponse {
     let t = tokens(ui);
     let items: Vec<(&str, Option<&str>)> = labels.iter().map(|l| (*l, None)).collect();
-    strip(ui, &items, selected, &t).0
+    strip(ui, &items, selected, &t, false).0
 }
 
 /// Draws tabs like [`tab_strip`], each label followed by its key as a keycap (the keyboard map's
@@ -84,7 +84,7 @@ pub fn tab_strip_with_keys(
 ) -> TabsResponse {
     let t = tokens(ui);
     let items: Vec<(&str, Option<&str>)> = items.iter().map(|(l, k)| (*l, Some(*k))).collect();
-    strip(ui, &items, selected, &t).0
+    strip(ui, &items, selected, &t, false).0
 }
 
 /// The width [`tab_strip_with_keys`] takes for `items`, measured with the semibold face.
@@ -118,18 +118,23 @@ pub fn tab_strip_width(ui: &Ui, labels: &[&str]) -> f32 {
     text + gaps
 }
 
-/// Draws the tabs in a row and returns what was clicked and the row's bottom edge.
+/// Draws the tabs in a row and returns what was clicked and the row's bottom edge. With `wraps` the
+/// tabs that do not fit go on a second line: a strip wider than the page would widen everything
+/// under it and push figures and buttons off the window (round s110).
 fn strip(
     ui: &mut Ui,
     items: &[(&str, Option<&str>)],
     selected: Option<usize>,
     t: &Tokens,
+    wraps: bool,
 ) -> (TabsResponse, f32) {
     let mut out = TabsResponse {
         clicked: None,
         rects: Vec::with_capacity(items.len()),
     };
-    let row = ui.horizontal(|ui| {
+    let layout = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(wraps);
+    let size = Vec2::new(ui.available_width(), TAB_HEIGHT);
+    let row = ui.allocate_ui_with_layout(size, layout, |ui| {
         for (i, (label, key)) in items.iter().enumerate() {
             let (rect, response) = tab(ui, label, *key, selected == Some(i), t);
             if response.clicked() {
@@ -190,4 +195,39 @@ fn tab(
     }
     a11y::focus_ring(ui, &response, rect);
     (rect, response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tabs_with_keys;
+
+    // derived: six tabs of a 60 to 100 points each do not fit 300 points; they go on more lines,
+    // and none ends past the 300, so nothing under them is widened.
+    #[test]
+    fn tabs_that_do_not_fit_go_on_a_second_line() {
+        let items = [
+            ("Pay sheet", "1"),
+            ("Pay slip", "2"),
+            ("Attendance", "3"),
+            ("Process", "4"),
+            ("Income tax", "5"),
+            ("Masters", "6"),
+        ];
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        let mut left = 0.0;
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_max_width(300.0);
+            left = ui.max_rect().left();
+            seen = tabs_with_keys(ui, &items, 0).rects;
+        });
+        out.drop_without_applying_deltas();
+        assert_eq!(seen.len(), items.len());
+        assert!(seen.iter().all(|r| r.right() <= left + 300.5), "{seen:?}");
+        let (first, last) = (seen.first().copied(), seen.last().copied());
+        assert!(
+            first.zip(last).is_some_and(|(a, b)| b.top() >= a.bottom()),
+            "{seen:?}"
+        );
+    }
 }

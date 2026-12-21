@@ -52,6 +52,8 @@ pub struct InvoicePrintingScreen {
     stored: Option<Stored>,
     /// The settings as the fields hold them.
     draft: InvoiceSettings,
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     /// The settings the fields were filled from.
     opened: InvoiceSettings,
     call: Latest<Answer>,
@@ -343,6 +345,8 @@ impl Screen for InvoicePrintingScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx);
+        let changed = self.changed();
+        self.typed.guard(ui, changed);
         let title = crate::i18n::t("invoice_print.title");
         let press = ui.input_mut(|i| {
             i.consume_key(Modifiers::COMMAND, Key::A) || i.consume_key(Modifiers::COMMAND, Key::S)

@@ -341,7 +341,9 @@ impl PhysicalStockScreen {
                     Some(a) => stock_alter::merged(&a.stored, &v),
                     None => v,
                 });
-                self.notice = Some(CountNotice::Info("Checking with the engine...".to_owned()));
+                self.notice = Some(CountNotice::Info(crate::i18n::lit(
+                    "Checking with the engine...",
+                )));
             }
             Err(e) => self.notice = Some(CountNotice::Error(e.to_string())),
         }
@@ -442,7 +444,10 @@ impl PhysicalStockScreen {
             CommandReply::Failed(reason) => {
                 // The number may be taken: the screen asks for the next one again.
                 self.extras.forget_number();
-                self.notice = Some(CountNotice::Error(format!("Not saved: {reason}")));
+                self.notice = Some(CountNotice::Error(crate::i18n::tf(
+                    "s110.say.not_saved",
+                    &[("reason", &reason)],
+                )));
             }
         }
     }
@@ -612,7 +617,7 @@ impl PhysicalStockScreen {
                 .map_or("", |r| r.batch_text.trim())
                 .to_owned();
             self.notice = Some(CountNotice::Error(if typed.is_empty() {
-                "The item has no batch to count.".to_owned()
+                crate::i18n::lit("The item has no batch to count.")
             } else {
                 format!("No batch named \"{typed}\". Pick one from the list.")
             }));

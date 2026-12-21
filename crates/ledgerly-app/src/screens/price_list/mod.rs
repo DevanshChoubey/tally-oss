@@ -301,6 +301,8 @@ enum Notice {
 
 /// The Price List screen.
 pub struct PriceListScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     draft: PriceListDraft,
     /// What the blocks were read for: the scope, the level and the date.
     loaded: Option<(Scope, String, Option<Date>)>,
@@ -327,6 +329,7 @@ impl PriceListScreen {
     #[must_use]
     pub fn new(today: Date) -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             draft: PriceListDraft {
                 scope: Scope::AllItems,
                 level: String::new(),
@@ -485,6 +488,9 @@ impl PriceListScreen {
             }
         }
         let names = reply.saved_names.join(", ");
+        if reply.failed.is_none() {
+            self.typed.saved();
+        }
         self.notice = Some(match reply.failed {
             Some(reason) => {
                 Notice::Failed(self.tr.tf("price_list.not_saved", &[("reason", &reason)]))
@@ -551,6 +557,7 @@ impl Screen for PriceListScreen {
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
         self.tick(ui, ctx);
+        self.typed.guard(ui, true);
         let (save, back) = ui.ctx().input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::COMMAND, egui::Key::A),

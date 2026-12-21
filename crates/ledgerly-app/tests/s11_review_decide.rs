@@ -68,15 +68,33 @@ fn a_duplicate_row_names_both_payments_and_the_rule() {
 }
 
 #[test]
-fn one_day_apart_is_singular_and_a_voucher_with_no_number_is_named_by_its_id() {
-    // provenance: derived. 1 day, not "1 days"; a voucher without a number reads "voucher 2".
+fn one_day_apart_is_singular_and_a_voucher_with_no_number_says_so() {
+    // provenance: derived. 1 day, not "1 days"; a voucher without a number says it has none and
+    // is told by its date. The id 2 of the company file is no name (engineering rule B3): until
+    // round s110 the row read "Voucher 2", which is voucher number 2 to the reader.
     let mut p = pair(1);
     p.second = pay(2, None, date!(2026 - 10 - 29));
     let row = duplicate_row(&p);
     assert_eq!(row.source, "Rule D-02 \u{b7} 1 day apart");
     assert!(
         row.what
-            .starts_with("Voucher 2 on 29 Oct 2026 repeats PY/1"),
+            .starts_with("A voucher with no number on 29 Oct 2026 repeats PY/1"),
+        "{}",
+        row.what
+    );
+}
+
+#[test]
+fn a_number_of_digits_alone_is_called_a_voucher() {
+    // provenance: derived. "12 on 12 Nov 2026 repeats 9 on ..." does not read as two vouchers, so
+    // a number of digits alone has the word before it, with a capital where the sentence starts.
+    let mut p = pair(1);
+    p.first = pay(4, Some("9"), date!(2026 - 10 - 28));
+    p.second = pay(5, Some("12"), date!(2026 - 10 - 29));
+    let row = duplicate_row(&p);
+    assert!(
+        row.what
+            .starts_with("Voucher 12 on 29 Oct 2026 repeats voucher 9 on 28 Oct 2026"),
         "{}",
         row.what
     );

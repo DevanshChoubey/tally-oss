@@ -261,7 +261,7 @@ impl WelcomeScreen {
     pub fn start_open(&mut self) {
         let path = PathBuf::from(self.open_path.trim());
         if self.open_path.trim().is_empty() {
-            self.notice = Some("Type the path of a company file to open.".to_owned());
+            self.notice = Some(crate::i18n::lit("Type the path of a company file to open."));
             return;
         }
         self.spawn_job(move || crate::open_company::open_company_noted(&path));
@@ -279,7 +279,7 @@ impl WelcomeScreen {
             }
         };
         if self.new_path.trim().is_empty() {
-            self.notice = Some("Type the path of the new company file.".to_owned());
+            self.notice = Some(crate::i18n::lit("Type the path of the new company file."));
             return;
         }
         let path = PathBuf::from(self.new_path.trim());
@@ -299,7 +299,7 @@ impl WelcomeScreen {
         match spawn_file_job(job) {
             Ok(rx) => {
                 self.job = Some(rx);
-                self.notice = Some("Working on the company file...".to_owned());
+                self.notice = Some(crate::i18n::lit("Working on the company file..."));
             }
             Err(reason) => self.notice = Some(reason),
         }
@@ -328,7 +328,7 @@ impl WelcomeScreen {
     fn install(&mut self, ctx: &mut AppCtx, api: Api) {
         match hand_over(ctx, api) {
             Ok(()) => {
-                self.notice = Some("The company file is open.".to_owned());
+                self.notice = Some(crate::i18n::lit("The company file is open."));
                 self.opened = true;
             }
             Err(reason) => self.notice = Some(reason),
@@ -348,7 +348,7 @@ impl WelcomeScreen {
 pub fn company_from_form(name: &str, state: &str, fy_year: &str) -> Result<Company, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("Type a name for the company.".to_owned());
+        return Err(crate::i18n::lit("Type a name for the company."));
     }
     let state: StateCode = parse_place(state).map_err(|e| e.to_string())?;
     let year: i32 = fy_year
@@ -356,7 +356,7 @@ pub fn company_from_form(name: &str, state: &str, fy_year: &str) -> Result<Compa
         .parse()
         .map_err(|_| "The financial year must be a year, for example 2026.".to_owned())?;
     let fy_start = Date::from_calendar_date(year, Month::April, 1)
-        .map_err(|_| "That financial year is outside the supported range.".to_owned())?;
+        .map_err(|_| crate::i18n::lit("That financial year is outside the supported range."))?;
     Ok(Company {
         ineligible_itc_default: None,
         id: CompanyId(1),

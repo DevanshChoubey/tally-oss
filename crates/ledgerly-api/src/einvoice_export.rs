@@ -284,17 +284,20 @@ impl Api {
         )
     }
 
-    /// The number of voucher `id`, or its id in words when it has none.
+    /// The number of voucher `id`, or words that say it has none: never the id of the company file
+    /// (engineering rule B3).
     fn voucher_number_or_id(&self, id: VoucherId) -> Result<String, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
-            Outcome::Unsupported(_) => return Ok(format!("voucher {}", id.0)),
+            Outcome::Unsupported(_) => return Ok("a voucher".to_owned()),
         };
-        Ok(books
-            .vouchers
-            .get(&id)
-            .and_then(|v| v.number.as_deref().map(str::to_owned))
-            .unwrap_or_else(|| format!("voucher {}", id.0)))
+        Ok(books.vouchers.get(&id).map_or_else(
+            || "a voucher no longer in the books".to_owned(),
+            |v| match v.number.as_deref() {
+                Some(n) => n.to_owned(),
+                None => format!("a voucher dated {} with no number", v.date),
+            },
+        ))
     }
 }
 

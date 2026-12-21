@@ -98,7 +98,7 @@ pub fn text_in(text: &str, tr: &Tr) -> String {
     TABLE_WORDS
         .iter()
         .find(|(en, _)| *en == text)
-        .map_or_else(|| text.to_owned(), |(_, key)| tr.t(key))
+        .map_or_else(|| tr.lit(text), |(_, key)| tr.t(key))
 }
 
 /// The column headings of the GSTR-3B table. The mock has Table, Taxable, IGST, CGST and SGST;

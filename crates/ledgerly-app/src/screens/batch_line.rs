@@ -115,7 +115,7 @@ pub fn new_number_label(
 pub fn no_choice(typed: &str) -> String {
     let typed = typed.trim();
     if typed.is_empty() {
-        "Choose a batch.".to_owned()
+        crate::i18n::lit("Choose a batch.")
     } else {
         format!("No batch named \"{typed}\". Pick one from the list.")
     }

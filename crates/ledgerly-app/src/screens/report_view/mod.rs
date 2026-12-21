@@ -49,6 +49,7 @@ pub mod generic;
 mod ledger_side;
 mod mock;
 mod model;
+mod note_words;
 mod rcm_card;
 mod register_look;
 mod remote;
@@ -1102,7 +1103,9 @@ impl ReportViewScreen {
             .selected
             .checked_sub(1)
             .and_then(|i| months.get(i))
-            .ok_or_else(|| Notice::Error("This row is not a month of the summary.".to_owned()))?;
+            .ok_or_else(|| {
+                Notice::Error(crate::i18n::lit("This row is not a month of the summary."))
+            })?;
         Ok(ReportParams {
             period: *month,
             as_of: month.to(),
@@ -2022,13 +2025,9 @@ impl ReportViewScreen {
                     if look == Look::Mock(mock::Mock::Audit(mock::AuditTab::Integrity)) {
                         generic::draw_certificate(ui, report)
                     } else if side.ledger().is_some() {
-                        let mut drawn = None;
-                        crate::screens::home::draw::split(
-                            ui,
-                            |ui| drawn = Some(generic::draw(ui, report, selected, scroll)),
-                            |ui| side_click = side.draw(ui),
-                        );
-                        drawn.unwrap_or_else(|| generic::draw(ui, report, selected, scroll))
+                        let (drawn, click) = draw_beside_card(ui, report, side, selected, scroll);
+                        side_click = click;
+                        drawn
                     } else {
                         generic::draw(ui, report, selected, scroll)
                     }
@@ -2061,9 +2060,11 @@ impl ReportViewScreen {
             // A note the catalogue knows reads in the screen's language; others stay as written.
             // A date in it reads as every shown date does (UX review F-40).
             ui.label(
-                egui::RichText::new(crate::ui::format::dates_in_text(&crate::i18n::lit(line)))
-                    .size(crate::theme::TEXT_META)
-                    .color(t.text_3),
+                egui::RichText::new(crate::ui::format::dates_in_text(&note_words::note_words(
+                    line,
+                )))
+                .size(crate::theme::TEXT_META)
+                .color(t.text_3),
             );
         }
         // The AI badge sentence only in a release with the assistant (UX review F-24).
@@ -2807,6 +2808,43 @@ impl Screen for ReportViewScreen {
         }
         action
     }
+}
+
+/// A ledger's table with its card at the right (index.html:1609). Where the page is too narrow for
+/// the table's figures beside the card, the table takes the whole width and the card goes under
+/// it, a scroll away, so no balance is cut (round s110).
+fn draw_beside_card(
+    ui: &mut egui::Ui,
+    report: &ViewReport,
+    side: &ledger_side::LedgerSide,
+    selected: usize,
+    scroll: bool,
+) -> (generic::Drawn, Option<ledger_side::SideClick>) {
+    let room = ui.available_size();
+    let beside = crate::screens::home::main_columns(room.x)
+        .is_some_and(|(left, _)| left >= generic::ledger_width(report));
+    let (mut drawn, mut click) = (None, None);
+    if beside {
+        crate::screens::home::draw::split(
+            ui,
+            |ui| drawn = Some(generic::draw(ui, report, selected, scroll)),
+            |ui| click = side.draw(ui),
+        );
+    } else {
+        egui::ScrollArea::vertical()
+            .id_salt("ledger-and-card")
+            .show(ui, |ui| {
+                ui.allocate_ui(room, |ui| {
+                    drawn = Some(generic::draw(ui, report, selected, scroll));
+                });
+                ui.add_space(12.0);
+                click = side.draw(ui);
+            });
+    }
+    (
+        drawn.unwrap_or_else(|| generic::draw(ui, report, selected, scroll)),
+        click,
+    )
 }
 
 /// The amber note over a report with provisional figures: an alert icon, the lead sentence in bold

@@ -309,6 +309,8 @@ enum Changed {
 /// The currencies screen.
 #[derive(Debug)]
 pub struct CurrenciesScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     state: CurrenciesState,
     load: Latest<Result<Read, String>>,
     started: bool,
@@ -331,6 +333,7 @@ impl CurrenciesScreen {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             state: CurrenciesState::Loading,
             load: Latest::default(),
             started: false,
@@ -757,6 +760,7 @@ impl CurrenciesScreen {
 
     /// Reads this frame's keys; the screen never leaves on a key of its own.
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
+        self.typed.guard(ui, self.form.is_some());
         if self.form.is_some() {
             let altering = matches!(self.form, Some(Form::Alter(_)));
             let (save, close, delete) = ui.input_mut(|i| {

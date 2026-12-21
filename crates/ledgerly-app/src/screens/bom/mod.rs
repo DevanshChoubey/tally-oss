@@ -327,6 +327,8 @@ pub enum BomNotice {
 
 /// The Bill of materials screen.
 pub struct BomScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     /// What is typed.
     pub draft: BomDraft,
     focus: BomField,
@@ -362,6 +364,7 @@ impl BomScreen {
         let mut draft = BomDraft::default();
         draft.keep_tail();
         Self {
+            typed: crate::ui::leave::Typed::default(),
             draft,
             focus: BomField::Item,
             focus_pending: true,
@@ -561,7 +564,10 @@ impl BomScreen {
         let (item, bom) = match self.draft.build() {
             Ok(b) => b,
             Err(why) => {
-                self.notice = Some(BomNotice::Failed(format!("Not saved: {why}")));
+                self.notice = Some(BomNotice::Failed(crate::i18n::tf(
+                    "s110.say.not_saved",
+                    &[("reason", &why)],
+                )));
                 return;
             }
         };
@@ -577,9 +583,15 @@ impl BomScreen {
 
     fn tick(&mut self, ui: &egui::Ui) {
         match self.save.poll() {
-            Some(Done::Ready(Ok(saved))) => self.notice = Some(BomNotice::Saved(saved)),
+            Some(Done::Ready(Ok(saved))) => {
+                self.typed.saved();
+                self.notice = Some(BomNotice::Saved(saved));
+            }
             Some(Done::Ready(Err(why))) => {
-                self.notice = Some(BomNotice::Failed(format!("Not saved: {why}")));
+                self.notice = Some(BomNotice::Failed(crate::i18n::tf(
+                    "s110.say.not_saved",
+                    &[("reason", &why)],
+                )));
             }
             Some(Done::Lost) => {
                 self.notice = Some(BomNotice::Failed(
@@ -635,6 +647,7 @@ impl Screen for BomScreen {
         let settled = !self.focus_pending && self.keyboard_on == Some(self.focus);
         self.type_ahead.begin(ui.ctx(), settled);
         self.tick(ui);
+        self.typed.guard(ui, true);
         let busy = self.save.is_pending();
         let (save, delete, back) = ui.ctx().input_mut(|i| {
             if busy {

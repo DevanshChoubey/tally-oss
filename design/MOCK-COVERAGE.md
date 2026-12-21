@@ -28,6 +28,7 @@ state and the mock does not; the reason is in the last column.
 | Bank reconciliation (matching, AI suggestions, new ledger, empty, import error, AI off, statement) | bank.* (7) | covered |
 | Alt+D on a voucher of a type that renumbers: how many numbers change; a held number gives the choice to delete and keep the later numbers | day-book.delete-question, day-book.delete-held | mock drawn (round s104); screen built (s104_delete_keys); app and mock captures not taken (no run allowed this round) |
 | Bank reconciliation, several vouchers from marked lines (Space, Alt+C), a refused line | bank.marked-lines, bank.multi-voucher, bank.multi-refused | mock drawn (round s104); screen built (s104_bank_multi_screen); app and mock captures not taken (no run allowed this round) |
+| Bank reconciliation, Alt+C on a line that may be in the books already: the voucher is named and a second one needs an answer | bank.in-books | mock drawn (round s110); screen built (s110_bank_screen); app and mock captures not taken |
 | Masters (ledgers, party detail, items, create ledger, GSTIN error, suggested ledger) | masters.* (7) | covered |
 | Review queue (default, empty) | review.* (2) | covered |
 | Keyboard map (classic, standard) | keys.* (2) | covered |

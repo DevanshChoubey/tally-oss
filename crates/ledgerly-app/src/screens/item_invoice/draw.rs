@@ -502,7 +502,22 @@ fn party_inline(
     sheet::read_only(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let mut copy = text.clone();
-        let room = (name_width + 2.0 * 10.0).min(ui.available_width());
+        // The GSTIN is never cut: where the box is narrow the badge goes (the GSTIN is one only
+        // because its check character is right), then the name is clipped (round s110).
+        let wide = |text: String| {
+            let font = egui::FontId::proportional(TEXT_BODY);
+            ui.painter().layout_no_wrap(text, font, t.text).size().x + 12.0
+        };
+        let number = gstin.as_ref().map_or(0.0, |g| wide(format!("\u{b7} {g}")));
+        let check = crate::i18n::t("masters.check_ok");
+        let left = ui.available_width() - number;
+        let badge_fits =
+            gstin.is_some() && left - (wide(check.clone()) + 32.0) >= name_width + 20.0;
+        let room = if gstin.is_some() {
+            (name_width + 20.0).min(left).max(60.0)
+        } else {
+            (name_width + 20.0).min(ui.available_width())
+        };
         let inline = FieldSpec {
             id: spec.id,
             field: spec.field,
@@ -513,7 +528,9 @@ fn party_inline(
         if let Some(gstin) = gstin {
             ui.label(para_text(&format!("\u{b7} {gstin}"), TEXT_BODY, t.text_2));
             // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
-            badge(ui, BadgeKind::Ok, &crate::i18n::t("masters.check_ok"));
+            if badge_fits {
+                badge(ui, BadgeKind::Ok, &check);
+            }
         }
         if let Some(uin) = uin {
             let text = crate::i18n::tf("invoice.uin_line", &[("uin", &uin)]);
@@ -779,6 +796,7 @@ fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
     // The purchase's box has the eligible input credit under it (index.html, purchase `.meta`).
     if let Some((label, value)) = super::itc_line_text(block) {
         let t = tokens(ui);
+        let label = crate::i18n::lit(&label);
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -1343,9 +1361,11 @@ impl ItemInvoiceScreen {
     /// (index.html:2029-2033): every box reads as plain text until the keyboard is on it, the
     /// party is followed by its GSTIN and badge, and there is no "Party GSTIN" or e-Invoice cell.
     ///
-    /// A purchase: row one Supplier (two columns), Supplier bill no., Bill date; row two Purchase
-    /// ledger, Place of supply, Date. The mock has no Date; the voucher still has one, so it sits
-    /// in the free cell. A note: row one Party (two columns), Date, Place of supply; row two the
+    /// A purchase: row one Supplier bill no., Bill date, Supplier (two columns), in the order the
+    /// keyboard goes (TallyPrime asks "Supplier Invoice No." and its date before "Party A/c name":
+    /// help.tallysolutions.com/gst-purchases-tally/, read 2026-12-21); row two Purchase ledger,
+    /// Place of supply, Date. The mock has no Date; the voucher still has one, so it sits in the
+    /// free cell. A note: row one Party (two columns), Date, Place of supply; row two the
     /// invoice it is against, its date and the sales or purchase ledger. The mock's Reason box is
     /// not drawn: the voucher has nowhere to keep it (see `design/PARITY-GAPS.md`).
     #[expect(
@@ -1418,30 +1438,6 @@ impl ItemInvoiceScreen {
         let mut note_field = |name: &'static str, rect: Rect| fields.push((name, rect));
         sheet::head(ui, |ui, total| {
             sheet::head_row(ui, |ui| {
-                // As voucher: the party is line 1 of the table, not a head box.
-                if mode != InvoiceMode::AsVoucher {
-                    received_in_field(ui, total, received.as_deref());
-                    let label = party_caption(kind, received.is_some());
-                    let shown = sheet::fld(
-                        ui,
-                        total,
-                        2,
-                        |ui| sheet::caption(ui, label, None),
-                        |ui| {
-                            let s = spec("party", label, Field::Party, "type to search");
-                            party_inline(
-                                ui,
-                                cx,
-                                &s,
-                                &mut self.draft.party_text,
-                                details.as_deref(),
-                                party,
-                                gst,
-                            );
-                        },
-                    );
-                    note_field(label, shown.response.rect);
-                }
                 if purchase {
                     let label = kind.reference_label();
                     let shown = sheet::fld(
@@ -1482,7 +1478,32 @@ impl ItemInvoiceScreen {
                         );
                         note_field(label, shown.response.rect);
                     }
-                } else {
+                }
+                // As voucher: the party is line 1 of the table, not a head box.
+                if mode != InvoiceMode::AsVoucher {
+                    received_in_field(ui, total, received.as_deref());
+                    let label = party_caption(kind, received.is_some());
+                    let shown = sheet::fld(
+                        ui,
+                        total,
+                        2,
+                        |ui| sheet::caption(ui, label, None),
+                        |ui| {
+                            let s = spec("party", label, Field::Party, "type to search");
+                            party_inline(
+                                ui,
+                                cx,
+                                &s,
+                                &mut self.draft.party_text,
+                                details.as_deref(),
+                                party,
+                                gst,
+                            );
+                        },
+                    );
+                    note_field(label, shown.response.rect);
+                }
+                if !purchase {
                     let shown = sheet::fld(
                         ui,
                         total,
@@ -2476,7 +2497,7 @@ impl ItemInvoiceScreen {
                     if let GstStatus::Computed(block) = self.gst_status(masters)
                         && let Some((lead, bold, rest)) = self.place_note(masters, block)
                     {
-                        info_note(left, &lead, bold, &rest);
+                        info_note(left, &lead, &tr.lit(bold), &rest);
                     }
                     self.balance_line(left, masters);
                 }
@@ -2537,7 +2558,17 @@ impl ItemInvoiceScreen {
         let label = para_text(&text, crate::theme::TEXT_META, t.text_2);
         // A long line (several items on the invoice) wraps; the tag then goes under it, not into
         // the sliver of width the wrapped text leaves.
-        if text.chars().count() > 72 {
+        let tag = 64.0;
+        let long = ui
+            .painter()
+            .layout_no_wrap(
+                text,
+                egui::FontId::proportional(crate::theme::TEXT_META),
+                t.text_2,
+            )
+            .size()
+            .x;
+        if long + tag > ui.available_width() {
             ui.vertical(|ui| {
                 ui.label(label);
                 prov(ui, ProvKind::Engine);
@@ -3664,37 +3695,28 @@ pub fn place_note_parts(
     supplier: Option<StateCode>,
     pack_version: &str,
 ) -> Option<(String, &'static str, String)> {
-    let rates = format!(" Rates come from the item masters and rule pack {pack_version}.");
+    let rates = crate::i18n::tf("s110.place.rates", &[("pack", pack_version)]);
+    let say = |key: &str, other: StateCode| {
+        crate::i18n::tf(
+            key,
+            &[
+                ("place", place.name()),
+                ("place_code", &place.get().to_string()),
+                ("state", other.name()),
+                ("state_code", &other.get().to_string()),
+            ],
+        )
+    };
     let (inter, intra) = match kind {
         InvoiceKind::Sales | InvoiceKind::CreditNote => (
-            format!(
-                "Place of supply {} ({}), you are in {} ({}). ",
-                place.name(),
-                place.get(),
-                home.name(),
-                home.get()
-            ),
-            format!(
-                "Place of supply and your state are both {} ({}). ",
-                place.name(),
-                place.get()
-            ),
+            say("s110.place.sale_inter", home),
+            say("s110.place.sale_intra", home),
         ),
         InvoiceKind::Purchase | InvoiceKind::DebitNote => {
             let supplier = supplier?;
             (
-                format!(
-                    "Supplier in {} ({}), place of supply {} ({}). ",
-                    supplier.name(),
-                    supplier.get(),
-                    place.name(),
-                    place.get()
-                ),
-                format!(
-                    "Supplier and place of supply are both {} ({}). ",
-                    place.name(),
-                    place.get()
-                ),
+                say("s110.place.purchase_inter", supplier),
+                say("s110.place.purchase_intra", supplier),
             )
         }
     };

@@ -171,6 +171,9 @@ pub struct GroupReportScreen {
     follow: bool,
     notice: Option<(NoteKind, Said)>,
     written: Option<String>,
+    /// The count of saved changes when the report was asked for: a member saved in this window
+    /// since then makes its figures old.
+    asked_at: u64,
 }
 
 impl std::fmt::Debug for GroupReportScreen {
@@ -324,6 +327,7 @@ impl GroupReportScreen {
             follow: false,
             notice: None,
             written: None,
+            asked_at: 0,
         };
         screen.refresh();
         screen
@@ -352,6 +356,7 @@ impl GroupReportScreen {
         let (file, kind, layout) = (self.file.clone(), self.kind, self.layout);
         let chosen = self.period;
         self.selected = 0;
+        self.asked_at = crate::shell::submit::change_count();
         match spawn_file_job(move || Ok(run_report(&file, kind, layout, chosen))) {
             Ok(rx) => self.job = Some(rx),
             Err(why) => {
@@ -879,6 +884,9 @@ impl Screen for GroupReportScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.collect();
+        if self.job.is_none() && self.asked_at != crate::shell::submit::change_count() {
+            self.refresh();
+        }
         if self.export.is_some() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
