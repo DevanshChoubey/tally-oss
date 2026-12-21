@@ -53,8 +53,8 @@ use ledgerly_engine::EngineError;
 use ledgerly_engine::bills::{ForexBill, forex_bills};
 use ledgerly_engine::forex_vouchers::{ForexLedgerBalance, forex_ledger_balance};
 use ledgerly_model::{
-    BillAllocation, BillRefKind, Books, Currency, ForexAmount, ForexTarget, LedgerLine, LineForex,
-    Scenario, Voucher, VoucherMode, VoucherStatus, base_value,
+    BaseVoucherKind, BillAllocation, BillRefKind, Books, Currency, ForexAmount, ForexTarget,
+    LedgerLine, LineForex, Scenario, Voucher, VoucherMode, VoucherStatus, base_value,
 };
 
 use crate::{
@@ -911,10 +911,21 @@ fn forex_outstanding(
 
 /// `Unsupported` when `ledger` has an on-account amount by `as_of`.
 fn on_account(books: &Books, ledger: LedgerId, name: &str, as_of: Date) -> Option<Outcome<Report>> {
+    // The vouchers that open and settle bills: a voucher that is not in the books puts nothing on
+    // account.
+    let in_books = |v: &Voucher| {
+        matches!(v.status, VoucherStatus::Regular | VoucherStatus::PostDated)
+            && books.masters.voucher_types.get(&v.type_id).is_none_or(|t| {
+                !matches!(
+                    t.base,
+                    BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal
+                )
+            })
+    };
     let any = books
         .vouchers
         .values()
-        .filter(|v| v.date <= as_of)
+        .filter(|v| v.date <= as_of && in_books(v))
         .any(|v| {
             v.ledger_lines.iter().any(|l| {
                 l.ledger == ledger && l.bills.iter().any(|b| b.kind == BillRefKind::OnAccount)
