@@ -455,3 +455,43 @@ fn a_customer_party_alone_does_not_make_a_note_outward() {
     );
     assert_eq!(nov.table13_notes.len(), 1);
 }
+
+// derived: a credit note of 2,000.00 (tax 360.00) and a debit note of 1,000.00 (tax 180.00) in one
+// month are two rows of Table 9B. One lowers the tax and one raises it, so no row says 3,000.00.
+#[test]
+fn credit_and_debit_notes_of_one_month_are_summed_apart() {
+    let (_dir, mut api) = company_file();
+    post_sale(&mut api, 1, "INV/0001", KA_BUYER, 29, 1_000_000);
+    let _ = post(&mut api, "DN/0001", customer_note(KA_BUYER, 29, 100_000));
+    let mut credit = note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 2, 200_000);
+    credit.id = VoucherId(3);
+    credit.date = date!(2026 - 11 - 12);
+    credit.reference = Some("INV/0001".into());
+    credit.reference_date = Some(date!(2026 - 10 - 05));
+    let _ = save_note(&mut api, "CN/0001", credit);
+    let nov = ok(api.gstr1(&gstin_of(COMPANY), november()));
+    let rows: Vec<_> = nov
+        .sections()
+        .unwrap()
+        .into_iter()
+        .filter(|s| s.code == "9B")
+        .map(|s| (s.name, s.records, s.taxable, s.tax))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "Credit notes",
+                1,
+                Some(Paise::new(200_000)),
+                Some(Paise::new(36_000))
+            ),
+            (
+                "Debit notes",
+                1,
+                Some(Paise::new(100_000)),
+                Some(Paise::new(18_000))
+            ),
+        ]
+    );
+}
