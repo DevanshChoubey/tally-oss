@@ -350,3 +350,45 @@ fn a_debit_note_naming_the_invoice_makes_the_unpaid_amount_unsupported() {
         "{reason}"
     );
 }
+
+#[test]
+fn a_customer_debit_note_set_against_the_bill_is_unsupported() {
+    // provenance: derived (round s105, never a wrong number). One ledger is supplier and customer,
+    // and the note raised on it as a customer debits it against the purchase bill INV-1 with
+    // 100.00. That is not a payment, so the amount not paid (1,180.00 or 1,080.00) is unknown.
+    let p = purchase();
+    let mut dn = payment(
+        2,
+        date!(2026 - 02 - 01),
+        BillRefKind::Against,
+        "INV-1",
+        10_000,
+    );
+    dn.rare.customer_debit_note = true;
+    let reason = unsupported(
+        unpaid_invoice_from_bills(&p, SUPPLIER, [(BaseVoucherKind::DebitNote, &dn)], itc())
+            .unwrap(),
+    );
+    assert!(reason.contains("voucher 2"), "{reason}");
+}
+
+#[test]
+fn a_customer_debit_note_on_another_bill_leaves_the_invoice_as_it_is() {
+    // provenance: derived (round s105). The note names the company's own sale, whose number is also
+    // INV-1, but its bill reference is another bill, so nothing touches the purchase bill.
+    let p = purchase();
+    let mut dn = payment(
+        2,
+        date!(2026 - 02 - 01),
+        BillRefKind::Against,
+        "S-9",
+        10_000,
+    );
+    dn.rare.customer_debit_note = true;
+    let got = value(
+        unpaid_invoice_from_bills(&p, SUPPLIER, [(BaseVoucherKind::DebitNote, &dn)], itc())
+            .unwrap(),
+    );
+    assert_eq!(got.payments, vec![]);
+    assert_eq!(got.payable, Paise::new(118_000));
+}

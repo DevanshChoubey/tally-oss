@@ -2015,11 +2015,17 @@ fn flag_duplicates(evals: &mut [Eval]) {
     for e in &mut *evals {
         let Some(d) = &e.doc else { continue };
         let count = uses.get(&(d.kind, d.number.clone())).copied().unwrap_or(0);
-        if count > 1 && e.bucket == Bucket::Ready {
-            e.reason = Some(format!(
+        // A document already marked for its Table 12 gap is still in the tables (`part`), so it is
+        // held back here too and keeps both reasons.
+        if count > 1 && e.part.is_some() {
+            let repeated = format!(
                 "document number `{}` is used by {count} vouchers; every document needs its own",
                 d.number
-            ));
+            );
+            e.reason = Some(match e.reason.take() {
+                Some(gap) => format!("{repeated}; {gap}"),
+                None => repeated,
+            });
             e.bucket = Bucket::NeedsCorrection;
             e.in_tables = false;
             e.part = None;
