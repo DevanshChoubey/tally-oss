@@ -275,6 +275,23 @@ fn diff<K: Ord + Copy, V: Clone + PartialEq>(
     }
 }
 
+/// The masters and vouchers `base` holds once `events` of an import are written, for checks made
+/// before writing them. Postings and stock movements are left as they are in `base`.
+#[must_use]
+pub fn books_after(base: &Books, events: &[Event]) -> Books {
+    let mut out = base.clone();
+    for event in events {
+        if let Event::MasterDeleted(MasterSnapshot::Ledger(l)) = event {
+            out.masters.ledgers.remove(&l.id);
+        } else if let Event::MasterCreated(m) | Event::MasterAltered { after: m, .. } = event {
+            put(&mut out.masters, m.clone());
+        } else if let Event::VoucherPosted(v) | Event::VoucherAltered { after: v, .. } = event {
+            out.vouchers.insert(v.id, v.clone());
+        }
+    }
+    out
+}
+
 /// The objects `events` leave, applied in order to an empty company.
 fn coalesce(events: Vec<Event>) -> Result<Fresh, Unsupported> {
     let mut fresh = Fresh::default();
