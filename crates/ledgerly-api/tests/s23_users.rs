@@ -565,6 +565,43 @@ fn a_data_entry_user_imports_vouchers_and_the_log_names_the_import_for_them() {
     );
 }
 
+// Round s110, derived: Ravi may go 3 days back from the last entry. The file has a payment on 10
+// June, one on 1 June (9 days back, refused) and one on 11 June: the refused one is listed by its
+// date and the other two are in, as rows of a sheet are.
+#[test]
+fn a_back_dated_voucher_in_a_file_does_not_end_the_import() {
+    let (dir, _path, mut api) = secured();
+    api.save_security_level(&SecurityLevel {
+        name: "Data Entry".to_owned(),
+        base: Some("Owner".to_owned()),
+        disallow: vec![],
+        allow: vec![],
+        back_dated_days: 3,
+        cut_off: None,
+    })
+    .unwrap();
+    api.sign_out();
+    api.sign_in("Ravi", &pw("ravi-pass")).unwrap();
+    let file = payment_xml(dir.path());
+    let text = std::fs::read_to_string(&file).unwrap();
+    let from = text.find("<VOUCHER ").unwrap();
+    let to = text.find("</VOUCHER>").unwrap() + "</VOUCHER>".len();
+    let one = &text[from..to];
+    let three = ["20260610", "20260601", "20260611"]
+        .map(|day| one.replace("20260504", day))
+        .concat();
+    std::fs::write(&file, text.replace(one, &three)).unwrap();
+    let s = match api
+        .import_tally_xml_file(ledgerly_api::XmlImport::default_transactions(), &file)
+        .unwrap()
+    {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!((s.created, s.errors), (2, 1), "{s}");
+    assert!(s.exceptions[0].object.contains("2026-06-01"), "{s}");
+}
+
 #[test]
 fn an_auditor_cannot_import_and_nothing_is_written() {
     let (dir, path, api) = secured();
