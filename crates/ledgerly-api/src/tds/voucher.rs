@@ -635,6 +635,10 @@ impl Api {
     ///
     /// # Errors
     /// [`ApiError::Store`], [`ApiError::BadSetting`] or [`ApiError::Tds`].
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the facts of the voucher gathered in one place, one after the other"
+    )]
     pub fn tds_workings(&self, voucher: &Voucher) -> Result<Outcome<Vec<TdsWorking>>, ApiError> {
         let roles = self.tds_ledger_roles()?;
         let books = match books_or(self)? {
@@ -741,6 +745,10 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::tds_working`].
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the steps that put the tax on a voucher, in their order"
+    )]
     pub fn apply_tds(&self, mut voucher: Voucher) -> Result<Outcome<Voucher>, ApiError> {
         let roles = self.tds_ledger_roles()?;
         let shape = match shape_of(self, &voucher, &roles)? {

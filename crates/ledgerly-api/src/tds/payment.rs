@@ -18,6 +18,7 @@ use ledgerly_tds::{
 use serde::{Deserialize, Serialize};
 
 use super::TaxKind;
+use super::deposit::{DepositDetails, extra_debits, sums};
 use super::masters::{TcsLedgerRole, TdsLedgerRole};
 use super::voucher::{counts, readable_workings, stored_tcs_working};
 use crate::command::Command;
@@ -74,6 +75,10 @@ pub struct Challan {
     pub cheque_date: Option<Date>,
     /// The deductions this payment covers.
     pub covers: Vec<CoveredDeduction>,
+    /// What it deposits beside the tax (round s110); `None` on a payment with none, and then
+    /// left out of the stored text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deposit: Option<DepositDetails>,
 }
 
 impl Challan {
@@ -223,6 +228,12 @@ fn due_date(
     }
 }
 
+/// One deduction on a duty line: its nature, provision and tax.
+type LinePart = (Option<TdsNature>, Option<String>, Paise);
+
+/// What stat payments have paid of a voucher's tax on a duty ledger, with the nature paid.
+type PaidParts = BTreeMap<(VoucherId, LedgerId), Vec<(Option<TdsNature>, Paise)>>;
+
 /// The deductions a duty line holds: its nature, provision and tax. A voucher of several natures
 /// (round s110) has one for each nature credited to the line's ledger; when these do not add up to
 /// the line, it was changed by hand and is one deduction with no provision. Any other voucher's
@@ -231,7 +242,7 @@ fn line_parts(
     line: &LedgerLine,
     workings: &[TdsWorking],
     tcs_section: Option<&String>,
-) -> Result<Vec<(Option<TdsNature>, Option<String>, Paise)>, ApiError> {
+) -> Result<Vec<LinePart>, ApiError> {
     let whole = |section: Option<String>| vec![(None, section, line.amount.amount)];
     match workings {
         [] => Ok(whole(tcs_section.cloned())),
@@ -265,8 +276,7 @@ pub(crate) fn deductions(
     office: DeductorOffice,
     government_challan: Option<bool>,
 ) -> Result<Vec<PendingDeduction>, ApiError> {
-    let mut paid: BTreeMap<(VoucherId, LedgerId), Vec<(Option<TdsNature>, Paise)>> =
-        BTreeMap::new();
+    let mut paid = PaidParts::new();
     for v in books.vouchers.values().filter(|v| counts(v)) {
         if let Some(Ok(c)) = stored_challan(v)
             && c.tax == tax
@@ -386,10 +396,6 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::pending_deductions`].
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the stat payment built in the order of the screen"
-    )]
     pub fn stat_payment_draft(
         &self,
         tax: TaxKind,
@@ -398,6 +404,28 @@ impl Api {
         paid_from: &PaidFrom,
         date: Date,
         id: VoucherId,
+    ) -> Result<Outcome<Voucher>, ApiError> {
+        self.stat_payment_draft_with(tax, (from, to), paid_from, date, id, None)
+    }
+
+    /// As [`Api::stat_payment_draft`], with what the challan deposits beside the tax: the paise
+    /// that make it a whole rupee, the interest and the fee, each debited to the ledger
+    /// `deposit` names. Refused when the tax holds paise and no ledger is named for them.
+    ///
+    /// # Errors
+    /// As [`Api::pending_deductions`].
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the stat payment built in the order of the screen"
+    )]
+    pub fn stat_payment_draft_with(
+        &self,
+        tax: TaxKind,
+        (from, to): (Date, Date),
+        paid_from: &PaidFrom,
+        date: Date,
+        id: VoucherId,
+        deposit: Option<DepositDetails>,
     ) -> Result<Outcome<Voucher>, ApiError> {
         let pending = match self.pending_deductions(tax)? {
             Outcome::Value(p) => p,
@@ -421,24 +449,18 @@ impl Api {
             ));
         }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
-        let mut total = Paise::ZERO;
         for p in &covered {
             let e = by_ledger.entry(p.duty_ledger).or_insert(Paise::ZERO);
             *e = e
                 .checked_add(p.pending)
                 .map_err(ledgerly_tds::TdsError::from)?;
-            total = total
-                .checked_add(p.pending)
-                .map_err(ledgerly_tds::TdsError::from)?;
         }
+        let mut taken: Vec<LedgerId> = by_ledger.keys().copied().collect();
+        taken.push(paid_from.ledger);
         let mut lines: Vec<LedgerLine> = by_ledger
             .into_iter()
             .map(|(ledger, amount)| plain_line(ledger, SignedAmount::dr(amount)))
             .collect();
-        match paid_from.line(&books, SignedAmount::cr(total)) {
-            Ok(line) => lines.push(line),
-            Err(reason) => return Ok(Outcome::unsupported("Stat payment", reason)),
-        }
         let challan = Challan {
             tax,
             period_from: from,
@@ -457,7 +479,16 @@ impl Api {
                     nature: p.nature,
                 })
                 .collect(),
+            deposit,
         };
+        match extra_debits(&books, &taken, &challan)? {
+            Ok(extra) => lines.extend(extra),
+            Err(reason) => return Ok(Outcome::unsupported("Stat payment", reason)),
+        }
+        match paid_from.line(&books, SignedAmount::cr(sums(&challan)?.total)) {
+            Ok(line) => lines.push(line),
+            Err(reason) => return Ok(Outcome::unsupported("Stat payment", reason)),
+        }
         let Some(type_id) = books
             .masters
             .voucher_types
@@ -653,7 +684,7 @@ impl Api {
     }
 }
 
-fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
+pub(super) fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
         ledger,
         amount,
@@ -663,7 +694,7 @@ fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     }
 }
 
-fn challan_json(c: &Challan) -> Result<String, ApiError> {
+pub(super) fn challan_json(c: &Challan) -> Result<String, ApiError> {
     serde_json::to_string(c).map_err(|e| ApiError::BadSetting {
         key: CHALLAN_KEY.to_owned(),
         value: e.to_string(),

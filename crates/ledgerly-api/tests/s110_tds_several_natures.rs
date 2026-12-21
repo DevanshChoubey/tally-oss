@@ -83,6 +83,10 @@ fn refused(api: &Api, v: Voucher) -> String {
     }
 }
 
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "compared with `amount_on`, which finds a line or none"
+)]
 fn cr(rupees: i64) -> Option<SignedAmount> {
     Some(SignedAmount::cr(rs(rupees)))
 }
@@ -197,6 +201,10 @@ fn natures_that_share_a_limit_are_refused_when_only_together_they_cross_it() {
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one flow from the bill to the return, read top to bottom"
+)]
 fn one_duty_ledger_with_two_natures_is_paid_and_reported_nature_by_nature() {
     // derived: professional 60,000 at 10% = 6,000 and technical 55,000 at 2% = 1,100 are credited
     // together, 7,100, to the ledger for any nature. The outstandings, the payment and the return

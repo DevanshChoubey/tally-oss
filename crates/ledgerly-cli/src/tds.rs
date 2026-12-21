@@ -13,11 +13,12 @@ use std::str::FromStr;
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{
     DeductorDetails, DeductorIncomeTax, GoodsCertificate, GovernmentDetails, NatureCertificate,
     ReceiptCollection, StatementContact, TcsLedgerRole, TcsSurchargeAnswer, TdsLedgerRole,
 };
-use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
+use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, stored_challan};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::statement::GovernmentCategory;
 use ledgerly_api::tds::rules::{
@@ -806,6 +807,68 @@ pub(crate) struct PayArgs {
     /// The payment date (YYYY-MM-DD).
     #[arg(long)]
     date: String,
+    /// What the challan deposits beside the tax.
+    #[command(flatten)]
+    deposit: DepositArgs,
+}
+
+/// What a challan deposits beside the tax (`tds pay` and `tds challan`).
+#[derive(Debug, Args)]
+pub(crate) struct DepositArgs {
+    /// The ledger, by name, debited with the paise that make the tax a whole rupee.
+    #[arg(long)]
+    rounding_ledger: Option<String>,
+    /// Interest on the challan, in rupees (0: none was due, or it is on another challan).
+    #[arg(long)]
+    interest: Option<i64>,
+    /// Late-filing fee on the challan, in rupees.
+    #[arg(long)]
+    fee: Option<i64>,
+    /// The ledger, by name, debited with the interest and the fee.
+    #[arg(long)]
+    charges_ledger: Option<String>,
+}
+
+impl DepositArgs {
+    /// The details given, over `kept` (what the payment already holds); `None` when no flag is
+    /// given.
+    fn details(
+        &self,
+        books: &Books,
+        kept: Option<DepositDetails>,
+    ) -> Result<Option<DepositDetails>, ExitCode> {
+        if self.rounding_ledger.is_none()
+            && self.interest.is_none()
+            && self.fee.is_none()
+            && self.charges_ledger.is_none()
+        {
+            return Ok(None);
+        }
+        let ledger = |name: &Option<String>| match name {
+            None => Ok(None),
+            Some(n) => match ledger_named(books, n) {
+                Some(id) => Ok(Some(id)),
+                None => Err(refuse(
+                    "Challan deposit",
+                    &format!("no ledger is named {n}"),
+                )),
+            },
+        };
+        let money = |rupees: Option<i64>| match rupees {
+            None => Ok(None),
+            Some(r) => match r.checked_mul(100) {
+                Some(p) => Ok(Some(Paise::new(p))),
+                None => Err(refuse("Challan deposit", "the amount is too large")),
+            },
+        };
+        let kept = kept.unwrap_or_default();
+        Ok(Some(DepositDetails {
+            rounding_ledger: ledger(&self.rounding_ledger)?.or(kept.rounding_ledger),
+            interest: money(self.interest)?.or(kept.interest),
+            fee: money(self.fee)?.or(kept.fee),
+            charges_ledger: ledger(&self.charges_ledger)?.or(kept.charges_ledger),
+        }))
+    }
 }
 
 /// Arguments of `tds challan`.
@@ -831,6 +894,9 @@ pub(crate) struct ChallanArgs {
     /// Cheque or demand draft date (YYYY-MM-DD).
     #[arg(long)]
     cheque_date: Option<String>,
+    /// What the challan deposits beside the tax.
+    #[command(flatten)]
+    deposit: DepositArgs,
 }
 
 /// Arguments of `tds challans`.
@@ -1797,8 +1863,19 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
             "the company file has no free voucher id left",
         ));
     };
-    let draft =
-        take!(api.stat_payment_draft(a.tax.kind(), from, to, &paid_from, date, VoucherId(next))?);
+    let deposit = match a.deposit.details(&books, None) {
+        Ok(d) => d,
+        Err(code) => return Ok(code),
+    };
+    let answered = deposit.as_ref().is_some_and(|d| d.interest.is_some());
+    let draft = take!(api.stat_payment_draft_with(
+        a.tax.kind(),
+        (from, to),
+        &paid_from,
+        date,
+        VoucherId(next),
+        deposit,
+    )?);
     let result = take!(api.execute(Command::PostVoucher(draft))?);
     let Some(posted) = result.posted else {
         return Err(anyhow!("the payment was not posted"));
@@ -1808,7 +1885,22 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
         Some(line) => println!("posted\t{}\t{}", posted.id.0, rupees(line.amount.amount)),
         None => println!("posted\t{}", posted.id.0),
     }
+    if !answered {
+        warn_if_late(&api, posted.id)?;
+    }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Says on standard error what interest a late payment comes to and how to enter it.
+fn warn_if_late(api: &Api, payment: VoucherId) -> anyhow::Result<()> {
+    if let Outcome::Value(Some(late)) = api.late_deposit(payment)? {
+        eprintln!(
+            "warning: {}. Enter what the challan shows with `ledgerly tds challan --interest` \
+             (0 if none); the statement file is refused until then",
+            late.text()
+        );
+    }
+    Ok(())
 }
 
 fn challan(a: &ChallanArgs) -> anyhow::Result<ExitCode> {
@@ -1833,7 +1925,27 @@ fn challan(a: &ChallanArgs) -> anyhow::Result<ExitCode> {
         cheque,
     };
     let mut api = open_company_for_changes(&a.file)?;
-    take!(api.reconcile_challan(VoucherId(a.payment), &details)?);
+    let payment = VoucherId(a.payment);
+    let books = take!(books(&api)?);
+    let kept = books
+        .vouchers
+        .get(&payment)
+        .and_then(stored_challan)
+        .and_then(Result::ok)
+        .and_then(|c| c.deposit);
+    let answered =
+        kept.as_ref().is_some_and(|d| d.interest.is_some()) || a.deposit.interest.is_some();
+    let deposit = match a.deposit.details(&books, kept) {
+        Ok(d) => d,
+        Err(code) => return Ok(code),
+    };
+    take!(api.reconcile_challan(payment, &details)?);
+    if let Some(deposit) = deposit {
+        take!(api.set_deposit(payment, &deposit)?);
+    }
+    if !answered {
+        warn_if_late(&api, payment)?;
+    }
     println!("challan details saved on voucher {}", a.payment);
     Ok(ExitCode::SUCCESS)
 }

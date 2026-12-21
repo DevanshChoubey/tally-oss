@@ -1097,6 +1097,8 @@ fn check_challans(
     }
     for c in challans {
         whole_rupees("The challan amount", c.amount)?;
+        whole_rupees("The challan interest", c.interest)?;
+        whole_rupees("The challan fee", c.fee)?;
         check_split(form, c)?;
         if book_entry {
             need("Form 24G receipt number", &c.bsr_code, 7)?;
@@ -1432,21 +1434,23 @@ fn challan_record(
         cd.set(22, amount(it));
         cd.set(23, amount(sc));
         cd.set(24, amount(ce));
-        cd.set(25, zero.as_str());
+        cd.set(25, amount(c.interest));
         cd.set(26, zero.as_str());
-        cd.set(27, amount(c.amount));
+        // "Income Tax + Surcharge + Cess + Interest + Fee + Others".
+        cd.set(27, amount(total));
         cd.set(29, amount(rows));
         cd.set(30, amount(sums.income_tax));
         cd.set(31, amount(sums.surcharge));
         cd.set(32, amount(sums.cess));
         cd.set(33, amount(rows));
-        cd.set(34, zero.as_str());
+        // "Mention value as provided in field no. 25".
+        cd.set(34, amount(c.interest));
         cd.set(35, zero.as_str());
         // Field 37: Y for a transfer voucher, N for a bank challan. Field 40 (minor head) is
         // mandatory "if the deposit of tax is through challan"; a transfer voucher has none.
         cd.set(37, if book_entry { "Y" } else { "N" });
         // Fee under section 234E: "If not applicable mention 0.00".
-        cd.set(39, zero.as_str());
+        cd.set(39, amount(c.fee));
         if !book_entry {
             cd.set(40, "200");
         }
