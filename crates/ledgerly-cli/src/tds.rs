@@ -2068,6 +2068,17 @@ fn print_outstandings(o: &Outstandings) {
         println!("section\t{section}\t{}", rupees(*amount));
     }
     println!("total\t{}", rupees(o.total_pending));
+    match &o.salary {
+        Outcome::Value(None) => {}
+        Outcome::Value(Some(s)) => println!(
+            "tax on salary, not in the total\tpending {}\toverdue {}\tpay it with payroll salary-tax-pay",
+            rupees(s.pending),
+            s.overdue.map_or_else(|| "-".to_owned(), rupees),
+        ),
+        Outcome::Unsupported(u) => {
+            println!("tax on salary\tunsupported: {}: {}", u.what, u.reason);
+        }
+    }
 }
 
 fn outstandings(a: &OutstandingsArgs) -> anyhow::Result<ExitCode> {

@@ -429,3 +429,30 @@ fn professional_tax_without_a_primary_source_is_refused() {
     });
     assert!(none.is_unsupported());
 }
+
+#[test]
+fn a_state_that_levies_no_professional_tax_gives_nil_for_the_year_read() {
+    // provenance: derived — PRS on the States' budgets for 2026-27 (sources in `pt.rs`, read
+    // 2026-12-21): Delhi's own taxes 43,500 + 11,000 + 8,500 + 7,200 + 3,800 = 74,000, the whole
+    // estimate; Uttar Pradesh's 1,49,956 + 71,278 + 48,115 + 43,802 + 15,808 + 4,715 + 817 =
+    // 3,34,491, the whole. No head is left for the tax. Other years were not read.
+    let m = Some(Gender::Male);
+    for state in [7, 9] {
+        for from in [date!(2026 - 04 - 01), date!(2027 - 03 - 01)] {
+            assert_eq!(
+                pt(state, 90_000, from, m, true),
+                Outcome::Value(Paise::ZERO)
+            );
+        }
+        assert!(pt(state, 90_000, date!(2026 - 03 - 01), m, true).is_unsupported());
+        assert!(pt(state, 90_000, date!(2027 - 04 - 01), m, true).is_unsupported());
+    }
+    // Haryana (06): no text read settles it. The refusal names the State and no file of ours.
+    match pt(6, 30_000, date!(2026 - 11 - 01), m, true) {
+        Outcome::Unsupported(u) => {
+            assert!(u.reason.contains("Haryana"), "{}", u.reason);
+            assert!(!u.reason.contains("PARITY"), "{}", u.reason);
+        }
+        Outcome::Value(v) => panic!("{v:?}"),
+    }
+}

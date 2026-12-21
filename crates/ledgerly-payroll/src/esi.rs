@@ -74,7 +74,10 @@ pub fn contribution_period_start(on: Date) -> Option<Date> {
 pub enum EsiPay {
     /// Fixed monthly rates.
     Monthly,
-    /// Anything else (piece rates, daily rates, typed or variable pay).
+    /// Rates a day, and no pay but what is computed on them: the least of the rates, which the
+    /// daily wage is not below.
+    Daily(Paise),
+    /// Anything else (piece rates, typed or variable pay).
     Other,
 }
 
@@ -171,9 +174,16 @@ fn exempt(input: &EsiInput) -> Result<Result<bool, &'static str>, PayrollError> 
     match input.pay {
         // Rule 2(h)(i): the wages of the complete month, divided by 26.
         EsiPay::Monthly => Ok(Ok(input.full_wages.to_rupees() <= limit(26)?)),
-        // Rule 2(h)(ii) divides by the days worked, which are no more than the month's.
-        EsiPay::Other if input.wages.to_rupees() > limit(input.days)? => Ok(Ok(false)),
-        EsiPay::Other => Ok(Err(
+        EsiPay::Daily(rate) if rate.to_rupees() > limit(1)? => Ok(Ok(false)),
+        // Rule 2(h)(ii) divides by the days worked, which are no more than the month's. A monthly
+        // rate counts whole: a part of the month pays it for no more than the same part of the
+        // days, so its daily wage is no less than the whole rate over the month's days.
+        EsiPay::Daily(_) | EsiPay::Other
+            if input.full_wages.max(input.wages).to_rupees() > limit(input.days)? =>
+        {
+            Ok(Ok(false))
+        }
+        EsiPay::Daily(_) | EsiPay::Other => Ok(Err(
             "the average daily wage may be Rs 176 or less, when the employee's share is exempt; it cannot be told for pay that is not at fixed monthly rates",
         )),
     }
