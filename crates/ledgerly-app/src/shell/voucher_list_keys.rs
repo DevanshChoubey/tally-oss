@@ -41,9 +41,11 @@ fn open_for(
     match make {
         Make::Insert => VoucherEntryScreen::insert_before(books, id, fy),
         Make::Add => VoucherEntryScreen::add_on(books, stored.type_id, fy, stored.date),
-        Make::Duplicate => {
-            VoucherEntryScreen::duplicate(books, &ledgerly_api::duplicate_of(stored, None), fy)
-        }
+        Make::Duplicate => match ledgerly_api::duplicate_in(books, stored, None) {
+            Ok(Outcome::Value(copy)) => VoucherEntryScreen::duplicate(books, &copy, fy),
+            Ok(Outcome::Unsupported(u)) => Ok(Outcome::Unsupported(u)),
+            Err(e) => Ok(Outcome::unsupported("duplicating a voucher", e.to_string())),
+        },
     }
 }
 
