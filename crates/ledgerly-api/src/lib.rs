@@ -105,6 +105,7 @@ mod sheet_import;
 mod sign_in_guesses;
 mod stock_gate;
 mod stock_tracking;
+mod taken_ids;
 mod tally_file_import;
 mod tally_import;
 mod tally_xml_export;

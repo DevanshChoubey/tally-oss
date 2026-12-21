@@ -725,17 +725,18 @@ impl Api {
         dropped: Vec<String>,
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
-        let item = match command::assign_ids(Command::CreateStockItem(plan.item.clone()), books) {
-            Ok(Command::CreateStockItem(item)) => item,
-            Ok(other) => {
-                summary.exception(object, format!("the item was numbered as {other:?}"));
-                return Ok(());
-            }
-            Err(e) => {
-                summary.exception(object, e.to_string());
-                return Ok(());
-            }
-        };
+        let item =
+            match command::assign_ids(Command::CreateStockItem(plan.item.clone()), books, None) {
+                Ok(Command::CreateStockItem(item)) => item,
+                Ok(other) => {
+                    summary.exception(object, format!("the item was numbered as {other:?}"));
+                    return Ok(());
+                }
+                Err(e) => {
+                    summary.exception(object, e.to_string());
+                    return Ok(());
+                }
+            };
         let mut steps = vec![(Staged::CreateStockItem(item.clone()), Applied::Created)];
         if plan.has_batch_openings() {
             let first = books

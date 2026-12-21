@@ -889,3 +889,26 @@ fn a_window_outside_1_to_366_days_is_refused_and_nothing_changes() {
     }
     assert_eq!(api.duplicate_rule().unwrap().window_days, 30);
 }
+
+#[test]
+fn a_payment_entered_after_a_deleted_one_does_not_take_its_answer() {
+    // provenance: derived. The user said PY/2 does not repeat PY/1, then deleted PY/2. The same
+    // amount paid again is a new payment nobody has answered for, so rule D-02 flags it.
+    let mut api = flagged_pair("s110_answer_of_a_deleted_payment.ledgerly");
+    let today = date!(2026 - 11 - 21);
+    let first = duplicates(&api, today).remove(0);
+    assert_eq!(
+        api.mark_not_duplicate(first.first.id, first.second.id, today)
+            .unwrap(),
+        Outcome::Value(())
+    );
+    let Outcome::Value(held) = api.books().unwrap() else {
+        panic!("no books")
+    };
+    let mut again = held.vouchers.get(&first.second.id).unwrap().clone();
+    committed(api.execute(Command::DeleteVoucher(first.second.id)));
+    again.id = VoucherId(0);
+    again.number = None;
+    committed(api.execute(Command::PostVoucher(again)));
+    assert_eq!(duplicates(&api, today).len(), 1);
+}
