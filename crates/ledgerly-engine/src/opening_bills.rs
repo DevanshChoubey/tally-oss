@@ -44,7 +44,7 @@ fn invalid(field: impl Into<String>, reason: impl Into<String>) -> EngineError {
 /// # Errors
 /// [`EngineError::NotFound`] for an unknown ledger or currency; [`EngineError::Invalid`] for a
 /// ledger that is not bill-wise, a bill with no name, a name given twice, a date on or after the
-/// day the books begin, an amount of zero, or a foreign amount whose value is not the bill's
+/// day the books begin, a due date before the bill's, an amount of zero, or a foreign amount whose value is not the bill's
 /// amount, or bills that no longer hold what vouchers settle on them; [`EngineError::Money`] on
 /// overflow.
 pub fn set_opening_bills(
@@ -175,6 +175,16 @@ fn check_bills(
                 format!(
                     "an opening bill is dated before the books begin on {}",
                     day_text(begin)
+                ),
+            ));
+        }
+        if let Some(due) = b.due_date.filter(|due| *due < b.date) {
+            return Err(invalid(
+                field,
+                format!(
+                    "the due date {} is before the bill's date {}",
+                    day_text(due),
+                    day_text(b.date)
                 ),
             ));
         }
