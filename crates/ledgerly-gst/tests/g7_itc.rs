@@ -114,6 +114,7 @@ fn ledger(
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         bank: None,
         tax,
@@ -1004,4 +1005,37 @@ fn a_composition_company_takes_no_credit_even_on_a_regular_suppliers_invoice() {
         Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
     };
     assert_eq!(cause(&e), Some(IneligibleCause::CompositionRecipient));
+}
+
+// Round s110. provenance: derived. Credit needs "a tax invoice ... issued by a supplier
+// registered under this Act" (CGST Act s.16(2)(a)), so the day of the supplier's invoice decides.
+// The supplier's registration is cancelled from 1 January 2026; the purchase is entered on
+// 15 January. Its invoice of 31 December 2025 was a registered person's; one of 1 January, or one
+// with no date given, was not.
+#[test]
+fn the_suppliers_registration_is_the_one_on_the_date_of_its_invoice() {
+    let mut m = masters();
+    let details = m.ledgers.get_mut(&PARTY).unwrap().party.as_mut().unwrap();
+    details.registration_changes = vec![ledgerly_model::party_registration::PartyRegistration {
+        from: date!(2026 - 01 - 01),
+        registration: RegistrationType::Unregistered,
+        gstin: None,
+        uin: None,
+        state: None,
+        address: None,
+    }];
+    let r = rules(purchase_date());
+    let mut v = purchase(PARTY, OFFICE);
+    v.reference_date = Some(date!(2025 - 12 - 31));
+    assert_eq!(eligibility(&v, 0, &m, &r), ItcEligibility::Eligible);
+    for dated in [Some(date!(2026 - 01 - 01)), None] {
+        v.reference_date = dated;
+        assert!(matches!(
+            eligibility(&v, 0, &m, &r),
+            ItcEligibility::Ineligible {
+                cause: IneligibleCause::SupplierRegistration,
+                ..
+            }
+        ));
+    }
 }

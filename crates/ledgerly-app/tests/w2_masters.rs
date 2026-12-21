@@ -88,6 +88,7 @@ fn party(gstin: Option<&str>, state: Option<u8>) -> PartyDetails {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     }
 }
 

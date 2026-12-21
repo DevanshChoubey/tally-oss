@@ -60,6 +60,7 @@ fn unregistered(api: &mut Api, registration: RegistrationType, code: Option<u8>)
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     ok(api.execute(Command::CreateLedger(l)));
 }

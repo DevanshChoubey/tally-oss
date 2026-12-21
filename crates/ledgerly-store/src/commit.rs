@@ -70,7 +70,8 @@ pub(crate) fn commit_on(
     events: &[Event],
     meta: &AuditMeta,
 ) -> Result<CommitReceipt, StoreError> {
-    store.check_vault_unchanged()?;
+    let turn = store.begin_write()?;
+    let keeps_checkpoints = store.keeps_checkpoints;
     let tx = store
         .conn
         .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -96,8 +97,12 @@ pub(crate) fn commit_on(
         seqs.push(seq);
         (last_seq, last_hash) = (seq.0, record.hash);
     }
+    if keeps_checkpoints && let Some(seq) = seqs.last() {
+        crate::verify::keep_checkpoint(&tx, meta.at.date(), *seq, &last_hash)?;
+        crate::company_seal::write_if_missing(&tx)?;
+    }
     tx.commit()?;
-    store.persist()?;
+    store.finish_write(turn)?;
     tracing::debug!(count = seqs.len(), head = last_seq, "events committed");
     Ok(CommitReceipt { seqs, last_hash })
 }
@@ -139,7 +144,7 @@ fn keep_company(conn: &Connection, event: &Event) -> Result<(), StoreError> {
         "UPDATE meta SET value = ?1 WHERE key = 'company'",
         [encode(&company, "company record")?],
     )?;
-    Ok(())
+    crate::company_seal::write(conn)
 }
 
 /// Reads audit records. See [`crate::Store::events`].
@@ -306,12 +311,12 @@ pub(crate) fn projections_enabled(conn: &Connection) -> Result<bool, StoreError>
 /// [`SqliteStore::enable_projections`].
 pub(crate) fn enable_projections(store: &SqliteStore) -> Result<bool, StoreError> {
     let conn = &store.conn;
-    store.check_vault_unchanged()?;
+    let turn = store.begin_write()?;
     conn.execute_batch("BEGIN IMMEDIATE")?;
     match backfill(store) {
         Ok(changed) => {
             conn.execute_batch("COMMIT")?;
-            store.persist()?;
+            store.finish_write(turn)?;
             Ok(changed)
         }
         Err(e) => {

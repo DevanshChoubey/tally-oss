@@ -318,12 +318,12 @@ fn opening(l: &LedgerSeed) -> Result<SignedAmount, SampleError> {
     }
 }
 
-fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
-    let field = format!("ledger {}", l.key);
-    let party = match (l.registration, l.state) {
+/// The party details of a seed ledger that has any.
+fn party_details(l: &LedgerSeed, field: &str) -> Result<Option<PartyDetails>, SampleError> {
+    Ok(match (l.registration, l.state) {
         (Some(registration), Some(state)) => {
             let gstin = match &l.gstin {
-                Some(g) => Some(Gstin::parse(g).map_err(|e| value_error(&field, e.to_string()))?),
+                Some(g) => Some(Gstin::parse(g).map_err(|e| value_error(field, e.to_string()))?),
                 None => None,
             };
             Some(PartyDetails {
@@ -333,11 +333,11 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                 },
                 gstin,
                 pan: None,
-                state: Some(state_code(&field, state)?),
+                state: Some(state_code(field, state)?),
                 address: Address {
                     lines: l.street.iter().chain(l.city.iter()).cloned().collect(),
                     pincode: l.pincode.clone(),
-                    state: Some(state_code(&field, state)?),
+                    state: Some(state_code(field, state)?),
                     // A name of the country list the party form picks from
                     // (`ledgerly_model::country`), so a sample party can be altered and saved.
                     country: "India".to_owned(),
@@ -345,13 +345,19 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                 price_level: None,
                 uin: None,
                 ecommerce_operator: None,
+                registration_changes: Vec::new(),
             })
         }
         (None, None) => None,
         (Some(_), None) | (None, Some(_)) => {
             return Err(value_error(field, "registration and state go together"));
         }
-    };
+    })
+}
+
+fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
+    let field = format!("ledger {}", l.key);
+    let party = party_details(l, &field)?;
     let gst = match &l.gst {
         Some(g) => Some(GstClassification {
             hsn: None,

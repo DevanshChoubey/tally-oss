@@ -653,8 +653,7 @@ mod data {
                 Slot::PartyName => Ok(("Name", self.party()?.name.clone())),
                 Slot::PartyAddress => self
                     .party()?
-                    .party
-                    .as_ref()
+                    .party_on(self.v.date)
                     .and_then(|p| address_text(&p.address))
                     .map(|a| ("Address", a))
                     .ok_or_else(|| missing(format!("{}: the party has no address", self.label()))),
@@ -686,17 +685,16 @@ mod data {
         fn overseas(&self) -> Result<bool, PrintError> {
             Ok(self
                 .party()?
-                .party
-                .as_ref()
+                .party_on(self.v.date)
                 .is_some_and(|p| p.registration == RegistrationType::Overseas))
         }
 
         /// The recipient's number line: see [`party_number`].
         fn party_gstin(&self) -> Result<(&'static str, String), PrintError> {
-            let details = self.party()?.party.as_ref().ok_or_else(|| {
+            let details = self.party()?.party_on(self.v.date).ok_or_else(|| {
                 missing(format!("{}: the party has no party details", self.label()))
             })?;
-            party_number(details, &self.label())
+            party_number(&details, &self.label())
         }
 
         /// Totals, checked against the stored lines and the amount posted to the party.
@@ -920,7 +918,7 @@ mod data {
         /// State and its code" of an unregistered recipient. The State is the one the tax is worked
         /// out by. `None` for a party outside India and one with no State.
         pub(super) fn party_state(&self) -> Result<Option<String>, PrintError> {
-            let Some(details) = self.party()?.party.as_ref() else {
+            let Some(details) = self.party()?.party_on(self.v.date) else {
                 return Ok(None);
             };
             if details.registration == RegistrationType::Overseas {

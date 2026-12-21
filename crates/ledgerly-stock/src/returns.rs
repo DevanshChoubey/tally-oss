@@ -515,12 +515,8 @@ fn apply(place: Place, moves: &[StockMove], opening: &[OpeningStock]) -> Reading
 
 /// Last purchase cost with one return: the latest receipt and the first other place.
 fn keep_two(found: Vec<Place>, moves: &[StockMove]) -> Vec<Place> {
-    let latest = moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| !m.qty_in.0.is_zero() && !m.customer_return)
-        .max_by_key(|(_, m)| (m.date, m.voucher))
-        .map(|(index, _)| index);
+    let last = crate::other_methods::last_purchase(moves.iter());
+    let latest = last.and_then(|l| moves.iter().rposition(|m| m == l));
     let mut kept = Vec::new();
     let mut other = false;
     for place in found {

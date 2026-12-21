@@ -248,6 +248,13 @@ fn check_ledger_shape(l: &Ledger, books: &Books) -> Result<(), EngineError> {
             what: format!("ledger '{name}'"),
         });
     }
+    if let Some(why) = l
+        .party
+        .as_ref()
+        .and_then(ledgerly_model::PartyDetails::changes_problem)
+    {
+        return Err(invalid("party registration", why));
+    }
     check_closing_values(l, books)
 }
 

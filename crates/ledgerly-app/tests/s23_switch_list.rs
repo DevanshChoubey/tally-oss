@@ -148,3 +148,34 @@ fn with_no_data_folder_the_switch_lists_the_recent_companies() {
     let none = switch_list(Some(&missing), Vec::new());
     assert!(none.is_empty(), "a missing folder listed {none:?}");
 }
+
+/// derived: two rows with one name differ only by their files, so each names its own; two files
+/// with one file name differ only by folder, so each names its whole path. A name listed once is
+/// left as it was.
+#[test]
+fn companies_with_one_name_are_told_apart_by_file_then_folder() {
+    let here = std::path::Path::new("here");
+    let there = std::path::Path::new("there");
+    let detail = recent(here, "x").detail;
+    let list = switch_list(
+        None,
+        vec![
+            recent(&here.join("books.ledgerly"), "Alpha"),
+            recent(&here.join("books-restored.ledgerly"), "ALPHA"),
+            recent(&here.join("b.ledgerly"), "Beta"),
+            recent(&there.join("b.ledgerly"), "Beta"),
+            recent(&here.join("c.ledgerly"), "Gamma"),
+        ],
+    );
+    let details: Vec<String> = list.into_iter().map(|c| c.detail).collect();
+    assert_eq!(
+        details,
+        [
+            format!("books.ledgerly · {detail}"),
+            format!("books-restored.ledgerly · {detail}"),
+            format!("{} · {detail}", here.join("b.ledgerly").display()),
+            format!("{} · {detail}", there.join("b.ledgerly").display()),
+            detail,
+        ]
+    );
+}

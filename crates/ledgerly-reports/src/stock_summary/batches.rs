@@ -15,7 +15,9 @@
 //!   with the stock summary's nine figures for the item, and under it one row per batch (depth 1)
 //!   in batch order, labelled with the batch name; stock with no batch is labelled "No batch".
 //! * A batch row's quantities are the movements allocated to that batch (opening, inwards,
-//!   outwards, closing), and its inwards value the voucher values of its receiving movements.
+//!   outwards, closing), and its inwards value the voucher values of its receiving movements. A
+//!   batch that received a stock journal transfer from another batch has no inwards value, as a
+//!   godown that received one has none; goods that only changed godown are in neither column.
 //! * Stock is valued per item (spec 6.4), not per batch: when the item is held in one batch only,
 //!   the batch row repeats the item's values; otherwise its opening, outwards and closing values
 //!   and its rate are `Unsupported`, because no source gives the value of one batch of an item
@@ -116,7 +118,13 @@ fn batch_rows(
         let vals = if single {
             item_vals.clone()
         } else {
-            split_vals(item, &label, part, flow.has_transfer(), flow.revalued)
+            split_vals(
+                item,
+                &label,
+                part,
+                flow.has_transfer() || flow.transfer_batches.contains(batch),
+                flow.revalued,
+            )
         };
         rows.push(ReportRow {
             key: Some(DrillKey::Item(item.id)),

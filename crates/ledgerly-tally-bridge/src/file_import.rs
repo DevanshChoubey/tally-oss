@@ -719,7 +719,7 @@ const LEDGER_FIELDS: [&str; 4] = [
 ];
 
 /// The fields a new ledger reads: [`LEDGER_FIELDS`], the party details and the GST details.
-const LEDGER_CONSUMED: [&str; 18] = [
+const LEDGER_CONSUMED: [&str; 20] = [
     LEDGER_FIELDS[0],
     LEDGER_FIELDS[1],
     LEDGER_FIELDS[2],
@@ -731,6 +731,8 @@ const LEDGER_CONSUMED: [&str; 18] = [
     stock::PARTY_FIELDS[4],
     stock::PARTY_FIELDS[5],
     stock::PARTY_FIELDS[6],
+    crate::party_history::REGISTRATIONS,
+    crate::party_history::MAILING,
     "GSTDETAILS.LIST",
     "HSNDETAILS.LIST",
     stock::TAX_FIELDS[0],
@@ -763,8 +765,8 @@ fn ledger_step(
         .or_else(|| profit_and_loss_of_file(m, masters));
     let Some(existing) = existing else {
         let group = parent_id(m, masters, object)?;
-        let (party, mut party_notes) =
-            stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
+        let (party, mut party_notes) = crate::party_history::party_details(object, &m.extra)
+            .map_err(|e| from_map(object, &e))?;
         let mut notes = dropped(m, &LEDGER_CONSUMED);
         notes.append(&mut party_notes);
         notes.extend(gst_notes);
@@ -1005,17 +1007,13 @@ fn existing_ledger_step(
                 ),
                 (Some(_) | None, _) => {}
             }
-            let (party, mut notes) =
-                stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
-            if let Some(mut p) = party {
-                // The file carries no price level (round s25), so the one entered here is kept.
-                p.price_level = existing.party.as_ref().and_then(|e| e.price_level.clone());
-                // Nor does it say whether the party is an e-commerce operator (round s99).
-                p.ecommerce_operator = existing
-                    .party
-                    .as_ref()
-                    .and_then(|e| e.ecommerce_operator.clone());
-                after.party = Some(p);
+            let (party, mut notes) = crate::party_history::party_details(object, &m.extra)
+                .map_err(|e| from_map(object, &e))?;
+            if let Some(p) = party {
+                after.party = Some(match &existing.party {
+                    Some(kept) => crate::party_history::merged(kept, p),
+                    None => p,
+                });
             }
             if after == *existing {
                 return Ok(MasterPlan {

@@ -4,6 +4,7 @@ pub mod brs;
 pub mod cheques;
 mod error;
 pub mod matcher;
+pub mod overlap;
 pub mod statement;
 pub mod upi;
 

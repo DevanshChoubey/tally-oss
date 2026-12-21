@@ -181,12 +181,12 @@ pub(super) fn addend(v: &Val) -> Result<(Paise, Option<&str>), &Unsupported> {
     }
 }
 
-/// Cost of stock consumed: opening + inwards - closing, for the methods where that is the
+/// Cost of stock consumed: opening + inwards - price cuts (`cut`) - closing, for the methods where that is the
 /// definition (module docs).
 pub(super) fn outwards_value(
     item: &StockItem,
     opening: &Val,
-    sum: &Flow,
+    (sum, cut): (&Flow, Paise),
     closing: &Val,
     transfer: bool,
 ) -> Result<Val, ReportError> {
@@ -230,13 +230,22 @@ pub(super) fn outwards_value(
             ));
         }
     };
-    let value = open.checked_add(sum.in_value)?.checked_sub(close)?;
+    let value = open
+        .checked_add(sum.in_value)?
+        .checked_sub(cut)?
+        .checked_sub(close)?;
     // More came back from customers than went out: the cost of the outwards is below zero too.
     let net_return = sum.outwards < Decimal::ZERO;
     let reasons: Vec<&str> = [open_reason, close_reason].into_iter().flatten().collect();
     // A provisional opening below zero is put right by the purchases that cover it, which can
     // bring the cost of the period below zero.
     if value.is_negative() && !net_return && reasons.is_empty() {
+        if !cut.is_zero() {
+            return Ok(Val::unsupported(
+                what,
+                "a debit note in the period lowers the cost of goods consumed in an earlier one, so the period has no cost of its own to show",
+            ));
+        }
         return Ok(Val::unsupported(
             what,
             "opening value + inwards value is less than the closing value; the valuations are inconsistent with the movements",

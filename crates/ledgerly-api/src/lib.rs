@@ -17,6 +17,8 @@ mod backup;
 mod balance;
 mod bank;
 mod bank_ai;
+mod bank_details;
+mod bank_overlap;
 mod bank_rules;
 mod bank_voucher;
 mod books_changed;
@@ -65,6 +67,7 @@ pub mod lan;
 mod maintenance;
 mod manufacture;
 mod migration_check;
+mod msme;
 mod nudges;
 mod optional_guard;
 mod paid_from;
@@ -114,6 +117,7 @@ pub use ai_drafts::{
     AI_CONFIDENCE_THRESHOLD_PERMILLE, Accepted, AiActivityEntry, AiDecision, AiDraft, AiLogRow,
     AiOutput, DraftEdits, NewAiDraft,
 };
+pub use msme::MSME_SUPPLIER_PREFIX;
 pub use paid_from::{PaidFrom, PaymentInstrument};
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).
 pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
@@ -134,6 +138,8 @@ pub use backup::{
 pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
+pub use bank_details::{BankDetail, IncompleteBank, incomplete_banks};
+pub use bank_overlap::{BookedLine, VoucherTitle};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
 pub use books_changed::BooksChange;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
