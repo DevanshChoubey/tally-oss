@@ -42,7 +42,8 @@
 //!
 //! Beside the wizard, the paths that work today: the one-step import from a running app, which
 //! pulls again into books that came from an earlier pull (the `direct` module); the check of the
-//! books against that app's own figures, with its print (the `check` module, S23; Alt+R); and the
+//! books against that app's own figures, with its print (the `check` module, S23; Alt+R), or
+//! against a masters file it exported (the `file_check` module, s110); and the
 //! import of masters or vouchers from an XML file into the open company (the `file` module, S22;
 //! Alt+O opens the screen there).
 //!
@@ -52,6 +53,7 @@
 mod check;
 mod direct;
 mod file;
+mod file_check;
 mod stepwise;
 mod types;
 mod view;
@@ -60,6 +62,7 @@ mod wizard;
 pub use check::CheckState;
 pub use direct::DirectState;
 pub use file::{FileImportState, FileKind, state_lines, summary_line};
+pub use file_check::FileCheckState;
 pub use stepwise::StepPull;
 pub use types::*;
 pub use view::{ImportScreen, format_signed_amount};

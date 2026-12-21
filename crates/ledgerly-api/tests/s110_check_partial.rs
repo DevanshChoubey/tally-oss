@@ -503,3 +503,21 @@ fn a_file_check_that_leaves_ledgers_out_says_it_is_not_complete() {
         "{text}"
     );
 }
+
+#[test]
+fn a_cancelled_file_check_stops_with_a_reason_and_no_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Clock::Fixed(OffsetDateTime::new_utc(
+        date!(2026 - 11 - 21),
+        time::Time::MIDNIGHT,
+    ));
+    let mut api = Api::create(&dir.path().join("company.ledgerly"), &company(), clock).unwrap();
+    let path = dir.path().join("Master.xml");
+    std::fs::write(&path, "<ENVELOPE></ENVELOPE>").unwrap();
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let err = api
+        .check_masters_file_with(&path, date!(2027 - 03 - 31), &cancel)
+        .unwrap_err();
+    assert!(err.to_string().contains("cancelled"), "{err}");
+}

@@ -18,7 +18,7 @@
 
 use std::fmt;
 
-use ledgerly_core::{Date, Period};
+use ledgerly_core::{CancelToken, Date, Period};
 use ledgerly_model::{Books, Nature, ReservedLedger};
 use ledgerly_tally_xml::masters::ImportMasterKind;
 
@@ -93,21 +93,34 @@ impl FileCheck {
 }
 
 /// Compares `books` as of `as_of` with the masters file `bytes`. See the module documentation.
+/// `cancel` is looked at before the file is read, once it is read, and once the balances are
+/// compared; one of those steps already begun is finished first.
 ///
 /// # Errors
+/// [`CheckError::Cancelled`] once `cancel` is set;
 /// [`CheckError::File`] when the file is not a readable XML document of masters;
 /// [`CheckError::DateRange`] when `as_of` is before the books begin.
 pub fn check_masters_file(
     books: &Books,
     bytes: &[u8],
     as_of: Date,
+    cancel: &CancelToken,
 ) -> Result<FileCheck, CheckError> {
+    let checkpoint = || {
+        if cancel.is_cancelled() {
+            Err(CheckError::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
     let begin = books.company.books_begin;
     let period = Period::new(begin, as_of).map_err(|_| CheckError::DateRange {
         from: begin,
         to: as_of,
     })?;
+    checkpoint()?;
     let contents = read_masters(bytes).map_err(|reason| CheckError::File { reason })?;
+    checkpoint()?;
     let rows: Vec<_> = contents
         .items
         .iter()
@@ -126,7 +139,9 @@ pub fn check_masters_file(
         .iter()
         .map(|w| format!("byte {}: {}", w.offset, w.message))
         .collect();
-    let lines = match compare_rows(books, &rows, period) {
+    let compared_rows = compare_rows(books, &rows, period);
+    checkpoint()?;
+    let lines = match compared_rows {
         Ok(lines) => lines,
         Err(section) => {
             return Ok(FileCheck {

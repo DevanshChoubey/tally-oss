@@ -8,6 +8,8 @@
 //! the sources and the rules). Nothing is changed in the books. [`Api::print_migration_check`]
 //! prints the result, every line with both figures, and what is not compared with the reason.
 
+use std::io::Read;
+
 use ledgerly_core::{CancelToken, Outcome};
 use ledgerly_print::pdf::{
     ColumnAlign, PrintedDocument, ReportPage, RowStyle, render_report_pages_with,
@@ -17,8 +19,8 @@ use ledgerly_print::template::PrintError;
 use ledgerly_tally_bridge::TallyTransport;
 use ledgerly_tally_bridge::import::import_range_through;
 use ledgerly_tally_bridge::migration_check::{
-    FileCheck, MigrationCheck, NOT_COMPARED, PeriodCheck, amount_text, check_masters_file,
-    check_period, check_periods, fetch_figures, line_status_text, qty_text,
+    CheckError, FileCheck, MigrationCheck, NOT_COMPARED, PeriodCheck, amount_text,
+    check_masters_file, check_period, check_periods, fetch_figures, line_status_text, qty_text,
     section_incomplete_text, section_status_text, stock_status_text,
 };
 use ledgerly_tally_bridge::transport::HttpTransport;
@@ -90,15 +92,28 @@ impl Api {
         path: &std::path::Path,
         as_of: ledgerly_core::Date,
     ) -> Result<Outcome<FileCheck>, ApiError> {
-        let bytes = std::fs::read(path).map_err(|e| ApiError::FileImport {
-            path: path.to_owned(),
-            reason: e.to_string(),
-        })?;
+        self.check_masters_file_with(path, as_of, &CancelToken::new())
+    }
+
+    /// [`Api::check_masters_file`] with a cancel token, looked at while the file is read from the
+    /// disk and between the steps of the check.
+    ///
+    /// # Errors
+    /// As [`Api::check_masters_file`], and [`ApiError::Check`] saying so once `cancel` is set.
+    pub fn check_masters_file_with(
+        &mut self,
+        path: &std::path::Path,
+        as_of: ledgerly_core::Date,
+        cancel: &CancelToken,
+    ) -> Result<Outcome<FileCheck>, ApiError> {
+        let bytes = read_whole(path, cancel)?;
         let books = match self.loaded_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
-        Ok(Outcome::Value(check_masters_file(books, &bytes, as_of)?))
+        Ok(Outcome::Value(check_masters_file(
+            books, &bytes, as_of, cancel,
+        )?))
     }
 
     /// The migration check as a printed report: one table per period, every line with both
@@ -119,6 +134,31 @@ impl Api {
                 Ok(Outcome::unsupported("print the migration check", reason))
             }
             Err(other) => Err(ApiError::Print(other)),
+        }
+    }
+}
+
+/// How much of a file is read between two looks at the cancel token.
+const READ_PART: u64 = 1024 * 1024;
+
+/// The bytes of the file at `path`, read in parts so that a cancel stops a long read.
+fn read_whole(path: &std::path::Path, cancel: &CancelToken) -> Result<Vec<u8>, ApiError> {
+    let unread = |e: std::io::Error| ApiError::FileImport {
+        path: path.to_owned(),
+        reason: e.to_string(),
+    };
+    let mut file = std::fs::File::open(path).map_err(unread)?;
+    let mut bytes = Vec::new();
+    loop {
+        if cancel.is_cancelled() {
+            return Err(CheckError::Cancelled.into());
+        }
+        let read = (&mut file)
+            .take(READ_PART)
+            .read_to_end(&mut bytes)
+            .map_err(unread)?;
+        if read == 0 {
+            return Ok(bytes);
         }
     }
 }
