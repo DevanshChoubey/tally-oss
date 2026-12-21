@@ -342,6 +342,7 @@ impl Api {
         // A master is imported after the masters it names: kinds in this order, and within a
         // kind, a master whose parent (or a compound unit's units) the file still has to create
         // waits for the next pass.
+        self.import_begins(masters.len());
         for kind in MASTER_ORDER {
             let mut pending: Vec<&ImportMaster> =
                 masters.iter().filter(|m| m.kind == kind).collect();
@@ -454,6 +455,7 @@ impl Api {
         behaviour: MasterBehaviour,
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
+        self.import_steps();
         let object = master_label(m);
         let books = match self.books()? {
             Outcome::Value(b) => b,
@@ -539,8 +541,10 @@ impl Api {
             Outcome::Value(b) if look_for_repeats => Repeats::of(&b, |v| v.tally.is_none()),
             Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
         };
+        self.import_begins(vouchers.len());
         for v in vouchers {
             self.import_voucher(v, behaviour, &own, &mut repeats, summary)?;
+            self.import_steps();
         }
         Ok(())
     }

@@ -2241,7 +2241,15 @@ impl Api {
             repeats: plan.repeats,
             notes: plan.notes,
         };
+        let total = [
+            plan.groups.len(),
+            plan.stock_items.len(),
+            plan.ledgers.len(),
+            plan.vouchers.len(),
+        ];
+        self.import_begins(total.iter().sum());
         for (at, g) in plan.groups {
+            self.import_steps();
             let parent = {
                 let books = match self.books()? {
                     Outcome::Value(b) => b,
@@ -2280,6 +2288,7 @@ impl Api {
             commands.push((at, Command::PostVoucher(v)));
         }
         for (at, mut cmd) in commands {
+            self.import_steps();
             if let Command::PostVoucher(v) = &mut cmd {
                 {
                     let books = match self.books()? {

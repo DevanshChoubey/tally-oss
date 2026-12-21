@@ -34,6 +34,7 @@ use ledgerly_api::{
 use ledgerly_core::Outcome;
 
 use crate::i18n::{self, Tr};
+use crate::screens::kept_import::{Kept, progress_line};
 use crate::shell::KeyHint;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button_icon};
@@ -480,6 +481,9 @@ impl TemplateScope {
     }
 }
 
+/// What an import from a sheet answers.
+type SheetResult = Result<Outcome<ledgerly_api::SheetImportSummary>, ledgerly_api::ApiError>;
+
 /// What a background job gave back.
 #[derive(Debug)]
 enum SheetAnswer {
@@ -510,6 +514,12 @@ pub struct SheetImportScreen {
     preview_heads: &'static [&'static str],
     worksheets: Vec<String>,
     imported: Option<ledgerly_api::SheetImportSummary>,
+    /// How far the running import has got, here or as an earlier screen started it.
+    watch: Option<ledgerly_api::ImportWatch>,
+    /// The last import was looked up when this screen opened.
+    looked: bool,
+    /// The import `watch` counts was started here.
+    importing: bool,
     confirm_delete: Option<String>,
     /// The delete question was just asked: the next frame scrolls it into view.
     scroll_to_question: bool,
@@ -534,6 +544,9 @@ impl Default for SheetImportScreen {
             preview_heads: &[],
             worksheets: Vec::new(),
             imported: None,
+            watch: None,
+            looked: false,
+            importing: false,
             confirm_delete: None,
             scroll_to_question: false,
             notice: None,
@@ -631,7 +644,8 @@ impl SheetImportScreen {
             .rows
             .iter()
             .map(|r| {
-                let refused = plan.exceptions.iter().find(|e| e.row == r.owner);
+                let refused = plan.exceptions.iter().any(|e| e.row == r.owner)
+                    || plan.repeats.iter().any(|e| e.row == r.owner);
                 PreviewLine {
                     row: r.row,
                     cells: r.cells.clone(),
@@ -639,8 +653,12 @@ impl SheetImportScreen {
                         .exceptions
                         .iter()
                         .find(|e| e.row == r.row)
-                        .map(|e| e.reason.clone()),
-                    goes_in: refused.is_none(),
+                        .map(|e| e.reason.clone())
+                        .or_else(|| {
+                            let like = plan.repeats.iter().find(|e| e.row == r.row);
+                            like.map(|e| e.reason.clone())
+                        }),
+                    goes_in: !refused,
                 }
             })
             .collect();
@@ -1013,6 +1031,10 @@ impl SheetImportScreen {
         };
         self.error = None;
         self.notice = None;
+        if what == SheetJob::Import {
+            self.run_import(worker, move |api| api.import_sheet(&template, &file));
+            return;
+        }
         self.job = Some(worker.run(move |api| {
             match what {
                 SheetJob::Preview => {
@@ -1027,12 +1049,8 @@ impl SheetImportScreen {
                         template.mapping.shown_fields(),
                     ))
                 }
-                SheetJob::Import => api
-                    .import_sheet(&template, &file)
-                    .map_err(|e| format!("{e}."))
-                    .and_then(value)
-                    .map(SheetAnswer::Imported),
-                SheetJob::Save => {
+                // `run_import` ran an import, above.
+                SheetJob::Import | SheetJob::Save => {
                     let name = template.name.clone();
                     let saved = match &shared_dir {
                         Some(dir) => api.save_shared_mapping_template(dir, &template),
@@ -1045,6 +1063,71 @@ impl SheetImportScreen {
                 }
             }
         }));
+    }
+
+    /// Runs `import` on the worker, keeping its count and its result where the screen finds them
+    /// when it is opened again.
+    fn run_import<F>(&mut self, worker: &crate::worker::ApiWorker, import: F)
+    where
+        F: FnOnce(&mut ledgerly_api::Api) -> SheetResult + Send + 'static,
+    {
+        let kept = worker.kept().sheet.clone();
+        let watch = kept.start();
+        self.watch = Some(watch.clone());
+        self.importing = true;
+        self.job = Some(worker.run(move |api| {
+            api.set_import_watch(Some(watch));
+            let done = import(api).map_err(|e| format!("{e}.")).and_then(value);
+            api.set_import_watch(None);
+            if done.is_ok() {
+                // Also when the screen was left: the shell reads the books again.
+                crate::shell::submit::note_changed();
+            }
+            kept.finish(done.clone());
+            done.map(SheetAnswer::Imported)
+        }));
+    }
+
+    /// Brings in the vouchers the finished import left out as look-alikes, and adds what happened
+    /// to its result.
+    fn bring_in_repeats(&mut self, ctx: &AppCtx) {
+        let (Some(worker), Some(before), None) = (ctx.api.as_ref(), &self.imported, &self.job)
+        else {
+            return;
+        };
+        let mut before = before.clone();
+        let template = self.template.trim().to_owned();
+        self.error = None;
+        self.run_import(worker, move |api| {
+            let repeats = std::mem::take(&mut before.repeats);
+            let done = api.bring_in_sheet_repeats(&template, repeats)?;
+            Ok(done.map(|now| {
+                before.created = before.created.saturating_add(now.created);
+                before.exceptions.extend(now.exceptions);
+                before.notes.extend(now.notes);
+                before
+            }))
+        });
+    }
+
+    /// Shows what the last import of the open company did, or how far it has got, when this
+    /// screen has run none.
+    fn take_over(&mut self, ctx: &AppCtx) {
+        // Once when the screen opens, then only while an import it did not start still runs.
+        let waiting = self.watch.is_some() && !self.importing;
+        if std::mem::replace(&mut self.looked, true) && !waiting {
+            return;
+        }
+        if self.importing {
+            return;
+        }
+        self.watch = None;
+        match ctx.api.as_ref().and_then(|w| w.kept().sheet.last()) {
+            Some(Kept::Running(watch)) => self.watch = Some(watch),
+            Some(Kept::Done(Ok(summary))) => self.imported = Some(summary),
+            Some(Kept::Done(Err(reason))) => self.error = Some(reason),
+            None => {}
+        }
     }
 
     /// Asks before deleting the saved template named in the form (Alt+D).
@@ -1115,6 +1198,8 @@ impl SheetImportScreen {
                 self.worksheets = sheets;
             }
             Ok(SheetAnswer::Imported(summary)) => {
+                self.watch = None;
+                self.importing = false;
                 crate::shell::submit::note_changed();
                 self.preview = None;
                 self.imported = Some(summary);
@@ -1131,7 +1216,11 @@ impl SheetImportScreen {
                 self.notice = Some(i18n::tf("s23.ca.deleted", &[("name", &name)]));
                 self.templates = None;
             }
-            Err(reason) => self.error = Some(reason),
+            Err(reason) => {
+                self.watch = None;
+                self.importing = false;
+                self.error = Some(reason);
+            }
         }
     }
 
@@ -1322,7 +1411,8 @@ impl SheetImportScreen {
         ui.add_space(8.0);
     }
 
-    fn draw_result(&self, ui: &mut egui::Ui) {
+    /// The preview or the result; `true` when the user brings the look-alikes in.
+    fn draw_result(&self, ui: &mut egui::Ui) -> bool {
         let t = tokens(ui);
         if let Some(plan) = &self.preview {
             let ready = plan.vouchers.len()
@@ -1344,7 +1434,7 @@ impl SheetImportScreen {
                 exception_table(ui, rows);
                 ui.add_space(8.0);
             }
-            let n = plan.exceptions.len();
+            let n = plan.exceptions.len() + plan.repeats.len();
             let exceptions = if n == 1 {
                 i18n::lit("1 exception")
             } else {
@@ -1363,26 +1453,7 @@ impl SheetImportScreen {
                 t.text,
             );
         } else if let Some(done) = &self.imported {
-            note(
-                ui,
-                NoteKind::Ok,
-                &i18n::tf(
-                    "s23.ca.imported",
-                    &[
-                        ("created", &done.created.to_string()),
-                        ("left", &done.exceptions.len().to_string()),
-                    ],
-                ),
-            );
-            if !done.exceptions.is_empty() {
-                ui.add_space(8.0);
-                let rows = done
-                    .exceptions
-                    .iter()
-                    .map(|e| vec![plain(e.row.to_string()), muted(e.reason.clone())])
-                    .collect();
-                exception_table(ui, rows);
-            }
+            return draw_imported(ui, done);
         } else {
             para(
                 ui,
@@ -1393,6 +1464,88 @@ impl SheetImportScreen {
                 t.text_3,
             );
         }
+        false
+    }
+}
+
+/// What an import did: the counts, the rows refused, what the sheet did not say, and the vouchers
+/// that look like repeats; `true` when the user brings those in.
+fn draw_imported(ui: &mut egui::Ui, done: &ledgerly_api::SheetImportSummary) -> bool {
+    let counts = [
+        ("created", done.created.to_string()),
+        ("left", done.exceptions.len().to_string()),
+    ];
+    let counts = counts.each_ref().map(|(k, v)| (*k, v.as_str()));
+    note(
+        ui,
+        sheet_result_kind(done),
+        &i18n::tf("s23.ca.imported", &counts),
+    );
+    let table = |ui: &mut egui::Ui, rows: Vec<(u32, String)>| {
+        if rows.is_empty() {
+            return;
+        }
+        ui.add_space(8.0);
+        let rows = rows
+            .into_iter()
+            .map(|(row, reason)| vec![plain(row.to_string()), muted(reason)])
+            .collect();
+        exception_table(ui, rows);
+    };
+    let refused = done.exceptions.iter().map(|e| (e.row, e.reason.clone()));
+    table(ui, refused.collect());
+    let words = |reason: &str| i18n::tf("s23.ca.note", &[("reason", reason)]);
+    let notes = done.notes.iter().map(|e| (e.row, words(&e.reason)));
+    table(ui, notes.collect());
+    if done.repeats.is_empty() {
+        return false;
+    }
+    let t = tokens(ui);
+    ui.add_space(8.0);
+    let count = done.repeats.len().to_string();
+    let head = i18n::tf("import.repeats", &[("count", &count)]);
+    para(ui, &head, TEXT_BODY, t.text);
+    let repeats = done.repeats.iter().map(|r| (r.row, r.reason.clone()));
+    table(ui, repeats.collect());
+    crate::screens::kept_import::draw_bring_in(ui)
+}
+
+/// The note a finished import is shown in: the tick only when nothing was refused or left out, and
+/// the mark of a failure when rows were refused and none went in.
+fn sheet_result_kind(done: &ledgerly_api::SheetImportSummary) -> NoteKind {
+    if done.created == 0 && !done.exceptions.is_empty() {
+        NoteKind::Bad
+    } else if !done.exceptions.is_empty() || !done.repeats.is_empty() {
+        NoteKind::Warn
+    } else {
+        NoteKind::Ok
+    }
+}
+
+#[cfg(test)]
+mod result_tests {
+    use ledgerly_api::{SheetException, SheetImportSummary};
+
+    use super::sheet_result_kind;
+    use crate::ui::note::NoteKind;
+
+    // derived: "Imported 0; 9 row(s) not imported" is a failure, one in and nine out needs a look,
+    // and only a run with every row in gets the tick.
+    #[test]
+    fn a_sheet_that_brought_nothing_in_has_no_tick() {
+        let done = |created: usize, refused: u32| SheetImportSummary {
+            created,
+            exceptions: (0..refused)
+                .map(|row| SheetException {
+                    row,
+                    reason: String::new(),
+                })
+                .collect(),
+            ..SheetImportSummary::default()
+        };
+        assert_eq!(sheet_result_kind(&done(0, 9)), NoteKind::Bad);
+        assert_eq!(sheet_result_kind(&done(1, 9)), NoteKind::Warn);
+        assert_eq!(sheet_result_kind(&done(9, 0)), NoteKind::Ok);
     }
 }
 
@@ -1457,7 +1610,8 @@ impl Screen for SheetImportScreen {
             self.read_templates(ctx);
         }
         self.poll();
-        if self.job.is_some() {
+        self.take_over(ctx);
+        if self.job.is_some() || self.watch.is_some() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let asking = self.confirm_delete.is_some();
@@ -1495,6 +1649,7 @@ impl Screen for SheetImportScreen {
         );
         let mut clicked = None;
         let mut answered = None;
+        let mut bring_in = false;
         // The mapping can be taller than the window; the page scrolls, and the delete question
         // is scrolled into view when it is asked (mock `ca.sheet-delete-template`).
         egui::ScrollArea::vertical()
@@ -1524,6 +1679,11 @@ impl Screen for SheetImportScreen {
                                         note(ui, NoteKind::Ok, text);
                                         ui.add_space(8.0);
                                     }
+                                    let line = self.watch.as_ref().and_then(progress_line);
+                                    if let Some(line) = line {
+                                        note(ui, NoteKind::Info, &line);
+                                        ui.add_space(8.0);
+                                    }
                                     if self.job.is_some() {
                                         // The file is on its way: lines to come (s28).
                                         let what = i18n::lit("Import from a spreadsheet");
@@ -1533,7 +1693,7 @@ impl Screen for SheetImportScreen {
                                             &[0.8, 0.6, 0.7],
                                         );
                                     }
-                                    self.draw_result(ui);
+                                    bring_in = self.draw_result(ui);
                                 });
                         });
                     }
@@ -1541,6 +1701,9 @@ impl Screen for SheetImportScreen {
             });
         if self.confirm_delete.is_some() {
             self.scroll_to_question = false;
+        }
+        if bring_in {
+            self.bring_in_repeats(ctx);
         }
         match keyed {
             Some(SheetKey::Answer(yes)) => answered = Some(yes),

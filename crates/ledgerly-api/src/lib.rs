@@ -55,6 +55,7 @@ mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+mod import_watch;
 mod insert_voucher;
 mod invoice_forex;
 mod invoice_settings;
@@ -317,6 +318,7 @@ pub use registration_change::registration_change_duty;
 pub fn peek_company(path: &std::path::Path) -> Result<Company, StoreError> {
     ledgerly_store::SqliteStore::peek_company(path)
 }
+pub use import_watch::ImportWatch;
 pub use ledgerly_engine::vouchers::DraftTotals;
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
