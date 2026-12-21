@@ -184,6 +184,7 @@ impl InvoicePrintingScreen {
                 self.draft = s.settings.clone();
                 self.opened = s.settings.clone();
                 self.stored = Some(s);
+                self.typed.saved();
                 self.notice = ok("invoice_print.saved");
             }
             Some(Done::Ready(Answer::Logo(Ok(s)))) => {
@@ -345,8 +346,8 @@ impl Screen for InvoicePrintingScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx);
-        let changed = self.changed();
-        self.typed.guard(ui, changed);
+        // Not `changed()`: it is false in the frame of the first edit, which would go uncounted.
+        self.typed.guard(ui, self.stored.is_some());
         let title = crate::i18n::t("invoice_print.title");
         let press = ui.input_mut(|i| {
             i.consume_key(Modifiers::COMMAND, Key::A) || i.consume_key(Modifiers::COMMAND, Key::S)

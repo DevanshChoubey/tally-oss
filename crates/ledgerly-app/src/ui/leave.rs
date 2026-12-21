@@ -7,7 +7,7 @@
 //! What counts is what the user typed, pasted or deleted in a field, not a comparison of drafts: a
 //! form that fills itself is left with one Esc.
 
-use egui::{Align2, Area, Context, Event, Frame, Id, Key, Modifiers, Order, Ui, vec2};
+use egui::{Align2, Area, Context, Event, Frame, Id, ImeEvent, Key, Modifiers, Order, Ui, vec2};
 
 use super::note::{NoteKind, note};
 
@@ -56,7 +56,8 @@ impl Typed {
     }
 }
 
-/// Whether this frame changes the text of the field that has the keyboard.
+/// Whether this frame changes the text of the field that has the keyboard. Hindi typed through an
+/// input method arrives as its committed text.
 fn types(ctx: &Context) -> bool {
     ctx.text_edit_focused()
         && ctx.input(|i| {
@@ -64,7 +65,11 @@ fn types(ctx: &Context) -> bool {
             deletes
                 || i.events.iter().any(|event| {
                     matches!(event, Event::Cut)
-                        || matches!(event, Event::Text(t) | Event::Paste(t) if !t.is_empty())
+                        || matches!(
+                            event,
+                            Event::Text(t) | Event::Paste(t) | Event::Ime(ImeEvent::Commit(t))
+                                if !t.is_empty()
+                        )
                 })
         })
 }

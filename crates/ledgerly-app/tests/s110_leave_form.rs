@@ -104,3 +104,22 @@ fn a_form_with_nothing_typed_or_all_saved_is_left_at_once() {
         vec![press(Key::Escape)]
     ));
 }
+
+#[test]
+fn text_from_an_input_method_is_typed_text() {
+    // provenance: derived. Hindi typed through an input method comes as one committed text.
+    let ctx = Context::default();
+    let (mut typed, mut text) = (Typed::default(), String::new());
+    let _settled = frame(&ctx, &mut typed, &mut text, true, Vec::new());
+    let _settled = frame(&ctx, &mut typed, &mut text, true, Vec::new());
+    let word = vec![Event::Ime(egui::ImeEvent::Commit("किराया".to_owned()))];
+    let _typed = frame(&ctx, &mut typed, &mut text, true, word);
+    assert!(!frame(
+        &ctx,
+        &mut typed,
+        &mut text,
+        true,
+        vec![press(Key::Escape)]
+    ));
+    assert!(typed.is_asking());
+}

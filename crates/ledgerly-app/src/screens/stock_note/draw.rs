@@ -670,7 +670,7 @@ impl StockNoteScreen {
                 }
                 if self.draft.registration.is_offered() {
                     sheet::fld(ui, total, 2, crate::screens::gstin_choice::caption, |ui| {
-                        self.draft.registration.combo(ui, "note-gstin")
+                        self.draft.registration.combo(ui, "note-gstin");
                     });
                 }
             });

@@ -296,6 +296,17 @@ pub fn map_to_events(
     map_with_warnings(masters, vouchers).map(|mapped| mapped.events)
 }
 
+/// The ids that new objects must stay above, besides those the company holds: deleted ledgers and
+/// vouchers whose ids the company file still has facts under (a transporter's declaration, an
+/// e-way bill). 0 when there is none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UsedIds {
+    /// The highest ledger id not to be given again.
+    pub ledger: u64,
+    /// The highest voucher id not to be given again.
+    pub voucher: u64,
+}
+
 /// Like [`map_to_events`], and also returns the warnings for fields and masters not imported.
 ///
 /// # Errors
@@ -304,7 +315,22 @@ pub fn map_with_warnings(
     masters: &[TallyMaster],
     vouchers: &[TVoucher],
 ) -> Result<Mapped, MapError> {
-    let mut state = State::new(Reuse::default())?;
+    map_above(masters, vouchers, UsedIds::default())
+}
+
+/// [`map_with_warnings`] with new ledgers and vouchers numbered above `used`.
+///
+/// # Errors
+/// As [`map_with_warnings`].
+pub fn map_above(
+    masters: &[TallyMaster],
+    vouchers: &[TVoucher],
+    used: UsedIds,
+) -> Result<Mapped, MapError> {
+    let mut state = State::new(Reuse {
+        used,
+        ..Reuse::default()
+    })?;
     state.map_all(masters, vouchers)?;
     state.check_stock()?;
     Ok(Mapped {
@@ -317,7 +343,8 @@ pub fn map_with_warnings(
 }
 
 /// Like [`map_with_warnings`], for a company that was pulled before and holds `base` and
-/// `base_vouchers`: ids are taken from the company as the module docs say, and the stock is not
+/// `base_vouchers`: ids are taken from the company as the module docs say, none new is one of
+/// `used`, and the stock is not
 /// checked. Every master and voucher in the export is still created by an event; the caller
 /// compares them with the company.
 ///
@@ -329,8 +356,12 @@ pub fn map_onto(
     vouchers: &[TVoucher],
     base: &Masters,
     base_vouchers: &SharedMap<VoucherId, Voucher>,
+    used: UsedIds,
 ) -> Result<Mapped, MapError> {
-    let mut state = State::new(Reuse::of(base, base_vouchers))?;
+    let mut state = State::new(Reuse {
+        used,
+        ..Reuse::of(base, base_vouchers)
+    })?;
     state.map_all(masters, vouchers)?;
     Ok(Mapped {
         events: state.events,
@@ -364,6 +395,8 @@ struct Reuse {
     voucher_types: BTreeMap<String, (VoucherTypeId, BaseVoucherKind)>,
     /// The highest id of each kind in the company, by counter name.
     highest: BTreeMap<&'static str, u64>,
+    /// The ids not to be given again besides those.
+    used: UsedIds,
     /// The units that already have a GST unit code here.
     coded_units: BTreeSet<UnitId>,
     /// The ledgers that already have bank details here.
@@ -405,6 +438,7 @@ impl Reuse {
         let highest = |ids: &mut dyn Iterator<Item = u64>| ids.max().unwrap_or(0);
         Reuse {
             by_guid,
+            used: UsedIds::default(),
             coded_units: coded_units(base),
             banked: banked_ledgers(base),
             cost_categories: base
@@ -451,12 +485,16 @@ impl Reuse {
         }
     }
 
-    /// The first id to number new objects from: `first`, or past the company's highest.
+    /// The first id to number new objects from: `first`, or past the company's highest and the ids
+    /// used before.
     fn counter(&self, what: &'static str, first: u64) -> Result<Counter, MapError> {
-        let past = match self.highest.get(what) {
-            Some(&high) => high.checked_add(1).ok_or(MapError::IdOverflow { what })?,
-            None => first,
+        let used = match what {
+            "ledgers" => self.used.ledger,
+            "vouchers" => self.used.voucher,
+            _ => 0,
         };
+        let high = self.highest.get(what).copied().unwrap_or(0).max(used);
+        let past = high.checked_add(1).ok_or(MapError::IdOverflow { what })?;
         Ok(Counter(past.max(first)))
     }
 

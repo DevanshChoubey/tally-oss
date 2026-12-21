@@ -302,6 +302,7 @@ impl CompanyDetailsScreen {
         self.notice = Some(match answer {
             Some(Ok(())) => {
                 self.stock.kept = self.stock.chosen;
+                self.typed.saved();
                 (NoteKind::Ok, crate::i18n::t("company.saved"))
             }
             Some(Err(why)) => (NoteKind::Bad, why),
@@ -539,7 +540,8 @@ impl Screen for CompanyDetailsScreen {
             skeleton::poll_repaint(ui.ctx());
         }
         let changed = self.changed(&company);
-        self.typed.guard(ui, changed);
+        // Not `changed`: it is false in the frame of the first edit, which would go uncounted.
+        self.typed.guard(ui, true);
         let press = ui.input_mut(|i| {
             i.consume_key(Modifiers::COMMAND, Key::A) || i.consume_key(Modifiers::COMMAND, Key::S)
         });

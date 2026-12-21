@@ -5,7 +5,9 @@
 //!
 //! A company with several GSTINs chooses it for each (round s110): each registration is a distinct
 //! person (CGST Act s.25(4)) and files its own returns. It is kept under the key with the GSTIN
-//! after it, and the company's own choice is not taken for any of them.
+//! after it, and the company's own choice is not taken for any of them. When it is left with one
+//! again (a GSTIN added by mistake was removed), the last choice made for that one is in force,
+//! under whichever key.
 
 use ledgerly_core::{Gstin, Outcome};
 use ledgerly_model::Company;
@@ -15,7 +17,7 @@ use crate::error::ApiError;
 use crate::facade::Api;
 
 /// The setting key under which the filing frequency is stored.
-const GST_FILING_KEY: &str = "gst.filing";
+pub(crate) const GST_FILING_KEY: &str = "gst.filing";
 
 /// How often the company files its GST returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,13 +58,18 @@ impl GstFiling {
     }
 }
 
-/// The setting key of the frequency of `gstin`.
-fn filing_key(company: &Company, gstin: &Gstin) -> String {
+/// The setting key of the frequency chosen for `gstin` among several.
+fn key_of(gstin: &Gstin) -> String {
+    format!("{GST_FILING_KEY}.{gstin}")
+}
+
+/// The setting keys that hold the frequency of `gstin`.
+fn filing_keys(company: &Company, gstin: &Gstin) -> Vec<String> {
+    let mut keys = vec![key_of(gstin)];
     if company.registrations.len() < 2 {
-        GST_FILING_KEY.to_owned()
-    } else {
-        format!("{GST_FILING_KEY}.{gstin}")
+        keys.push(GST_FILING_KEY.to_owned());
     }
+    keys
 }
 
 impl Api {
@@ -72,7 +79,7 @@ impl Api {
     /// - [`ApiError::Store`] when the log cannot be read.
     /// - [`ApiError::UnknownGstFiling`] when the stored word is not one this build knows.
     pub fn gst_filing(&self) -> Result<Option<GstFiling>, ApiError> {
-        self.filing_under(GST_FILING_KEY)
+        self.filing_under(&[GST_FILING_KEY.to_owned()])
     }
 
     /// The filing frequency of the registration `gstin`: the company's own when it holds one
@@ -82,15 +89,15 @@ impl Api {
     /// As [`Api::gst_filing`], and [`ApiError::Stale`] after a saved change whose reload failed.
     pub fn gst_filing_of(&self, gstin: &Gstin) -> Result<Option<GstFiling>, ApiError> {
         match self.cached_books()? {
-            Outcome::Value(books) => self.filing_under(&filing_key(&books.company, gstin)),
+            Outcome::Value(books) => self.filing_under(&filing_keys(&books.company, gstin)),
             Outcome::Unsupported(_) => self.gst_filing(),
         }
     }
 
-    fn filing_under(&self, wanted: &str) -> Result<Option<GstFiling>, ApiError> {
+    fn filing_under(&self, wanted: &[String]) -> Result<Option<GstFiling>, ApiError> {
         let records = self.journal()?;
         let last = records.iter().rev().find_map(|record| match &record.event {
-            Event::SettingChanged { key, after, .. } if key == wanted => Some(after),
+            Event::SettingChanged { key, after, .. } if wanted.contains(key) => Some(after),
             Event::SettingChanged { .. }
             | Event::MasterCreated(_)
             | Event::MasterAltered { .. }
@@ -131,7 +138,8 @@ impl Api {
     /// - [`ApiError::Store`] when the log cannot be read or the change cannot be committed.
     /// - [`ApiError::UnknownGstFiling`] when the stored word is not one this build knows.
     pub fn set_gst_filing(&mut self, filing: GstFiling) -> Result<Outcome<()>, ApiError> {
-        self.set_filing_under(GST_FILING_KEY.to_owned(), filing)
+        let key = GST_FILING_KEY.to_owned();
+        self.set_filing_under(key.clone(), &[key], filing)
     }
 
     /// Stores `filing` for the registration `gstin`, where [`Api::gst_filing_of`] reads it.
@@ -144,19 +152,28 @@ impl Api {
         gstin: &Gstin,
         filing: GstFiling,
     ) -> Result<Outcome<()>, ApiError> {
-        let key = match self.cached_books()? {
-            Outcome::Value(books) => filing_key(&books.company, gstin),
+        let keys = match self.cached_books()? {
+            Outcome::Value(books) => filing_keys(&books.company, gstin),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        self.set_filing_under(key, filing)
+        // One that was chosen for among several keeps its own key, which it is read under if there
+        // are several again.
+        let own = key_of(gstin);
+        let key = if keys.len() == 1 || self.setting(&own)?.is_some() {
+            own
+        } else {
+            GST_FILING_KEY.to_owned()
+        };
+        self.set_filing_under(key, &keys, filing)
     }
 
     fn set_filing_under(
         &mut self,
         key: String,
+        read_under: &[String],
         filing: GstFiling,
     ) -> Result<Outcome<()>, ApiError> {
-        let before = self.filing_under(&key)?;
+        let before = self.filing_under(read_under)?;
         if before == Some(filing) {
             return Ok(Outcome::Value(()));
         }

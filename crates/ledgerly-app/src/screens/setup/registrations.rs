@@ -66,6 +66,8 @@ enum Answer {
     Left(Result<usize, String>),
     /// The GSTIN was added.
     Added(Gstin, Result<(), String>),
+    /// The GSTIN was removed.
+    Removed(Gstin, Result<(), String>),
     /// The vouchers of the dates typed were counted.
     Counted(Result<Counted, String>),
     /// What was recorded.
@@ -102,6 +104,8 @@ pub struct GstRegistrationsScreen {
     /// The vouchers of any date that record no GSTIN, once the engine has answered.
     left: Option<usize>,
     counted: Option<Counted>,
+    /// The GSTIN the user is asked whether to remove.
+    removing: Option<Gstin>,
     call: Latest<Answer>,
     asked: bool,
     /// Esc on typed text asks first.
@@ -110,9 +114,10 @@ pub struct GstRegistrationsScreen {
 }
 
 /// What was clicked.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Ask {
     Add,
+    Remove(Gstin),
     Count,
     Record,
 }
@@ -213,6 +218,54 @@ impl GstRegistrationsScreen {
         });
     }
 
+    /// Asks whether to remove `gstin`; [`Self::answer_removal`] takes the answer.
+    pub fn ask_removal(&mut self, gstin: &Gstin) {
+        if !self.call.is_pending() {
+            self.removing = Some(gstin.clone());
+        }
+    }
+
+    /// The GSTIN the user is asked whether to remove, while the question is on screen.
+    #[must_use]
+    pub fn removing(&self) -> Option<&Gstin> {
+        self.removing.as_ref()
+    }
+
+    /// Closes the question; `yes` removes the GSTIN, unless the engine refuses it.
+    pub fn answer_removal(&mut self, ctx: &AppCtx, yes: bool) {
+        let (Some(gstin), true, Some(worker)) = (self.removing.take(), yes, &ctx.api) else {
+            return;
+        };
+        self.call.start(worker, move |api| {
+            let done = plain(api.remove_gst_registration(&gstin));
+            if done.is_ok() {
+                submit::note_changed();
+            }
+            Answer::Removed(gstin, done)
+        });
+    }
+
+    /// Draws the question and reads its keys.
+    fn draw_removal(&mut self, ui: &egui::Ui, ctx: &AppCtx) {
+        let Some(gstin) = &self.removing else {
+            return;
+        };
+        let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+        let (y, n, esc) = (pressed(Key::Y), pressed(Key::N), pressed(Key::Escape));
+        let answer = crate::ui::ask::ask(
+            ui,
+            &crate::i18n::tf("gstins.remove_ask", &[("gstin", &gstin_label(gstin))]),
+            &crate::i18n::t("gstins.remove_body"),
+            Some((&crate::i18n::t("gstins.remove"), "Y")),
+            Some((&crate::i18n::t("gstins.keep"), "N")),
+        );
+        if n || esc || answer.no {
+            self.answer_removal(ctx, false);
+        } else if y || answer.yes {
+            self.answer_removal(ctx, true);
+        }
+    }
+
     /// Counts the vouchers of the dates typed that record no GSTIN.
     pub fn count(&mut self, ctx: &AppCtx) {
         let (Some(worker), false) = (&ctx.api, self.call.is_pending()) else {
@@ -265,6 +318,17 @@ impl GstRegistrationsScreen {
                     crate::i18n::tf("gstins.added", &[("gstin", &gstin_label(&gstin))]),
                 ));
                 self.new = NewGstin::default();
+                self.typed.saved();
+                self.counted = None;
+                again = true;
+            }
+            Some(Done::Ready(Answer::Removed(gstin, Ok(())))) => {
+                self.notice = Some((
+                    NoteKind::Ok,
+                    crate::i18n::tf("gstins.removed", &[("gstin", &gstin_label(&gstin))]),
+                ));
+                // The places in the list have moved.
+                self.old.gstin = None;
                 self.counted = None;
                 again = true;
             }
@@ -274,12 +338,14 @@ impl GstRegistrationsScreen {
             }
             Some(Done::Ready(Answer::Recorded(gstin, Ok(done)))) => {
                 self.notice = Some(recorded_notice(&gstin, &done));
+                self.typed.saved();
                 self.counted = None;
                 again = true;
             }
             Some(Done::Ready(
                 Answer::Left(Err(why))
                 | Answer::Added(_, Err(why))
+                | Answer::Removed(_, Err(why))
                 | Answer::Counted(Err(why))
                 | Answer::Recorded(_, Err(why)),
             )) => self.notice = Some((NoteKind::Bad, why)),
@@ -296,6 +362,7 @@ impl GstRegistrationsScreen {
     fn act(&mut self, ctx: &AppCtx, ask: Ask) {
         match ask {
             Ask::Add => self.add(ctx),
+            Ask::Remove(gstin) => self.ask_removal(&gstin),
             Ask::Count => self.count(ctx),
             Ask::Record => self.record(ctx),
         }
@@ -339,8 +406,8 @@ fn type_text(r: &GstRegistration) -> String {
     )
 }
 
-/// The company's GSTINs.
-fn draw_held(ui: &mut egui::Ui, company: &Company) {
+/// The company's GSTINs, and a button to remove each but the first.
+fn draw_held(ui: &mut egui::Ui, company: &Company, busy: bool) -> Option<Ask> {
     let heads = [
         "GSTIN".to_owned(),
         crate::i18n::t("masters.field.state"),
@@ -362,6 +429,24 @@ fn draw_held(ui: &mut egui::Ui, company: &Company) {
         .collect();
     let widths = [Width::Fixed(200.0), Width::Rest, Width::Rest, Width::Rest];
     mock_table::table(ui, &widths, Some(&heads), rows);
+    let mut ask = None;
+    if company.registrations.len() > 1 {
+        ui.add_space(FIELD_GAP_Y);
+        ui.horizontal_wrapped(|ui| {
+            for r in company.registrations.iter().skip(1) {
+                let words = [("gstin", r.gstin.as_str())];
+                let label = crate::i18n::tf("gstins.remove_one", &words);
+                ui.add_enabled_ui(!busy, |ui| {
+                    if button(ui, &label, None, ButtonKind::Secondary).clicked() {
+                        // The question's keys must not be typed into a field.
+                        ui.memory_mut(egui::Memory::stop_text_input);
+                        ask = Some(Ask::Remove(r.gstin.clone()));
+                    }
+                });
+            }
+        });
+    }
+    ask
 }
 
 /// A one-line field of the form.
@@ -507,13 +592,17 @@ impl Screen for GstRegistrationsScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx);
-        // Only text still in a field is lost by leaving; what was added or recorded is saved.
-        let open = self.new != NewGstin::default() || self.old != OldVouchers::default();
-        self.typed.guard(ui, open);
-        let old = matches!(self.left, Some(1..));
+        // The question about a removal has Esc for itself. The guard is not told whether the fields
+        // differ: they do not yet in the frame of the first edit, which would go uncounted.
+        let asking = self.removing.is_some();
+        if !asking {
+            self.typed.guard(ui, true);
+        }
+        self.draw_removal(ui, ctx);
+        let old = !asking && matches!(self.left, Some(1..));
         let (press, count, record) = ui.input_mut(|i| {
             (
-                i.consume_key(Modifiers::COMMAND, Key::A),
+                !asking && i.consume_key(Modifiers::COMMAND, Key::A),
                 old && i.consume_key(Modifiers::ALT, Key::N),
                 old && i.consume_key(Modifiers::ALT, Key::R),
             )
@@ -550,18 +639,19 @@ impl Screen for GstRegistrationsScreen {
         egui::ScrollArea::vertical().show(ui, |ui| {
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                draw_held(ui, company);
+                ask = draw_held(ui, company, busy).or(ask.take());
             });
             ui.add_space(FIELD_GAP_Y);
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ask = draw_new(ui, &mut self.new, busy).or(ask);
+                ask = draw_new(ui, &mut self.new, busy).or(ask.take());
             });
             if let Some(left @ 1..) = self.left {
                 ui.add_space(FIELD_GAP_Y);
                 card(ui, |ui| {
                     ui.set_min_width(ui.available_width());
-                    ask = draw_old(ui, &mut self.old, company, (left, counted), busy).or(ask);
+                    ask =
+                        draw_old(ui, &mut self.old, company, (left, counted), busy).or(ask.take());
                 });
             }
         });

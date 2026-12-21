@@ -636,8 +636,10 @@ impl Api {
             summary.ignored_notes.push(note);
             return Ok(());
         }
-        let next = books.vouchers.keys().next_back();
-        let next = next.map_or(Some(1), |id| id.0.checked_add(1));
+        // Above a deleted voucher's id that something still names, too ([`crate::taken_ids`]).
+        let last = books.vouchers.keys().next_back().map(|id| id.0);
+        let last = last.max(self.taken_voucher(&books)?);
+        let next = last.map_or(Some(1), |id| id.checked_add(1));
         let Some(id) = held.map(|b| b.id).or(next.map(VoucherId)) else {
             summary.exception(object, "too many vouchers to number".to_owned());
             return Ok(());

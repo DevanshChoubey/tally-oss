@@ -12,8 +12,10 @@
 //!   e-way bill record, a reverse-charge document or a dismissed duplicate names it. (Sales, and the
 //!   credit and debit notes of a GST company, are never deleted, so a filed GSTR-1 names none.)
 
+use ledgerly_core::Outcome;
 use ledgerly_model::Books;
 use ledgerly_store::Event;
+use ledgerly_tally_bridge::mapping::UsedIds;
 
 use crate::command::Command;
 use crate::error::ApiError;
@@ -38,9 +40,45 @@ impl Api {
         let (Command::PostVoucher(v) | Command::InsertVoucher { voucher: v, .. }) = cmd else {
             return Ok(None);
         };
+        if v.id.0 != 0 {
+            return Ok(None);
+        }
+        self.taken_voucher(books)
+    }
+
+    /// What an import, which numbers its ledgers and vouchers itself, must stay above besides the
+    /// ids in `books`.
+    ///
+    /// # Errors
+    /// As [`Api::journal`].
+    pub(crate) fn used_ids(&self, books: &Books) -> Result<UsedIds, ApiError> {
+        Ok(UsedIds {
+            ledger: self.trail.highest_deleted_ledger().map_or(0, |id| id.0),
+            voucher: self.taken_voucher(books)?.unwrap_or(0),
+        })
+    }
+
+    /// [`Api::used_ids`] for the books as they are now; none when they cannot be read, which the
+    /// import then refuses.
+    ///
+    /// # Errors
+    /// As [`Api::journal`], and [`ApiError::Stale`].
+    pub(crate) fn used_ids_now(&self) -> Result<UsedIds, ApiError> {
+        match self.cached_books()? {
+            Outcome::Value(books) => self.used_ids(books),
+            Outcome::Unsupported(_) => Ok(UsedIds::default()),
+        }
+    }
+
+    /// The highest id above those of the vouchers in `books` that a deleted voucher had and
+    /// something still names.
+    ///
+    /// # Errors
+    /// As [`Api::journal`].
+    pub(crate) fn taken_voucher(&self, books: &Books) -> Result<Option<u64>, ApiError> {
         let last = books.vouchers.keys().next_back().map_or(0, |id| id.0);
         let highest = self.trail.highest_voucher().map_or(0, |id| id.0);
-        if v.id.0 != 0 || highest <= last {
+        if highest <= last {
             return Ok(None);
         }
         // Only an id a voucher has had: a year in a key is a number too.
