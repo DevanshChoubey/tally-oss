@@ -709,17 +709,6 @@ impl Api {
                 .iter()
                 .find(|c| c.nature == one.nature && c.certificate.covers(voucher.date))
                 .map(|c| c.certificate.clone());
-            // The age matters only for interest paid by a bank; elsewhere an unsettled age is not
-            // asked.
-            let senior_citizen = match age.senior_citizen(voucher.date)? {
-                Outcome::Value(senior) => senior,
-                Outcome::Unsupported(u) => {
-                    if deductor.bank && one.nature == TdsNature::Interest {
-                        return Ok(Outcome::Unsupported(u));
-                    }
-                    None
-                }
-            };
             parts.push(Part {
                 input: TdsInput {
                     date: voucher.date,
@@ -732,7 +721,7 @@ impl Api {
                     earlier: std::mem::take(&mut book.earlier),
                     buyer: deductor.buyer_years.get(&year.start.year()).copied(),
                     bank_payer: deductor.bank,
-                    senior_citizen,
+                    senior_citizen: age.senior_citizen(voucher.date)?,
                     non_filer,
                 },
                 book,
