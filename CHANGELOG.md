@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Group companies: period, F3 and Hindi refusals** (round s109, not built or tested locally):
+  Alt+F2 (or F2) on a group's report opens the same From and To field as other reports, filled with
+  the period on screen; the reports are added up again for those dates, the as-of date is the
+  period's end, the sub-title shows the dates and an export uses them. Dates before the group starts
+  or before a member's books are refused in words naming the group or the member. F3 on a group's
+  report lists the companies and the group companies; F3 from a company lists the groups too; Enter
+  opens either and Esc goes back to where F3 was pressed. Every refusal the group screens show (a
+  member that cannot be read, a period refused, the form's refusals, print) is a typed kind from
+  the API worded in English and Hindi by the screen. Mock states in English and Hindi.
 - **Group companies** (round s108, not built or tested locally): a group of two or more member
   companies and a start date, kept in a file of its own beside the company files; its Trial
   Balance, Balance Sheet and Profit & Loss A/c are the sum of the members' own reports for the same

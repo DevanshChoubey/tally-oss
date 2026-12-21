@@ -225,6 +225,20 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
 | Payment with two credit lines altered in double entry mode (PY/0305, round s34) | payment.alter-double-entry | covered (round s51: app capture, three themes, lock moved back to 1 Apr) |
 
+## Round s109 (2026-12-21): group companies, period, F3 and Hindi refusals
+
+Mock first, then the app (written, not built or run); captured in light, dark and high contrast, each
+with a Hindi twin (`hi.` prefix). The group states of round s108 were captured again: their key bar
+now names Alt+F2 Period and F3 Switch company, and their refusals are the app's own en/hi text.
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| The period field on a group's report (Alt+F2) | group.period | covered in the mock; screen written (round s109), not run |
+| A period before the group starts, refused naming the group | group.period-refused | same |
+| A period before a member's books, refused naming the member | group.period-refused-member | same |
+| F3 on a group's report, or from a company: the companies and the group companies | start.switch-groups | same |
+| The group refusals read in Hindi | hi.group.period-refused, hi.group.period-refused-member, hi.group.member-refused, hi.group.print-refused, hi.group.create-one, hi.group.create-same-name, hi.group.create-early | same |
+
 ## Round s108 (2026-12-21): group companies
 
 Mock first, then the app (written, not built or run); captured in light, dark and high contrast, each

@@ -1660,14 +1660,40 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Alt+N lists None and Member Companies, Ctrl+E and Ctrl+Shift+E export, Ctrl+P is refused in
   words. A group open has no company open, so the shell answers voucher, master and return keys in
   words ("needs a company"). Mock: `start.groups`, `start.group-delete-ask` and the `group.*`
-  states with Hindi twins. NOT DONE or not verified: the F3 switch lists companies only (a group
-  is not a company to switch to); the period is the group's first financial year and cannot be
-  changed on screen; the refusals of the group's checks (fewer than two, same name, start before
-  books) and of a member are the API's English sentences, not translated; the sides (Dr, Cr)
+  states with Hindi twins. Round s109 (below) built what the next three items left open: the
+  period, the F3 switch and the Hindi refusals. NOT DONE or not verified: the sides (Dr, Cr)
   and column wording in the mock are the engine's by construction but were not compared with an
   app capture; nothing was built, run or captured from the app.
   Tests: `ledgerly-reports/tests/s108_members.rs`, `ledgerly-api/tests/s108_group_company.rs`,
   `ledgerly-app/tests/s108_group_list.rs`, `ledgerly-app/tests/s108_group_screens.rs`.
+- **FIXED (round s109, not built or tested locally)** the group company's period, the F3 switch
+  and the refusals in Hindi (mock `group.period`, `group.period-refused`,
+  `group.period-refused-member`, `start.switch-groups`, each with a Hindi twin). Ours, the pages
+  being silent on all three (the group company page,
+  <https://help.tallysolutions.com/tally-prime/tally-company/group-company-tally/>, read
+  2026-12-21, names the reports and Member Companies and says nothing of periods, of the switch or
+  of language): Alt+F2 (and F2, as on the other reports) opens the From and To field, filled with
+  the period on screen, Enter applies, Esc cancels; the as-of date is the period's end; the
+  sub-title shows the dates, also on a refusal; export writes the period on screen; dates that are
+  not a date or a start after the end stay in the field with words under it. The API's refusals
+  (before the group starts, before a member's books) are shown; the first member whose books begin
+  after the day asked is named. F3 on a group's report puts the switch over it, listing the
+  companies of the data folder and the opened lately, then the group companies; from a company the
+  shell's switch lists the groups under the companies too; Enter opens either (a group from the
+  switch goes back with Esc to where F3 was pressed, a group from the picker lists the picker);
+  Ctrl+Enter (alter) and Alt+D (delete) a group are the picker's keys and do nothing on the switch.
+  Hindi: `GroupCompany::new`, `report_typed` and `export_typed` give typed refusals
+  (`GroupFault`, `GroupRefusal`, `MemberFault`, `MemberRefusal`) with the member's or the group's
+  name; the screens word them from `en.toml` and `hi.toml` (`s109.group.*`), so no screen matches
+  on English text; `report`, `export` and `consolidate` still give the English `Unsupported` they
+  gave. What stays English by decision: a reason from a member's own report (the engine's words,
+  shown after the sentence that names the member), the file system's words in a refused file, and
+  the table's column headings and total line, which are drawn from a file job's thread (not
+  translated; a gap of round s108, not changed here). NOT DONE or not verified: the Hindi words
+  are unsourced like the rest of the file; nothing was built, run or captured from the app.
+  Tests: `ledgerly-api/tests/s108_group_company.rs` (typed kinds, added),
+  `ledgerly-app/tests/s109_group_period.rs`, `ledgerly-app/tests/s109_group_switch.rs`,
+  `ledgerly-app/tests/s109_group_hindi.rs`.
 - **FIX** in the engine, filters and other scenarios than Actual: each is Unsupported with its
   reason.
 - **FIXED (round s101, not built or tested locally)** the Auto Column choice Stock Valuation Methods
