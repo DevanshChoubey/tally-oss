@@ -6,6 +6,9 @@
 //!
 //! - It is recorded on the voucher when the company has several GSTINs and it is one of them. In a
 //!   company with one, which every voucher belongs to, the tag says nothing more and is dropped.
+//! - One kept as a tag while the company did not hold it stays as it is once the company does, in
+//!   a company with that GSTIN alone: nothing reads it, and taking it off would alter every voucher
+//!   of the source, and a lock on their period would refuse the whole pull.
 //! - One that is not the company's is never recorded. It stays with the voucher's other tags, and
 //!   the import says how many vouchers name it.
 //! - A GSTIN already recorded here is kept, whatever the source says: a second import never erases
@@ -46,9 +49,6 @@ impl OwnGstins {
             let mut all = company.registrations.iter().map(|r| &r.gstin);
             all.find(|own| own.as_str() == text).cloned()
         });
-        // One pulled before the tag was asked for is not altered to hold a tag nothing reads.
-        let dropped =
-            found.is_some() || before.is_some_and(|b| kept_text(b, OWN_GSTIN_TAG).is_none());
         if let (Some(here), Some(there)) = (&recorded, &given)
             && here.as_str() != there
         {
@@ -63,11 +63,17 @@ impl OwnGstins {
             let count = self.unheld.entry(text).or_default();
             *count = count.saturating_add(1);
         }
+        let several = company.registrations.len() > 1;
+        let own = recorded.or(if several { found.clone() } else { None });
+        // One pulled before the tag was asked for is not altered to hold a tag nothing reads, nor is
+        // one that holds it altered only to lose it.
+        let dropped = match before {
+            Some(b) if b.rare.gst_registration == own => !b.rare.extra.contains_key(OWN_GSTIN_TAG),
+            Some(_) | None => found.is_some(),
+        };
         if dropped && v.rare.extra.contains_key(OWN_GSTIN_TAG) {
             v.rare.extra.remove(OWN_GSTIN_TAG);
         }
-        let several = company.registrations.len() > 1;
-        let own = recorded.or(if several { found } else { None });
         if v.rare.gst_registration != own {
             v.rare.gst_registration = own;
         }

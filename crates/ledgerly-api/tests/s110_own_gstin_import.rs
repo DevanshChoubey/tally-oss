@@ -210,3 +210,28 @@ fn a_file_carries_the_gstin_and_an_overwrite_keeps_the_users() {
         .filter(|w| w.note.contains(MAHARASHTRA));
     assert_eq!(noted.count(), 1, "{said}");
 }
+
+// derived: the books were pulled before the company had its GSTIN, so the voucher holds the
+// source's tag. Once Karnataka is entered, the company's only GSTIN, the voucher belongs to it with
+// nothing recorded, so a pull again of the same source has nothing to change: a lock on the period
+// (31 May covers 10 May) stops nothing and the voucher is as it was.
+#[test]
+fn a_gstin_entered_after_the_first_pull_changes_no_voucher() {
+    let (dir, mut api) = company(&[]);
+    pull(&dir, &mut api, Some(KARNATAKA));
+    let before = held(&api);
+    assert!(before.rare.extra.contains_key("CMPGSTIN"));
+    let mut own = ok(api.books()).company.clone();
+    own.registrations = vec![GstRegistration {
+        gstin: gstin(KARNATAKA),
+        state: gstin(KARNATAKA).state().unwrap(),
+        effective_from: date!(2026 - 04 - 01),
+        composition: false,
+        type_changes: Vec::new(),
+    }];
+    ok(api.alter_company(&own));
+    ok(api.execute(Command::LockPeriod(date!(2026 - 05 - 31))));
+    let said = pull(&dir, &mut api, Some(KARNATAKA));
+    assert_eq!(held(&api), before);
+    assert_eq!(naming(&said, KARNATAKA), Vec::<String>::new());
+}
