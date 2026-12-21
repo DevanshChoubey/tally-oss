@@ -24,6 +24,7 @@ pub mod masters;
 pub mod pf;
 pub mod pt;
 pub mod statutory;
+pub mod wage_test;
 
 pub use check::{check_attendance_type, check_employee, check_pay_head, round, salary_details_for};
 pub use compute::{PayInput, PayLine, PayWorking, Process, compute_pay};

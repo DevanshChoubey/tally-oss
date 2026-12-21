@@ -216,7 +216,10 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         ReportKind::LedgerVouchers(_) | ReportKind::Forex(_) => ReportFacility::Ledger,
         ReportKind::DayBook => ReportFacility::DayBook,
         ReportKind::Register(_) | ReportKind::ChequeRegister => ReportFacility::Registers,
-        ReportKind::Outstanding { .. } => ReportFacility::Outstandings,
+        ReportKind::Outstanding { .. }
+        | ReportKind::Analysis(ledgerly_reports::analysis::AnalysisKind::CreditLimits) => {
+            ReportFacility::Outstandings
+        }
         ReportKind::StockSummary | ReportKind::GodownSummary | ReportKind::BatchSummary => {
             ReportFacility::StockSummary
         }
@@ -239,7 +242,8 @@ fn master_facility(snapshot: &MasterSnapshot) -> Facility {
         | MasterSnapshot::Currency(_)
         | MasterSnapshot::LedgerCurrency(_)
         | MasterSnapshot::OpeningBills(_)
-        | MasterSnapshot::VoucherClasses(_) => Facility::AccountsMasters,
+        | MasterSnapshot::VoucherClasses(_)
+        | MasterSnapshot::CreditTerms(_) => Facility::AccountsMasters,
         MasterSnapshot::Unit(_)
         | MasterSnapshot::StockGroup(_)
         | MasterSnapshot::StockItem(_)

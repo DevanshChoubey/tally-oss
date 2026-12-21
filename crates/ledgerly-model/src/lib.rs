@@ -5,6 +5,7 @@
 
 mod books;
 mod company;
+mod credit_terms;
 mod currency;
 pub mod delivery_purpose;
 pub mod ecommerce;
@@ -25,6 +26,7 @@ pub mod country;
 pub mod edoc;
 pub mod extra_fields;
 pub mod features;
+pub mod gst_type;
 pub mod port;
 pub mod seed_godowns;
 pub mod seed_groups;
@@ -38,6 +40,7 @@ pub use books::{Books, Posting, Scenario, StockMove};
 pub use company::{
     Address, Company, EntityKind, Features, Flag, GstRegistration, NegativeStockPolicy,
 };
+pub use credit_terms::CreditTerms;
 pub use currency::{
     Currency, ForexAmount, ForexTarget, LedgerCurrency, LineForex, RateOfExchange, base_value,
 };
@@ -46,6 +49,7 @@ pub use ecommerce::{EcommerceSection, EcommerceSupply};
 pub use error::VoucherError;
 pub use extra_fields::ExtraFields;
 pub use group::{Group, Nature, ReservedGroup};
+pub use gst_type::{GstTypeChange, TypeOver};
 pub use inventory::{
     AltUnit, Batch, Bom, BomLine, BomLineKind, CostCategory, CostCentre, Godown, GstHistory,
     OpeningStock, PriceList, PriceSlab, StandardCost, StockGroup, StockItem, Unit, UnitKind,

@@ -32,7 +32,8 @@
 //! The check also works out two figures from our own reports and compares them with the
 //! other program's ledger closings: the net profit (first year, no stock) and each bill-wise
 //! party's open bills in total. What cannot be worked out for a period is listed in
-//! [`PeriodCheck::not_compared`] with the reason.
+//! [`PeriodCheck::not_compared`] with the reason, and a party that could not be compared as a
+//! line of its own; either way the period says it is not complete and the check is not green.
 //!
 //! [`NOT_COMPARED`] lists what this check leaves out, with the reason, and the report prints it:
 //! the closing stock value (the other program's stock item closing balance is a quantity, TDL
@@ -69,7 +70,7 @@ use crate::seam::TallyTransport;
 mod figures;
 mod file;
 
-pub use figures::{BILL_WISE, NET_PROFIT};
+pub use figures::{BILL_WISE, NET_PROFIT, REST_PROFIT};
 pub use file::{FILE_NOT_COMPARED, FileCheck, check_masters_file};
 
 /// Deepest group nesting followed when walking from a ledger to its primary group.
@@ -134,6 +135,9 @@ pub enum CheckError {
         /// Why.
         reason: String,
     },
+    /// The check against a masters file was cancelled.
+    #[error("the check was cancelled; nothing was changed")]
+    Cancelled,
     /// The periods to check cannot be formed from the books' dates.
     #[error("the periods to check cannot be formed from {from} to {to}")]
     DateRange {
@@ -246,8 +250,12 @@ pub struct PeriodCheck {
     /// Our net profit against the other program's income less expenses; `None` when it is not
     /// worked out (see [`PeriodCheck::not_compared`]).
     pub net_profit: Option<SectionReport>,
+    /// The same for the other income and expense ledgers, when some have an opening balance and
+    /// so leave the net profit not worked out; `None` otherwise.
+    pub rest_profit: Option<SectionReport>,
     /// Each bill-wise party's net outstanding in our bills against its closing balance in the
-    /// other program; `None` when it is not worked out.
+    /// other program; `None` when it is not worked out. A party whose bills we cannot give is
+    /// listed as [`LineStatus::NotCompared`].
     pub bill_wise: Option<SectionReport>,
     /// The figures of this period that could not be worked out, with the reason. They do not
     /// count as differences: the lines they come from are compared in their own sections.
@@ -269,24 +277,22 @@ impl PeriodCheck {
         if let Some(s) = &self.net_profit {
             out.push((NET_PROFIT, s));
         }
+        if let Some(s) = &self.rest_profit {
+            out.push((REST_PROFIT, s));
+        }
         if let Some(s) = &self.bill_wise {
             out.push((BILL_WISE, s));
         }
         out
     }
 
-    /// The number of listed lines that do not match, and of sections not compared.
+    /// The number of listed lines that do not match, and of sections not compared. A line that
+    /// could not be compared is not a difference; [`PeriodCheck::left_out`] counts it.
     pub fn differences(&self) -> usize {
         let ledger_lines = self
             .sections()
             .iter()
-            .map(|(_, s)| {
-                s.lines
-                    .iter()
-                    .filter(|l| l.status != LineStatus::Match)
-                    .count()
-                    .saturating_add(usize::from(s.status != SectionStatus::Compared))
-            })
+            .map(|(_, s)| section_differences(s))
             .fold(0usize, usize::saturating_add);
         let stock = self
             .stock
@@ -297,6 +303,66 @@ impl PeriodCheck {
             .saturating_add(usize::from(self.stock.status != SectionStatus::Compared));
         ledger_lines.saturating_add(stock)
     }
+
+    /// The number of parties and figures of this period that were not compared because our side
+    /// cannot be worked out. Books with no bill-wise party have nothing to compare there, so that
+    /// is not counted.
+    pub fn left_out(&self) -> usize {
+        let figures = self
+            .not_compared
+            .iter()
+            .filter(|u| u.reason != figures::NO_PARTY)
+            .count();
+        self.sections()
+            .iter()
+            .map(|(_, s)| lines_left_out(s))
+            .fold(figures, usize::saturating_add)
+    }
+
+    /// The period, its differences and, when something was not compared, that it is not
+    /// complete. The screen and the printout both head the period with it.
+    pub fn heading(&self) -> String {
+        let left_out = self.left_out();
+        let incomplete = if left_out > 0 {
+            format!(" in what was compared; not complete, {left_out} not compared")
+        } else {
+            String::new()
+        };
+        format!(
+            "{} to {}: {} difference(s){incomplete}",
+            dmy(self.period.from()),
+            dmy(self.period.to()),
+            self.differences()
+        )
+    }
+}
+
+/// The lines of a section that do not match, and one more when it was not compared.
+fn section_differences(s: &SectionReport) -> usize {
+    s.lines
+        .iter()
+        .filter(|l| !matches!(l.status, LineStatus::Match | LineStatus::NotCompared { .. }))
+        .count()
+        .saturating_add(usize::from(s.status != SectionStatus::Compared))
+}
+
+fn lines_left_out(s: &SectionReport) -> usize {
+    s.lines
+        .iter()
+        .filter(|l| matches!(l.status, LineStatus::NotCompared { .. }))
+        .count()
+}
+
+/// What to say of a compared section some of whose lines were not compared; `None` when every
+/// line was.
+pub fn section_incomplete_text(s: &SectionReport) -> Option<String> {
+    let left_out = lines_left_out(s);
+    (left_out > 0).then(|| {
+        format!(
+            "not complete: {left_out} of {} not compared, each named below with the reason",
+            s.lines.len()
+        )
+    })
 }
 
 /// The whole check: every period from the start of the books.
@@ -309,10 +375,14 @@ pub struct MigrationCheck {
 }
 
 impl MigrationCheck {
-    /// `true` when every section of every period was compared and every line matches. What
-    /// [`NOT_COMPARED`] lists is never compared and does not count.
+    /// `true` when every section of every period was compared, no party or figure was left out
+    /// and every line matches. What [`NOT_COMPARED`] lists is never compared and does not count.
     pub fn is_green(&self) -> bool {
-        !self.periods.is_empty() && self.periods.iter().all(|p| p.differences() == 0)
+        !self.periods.is_empty()
+            && self
+                .periods
+                .iter()
+                .all(|p| p.differences() == 0 && p.left_out() == 0)
     }
 }
 
@@ -756,6 +826,7 @@ pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> Peri
         unplaced,
         stock: stock_section(ours, &theirs.items, period),
         net_profit: worked.net_profit,
+        rest_profit: worked.rest_profit,
         bill_wise: worked.bill_wise,
         not_compared: worked.not_compared,
         warnings: notes,
@@ -980,6 +1051,7 @@ pub fn line_status_text(status: &LineStatus) -> String {
         LineStatus::NotInOurBooks => "not in our books".to_owned(),
         LineStatus::OnlyInOurs => "only in our books".to_owned(),
         LineStatus::Ambiguous { reason } | LineStatus::Unreadable { reason } => reason.clone(),
+        LineStatus::NotCompared { reason } => format!("not compared: {reason}"),
     }
 }
 
@@ -1026,15 +1098,12 @@ impl fmt::Display for MigrationCheck {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "Check against the other program: {}", self.company)?;
         for p in &self.periods {
-            writeln!(
-                f,
-                "{} to {}: {} difference(s)",
-                dmy(p.period.from()),
-                dmy(p.period.to()),
-                p.differences()
-            )?;
+            writeln!(f, "{}", p.heading())?;
             for (name, section) in p.sections() {
                 if let Some(text) = section_status_text(&section.status) {
+                    writeln!(f, "  {name}: {text}")?;
+                }
+                if let Some(text) = section_incomplete_text(section) {
                     writeln!(f, "  {name}: {text}")?;
                 }
                 for l in section

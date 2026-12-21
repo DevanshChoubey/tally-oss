@@ -51,6 +51,7 @@ mod check;
 mod command;
 mod draft;
 pub(crate) mod form_ui;
+mod item_gst;
 mod list;
 mod look;
 pub mod stock;
@@ -99,6 +100,7 @@ pub use draft::{
     VoucherTypeDraft, creation_allowed, parse_rupees,
 };
 pub use form_ui::{address_id, line_ids, set_closing_allowed, set_more_details};
+pub use item_gst::ItemGstRow;
 pub use list::{MasterRow, list_rows, snapshot_of};
 pub use look::filter_id;
 
@@ -1203,15 +1205,9 @@ impl MastersScreen {
 /// one. egui's `consume_key` also accepts extra Alt or Shift, so a plain-Y question would take
 /// Shift+Y as a yes.
 fn consume_exact(input: &mut egui::InputState, key: Key, modifiers: Modifiers) -> bool {
-    let before = input.events.len();
-    input.events.retain(|event| {
-        !matches!(
-            event,
-            egui::Event::Key { key: pressed_key, modifiers: held, pressed: true, .. }
-                if *pressed_key == key && held.matches_exact(modifiers)
-        )
-    });
-    input.events.len() != before
+    crate::keymap::take_press(input, |pressed, held, _repeat| {
+        pressed == key && held.matches_exact(modifiers)
+    })
 }
 
 fn read_keys(ui: &Ui, tag: ModeTag, kind: MasterKind) -> Vec<KeyCmd> {

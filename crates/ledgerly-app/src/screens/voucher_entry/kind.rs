@@ -3,6 +3,8 @@
 use ledgerly_core::{DrCr, Outcome};
 use ledgerly_model::BaseVoucherKind;
 
+use crate::screens::entry_status::Marks;
+
 /// The voucher kinds this screen enters (plain debit and credit lines).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
@@ -71,6 +73,21 @@ impl EntryKind {
     #[must_use]
     pub fn is_single_entry(self) -> bool {
         matches!(self, EntryKind::Payment | EntryKind::Receipt)
+    }
+
+    /// The marks a voucher of the kind can be given (round s110). Post-Dated is for payments,
+    /// receipts and contras, the vouchers the post-dated page names. A memorandum or a reversing
+    /// journal is outside the books already, so neither mark says anything about it.
+    pub(crate) fn marks(self) -> Marks {
+        let (optional, post_dated) = match self {
+            EntryKind::Contra | EntryKind::Payment | EntryKind::Receipt => (true, true),
+            EntryKind::Journal => (true, false),
+            EntryKind::Memorandum | EntryKind::ReversingJournal => (false, false),
+        };
+        Marks {
+            optional,
+            post_dated,
+        }
     }
 
     /// The number the sheet shows for the line at `index`. The account of a payment or a receipt is

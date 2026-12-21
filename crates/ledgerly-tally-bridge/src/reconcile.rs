@@ -122,6 +122,12 @@ pub enum LineStatus {
         /// Why.
         reason: String,
     },
+    /// Our figure for this line cannot be worked out, so nothing was compared. It is not a
+    /// difference, and a section that lists such a line is not complete.
+    NotCompared {
+        /// Why, naming what stands in the way.
+        reason: String,
+    },
 }
 
 /// One listed line of the trial balance comparison.

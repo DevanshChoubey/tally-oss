@@ -7,7 +7,9 @@
 //! <https://www.staffnews.in/wp-content/uploads/2026/10/277451.pdf>) substitutes that paragraph
 //! from 1 January 2027 so it applies in respect of (i) supply to a registered person, (ii) supply
 //! for exports, (iii) supply received from an unregistered person where tax is payable on reverse
-//! charge by the recipient, and (iv) import of services.
+//! charge by the recipient, and (iv) import of services. Checked again on 2026-12-21 against the
+//! copy on the GST portal's own site,
+//! <https://tutorial.gst.gov.in/einvoice/files/Notification_No._04_2026.pdf>.
 //!
 //! Whether the company itself must issue e-invoices (its aggregate turnover, and the classes of
 //! person the notification exempts) is not decided here: the company records the date it became

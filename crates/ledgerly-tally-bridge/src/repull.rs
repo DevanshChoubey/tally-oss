@@ -24,6 +24,9 @@
 //! - an object the company holds with a GUID that the export no longer has is kept, with a
 //!   warning; one made in the company (no GUID) is kept silently.
 //!
+//! A voucher in a locked period that only this version's fuller reading would change (its amounts
+//! are the same) is kept as it is, with a warning.
+//!
 //! Refused, with nothing written: a name the books would then hold twice (for example a ledger
 //! of the export with the name of a ledger the company holds under another GUID), a GUID the
 //! company holds twice, an export none of whose GUIDs the company holds (another company), a
@@ -81,7 +84,8 @@ pub fn rebase(
     match_batches(&mut fresh, &base.masters);
     check_same_company(&fresh, base)?;
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
-    let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out)?;
+    let mut kept = Vec::new();
+    let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
     check_stock(&fin, &vouchers).map_err(|e| {
         let (what, reason) = match e {
@@ -113,7 +117,7 @@ pub fn rebase(
     })?;
     Ok(Rebased {
         events: out,
-        warnings: missing(&fresh, base),
+        warnings: missing(&fresh, base).into_iter().chain(kept).collect(),
     })
 }
 
@@ -178,13 +182,31 @@ fn diff_vouchers(
     fin: &Masters,
     lock: Option<Date>,
     out: &mut Vec<Event>,
+    kept: &mut Vec<ImportWarning>,
 ) -> Result<SharedMap<VoucherId, Voucher>, Unsupported> {
     let mut vouchers = base.vouchers.clone();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
-            check_forex_kept(fin, before, v)?;
-            let after = merge::voucher(before, v);
+            let mut v = v.clone();
+            if !before.rare.forex.is_empty() && v.rare.forex.is_empty() {
+                keep_line_layout(before, &mut v);
+            }
+            check_forex_kept(fin, before, &v)?;
+            let after = merge::voucher(before, &v);
             if after != *before {
+                if lock.is_some_and(|until| before.date <= until)
+                    && read_differently_only(before, &after)
+                {
+                    kept.push(ImportWarning {
+                        place: describe_voucher(fin, before),
+                        message: "this version reads the voucher's details more fully than when \
+                                  it was imported, but the books are locked for its date, so it \
+                                  was kept as it is. Its amounts are the same. Unlock the period \
+                                  and pull again to update it"
+                            .to_owned(),
+                    });
+                    continue;
+                }
                 check_lock(fin, before, lock)?;
                 check_lock(fin, &after, lock)?;
                 out.push(Event::VoucherAltered {
@@ -200,6 +222,31 @@ fn diff_vouchers(
         }
     }
     Ok(vouchers)
+}
+
+/// Whether `after` differs from `before` only in what a newer reading of the same export adds:
+/// that a debit note was raised on a customer, items of one ledger on one line, and an item's own
+/// cost centres (round s110). A lock on the period must not refuse the whole pull for that.
+fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
+    let mut same = after.clone();
+    same.rare.customer_debit_note = before.rare.customer_debit_note;
+    keep_line_layout(before, &mut same);
+    same == *before
+}
+
+/// Gives `v` the lines of `before` as they are laid out there, when both post the same amounts,
+/// bills and cost centres to the same ledgers: books pulled before round s110 hold one ledger line
+/// per item. A voucher's foreign amounts are kept by the position of their line, so they need it.
+fn keep_line_layout(before: &Voucher, v: &mut Voucher) {
+    if !crate::same_ledger::same_postings(&before.ledger_lines, &v.ledger_lines) {
+        return;
+    }
+    v.ledger_lines.clone_from(&before.ledger_lines);
+    for (line, held) in v.inventory_lines.iter_mut().zip(&before.inventory_lines) {
+        if held.refs.cost.is_empty() {
+            line.refs.cost.clone_from(&held.refs.cost);
+        }
+    }
 }
 
 /// Creates what `fresh` holds that `base` does not, and alters what `merge(base, fresh)` changes.
@@ -226,6 +273,23 @@ fn diff<K: Ord + Copy, V: Clone + PartialEq>(
             fin.insert(*id, f.clone());
         }
     }
+}
+
+/// The masters and vouchers `base` holds once `events` of an import are written, for checks made
+/// before writing them. Postings and stock movements are left as they are in `base`.
+#[must_use]
+pub fn books_after(base: &Books, events: &[Event]) -> Books {
+    let mut out = base.clone();
+    for event in events {
+        if let Event::MasterDeleted(MasterSnapshot::Ledger(l)) = event {
+            out.masters.ledgers.remove(&l.id);
+        } else if let Event::MasterCreated(m) | Event::MasterAltered { after: m, .. } = event {
+            put(&mut out.masters, m.clone());
+        } else if let Event::VoucherPosted(v) | Event::VoucherAltered { after: v, .. } = event {
+            out.vouchers.insert(v.id, v.clone());
+        }
+    }
+    out
 }
 
 /// The objects `events` leave, applied in order to an empty company.
@@ -311,6 +375,9 @@ fn put(m: &mut Masters, snapshot: MasterSnapshot) {
         }
         MasterSnapshot::VoucherClasses(x) => {
             m.voucher_classes.insert(x.voucher_type, x);
+        }
+        MasterSnapshot::CreditTerms(x) => {
+            m.credit_terms.insert(x.ledger, x);
         }
     }
 }

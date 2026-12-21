@@ -1110,7 +1110,7 @@
    "kind": "validation-error",
    "hash": "screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001",
    "title": "Debit note on a customer, e-way bill refused",
-   "description": "Alt+B on a debit note: no goods move with it, so no e-way bill is made, and the note says so."
+   "description": "Alt+B or Alt+W on a debit note, neither of which its card lists: no goods move with it, so no e-way bill is made or recorded, and the note says so."
   },
   {
    "id": "balance-sheet.voucher-debit-goods",
@@ -3533,6 +3533,48 @@
    "hash": "screen=start&state=recent",
    "title": "Start, recent companies",
    "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."
+  },
+  {
+   "id": "invoice-printing.blank",
+   "kind": "empty",
+   "hash": "screen=invoice-printing&state=blank",
+   "title": "Invoice printing, nothing set",
+   "description": "Opened from Company details: the terms, the bank account, the signatory line and the logo are blank until somebody sets them, and a blank field prints nothing."
+  },
+  {
+   "id": "invoice-printing.set",
+   "kind": "happy",
+   "hash": "screen=invoice-printing&state=set",
+   "title": "Invoice printing, set",
+   "description": "Terms typed, the bank account picked from the bank ledgers with an account number and an IFSC, a signatory line, and a logo with its size in pixels."
+  },
+  {
+   "id": "invoice-printing.logo-refused",
+   "kind": "validation-error",
+   "hash": "screen=invoice-printing&state=logo-refused",
+   "title": "Invoice printing, logo refused",
+   "description": "A file that is not a PNG image is refused with the reason; what was set stays."
+  },
+  {
+   "id": "sales-invoice.print-copies",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=print-copies",
+   "title": "Sales invoice, marked copies",
+   "description": "The print card offers the three copies of CGST Rules rule 48(1); with the first on, the page says ORIGINAL FOR RECIPIENT. The logo, bank details, terms and signatory line of the company print on it."
+  },
+  {
+   "id": "stock-note.print-challan",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=print-challan",
+   "title": "Delivery note, printed challan",
+   "description": "A saved delivery note prints as a delivery challan with the particulars of CGST Rules rule 55(1), and as all three copies of rule 55(2) unless some are switched off. This note posts no tax, and the challan says so."
+  },
+  {
+   "id": "order.print-order",
+   "kind": "happy",
+   "hash": "screen=order&state=print-order",
+   "title": "Sales order, printed",
+   "description": "A saved sales order prints its party, items, due date, rates and total, tax not included. No rule marks the copies of an order, so none is offered."
   },
   {
    "id": "lan.off",

@@ -10,6 +10,7 @@ pub mod cash_flow;
 pub mod cheque_register;
 pub mod columns;
 pub mod cost_centres;
+pub mod credit_limits;
 pub mod drill;
 pub mod export;
 mod figures;

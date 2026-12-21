@@ -14,6 +14,7 @@
 //! stock.
 
 use egui::Ui;
+use ledgerly_model::Masters;
 
 use super::{InvoiceDraft, InvoiceKind, ItemInvoiceScreen};
 use crate::i18n::Tr;
@@ -72,19 +73,31 @@ impl ItemInvoiceScreen {
         if self.draft.customer_debit() {
             hints.push(KeyHint::new("Alt+U", tr.t("invoice.customer_debit.label")));
         }
+        hints.extend(self.mark_hints(tr));
         hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
         hints.push(KeyHint::new("Esc", tr.lit("Back")));
         hints
     }
 
     /// Alt+U: the opposite of what the note says now.
-    pub(super) fn toggle_customer_debit_note(&mut self) {
+    ///
+    /// The place of supply and the tax ledgers were chosen for the other kind of note, so they are
+    /// asked again: a customer's state fills the place of a note on a customer, and a return has
+    /// the place its goods were delivered at typed in.
+    pub(super) fn toggle_customer_debit_note(&mut self, masters: &Masters) {
         let now = self.draft.customer_debit();
         self.set_customer_debit_note(!now);
+        if self.draft.customer_debit() == now {
+            return;
+        }
+        self.draft.place_text.clear();
+        self.filled_place = None;
+        self.tax_picks = ledgerly_api::TaxLedgerPicks::default();
+        self.fill_place(masters);
     }
 
     /// The row under the head of a debit note: whether it is raised on a customer's invoice.
-    pub(super) fn draw_customer_debit(&mut self, ui: &mut Ui) {
+    pub(super) fn draw_customer_debit(&mut self, ui: &mut Ui, masters: &Masters) {
         if !takes_fact(self.draft.kind, self.draft.gst_enabled) {
             return;
         }
@@ -106,7 +119,7 @@ impl ItemInvoiceScreen {
             crate::ui::a11y::name(ui, &response, egui::Role::CheckBox, &label);
         });
         if ticked != on {
-            self.set_customer_debit_note(ticked);
+            self.toggle_customer_debit_note(masters);
         }
         if on {
             ui.horizontal(|ui| {

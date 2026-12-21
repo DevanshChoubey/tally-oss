@@ -22,12 +22,15 @@ mod bank_voucher;
 mod brs_statement;
 mod budgets;
 mod certificate;
+mod challan_print;
 mod cheque_print;
 mod cheque_ranges;
 mod command;
 mod company_details;
 mod company_vault;
 mod composition;
+mod copy_choice;
+mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
 mod deleted_names;
@@ -53,6 +56,7 @@ mod gstr9;
 mod home;
 mod insert_voucher;
 mod invoice_forex;
+mod invoice_settings;
 mod itc_adjustment;
 mod itc_draft;
 pub mod lan;
@@ -60,18 +64,22 @@ mod maintenance;
 mod manufacture;
 mod migration_check;
 mod nudges;
+mod optional_guard;
 mod paid_from;
+mod party_docs;
 pub mod password;
 pub mod payroll;
 pub mod plain_invoice;
 mod prices;
 mod print;
 mod rcm_documents;
+mod rcm_einvoice;
 mod rcm_issued;
 mod rcm_journal;
 mod received_in;
 mod recon;
 mod records_about;
+mod registration_change;
 mod report;
 mod return_against;
 mod review;
@@ -123,6 +131,9 @@ pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use credit_limit::{
+    CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
+};
 pub use delete_voucher::DeletionPreview;
 pub use einvoice::{
     EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SERVICE_PLACE_KEY,
@@ -133,7 +144,7 @@ pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
 };
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
-pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
+pub use eway_bill::{EwbAnswer, EwbExtension, PartBJson, parse_ewb_response, portal_time};
 pub use eway_note::{NOTE_SUB_SUPPLIES, NoteMovement};
 pub use group_company::{
     BETWEEN_NOTE as GROUP_BETWEEN_NOTE, GROUP_FILE_EXTENSION, GroupCompany, GroupError,
@@ -163,6 +174,7 @@ pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
     Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
 };
+pub use ledgerly_engine::credit_limit::{CreditExcess, OverdueBill};
 pub use ledgerly_engine::currency::DatedRates;
 pub use ledgerly_gst::advance::{ADVANCE_KEY, AdvanceDetails, AdvanceRate};
 pub use ledgerly_gst::advance_book::{AdvanceIssue, AdvanceRow, AdvanceTables, AdvanceTax};
@@ -205,7 +217,12 @@ pub use ledgerly_stock::orders::PrecloseRequest;
 pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
+pub use party_docs::{
+    PartyDocKind, PartyDocParty, PartyDocRequest, PartyDocSkip, PartyDocSkipped, PartyDocWording,
+    PartyDocWritten, PartyDocsRun, PartyDocsStop, PartySide,
+};
 pub use password::Password;
+pub use rcm_einvoice::self_invoice_needs_irn;
 pub use rcm_issued::{
     RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus, RcmWithdrawn,
 };
@@ -222,6 +239,7 @@ pub use bank_rules::BankRuleSuggestion;
 pub use brs_statement::{BrsLine, BrsStatement};
 pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use company_vault::{open_vault, verify_vault_file};
+pub use copy_choice::copy_choices;
 pub use day_book_meta::EntryOrigin;
 pub use error::ApiError;
 pub use facade::Api;
@@ -237,12 +255,14 @@ pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
 pub use home::{
     CUSTOMER_LATE_DAYS, CashAndBank, HomeFigures, LateBills, MonthSales, SUPPLIER_LATE_DAYS,
 };
+pub use invoice_settings::{InvoiceSettings, MAX_SIGNATORY_CHARS, MAX_TERMS_CHARS, invoice_banks};
 pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::compute::NoTaxSupplier;
 pub use ledgerly_gst::rcm::RcmPayable;
+pub use ledgerly_gst::registration_type::type_word as registration_type_word;
 pub use ledgerly_gst::setoff::{
     Rule86bAnswers, Rule86bEarlierMonths, Rule86bException, Rule86bStatus, SetOff,
     rule_86b_clause_f_in_force,
@@ -251,7 +271,9 @@ pub use ledgerly_model::{
     AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
     LineRare, LineRareFields, NegativeStockPolicy, RareFields, Voucher, VoucherRare,
 };
-pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
+pub use ledgerly_print::copies::CopyLabel;
+pub use ledgerly_print::logo::{Logo, MAX_LOGO_BYTES, MAX_LOGO_SIDE};
+pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageImage, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
@@ -276,6 +298,7 @@ pub use ledgerly_store::backup::{
 };
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
+pub use registration_change::registration_change_duty;
 
 /// The company record of the plain company file at `path`, read without changing the file (the
 /// company switch names the files of the data folder with it).

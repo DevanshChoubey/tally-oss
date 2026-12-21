@@ -63,6 +63,7 @@ fn company() -> Company {
             state: StateCode::new(29).unwrap(),
             effective_from: date(2017, Month::July, 1),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date(2026, Month::April, 1),
         books_begin: date(2026, Month::April, 1),

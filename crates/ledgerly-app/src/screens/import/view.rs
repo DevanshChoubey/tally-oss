@@ -11,6 +11,7 @@ use ledgerly_core::{Date, DrCr, Outcome, Period, PeriodError, SignedAmount};
 use super::check::{CheckRun, CheckState};
 use super::direct::{DirectImport, DirectState};
 use super::file::{FileImport, FileImportState, FileKind, FilePress, draw_file, state_lines};
+use super::file_check::{FileCheckPress, FileCheckRun, FileCheckState, draw_file_check};
 use super::stepwise::{StepPull, Stepwise};
 use super::types::{
     DetectState, ImportError, ImportRequest, ImportSource, MapReport, MapState, MapStatus,
@@ -93,6 +94,8 @@ pub struct ImportScreen {
     file: FileImport,
     /// The check of the books against the other app (see the `check` module).
     check: CheckRun,
+    /// The check of the books against a masters file (see the `file_check` module).
+    file_check: FileCheckRun,
     /// The host of the step-by-step path (see the `stepwise` module).
     stepwise: Stepwise,
 }
@@ -111,6 +114,7 @@ impl ImportScreen {
             direct: DirectImport::default(),
             file: FileImport::default(),
             check: CheckRun::default(),
+            file_check: FileCheckRun::default(),
             stepwise: Stepwise::default(),
         })
     }
@@ -131,6 +135,7 @@ impl ImportScreen {
         self.file.reveal = 3;
         self.file.focus_path = true;
         self.file.active = true;
+        self.file_check.active = false;
     }
 
     /// Sets the form of the import from a file: what the file holds, its path, and what to do
@@ -159,8 +164,10 @@ impl ImportScreen {
     }
 
     /// Starts the import from a file on `worker`. A missing choice, or no worker, is a `Failed`
-    /// state and nothing runs.
+    /// state and nothing runs. A check against a masters file is forgotten, as the books are about
+    /// to change.
     pub fn start_file_import(&mut self, worker: Option<&ApiWorker>) {
+        self.file_check.forget();
         self.file.start(worker);
     }
 
@@ -326,7 +333,27 @@ impl ImportScreen {
     /// A check shown before is forgotten, as the books are about to change.
     pub fn start_direct_import(&mut self, worker: Option<&ApiWorker>) {
         self.check.forget();
+        self.file_check.forget();
         self.direct.start(worker);
+    }
+
+    /// Sets the form of the check against a masters file: the file's path and the day its
+    /// balances are for, as typed.
+    pub fn set_file_check_form(&mut self, path: &str, as_of: &str) {
+        path.clone_into(&mut self.file_check.path);
+        as_of.clone_into(&mut self.file_check.as_of);
+    }
+
+    /// Starts the check against the masters file of the form on `worker`. With no worker, or a
+    /// bad field, the state becomes `Failed` and nothing runs.
+    pub fn start_file_check(&mut self, worker: Option<&ApiWorker>) {
+        self.file_check.start(worker);
+    }
+
+    /// What the check against a masters file shows now.
+    #[must_use]
+    pub fn file_check_state(&self) -> &FileCheckState {
+        &self.file_check.state
     }
 
     /// What the check against the other app shows now.
@@ -373,6 +400,7 @@ impl ImportScreen {
         self.direct.tick();
         self.file.tick();
         self.check.tick(None);
+        self.file_check.tick();
     }
 
     /// `true` while an import, a file import or a check runs.
@@ -381,6 +409,7 @@ impl ImportScreen {
             || self.stepwise.running()
             || self.file.state == FileImportState::Running
             || self.check.state == CheckState::Running
+            || self.file_check.running()
     }
 
     /// The last refusal shown under the step, if any.
@@ -423,6 +452,7 @@ impl ImportScreen {
             Click::ToCheck => self.check_pulled(worker),
             Click::HandBack => self.hand_back(),
             Click::Write => {
+                self.file_check.forget();
                 self.stepwise.write(worker);
                 Ok(())
             }
@@ -448,6 +478,7 @@ impl ImportScreen {
         if self.wizard.can_leave() {
             self.wizard.close();
             self.stepwise.close();
+            self.file_check.forget();
             ScreenAction::Pop
         } else {
             self.notice =
@@ -457,6 +488,11 @@ impl ImportScreen {
     }
 
     fn escape(&mut self) -> ScreenAction {
+        if self.file_check.running() {
+            // The first Esc cancels the check; the next one, once it has stopped, leaves.
+            self.file_check.cancel();
+            return ScreenAction::Stay;
+        }
         let handed = self.wizard.handed_over();
         match self.wizard.step() {
             // The mock's `import.wizard-detected`: Esc goes back to Detect.
@@ -506,7 +542,7 @@ impl ImportScreen {
     }
 
     /// Enter imports (the file while the file form is where the user works, else the one-step
-    /// import), Ctrl+O chooses the file, Alt+R checks the books against the other app and Ctrl+P
+    /// import), or checks the masters file while that form is; Ctrl+O chooses that form's file, Alt+R checks the books against the other app and Ctrl+P
     /// prints the check shown. None of them acts while the check's print preview is open.
     fn import_keys(&mut self, ui: &Ui, ctx: &AppCtx, clicks: &mut Vec<Click>) {
         if self.check.preview_open() {
@@ -529,8 +565,10 @@ impl ImportScreen {
                 checked && i.consume_key(Modifiers::COMMAND, Key::P),
             )
         });
-        if enter && self.file.active {
-            self.file.start(ctx.api.as_ref());
+        if enter && self.file_check.active {
+            self.start_file_check(ctx.api.as_ref());
+        } else if enter && self.file.active {
+            self.start_file_import(ctx.api.as_ref());
         } else if enter {
             self.start_direct_import(ctx.api.as_ref());
         }
@@ -540,7 +578,9 @@ impl ImportScreen {
         if print {
             self.check.print(ctx.api.as_ref());
         }
-        if open {
+        if open && self.file_check.active {
+            self.file_check.choose_file();
+        } else if open {
             self.file.active = true;
             self.file.choose_file();
         }
@@ -779,6 +819,7 @@ impl ImportScreen {
         if direct.used {
             // The user is in the one-step form now: Enter is its import again.
             self.file.active = false;
+            self.file_check.active = false;
         }
         match direct.press {
             DirectPress::None => {}
@@ -789,20 +830,50 @@ impl ImportScreen {
             }
         }
         ui.add_space(12.0);
+        // The panel sets `active` when it is used, so the form used last keeps Enter.
+        let was_active = std::mem::take(&mut self.file.active);
         let press = panel(ui, |ui| {
             draw_file(ui, &mut self.file, !no_company, choice_row)
         });
         match press {
             FilePress::None => {}
-            FilePress::Import => self.file.start(ctx.api.as_ref()),
+            FilePress::Import => self.start_file_import(ctx.api.as_ref()),
             FilePress::Choose => {
                 self.file.active = true;
                 self.file.choose_file();
             }
         }
+        if self.file.active {
+            self.file_check.active = false;
+        } else {
+            self.file.active = was_active;
+        }
+        ui.add_space(12.0);
+        self.file_check_panel(ui, ctx, no_company);
         ui.add_space(12.0);
         let can_look = !no_company && !self.busy();
         draw_detect(ui, &self.wizard, &mut self.export_path, can_look, clicks);
+    }
+
+    /// The check against a masters file, under the import from a file.
+    fn file_check_panel(&mut self, ui: &mut Ui, ctx: &AppCtx, no_company: bool) {
+        let usable = !no_company && (!self.busy() || self.file_check.running());
+        let was_active = std::mem::take(&mut self.file_check.active);
+        let press = panel(ui, |ui| {
+            draw_file_check(ui, &mut self.file_check, usable, labelled_field)
+        });
+        if self.file_check.active || press != FileCheckPress::None {
+            self.file_check.active = true;
+            self.file.active = false;
+        } else {
+            self.file_check.active = was_active;
+        }
+        match press {
+            FileCheckPress::None => {}
+            FileCheckPress::Choose => self.file_check.choose_file(),
+            FileCheckPress::Check => self.start_file_check(ctx.api.as_ref()),
+            FileCheckPress::Cancel => self.file_check.cancel(),
+        }
     }
 }
 
@@ -827,7 +898,7 @@ impl Screen for ImportScreen {
         if let Some(name) = self.wizard_bar_name(tr) {
             return name;
         }
-        if self.check.state == CheckState::Running {
+        if self.check.state == CheckState::Running || self.file_check.running() {
             tr.t("import.check.key_bar_running")
         } else if self.busy() {
             tr.t("import.key_bar_running")
@@ -850,11 +921,24 @@ impl Screen for ImportScreen {
         if let Some(hints) = self.wizard_hints(tr) {
             return hints;
         }
+        match self.file_check.state {
+            FileCheckState::Running => {
+                return vec![KeyHint::new("Esc", tr.t("import.file_check.cancel"))];
+            }
+            FileCheckState::Cancelling => return Vec::new(),
+            FileCheckState::Idle
+            | FileCheckState::Cancelled
+            | FileCheckState::Checked(_)
+            | FileCheckState::Refused(_)
+            | FileCheckState::Failed(_) => {}
+        }
         if self.busy() {
             return vec![KeyHint::new("Esc", tr.t("chrome.back"))];
         }
         // Enter imports the file while the file form is where the user works (`import_keys`).
-        let enter = if self.file.active {
+        let enter = if self.file_check.active {
+            tr.t("import.file_check.run")
+        } else if self.file.active {
             tr.t("import.file.run")
         } else {
             tr.t("import.key_import")
@@ -899,6 +983,9 @@ impl Screen for ImportScreen {
                 .cloned();
         }
         if let Some(text) = self.check.state.text() {
+            return text.lines().next().map(str::to_owned);
+        }
+        if let Some(text) = self.file_check.state.text() {
             return text.lines().next().map(str::to_owned);
         }
         if let Some(text) = self.direct.state.text() {

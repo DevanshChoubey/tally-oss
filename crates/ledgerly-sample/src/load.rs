@@ -291,6 +291,7 @@ fn company(seed: &Seed) -> Result<Company, SampleError> {
             state,
             effective_from: fy_start,
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start,
         books_begin: parse_date("company books_begin", &c.books_begin)?,

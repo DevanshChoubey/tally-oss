@@ -29,7 +29,7 @@ use super::text::{amount_on_side, cell_text};
 use super::{TableEvents, ViewCell, ViewReport, ViewRow};
 use crate::keymap::Action;
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_H2, TEXT_META, border_width, shadow_1};
-use crate::ui::badge::{BadgeKind, paint_badge};
+use crate::ui::badge::{BadgeKind, badge_width, paint_badge};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::icon::Icon;
 use crate::ui::table::{self, CellPlace, RowState, T_HEAD_HEIGHT, T_ROW_HEIGHT, T_TOTAL_HEIGHT};
@@ -670,31 +670,51 @@ fn origin_badge(origin: &str) -> Option<(BadgeKind, String)> {
 
 /// The origin: `Typed` as meta text, an accepted AI draft as the AI badge, an import as a neutral
 /// badge, and any other word the engine gives as meta text. A status other than regular is a
-/// neutral badge at the right edge.
+/// neutral badge at the right edge. An origin badge with no room beside it is meta text instead,
+/// cut to the room there is, so the two never overlap.
 fn paint_origin(ui: &Ui, rect: Rect, origin: &str, status: &str) {
     let t = tokens(ui);
     let x = rect.left() + table::CELL_PAD_X;
     let y = rect.center().y;
-    if let Some((kind, words)) = origin_badge(origin) {
+    let status_left = (!status.is_empty()).then(|| status_left(rect, badge_width(ui, status)));
+    let room = Rect::from_min_max(
+        rect.min,
+        pos2(status_left.unwrap_or(rect.right()), rect.bottom()),
+    );
+    let badge = origin_badge(origin);
+    let words = match &badge {
+        Some((_, words)) => words.clone(),
+        None => super::generic::fixed_words(origin).unwrap_or_else(|| origin.to_owned()),
+    };
+    if let Some((kind, words)) =
+        badge.filter(|(_, words)| status_left.is_none() || badge_fits(room, badge_width(ui, words)))
+    {
         paint_badge(ui, x, y, kind, &words);
     } else {
         table::paint_cell_text(
             ui,
-            rect,
+            room,
             1.0,
-            &super::generic::fixed_words(origin).unwrap_or_else(|| origin.to_owned()),
+            &words,
             egui::FontId::proportional(TEXT_META),
             t.text_3,
             CellPlace::Left(table::CELL_PAD_X),
         );
     }
-    if !status.is_empty() {
-        let galley =
-            ui.painter()
-                .layout_no_wrap(status.to_owned(), bold_font(ui, TEXT_META), t.text_2);
-        let left = (rect.right() - table::CELL_PAD_X - galley.size().x - 40.0).max(x);
+    if let Some(left) = status_left {
         paint_badge(ui, left, y, BadgeKind::Neutral, status);
     }
+}
+
+/// The left edge of a status badge `width` wide, at the right of the Origin cell `cell`.
+fn status_left(cell: Rect, width: f32) -> f32 {
+    (cell.right() - table::CELL_PAD_X - width).max(cell.left() + table::CELL_PAD_X)
+}
+
+/// Whether an origin badge `width` wide fits in `room`, the part of the Origin cell left of the
+/// status badge, with the cell's padding on both sides.
+fn badge_fits(room: Rect, width: f32) -> bool {
+    width + 2.0 * table::CELL_PAD_X <= room.width()
 }
 
 /// Whether every listed voucher is of one voucher type, so the engine's total is that type's.
@@ -838,6 +858,19 @@ mod a11y_names {
             Some((BadgeKind::Neutral, "Imported".to_owned()))
         );
         assert_eq!(origin_badge("Typed"), None);
+    }
+
+    #[test]
+    fn an_origin_badge_never_reaches_the_status_badge() {
+        // derived: in an Origin cell 175 wide from x 100 with 10 of padding, a status badge 85
+        // wide starts at 100 + 175 - 10 - 85 = 180, so 80 is left for the origin. A badge 80 wide
+        // needs 80 + 2 x 10 = 100: it does not fit. One 60 wide needs exactly 80: it fits.
+        let cell = Rect::from_min_max(pos2(100.0, 0.0), pos2(275.0, 32.0));
+        let left = status_left(cell, 85.0);
+        assert!((left - 180.0).abs() < 0.01, "{left}");
+        let room = Rect::from_min_max(cell.min, pos2(left, cell.bottom()));
+        assert!(!badge_fits(room, 80.0));
+        assert!(badge_fits(room, 60.0));
     }
 
     #[test]

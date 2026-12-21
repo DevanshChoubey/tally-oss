@@ -196,6 +196,17 @@ fn statutory(
         "payroll.employee.field.eps_number",
         &mut s.eps_number,
     );
+    field(
+        ui,
+        1,
+        "payroll.employee.field.eps_joined",
+        &mut s.eps_joined,
+    );
+    picks(
+        ui,
+        EmpPick::OutsideEps,
+        "payroll.employee.field.outside_eps",
+    );
     field(ui, 1, "payroll.employee.field.pf_joined", &mut s.pf_joined);
     field(
         ui,

@@ -2412,6 +2412,9 @@ impl ItemInvoiceScreen {
                 },
             );
             self.lock_note(left);
+            if let Some(text) = crate::screens::entry_status::meaning(tr, self.draft.status) {
+                note(left, NoteKind::Info, &text);
+            }
             match &self.notice {
                 Some(Notice::Error(s)) => error_box(left, &format::sentence(s)),
                 Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
@@ -2710,58 +2713,64 @@ impl ItemInvoiceScreen {
                 Gate::Open => Gate::Shut(String::new()),
             }
         };
-        page_head_numbered(
-            ui,
-            &title,
-            number.as_deref(),
-            Some(subtitle.as_str()),
-            |ui| {
-                let saved = crate::screens::save_gate::save_button(ui, &gate, save_key.as_deref());
-                if saved {
-                    clicks = Some(Click::Save);
-                }
-                // The head lays buttons out right to left. A sale: More details sits left of
-                // Save and the mode button left of that (index.html:1308). A purchase has "Bill
-                // photo Ctrl+Alt+O" there (index.html:2182); a note has Save alone (index.html:2027).
-                match self.draft.kind {
-                    InvoiceKind::Sales => {
-                        if button(
-                            ui,
-                            &tr.lit("More details"),
-                            Some("Ctrl+I"),
-                            ButtonKind::Secondary,
-                        )
-                        .clicked()
-                        {
-                            clicks = Some(Click::More);
-                        }
-                        // The mode stays in alteration (mock `sales-invoice.alter` has no mode
-                        // button).
-                        if self.alteration.is_none() {
-                            let mode_button =
-                                button(ui, &mode_label, Some("Ctrl+H"), ButtonKind::Secondary);
-                            mode_anchor = Some(mode_button.rect);
-                            if mode_button.clicked() {
-                                clicks = Some(Click::ChangeMode);
+        // The head's buttons wait with the sheet while "Discard?" is asked.
+        ui.add_enabled_ui(!self.confirm_discard, |ui| {
+            page_head_numbered(
+                ui,
+                &title,
+                number.as_deref(),
+                Some(subtitle.as_str()),
+                |ui| {
+                    let saved =
+                        crate::screens::save_gate::save_button(ui, &gate, save_key.as_deref());
+                    if saved {
+                        clicks = Some(Click::Save);
+                    }
+                    // The head lays buttons out right to left. A sale: More details sits left of
+                    // Save and the mode button left of that (index.html:1308). A purchase has "Bill
+                    // photo Ctrl+Alt+O" there (index.html:2182); a note has Save alone (index.html:2027).
+                    match self.draft.kind {
+                        InvoiceKind::Sales => {
+                            if button(
+                                ui,
+                                &tr.lit("More details"),
+                                Some("Ctrl+I"),
+                                ButtonKind::Secondary,
+                            )
+                            .clicked()
+                            {
+                                clicks = Some(Click::More);
+                            }
+                            // The mode stays in alteration (mock `sales-invoice.alter` has no mode
+                            // button).
+                            if self.alteration.is_none() {
+                                let mode_button =
+                                    button(ui, &mode_label, Some("Ctrl+H"), ButtonKind::Secondary);
+                                mode_anchor = Some(mode_button.rect);
+                                if mode_button.clicked() {
+                                    clicks = Some(Click::ChangeMode);
+                                }
                             }
                         }
-                    }
-                    InvoiceKind::Purchase if crate::release::ai_enabled() => {
-                        if button(
-                            ui,
-                            &tr.lit("Bill photo"),
-                            Some("Ctrl+Alt+O"),
-                            ButtonKind::Secondary,
-                        )
-                        .clicked()
-                        {
-                            clicks = Some(Click::BillPhoto);
+                        InvoiceKind::Purchase if crate::release::ai_enabled() => {
+                            if button(
+                                ui,
+                                &tr.lit("Bill photo"),
+                                Some("Ctrl+Alt+O"),
+                                ButtonKind::Secondary,
+                            )
+                            .clicked()
+                            {
+                                clicks = Some(Click::BillPhoto);
+                            }
                         }
+                        InvoiceKind::Purchase
+                        | InvoiceKind::CreditNote
+                        | InvoiceKind::DebitNote => {}
                     }
-                    InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {}
-                }
-            },
-        );
+                },
+            );
+        });
 
         let mut events = Vec::new();
         let mut anchor = None;
@@ -2808,7 +2817,7 @@ impl ItemInvoiceScreen {
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
                     self.draw_ecommerce(ui, masters);
-                    self.draw_customer_debit(ui);
+                    self.draw_customer_debit(ui, masters);
                     self.draw_tax_ledgers(ui, masters);
                     self.draw_lines(ui, base, masters, &mut cx);
                     if self.more_open {
@@ -2971,6 +2980,32 @@ impl ItemInvoiceScreen {
     }
 }
 
+impl ItemInvoiceScreen {
+    /// The key bar of a purchase being entered (index.html:2013 and :2041).
+    fn purchase_keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let mut hints = vec![
+            KeyHint::new("Enter", tr.lit("Next field")),
+            KeyHint::new("Alt+C", tr.lit("Create master")),
+        ];
+        // Reverse charge is a GST rule: a company without GST is not offered it (s27).
+        if self.draft.gst_enabled {
+            hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
+        }
+        // Input credit of a line or of the purchase ledger (round s92): only where the
+        // engine reads the choice.
+        if self.draft.takes_itc_choice() {
+            hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
+        }
+        if crate::release::ai_enabled() {
+            hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
+        }
+        hints.extend(self.mark_hints(tr));
+        hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
+        hints.push(KeyHint::new("Esc", tr.lit("Back")));
+        hints
+    }
+}
+
 impl Screen for ItemInvoiceScreen {
     fn enters_vouchers(&self) -> bool {
         true
@@ -3100,9 +3135,14 @@ impl Screen for ItemInvoiceScreen {
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
                 KeyHint::new("Ctrl+D", tr.t("voucher.key.delete_line")),
+            ]
+            .into_iter()
+            .chain(self.mark_hints(tr))
+            .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
-            ],
+            ])
+            .collect(),
             InvoiceKind::Sales => vec![
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
@@ -3116,33 +3156,13 @@ impl Screen for ItemInvoiceScreen {
                     .enabled()
                     .then(|| KeyHint::new("Alt+T", self.tax_card.key_label(tr))),
             )
+            .chain(self.mark_hints(tr))
             .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
             ])
             .collect(),
-            // index.html:2013 and :2041.
-            InvoiceKind::Purchase => {
-                let mut hints = vec![
-                    KeyHint::new("Enter", tr.lit("Next field")),
-                    KeyHint::new("Alt+C", tr.lit("Create master")),
-                ];
-                // Reverse charge is a GST rule: a company without GST is not offered it (s27).
-                if self.draft.gst_enabled {
-                    hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
-                }
-                // Input credit of a line or of the purchase ledger (round s92): only where the
-                // engine reads the choice.
-                if self.draft.takes_itc_choice() {
-                    hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
-                }
-                if crate::release::ai_enabled() {
-                    hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
-                }
-                hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
-                hints.push(KeyHint::new("Esc", tr.lit("Back")));
-                hints
-            }
+            InvoiceKind::Purchase => self.purchase_keys(tr),
             InvoiceKind::CreditNote | InvoiceKind::DebitNote => self.note_keys(tr),
         }
     }

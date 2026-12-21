@@ -18,9 +18,9 @@ use serde::{Deserialize, Serialize};
 use crate::check::round;
 use crate::compute::{PayInput, PayLine, days_in_month};
 use crate::error::PayrollError;
-use crate::esi::{EsiInput, esi_shares};
+use crate::esi::{EsiInput, EsiPay, esi_shares};
 use crate::income_tax::{TaxInput, monthly_tds};
-use crate::masters::{IncomeType, PayHead, PayHeadType, StatutoryType};
+use crate::masters::{CalcPeriod, Calculation, IncomeType, PayHead, PayHeadType, StatutoryType};
 use crate::pf::{PfInput, pf_shares};
 use crate::pt::{PtInput, professional_tax};
 
@@ -43,6 +43,9 @@ pub struct StatutoryContext {
     pub pf_rate: Option<Rate>,
     /// Income tax already accounted for this tax year.
     pub tax_to_date: TaxToDate,
+    /// Whether the employee was covered by ESI in an earlier month of the contribution period;
+    /// `None` when no earlier month is recorded.
+    pub esi_covered_earlier: Option<bool>,
 }
 
 /// A statutory pay head's amount and the wages it was worked on.
@@ -77,7 +80,8 @@ fn nil(base: Paise, why: &str) -> Outcome<StatutoryAmount> {
     })
 }
 
-/// The amount of a statutory pay head (other than income tax) on `base`.
+/// The amount of a statutory pay head (other than income tax) on `base`. `full_base` is the base
+/// at the full monthly rates of pay, before any absence (used for ESI).
 ///
 /// # Errors
 /// [`PayrollError`] on overflow.
@@ -86,15 +90,15 @@ pub fn amount(
     ty: StatutoryType,
     base: Paise,
     input: &PayInput<'_>,
+    full_base: Paise,
     worked: &BTreeMap<LedgerId, Paise>,
 ) -> Result<Outcome<StatutoryAmount>, PayrollError> {
-    let _ = worked;
     match ty {
         StatutoryType::PfAccount
         | StatutoryType::EpsAccount
         | StatutoryType::EdliContribution
         | StatutoryType::AdminCharges => pf_amount(head, ty, base, input),
-        StatutoryType::EmployeeStateInsurance => esi_amount(head, base, input),
+        StatutoryType::EmployeeStateInsurance => esi_amount(head, base, full_base, input, worked),
         StatutoryType::ProfessionalTax => Ok(pt_amount(base, input)),
         StatutoryType::NpsTier1 | StatutoryType::NpsTier2 => Ok(Outcome::unsupported(
             ty.label(),
@@ -137,6 +141,10 @@ fn pf_amount(
         from: input.from,
         rate,
         eps_member: e.pf.eps_member,
+        eps_joined: e.pf.eps_joined,
+        outside_eps_confirmed: e.pf.outside_eps_confirmed,
+        employed_from: e.joined,
+        employed_to: e.resigned,
         joined: e.pf.joined,
         relieved: e.pf.relieved,
         date_of_birth: e.date_of_birth,
@@ -173,18 +181,60 @@ fn pf_amount(
     }))
 }
 
+/// How the employee is paid, from the earnings worked so far.
+fn esi_pay(input: &PayInput<'_>, worked: &BTreeMap<LedgerId, Paise>) -> EsiPay {
+    for l in &input.details.lines {
+        let Some(h) = input
+            .heads
+            .get(&l.pay_head)
+            .filter(|h| h.kind == PayHeadType::Earnings)
+        else {
+            continue;
+        };
+        let monthly = match &h.calculation {
+            Calculation::FlatRate
+            | Calculation::Computed { .. }
+            | Calculation::OnAttendance {
+                period: CalcPeriod::Months,
+                ..
+            } => h.income == IncomeType::Fixed,
+            Calculation::OnAttendance {
+                period: CalcPeriod::Days,
+                ..
+            }
+            | Calculation::UserDefined
+            | Calculation::OnProduction { .. }
+            | Calculation::Statutory { .. }
+            | Calculation::IncomeTaxSlab => false,
+        };
+        // A head that is not a fixed monthly rate, or not worked yet, matters unless it paid
+        // nothing.
+        let paid = worked.get(&l.pay_head);
+        if paid.is_none() || !monthly && paid.is_some_and(|a| !a.is_zero()) {
+            return EsiPay::Other;
+        }
+    }
+    EsiPay::Monthly
+}
+
 fn esi_amount(
     head: &PayHead,
     base: Paise,
+    full_base: Paise,
     input: &PayInput<'_>,
+    worked: &BTreeMap<LedgerId, Paise>,
 ) -> Result<Outcome<StatutoryAmount>, PayrollError> {
     let e = input.employee;
     let s = match esi_shares(&EsiInput {
         wages: base,
+        full_wages: full_base,
         from: input.from,
         days: days_in_month(input.from),
         disabled: e.esi.disabled,
         registered: !e.esi.esi_number.trim().is_empty(),
+        pay: esi_pay(input, worked),
+        rates_since: e.joined.max(input.details.from),
+        covered_earlier: input.statutory.esi_covered_earlier,
     })? {
         Outcome::Value(s) => s,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

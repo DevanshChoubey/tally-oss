@@ -1485,7 +1485,7 @@ impl TdsScreen {
             }
         };
         let (tax, tr) = (self.tax, self.tr.clone());
-        self.action.start(worker, move |api| {
+        self.action.start_asking(worker, move |api| {
             fetch::post_payment(api, tax, &request, challan.as_ref()).map(|(number, paid)| {
                 tr.tf(
                     "tds.pay.posted",

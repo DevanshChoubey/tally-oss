@@ -17,7 +17,9 @@ use ledgerly_core::{
     Date, DrCr, LedgerId, Paise, SignedAmount, StateCode, VoucherId, VoucherTypeId,
 };
 use ledgerly_engine::EngineError;
-use ledgerly_engine::bills::{OpenBill, open_bills, open_bills_without, validate_bill_refs};
+use ledgerly_engine::bills::{
+    OpenBill, bill_problems, open_bills, open_bills_without, validate_bill_refs,
+};
 use ledgerly_model::{
     Address, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books, Company,
     EntityKind, Features, Ledger, LedgerLine, Masters, NegativeStockPolicy, NumberingConfig,
@@ -1321,4 +1323,114 @@ fn the_bills_a_voucher_being_altered_settled_are_open_again_without_it() {
         names(&open_bills_without(&books, DEBTOR, as_of, VoucherId(3)).unwrap()),
         vec![("INV-2".to_owned(), SignedAmount::dr(Paise::new(200_000)))]
     );
+}
+
+/// Round s110. Bill S7 of 10,000 on Debtor A; journal D1 debits the same party 1,180 against S7,
+/// on the bill's own side; the books came with it, so no check refused it.
+fn books_with_a_wrong_side_reference() -> Books {
+    let s7 = invoice(
+        1,
+        date!(2026 - 04 - 10),
+        DEBTOR,
+        BillRefKind::New,
+        "S7",
+        rs(10_000),
+    );
+    let mut note = voucher(
+        2,
+        T_JOURNAL,
+        date!(2026 - 04 - 20),
+        VoucherStatus::Regular,
+        vec![line(
+            DEBTOR,
+            SignedAmount::dr(rs(1_180)),
+            vec![alloc(
+                BillRefKind::Against,
+                "S7",
+                SignedAmount::dr(rs(1_180)),
+            )],
+        )],
+    );
+    note.number = Some("D1".into());
+    with(empty_books(), vec![s7, note])
+}
+
+#[test]
+fn a_stored_reference_that_cannot_be_applied_is_blamed_on_its_own_voucher() {
+    // provenance: derived — a Dr reference on the Dr bill S7 raises it and settles nothing, so the
+    // fault is in D1. Neither listing the bills nor a correct new receipt of 5,000 (no more than
+    // the 10,000 open) may blame anything else.
+    let books = books_with_a_wrong_side_reference();
+    let new = receipt(
+        3,
+        date!(2026 - 04 - 25),
+        DEBTOR,
+        BillRefKind::Against,
+        "S7",
+        rs(5_000),
+    );
+    for found in [
+        open_bills(&books, DEBTOR, date!(2026 - 04 - 30)).unwrap_err(),
+        validate_bill_refs(&new, &books).unwrap_err(),
+    ] {
+        let EngineError::StoredBillReference { voucher, .. } = &found else {
+            panic!("{found:?}");
+        };
+        assert!(voucher.contains("voucher D1 dated 2026-04-20"), "{voucher}");
+        assert!(found.to_string().contains("S7"), "{found}");
+    }
+    // Correcting D1 itself is not refused for its stored form.
+    let mut right = books.vouchers.get(&VoucherId(2)).unwrap().clone();
+    right.ledger_lines[0].bills[0].kind = BillRefKind::New;
+    right.ledger_lines[0].bills[0].name = "D1".to_owned();
+    assert_eq!(validate_bill_refs(&right, &books), Ok(()));
+}
+
+#[test]
+fn every_reference_that_cannot_be_applied_is_listed_with_its_voucher() {
+    // provenance: derived — D1 is on S7's own side; receipt 3 names a bill that is not there;
+    // receipt 4 settles 10,000 of S7's 10,000 and is right; receipt 5 finds nothing open.
+    let mut books = books_with_a_wrong_side_reference();
+    for (id, name, amount) in [(3, "S8", 100), (4, "S7", 10_000), (5, "S7", 1)] {
+        let mut r = receipt(
+            id,
+            date!(2026 - 04 - 25),
+            DEBTOR,
+            BillRefKind::Against,
+            name,
+            rs(amount),
+        );
+        r.number = Some(format!("R{id}").into());
+        books.vouchers.insert(r.id, r);
+    }
+    let found = bill_problems(&books);
+    let named: Vec<bool> = ["voucher D1 ", "voucher R3 ", "voucher R5 "]
+        .iter()
+        .zip(&found)
+        .map(|(want, p)| p.object.contains(want) && p.ledger == "ledger 'Debtor A'")
+        .collect();
+    assert_eq!((found.len(), named), (3, vec![true; 3]), "{found:?}");
+}
+
+#[test]
+fn an_opening_balance_without_bills_is_one_problem_for_its_ledger() {
+    // provenance: derived — the party opens at 5,000 with no bills entered; two receipts settle
+    // old bills O1 and O2, which only the opening bills can hold.
+    let mut books = empty_books();
+    let party = books.masters.ledgers.get_mut(&DEBTOR).unwrap();
+    party.opening = SignedAmount::dr(rs(5_000));
+    for (id, name) in [(1, "O1"), (2, "O2")] {
+        let r = receipt(
+            id,
+            date!(2026 - 04 - 25),
+            DEBTOR,
+            BillRefKind::Against,
+            name,
+            rs(100),
+        );
+        books.vouchers.insert(r.id, r);
+    }
+    let found = bill_problems(&books);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].object, "ledger 'Debtor A'");
 }

@@ -72,6 +72,7 @@ mod export;
 pub(crate) mod extras;
 mod forex;
 mod keys;
+pub(crate) use keys::consume_exact;
 mod nav;
 mod order;
 mod picker;
@@ -675,6 +676,8 @@ enum KeyCmd {
     ChangeMode,
     /// Enter in the open mode list.
     ConfirmMode,
+    /// Ctrl+L: marks the invoice Optional, or regular again (round s110).
+    Mark(ledgerly_model::VoucherStatus),
 }
 
 /// Whether the company maintains inventory.
@@ -722,6 +725,9 @@ pub struct ItemInvoiceScreen {
     confirm_discard: bool,
     /// The place of supply filled in from the party, until the user types another.
     filled_place: Option<String>,
+    /// The party the place of supply was last settled for. A place typed for one party is not the
+    /// next one's, so choosing another party fills it in again.
+    place_party: Option<LedgerId>,
     /// The invoice as it stood right after the last save (the party and place carried over), so
     /// Esc on it closes without asking (UX review F-07, repro B). `None` until a save.
     saved_start: Option<InvoiceDraft>,
@@ -890,6 +896,7 @@ impl ItemInvoiceScreen {
             pick_index: 0,
             confirm_discard: false,
             filled_place: None,
+            place_party: None,
             saved_start: None,
             notice: None,
             new_batches: Vec::new(),
@@ -1011,6 +1018,7 @@ impl ItemInvoiceScreen {
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             };
         screen.draft = draft.clone();
+        screen.place_party = screen.draft.party;
         // The invoice opens with the tax ledgers it was saved with.
         screen.tax_picks = ledgerly_api::saved_tax_picks(&books.masters, stored);
         screen.extras.altering = Some(stored.id);
@@ -1532,6 +1540,10 @@ impl ItemInvoiceScreen {
     /// a computed block and the period is open; otherwise says why not. Saves at once: the
     /// Enter-on-narration path asks first through [`Self::ask_save`].
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         self.confirming_save = false;
         match self.saveable(masters) {
             Ok(voucher) => {
@@ -1612,6 +1624,12 @@ impl ItemInvoiceScreen {
         // The party and the place of supply carry over, as the mock's saved state shows (a run of
         // invoices to one buyer); the lines, the number and the narration start empty.
         let gst_enabled = self.draft.gst_enabled;
+        // The next note does not state that it is on a customer's invoice until the user says so,
+        // and a place of supply and tax ledgers chosen for such a note are not a return's.
+        if self.draft.customer_debit() {
+            self.draft.place_text.clear();
+            self.tax_picks = ledgerly_api::TaxLedgerPicks::default();
+        }
         let (party, party_text, place_text) = (
             self.draft.party,
             std::mem::take(&mut self.draft.party_text),
@@ -1628,6 +1646,7 @@ impl ItemInvoiceScreen {
         self.draft.party = party;
         self.draft.party_text = party_text;
         self.draft.place_text = place_text;
+        self.place_party = party;
         self.saved_start = Some(self.draft.clone());
         self.requested = None;
         self.answer = None;

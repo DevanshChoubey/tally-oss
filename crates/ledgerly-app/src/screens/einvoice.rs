@@ -686,7 +686,12 @@ impl EInvoiceScreen {
                 applicable_from: Some(since),
                 ..
             } => tf(
-                "einvoice.sub",
+                // From 1 January 2027 reverse-charge purchases are listed too (round s110).
+                if ledgerly_api::self_invoice_needs_irn(self.period.to()) {
+                    "einvoice.sub_rcm"
+                } else {
+                    "einvoice.sub"
+                },
                 &[
                     ("from", &from),
                     ("to", &to),
