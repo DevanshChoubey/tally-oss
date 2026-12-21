@@ -41,13 +41,34 @@ impl Regime {
     }
 }
 
+/// How a voucher whose TDS is not worked out here is saved with the tax the user worked out: a
+/// refusal ends with it. Saving works the tax of every voucher on a ledger with a nature of
+/// payment, so a line typed there is refused again; with no such ledger the voucher is saved as
+/// typed. The line can be paid, but it has no working for a row of the statement, whose file is then
+/// refused, and it is in none of the year's sums.
+pub const TDS_BY_HAND: &str = "To save it with a tax you worked out yourself, book the expense on \
+     a ledger with no nature of payment, and credit the TDS ledger with the tax and the party \
+     with the rest. That tax can be paid with the others, but the quarter's statement file cannot \
+     be made here with it, and later bills do not count the sum towards the year's limits.";
+
+/// Added to [`TDS_BY_HAND`] where an earlier bill is what the working stops at.
+pub const LATER_BILLS: &str = "The party's later bills of this kind in the year stop at the same \
+     earlier sum, so enter them so too.";
+
+/// [`TDS_BY_HAND`] for a sale and its TCS.
+pub const TCS_BY_HAND: &str = "To save it with a tax you worked out yourself, book the sale on a \
+     ledger with no nature of goods, credit the TCS ledger with the tax and debit the buyer with \
+     both. That tax can be paid with the others, but the quarter's statement file cannot be made \
+     here with it.";
+
 /// The Act governing a deduction or collection made on `date`.
 pub fn regime_for(date: Date) -> Outcome<Regime> {
     if date < SUPPORTED_FROM {
         Outcome::unsupported(
             "TDS/TCS before 1 April 2023",
-            "Ledgerly's rule versions start with financial year 2023-24; work out earlier \
-             deductions by hand.",
+            "Ledgerly's rule versions start with financial year 2023-24. An earlier voucher is \
+             saved on ledgers with no nature of payment or of goods, with the tax you worked out \
+             typed on the TDS or TCS ledger.",
         )
     } else if date < ACT_2025_START {
         Outcome::Value(Regime::Act1961)

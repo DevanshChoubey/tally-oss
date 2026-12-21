@@ -30,10 +30,10 @@ use ledgerly_model::{
     VoucherStatus,
 };
 use ledgerly_tds::{
-    DeducteeType, DeductionStatus, EarlierCredit, LowerCertificate, NonResidentAnswers,
-    NonResidentInput, RateBasis, ReceiptTcsInput, TcsAbroadInput, TcsInput, TcsNature, TcsStatus,
-    TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs, collect_tcs_abroad,
-    collect_tcs_on_receipt, deduct_non_resident,
+    DeducteeType, DeductionStatus, EarlierCredit, LATER_BILLS, LowerCertificate,
+    NonResidentAnswers, NonResidentInput, RateBasis, ReceiptTcsInput, TCS_BY_HAND, TDS_BY_HAND,
+    TcsAbroadInput, TcsInput, TcsNature, TcsStatus, TcsWorking, TdsInput, TdsNature, TdsWorking,
+    collect_tcs, collect_tcs_abroad, collect_tcs_on_receipt, deduct_non_resident,
 };
 
 mod advance;
@@ -405,7 +405,9 @@ fn tds_shape(
     if parts.iter().any(|(_, b)| b.is_zero() || b.is_negative()) {
         return unsupported(
             "TDS on a credit to a nature-of-payment ledger",
-            "A return or reversal of an expense is not handled; adjust the deduction by hand.",
+            "How a return or reversal of an expense changes tax already deducted is not worked \
+             out. Enter the return on a ledger with no nature of payment: it is then saved as \
+             typed, and the tax on the bill stays as it was deducted.",
         );
     }
     let [party_index] = parties[..] else {
@@ -538,9 +540,11 @@ fn specified_buyer_abroad<T>(
         Residence::India => None,
         Residence::Outside | Residence::Unlisted(_) => Some(Outcome::unsupported(
             "TCS at the s.206CCA rate on a buyer outside India",
-            "The buyer's address is not in India, and a party outside India is a specified \
-             person under s.206CCA only if it has a permanent establishment in India, which is \
-             not recorded. Collect by hand, or correct the address if the buyer is in India.",
+            format!(
+                "The buyer's address is not in India, and a party outside India is a specified \
+                 person under s.206CCA only if it has a permanent establishment in India, which \
+                 is not recorded. If the buyer is in India, correct the address. {TCS_BY_HAND}"
+            ),
         )),
     }
 }
@@ -1089,7 +1093,9 @@ impl Api {
             if !shift_party(party, working.tax)? {
                 return unsupported(
                     "TCS on a buyer line with several bills",
-                    "Split the bill allocation by hand.",
+                    "The tax is added to the buyer's debit and to its bill, and with several bills \
+                     which one takes it is not known. Leave one bill reference on the buyer's \
+                     line.",
                 );
             }
             voucher.push_ledger_line(LedgerLine {
@@ -1162,7 +1168,7 @@ fn caught_up_under_certificate(
                 reason: format!(
                     "The earlier bill of {} was within the limit and is taxed now, and the \
                      certificate {} at {}% covered its date but not this bill's. Which rate it \
-                     takes is not settled; work its deduction out by hand.",
+                     takes is not settled. {TDS_BY_HAND} {LATER_BILLS}",
                     earlier.date, c.certificate.number, c.certificate.rate.0
                 ),
             })
@@ -1428,7 +1434,8 @@ fn tcs_receipt_abroad() -> Outcome<Option<TcsWorking>> {
     Outcome::unsupported(
         "TCS on a receipt for goods from a buyer outside India",
         "Whether s.206C(1H) collects on goods sold to a buyer outside India is not worked out; \
-         collect by hand.",
+         save the receipt on another ledger for the buyer, one with no TCS at receipt, with the \
+         tax you worked out typed on the TCS ledger.",
     )
 }
 
