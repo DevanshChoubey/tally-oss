@@ -83,7 +83,7 @@ pub(crate) fn run(cmd: &GstinCmd) -> anyhow::Result<ExitCode> {
                     r.gstin,
                     r.state.name(),
                     r.effective_from,
-                    if r.composition {
+                    if r.latest_composition() {
                         "composition"
                     } else {
                         "regular"

@@ -500,9 +500,10 @@ fn frame_mod(ctx: &Context, shell: &mut Shell, modifiers: Modifiers) -> Vec<(Str
 fn the_key_bar_says_holding_alt_or_ctrl_shows_more_and_then_does() {
     // provenance: mock renderKeys (index.html:910-915): without a modifier the right side reads
     // "Hold Alt or Ctrl for more . Ctrl+K anything . ? all keys"; holding Alt swaps the left side
-    // for the Alt keys under "Holding Alt" and the hint goes away. The Alt keys are the ones the
-    // classic keymap binds (assets/keymap-classic.toml: create-master = Alt+C, delete-voucher =
-    // Alt+D, cancel-voucher = Alt+X, duplicate-voucher = Alt+2).
+    // for the Alt keys under "Holding Alt" and the hint goes away. Spec change of round s110
+    // (derived; the mock's list is fixed): the bar names only the keys that do something on the
+    // screen in front, so on the welcome screen, with no company, the voucher keys of the classic
+    // keymap (Alt+C, Alt+D, Alt+X, Alt+2) and Ctrl+P are not named, and Ctrl+K is.
     let (ctx, mut shell) = cold();
     let plain = frame_mod(&ctx, &mut shell, Modifiers::NONE);
     assert!(
@@ -514,7 +515,7 @@ fn the_key_bar_says_holding_alt_or_ctrl_shows_more_and_then_does() {
     let alt = frame_mod(&ctx, &mut shell, Modifiers::ALT);
     assert!(alt.iter().any(|(t, _)| t == "Holding Alt"), "{alt:?}");
     for key in ["Alt+C", "Alt+D", "Alt+X", "Alt+2"] {
-        assert!(alt.iter().any(|(t, _)| t == key), "{key} in {alt:?}");
+        assert!(!alt.iter().any(|(t, _)| t == key), "{key} in {alt:?}");
     }
     assert!(
         !alt.iter()
@@ -523,7 +524,11 @@ fn the_key_bar_says_holding_alt_or_ctrl_shows_more_and_then_does() {
     );
     let ctrl = frame_mod(&ctx, &mut shell, Modifiers::CTRL);
     assert!(ctrl.iter().any(|(t, _)| t == "Holding Ctrl"), "{ctrl:?}");
-    assert!(ctrl.iter().any(|(t, _)| t == "Ctrl+P"), "{ctrl:?}");
+    assert!(!ctrl.iter().any(|(t, _)| t == "Ctrl+P"), "{ctrl:?}");
+    assert!(
+        ctrl.iter().filter(|(t, _)| t == "Ctrl+K").count() > 1,
+        "the palette's key is in the held list and at the right end: {ctrl:?}"
+    );
 }
 
 #[test]

@@ -72,11 +72,14 @@ mod export;
 pub(crate) mod extras;
 mod forex;
 mod keys;
+pub(crate) use keys::consume_exact;
 mod nav;
 mod order;
+mod party_registration;
 mod picker;
 mod price;
 mod tax_ledger;
+mod tax_missing;
 mod tracking;
 
 use self::picker::ledger_hits;
@@ -678,6 +681,8 @@ enum KeyCmd {
     ChangeMode,
     /// Enter in the open mode list.
     ConfirmMode,
+    /// Ctrl+L: marks the invoice Optional, or regular again (round s110).
+    Mark(ledgerly_model::VoucherStatus),
 }
 
 /// Whether the company maintains inventory.
@@ -725,6 +730,9 @@ pub struct ItemInvoiceScreen {
     confirm_discard: bool,
     /// The place of supply filled in from the party, until the user types another.
     filled_place: Option<String>,
+    /// The party the place of supply was last settled for. A place typed for one party is not the
+    /// next one's, so choosing another party fills it in again.
+    place_party: Option<LedgerId>,
     /// The invoice as it stood right after the last save (the party and place carried over), so
     /// Esc on it closes without asking (UX review F-07, repro B). `None` until a save.
     saved_start: Option<InvoiceDraft>,
@@ -749,6 +757,10 @@ pub struct ItemInvoiceScreen {
     answer_picks: ledgerly_api::TaxLedgerPicks,
     /// The questions of the held answer: the heads several ledgers fit, with the choice so far.
     tax_questions: Vec<ledgerly_api::TaxLedgerQuestion>,
+    /// The heads of the held answer no ledger can take, and the offer to create them.
+    missing_tax: tax_missing::MissingTax,
+    /// Whether the party's ledger was asked for, to open over the invoice.
+    party_wanted: bool,
     outbox: Option<Voucher>,
     /// The post the worker is running for this screen, if any. While it runs the screen shows
     /// "Saving..." and takes no keys, so a second save cannot start.
@@ -855,6 +867,10 @@ impl ItemInvoiceScreen {
     ///
     /// # Errors
     /// [`OpenError`] when the voucher type is missing or inactive.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one struct literal that starts every field of the screen"
+    )]
     pub fn open_in(
         books: &Books,
         type_id: VoucherTypeId,
@@ -894,6 +910,7 @@ impl ItemInvoiceScreen {
             pick_index: 0,
             confirm_discard: false,
             filled_place: None,
+            place_party: None,
             saved_start: None,
             notice: None,
             new_batches: Vec::new(),
@@ -905,6 +922,8 @@ impl ItemInvoiceScreen {
             requested_picks: ledgerly_api::TaxLedgerPicks::default(),
             answer_picks: ledgerly_api::TaxLedgerPicks::default(),
             tax_questions: Vec::new(),
+            missing_tax: tax_missing::MissingTax::default(),
+            party_wanted: false,
             show_discount: false,
             more_open: false,
             list_open: false,
@@ -1015,6 +1034,7 @@ impl ItemInvoiceScreen {
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             };
         screen.draft = draft.clone();
+        screen.place_party = screen.draft.party;
         // The invoice opens with the tax ledgers it was saved with.
         screen.tax_picks = ledgerly_api::saved_tax_picks(&books.masters, stored);
         screen.extras.altering = Some(stored.id);
@@ -1280,6 +1300,7 @@ impl ItemInvoiceScreen {
         self.answer_bills.clone_from(&self.requested_bills);
         self.answer_picks.clone_from(&self.requested_picks);
         self.tax_questions.clear();
+        self.missing_tax.set(Vec::new());
     }
 
     /// Hands in the questions that came with the answer just given to [`Self::set_gst`] (the
@@ -1511,6 +1532,9 @@ impl ItemInvoiceScreen {
         let bills = self.draft.party_bills(masters).map_err(|e| e.to_string())?;
         let block = match self.answer_for(&voucher, &bills) {
             Some(GstResult::Computed(block)) => block,
+            Some(GstResult::Unsupported(_)) if !self.missing_tax.heads().is_empty() => {
+                return Err(self.missing_tax.text(&crate::i18n::current(), masters));
+            }
             Some(GstResult::Unsupported(u)) => {
                 return Err(format!("Not supported yet: {} ({})", u.what, u.reason));
             }
@@ -1536,6 +1560,10 @@ impl ItemInvoiceScreen {
     /// a computed block and the period is open; otherwise says why not. Saves at once: the
     /// Enter-on-narration path asks first through [`Self::ask_save`].
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         self.confirming_save = false;
         match self.saveable(masters) {
             Ok(voucher) => {
@@ -1546,7 +1574,7 @@ impl ItemInvoiceScreen {
                 self.outbox = Some(voucher);
                 self.notice = Some(Notice::Info("Saving...".to_owned()));
             }
-            Err(message) => self.fail(message),
+            Err(message) => self.fail_or_offer(masters, message),
         }
     }
 
@@ -1558,7 +1586,7 @@ impl ItemInvoiceScreen {
                 self.notice = None;
                 self.confirming_save = true;
             }
-            Err(message) => self.fail(message),
+            Err(message) => self.fail_or_offer(masters, message),
         }
     }
 
@@ -1617,6 +1645,12 @@ impl ItemInvoiceScreen {
         // invoices to one buyer); the lines, the number and the narration start empty.
         let gst_enabled = self.draft.gst_enabled;
         let registration = self.draft.registration.clone();
+        // The next note does not state that it is on a customer's invoice until the user says so,
+        // and a place of supply and tax ledgers chosen for such a note are not a return's.
+        if self.draft.customer_debit() {
+            self.draft.place_text.clear();
+            self.tax_picks = ledgerly_api::TaxLedgerPicks::default();
+        }
         let (party, party_text, place_text) = (
             self.draft.party,
             std::mem::take(&mut self.draft.party_text),
@@ -1634,6 +1668,7 @@ impl ItemInvoiceScreen {
         self.draft.party = party;
         self.draft.party_text = party_text;
         self.draft.place_text = place_text;
+        self.place_party = party;
         self.saved_start = Some(self.draft.clone());
         self.requested = None;
         self.answer = None;

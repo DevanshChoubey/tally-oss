@@ -26,16 +26,22 @@ impl VoucherEntryScreen {
                 return;
             }
             if self.alteration.is_some() {
-                self.posting = Some(submit::send_alteration(worker, voucher));
+                self.posting = Some(submit::send_alteration_from(
+                    worker,
+                    Vec::new(),
+                    voucher,
+                    self.extras.gate.stand(),
+                ));
                 self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
                 return;
             }
             let shown = self.extras.number_shown(&voucher);
-            self.posting = Some(submit::send_shown_voucher(
+            self.posting = Some(submit::send_voucher_from(
                 worker,
                 Vec::new(),
                 voucher,
                 shown,
+                self.extras.gate.stand(),
             ));
             self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
         }

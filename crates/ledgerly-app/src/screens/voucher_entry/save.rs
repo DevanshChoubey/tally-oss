@@ -17,6 +17,10 @@ impl VoucherEntryScreen {
     /// [`VoucherEntryScreen::confirm_saved`]. With a line's cost centres open it accepts them
     /// instead, as the product's Ctrl+A does there.
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         // Ctrl+A in the cost centre allocations saves that screen; a second Ctrl+A saves the
         // voucher ("Press Ctrl+A to save the Cost Centre Allocations screen", then "Press Ctrl+A
         // to save the Payment voucher": help.tallysolutions.com/allocate-payments-to-cost-centre/,

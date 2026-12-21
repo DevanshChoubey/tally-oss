@@ -40,11 +40,11 @@ use ledgerly_model::{
 use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::discover::{BridgeError, list_companies};
 use ledgerly_tally_bridge::import::{
-    ImportCounts, ImportError, ImportedTally, import_company_watched, import_export_file,
-    import_range_through, repull_company_watched, repull_export_file,
+    ImportCounts, ImportError, ImportWarning, ImportedTally, import_company_watched,
+    import_export_file, import_range_through, repull_company_watched, repull_export_file,
 };
 use ledgerly_tally_bridge::pull::{PullError, PullWatch};
-use ledgerly_tally_bridge::repull::holds_guids;
+use ledgerly_tally_bridge::repull::{books_after, holds_guids};
 use ledgerly_tally_bridge::transport::HttpTransport;
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 
@@ -353,6 +353,10 @@ impl Api {
         out.backup = backup;
         out.pulled_again = pulled_again;
         out.from_file = from_file;
+        // The pull copies the books as they are, so nothing in it is held back; what it leaves
+        // past a party's credit terms, or below zero in stock, is said.
+        out.warnings.extend(self.credit_standing_notes()?);
+        out.warnings.extend(self.stock_standing_notes()?);
         Ok(Outcome::Value(out))
     }
 
@@ -421,10 +425,11 @@ impl Api {
                 import_range_through(base.company.books_begin, today, self.import_last_year)?;
             self.guard_kept_here("import")?;
             let bytes = read(path)?;
-            let imported = match repull_export_file(&bytes, &label, period, &base, lock)? {
+            let mut imported = match repull_export_file(&bytes, &label, period, &base, lock)? {
                 Outcome::Value(imported) => imported,
                 Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
             };
+            name_bill_problems(&mut imported, &base);
             return Ok(Outcome::Value(PreparedImport {
                 company: label,
                 period,
@@ -450,6 +455,13 @@ impl Api {
         imported.settle_state_heads(state);
         if self.holds_predefined_ledgers()? {
             imported.events = in_place_of_predefined(imported.events);
+        }
+        match self.loaded_books()? {
+            Outcome::Value(books) => {
+                imported.record_own_gstins(&books.company);
+                name_bill_problems(&mut imported, books);
+            }
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         }
         Ok(Outcome::Value(PreparedImport {
             company: label,
@@ -651,6 +663,13 @@ impl Api {
         if self.holds_predefined_ledgers()? {
             imported.events = in_place_of_predefined(imported.events);
         }
+        match self.loaded_books()? {
+            Outcome::Value(books) => {
+                imported.record_own_gstins(&books.company);
+                name_bill_problems(&mut imported, books);
+            }
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        }
         Ok(Outcome::Value(PreparedImport {
             company: company.to_owned(),
             period,
@@ -689,12 +708,13 @@ impl Api {
         let period = import_range_through(base.company.books_begin, today, self.import_last_year)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
-        let imported = match repull_company_watched(
+        let mut imported = match repull_company_watched(
             transport, company, period, &capture, cancel, &base, lock, watch,
         )? {
             Outcome::Value(imported) => imported,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
+        name_bill_problems(&mut imported, &base);
         Ok(Outcome::Value(PreparedImport {
             company: company.to_owned(),
             period,
@@ -756,6 +776,26 @@ impl Api {
         name.push(CAPTURE_SUFFIX);
         path.parent().unwrap_or_else(|| Path::new("")).join(name)
     }
+}
+
+/// Warns about every bill reference that `base` would hold after the import and could not apply
+/// (round s110). The import writes its vouchers without the engine's bill checks, so a reference
+/// on the bill's own side, for more than is open, or to a bill that is not there would otherwise
+/// be met only later, on a screen that names the bill and not the voucher.
+fn name_bill_problems(imported: &mut ImportedTally, base: &Books) {
+    let after = books_after(base, &imported.events);
+    let found = ledgerly_engine::bills::bill_problems(&after);
+    imported
+        .warnings
+        .extend(found.into_iter().map(|p| ImportWarning {
+            message: format!(
+                "{}. It is imported as the other program has it, but until it is corrected the \
+                 bills of {} cannot be worked out: its outstanding bills, the overdue figure on \
+                 Home and new bill references on it",
+                p.reason, p.ledger
+            ),
+            place: p.object,
+        }));
 }
 
 /// The import's events for a company that holds the predefined ledgers: the other program's

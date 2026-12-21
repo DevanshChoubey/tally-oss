@@ -5,7 +5,8 @@ Priority: optional
 Architecture: amd64
 Maintainer: Ledgerly maintainers <ledgerly@users.noreply.github.com>
 Installed-Size: @SIZE_KB@
-Depends: libc6, libgcc-s1, libxkbcommon0, libwayland-client0, libx11-6, libgl1
+Depends: libc6, libgcc-s1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libegl1 | libvulkan1
+Recommends: libegl1, mesa-vulkan-drivers | vulkan-icd, libdbus-1-3, xdg-desktop-portal, zenity
 Homepage: https://github.com/DevanshChoubey/tally-oss
 Description: Accounting for Indian businesses and their accountants
  Ledgerly is a local-first desktop accounting application. The ledgerly-app

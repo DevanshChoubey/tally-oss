@@ -92,6 +92,9 @@ pub enum Command {
     DeleteCostCentre(CostCentreId),
     /// A currency master, its rates of exchange or the currency a ledger is kept in (round s26).
     Currency(CurrencyCommand),
+    /// Save the credit limits and overdue checks of party ledgers, all or none (round s110). Terms
+    /// with no limit and no check remove what the ledger had.
+    SetCreditTerms(Vec<ledgerly_model::CreditTerms>),
     /// Post a new voucher. The number is allocated by the engine when the type numbers vouchers.
     PostVoucher(Voucher),
     /// Alter a voucher type (name, abbreviation, numbering); a voucher type is never deleted.
@@ -280,6 +283,9 @@ pub(crate) fn run(
         Command::AlterCostCentre(c) => masters_stock::alter_cost_centre(c, books),
         Command::DeleteCostCentre(id) => masters_stock::delete_cost_centre(id, books),
         Command::Currency(c) => run_currency(c, books),
+        Command::SetCreditTerms(terms) => {
+            ledgerly_engine::credit_limit::set_credit_terms(&terms, books)
+        }
         Command::PostVoucher(v) => {
             check_post(&v, books)?;
             post_voucher(voucher_gst::with_gst(v, books)?, books, lock, numbers)
@@ -429,6 +435,9 @@ fn delete_ledger(id: LedgerId, books: &Books) -> Result<Outcome<Vec<Event>>, Eng
             entry.clone(),
         )));
     }
+    if let (Outcome::Value(events), Some(entry)) = (&mut out, books.masters.credit_terms.get(&id)) {
+        events.push(Event::MasterDeleted(MasterSnapshot::CreditTerms(*entry)));
+    }
     Ok(out)
 }
 
@@ -519,10 +528,8 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
         return Ok(());
     }
     ledgerly_model::validate::validate_voucher(v, &books.masters, &books.company)?;
-    ledgerly_stock::journal::check_entry(v, &books.masters).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::journal::check_entry(v, &books.masters)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses a voucher change that leaves a physical stock count the stock engine cannot apply
@@ -664,7 +671,7 @@ fn check_counts(
         });
         if negative {
             return Err(EngineError::Invalid {
-                field: "inventory_lines".to_owned(),
+                field: "stock lines".to_owned(),
                 reason: format!(
                     "{}: a physical count cannot be negative",
                     count_name(v.number.as_deref())
@@ -678,7 +685,7 @@ fn check_counts(
         {
             let name = count_name(vouchers.get(&voucher).and_then(|v| v.number.as_deref()));
             Err(EngineError::Invalid {
-                field: "inventory_lines".to_owned(),
+                field: "stock lines".to_owned(),
                 reason: format!("{name}: {reason}"),
             })
         }
@@ -698,10 +705,8 @@ fn count_name(number: Option<&str>) -> String {
 /// Refuses order numbers that do not fit the books (round s25,
 /// `ledgerly_stock::orders::check_voucher`).
 fn check_orders(v: &Voucher, books: &Books) -> Result<(), EngineError> {
-    ledgerly_stock::orders::check_voucher(v, books).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::orders::check_voucher(v, books)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses a change that would leave a note or invoice against an order that no longer has its
@@ -720,19 +725,15 @@ fn check_orders_with(
     }
     let mut copy = books.clone();
     change(&mut copy.vouchers);
-    ledgerly_stock::orders::check_books(&copy).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::orders::check_books(&copy)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses tracking numbers that do not fit the books (round s25,
 /// `ledgerly_stock::tracking::check_voucher`).
 fn check_tracking(v: &Voucher, books: &Books) -> Result<(), EngineError> {
-    ledgerly_stock::tracking::check_voucher(v, books).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::tracking::check_voucher(v, books)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses an item alteration that would leave a posted stock journal in a shape the stock
@@ -983,6 +984,7 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             | CurrencyCommand::SetOpeningBills { .. }
             | CurrencyCommand::SetVoucherClasses { .. },
         )
+        | Command::SetCreditTerms(_)
         | Command::AlterVoucherType(_)
         | Command::AlterVoucher(_)
         | Command::CancelVoucher(_)
@@ -1005,7 +1007,8 @@ fn created_id(event: &Event) -> Option<CreatedId> {
         MasterSnapshot::VoucherType(_)
         | MasterSnapshot::LedgerCurrency(_)
         | MasterSnapshot::OpeningBills(_)
-        | MasterSnapshot::VoucherClasses(_) => None,
+        | MasterSnapshot::VoucherClasses(_)
+        | MasterSnapshot::CreditTerms(_) => None,
         MasterSnapshot::Unit(u) => Some(CreatedId::Unit(u.id)),
         MasterSnapshot::StockGroup(g) => Some(CreatedId::StockGroup(g.id)),
         MasterSnapshot::StockItem(i) => Some(CreatedId::StockItem(i.id)),

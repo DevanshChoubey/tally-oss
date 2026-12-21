@@ -136,7 +136,7 @@ pub struct StockNoteScreen {
     focus_pending: bool,
     /// Keys typed while the keyboard moves to the next field (UX review F-23).
     type_ahead: crate::ui::form::TypeAhead,
-    /// Alt+C on an item: the stock item's own form on top of the voucher.
+    /// Alt+C on the party, an item or a godown: the master's own form on top of the voucher.
     create: Option<Box<CreateOnTop>>,
     /// The field that had the keyboard when the last frame drew it.
     keyboard_on: Option<NoteField>,
@@ -451,6 +451,10 @@ impl StockNoteScreen {
     /// Ctrl+A: checks the note and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         let built = self
             .draft
             .planned_batches(masters)
@@ -1261,10 +1265,10 @@ impl StockNoteScreen {
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
             self.posting = Some(if self.alteration.is_some() {
-                submit::send_alteration_with(worker, batches, v)
+                submit::send_alteration_from(worker, batches, v, self.extras.gate.stand())
             } else {
                 let shown = self.extras.number_shown(&v);
-                submit::send_shown_voucher(worker, batches, v, shown)
+                submit::send_voucher_from(worker, batches, v, shown, self.extras.gate.stand())
             });
             ui.ctx().request_repaint();
         }
@@ -1365,6 +1369,11 @@ impl Screen for StockNoteScreen {
         }
         let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        if self.extras.follow_books(ctx) {
+            // The lists of notes and orders to pick from are asked for again.
+            (self.pending, self.pending_ticket) = (None, None);
+            (self.orders, self.orders_ticket) = (None, None);
+        }
         if self.create_ui(ui, ctx) {
             return ScreenAction::Stay;
         }
@@ -1389,14 +1398,14 @@ impl Screen for StockNoteScreen {
 }
 
 impl StockNoteScreen {
-    /// Alt+C on an item field: the stock item's own form on top of the voucher; the item it
-    /// creates goes on the line. `true` while the form takes the screen.
+    /// Alt+C on the party, an item or a godown field: the master's own form on top of the voucher;
+    /// what it creates goes in the field. `true` while the form takes the screen.
     fn create_ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> bool {
         if self.create.is_none() {
-            let Some(name) = self.item_to_create(ui) else {
+            let Some(form) = self.master_to_create(ui) else {
                 return false;
             };
-            self.create = Some(Box::new(CreateOnTop::item(&name)));
+            self.create = Some(Box::new(form));
         }
         let Some(form) = self.create.as_mut() else {
             return false;
@@ -1416,24 +1425,69 @@ impl StockNoteScreen {
                     row.item = Some(id);
                     row.item_text = name;
                 }
-                if let Some(books) = ctx.books.as_ref() {
-                    self.submit(&books.masters, self.focus);
+                self.go_on(ctx);
+            }
+            OnTop::Ledger(id, name) => {
+                if self.focus == NoteField::Party {
+                    self.draft.party = Some(id);
+                    self.draft.party_text = name;
                 }
+                self.go_on(ctx);
+            }
+            OnTop::Godown(id, name) => {
+                if let NoteField::Godown(i) = self.focus
+                    && let Some(row) = self.draft.rows.get_mut(i)
+                {
+                    row.godown = Some(id);
+                    row.godown_text = name;
+                } else if let NoteField::SpreadGodown(i, k) = self.focus
+                    && let Some(a) = self.draft.rows.get_mut(i).and_then(|r| r.more.get_mut(k))
+                {
+                    a.godown = Some(id);
+                    a.godown_text = name;
+                }
+                self.go_on(ctx);
             }
             OnTop::Closed(Some(why)) => self.notice = Some(NoteNotice::Error(why)),
-            OnTop::Open | OnTop::Ledger(..) | OnTop::Closed(None) => {}
+            OnTop::Open | OnTop::Closed(None) => {}
         }
         true
     }
 
-    /// The name typed on the item field Alt+C was pressed on.
-    fn item_to_create(&self, ui: &Ui) -> Option<String> {
-        let NoteField::Item(i) = self.focus else {
-            return None;
-        };
-        let row = self.draft.rows.get(i).filter(|r| r.item.is_none())?;
+    /// Enter in the field that has its new master: on to the next one.
+    fn go_on(&mut self, ctx: &AppCtx) {
+        if let Some(books) = ctx.books.as_ref() {
+            self.submit(&books.masters, self.focus);
+        }
+    }
+
+    /// The form of the master the field with the keyboard takes, once Alt+C is pressed on it while
+    /// it holds none; the text typed there is the name.
+    fn master_to_create(&self, ui: &Ui) -> Option<CreateOnTop> {
+        let row = |i: usize| self.draft.rows.get(i);
+        let form = if self.focus == NoteField::Party {
+            self.draft
+                .party
+                .is_none()
+                .then(|| CreateOnTop::ledger(self.draft.party_text.trim()))
+        } else if let NoteField::Item(i) = self.focus {
+            row(i)
+                .filter(|r| r.item.is_none())
+                .map(|r| CreateOnTop::item(r.item_text.trim()))
+        } else if let NoteField::Godown(i) = self.focus {
+            row(i)
+                .filter(|r| r.godown.is_none())
+                .map(|r| CreateOnTop::godown(r.godown_text.trim()))
+        } else if let NoteField::SpreadGodown(i, k) = self.focus {
+            row(i)
+                .and_then(|r| r.more.get(k))
+                .filter(|a| a.godown.is_none())
+                .map(|a| CreateOnTop::godown(a.godown_text.trim()))
+        } else {
+            None
+        }?;
         let pressed = !self.confirm_discard
             && ui.input_mut(|i| self.keymap.consume_action(i, Action::CreateMaster));
-        pressed.then(|| row.item_text.trim().to_owned())
+        pressed.then_some(form)
     }
 }

@@ -169,13 +169,13 @@ fn a_gst_voucher_with_no_gstin_is_not_saved_from_a_screen_and_a_saved_one_keeps_
     }
     let id = match wait(submit::send_voucher(&worker, Vec::new(), v)) {
         CommandReply::Booked(result) => result.posted.unwrap().id,
-        reply @ (CommandReply::Unsupported(_) | CommandReply::Failed(_)) => panic!("{reply:?}"),
+        reply @ (CommandReply::Unsupported(..) | CommandReply::Failed(_)) => panic!("{reply:?}"),
     };
 
     let mut ticket = submit::fetch_books(&worker);
     let books = loop {
         match submit::settle_books(&mut ticket) {
-            Some(submit::BooksReply::Loaded(books)) => break books,
+            Some(submit::BooksReply::Loaded(books, _)) => break books,
             Some(reply @ (submit::BooksReply::Unsupported(_) | submit::BooksReply::Failed(_))) => {
                 panic!("{reply:?}")
             }

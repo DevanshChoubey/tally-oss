@@ -8,7 +8,7 @@ use ledgerly_core::{
 use ledgerly_model::{Books, StockItem, ValuationMethod};
 use ledgerly_stock::{ProvisionalReason, StockValuation, ValuationStatus};
 
-use super::{ItemFlow, Table, overflow};
+use super::{Flow, ItemFlow, Table, overflow};
 use crate::stock_reason::negative_stock_reason;
 use crate::{Cell, ReportError};
 
@@ -146,10 +146,10 @@ pub(super) fn opening_value(
         return Ok(Val::Final(Paise::ZERO));
     }
     match item.valuation {
-        ValuationMethod::AverageCost | ValuationMethod::Fifo => {
-            Ok(Val::Final(opening_stock_value(item)?))
-        }
-        ValuationMethod::LastPurchaseCost | ValuationMethod::StandardCost => Ok(missing(
+        ValuationMethod::AverageCost
+        | ValuationMethod::Fifo
+        | ValuationMethod::LastPurchaseCost => Ok(Val::Final(opening_stock_value(item)?)),
+        ValuationMethod::StandardCost => Ok(missing(
             item,
             "opening",
             "this valuation method does not value opening stock at its entered rate; supply the valuation dated the day before the period starts",
@@ -186,9 +186,8 @@ pub(super) fn addend(v: &Val) -> Result<(Paise, Option<&str>), &Unsupported> {
 pub(super) fn outwards_value(
     item: &StockItem,
     opening: &Val,
-    in_value: Paise,
+    sum: &Flow,
     closing: &Val,
-    qty_close: Decimal,
     transfer: bool,
 ) -> Result<Val, ReportError> {
     let what = format!("stock summary: outwards value of {}", item.name);
@@ -201,10 +200,10 @@ pub(super) fn outwards_value(
             ));
         }
     }
-    if qty_close < Decimal::ZERO {
+    if sum.closing()? < Decimal::ZERO && item.valuation == ValuationMethod::Fifo {
         return Ok(Val::unsupported(
             what,
-            "closing quantity is negative; consumption cannot be valued",
+            "closing quantity is negative, and first in, first out has no cost for goods sold before they came in, so consumption cannot be valued",
         ));
     }
     if transfer {
@@ -231,14 +230,18 @@ pub(super) fn outwards_value(
             ));
         }
     };
-    let value = open.checked_add(in_value)?.checked_sub(close)?;
-    if value.is_negative() {
+    let value = open.checked_add(sum.in_value)?.checked_sub(close)?;
+    // More came back from customers than went out: the cost of the outwards is below zero too.
+    let net_return = sum.outwards < Decimal::ZERO;
+    let reasons: Vec<&str> = [open_reason, close_reason].into_iter().flatten().collect();
+    // A provisional opening below zero is put right by the purchases that cover it, which can
+    // bring the cost of the period below zero.
+    if value.is_negative() && !net_return && reasons.is_empty() {
         return Ok(Val::unsupported(
             what,
             "opening value + inwards value is less than the closing value; the valuations are inconsistent with the movements",
         ));
     }
-    let reasons: Vec<&str> = [open_reason, close_reason].into_iter().flatten().collect();
     Ok(if reasons.is_empty() {
         Val::Final(value)
     } else {

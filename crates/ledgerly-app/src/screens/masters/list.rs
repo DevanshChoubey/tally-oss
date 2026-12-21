@@ -322,6 +322,7 @@ pub(crate) fn snapshot_name(s: &MasterSnapshot) -> &str {
         MasterSnapshot::Currency(c) => &c.formal_name,
         MasterSnapshot::LedgerCurrency(_)
         | MasterSnapshot::OpeningBills(_)
-        | MasterSnapshot::VoucherClasses(_) => "",
+        | MasterSnapshot::VoucherClasses(_)
+        | MasterSnapshot::CreditTerms(_) => "",
     }
 }

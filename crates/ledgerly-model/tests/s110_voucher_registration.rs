@@ -43,6 +43,7 @@ fn company(gstins: &[&str]) -> Company {
                 state: gstin(g).state().unwrap(),
                 effective_from: date!(2026 - 04 - 01),
                 composition: false,
+                type_changes: Vec::new(),
             })
             .collect(),
         fy_start: date!(2026 - 04 - 01),

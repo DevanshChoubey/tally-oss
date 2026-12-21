@@ -19,9 +19,9 @@
 //!   So a debit note on a B2CS invoice adds to the Table 7 row of its place and rate.
 //!
 //! A debit note is placed like the credit note of the same invoice, with the Note Type Debit and
-//! added where a credit note is taken off. Table 12 is not worked for it: no source read says
-//! whether a debit note adds to the HSN rows, so the voucher is named as `NeedsCorrection` and
-//! Table 12 is short by it. Held back, each with a reason that names the note:
+//! added where a credit note is taken off, in Table 12 too (round s110; the sources are at
+//! `gstr1.hsn_credit_notes` in the rule pack). A price rise has no quantity, so it adds value and
+//! tax alone. Held back, each with a reason that names the note:
 //!
 //! * a note with an e-commerce operator on it or on its invoice;
 //! * a note with an exempt, nil-rated or non-GST line, or one on a deemed export, a supply to an
@@ -36,12 +36,50 @@ use ledgerly_core::{Decimal, StateCode};
 use ledgerly_gst_formats::gstr1::{
     B2bInvoiceType, CdnrNote, CdnurNote, CdnurType, ItemTax, LineItem, NoteKind, RecipientId,
 };
-use ledgerly_model::Voucher;
+use ledgerly_model::{Books, Voucher};
 
 use super::{
-    Ctx, Group, Inv, LineClass, Part, Placement, Recipient, Step, Stop, is_inter, judge_outward,
-    needs, original_invoice, rate_groups, stored_gst_mismatch,
+    Ctx, Group, Inv, LineClass, Part, Placement, Recipient, Step, Stop, document_number, hsn_parts,
+    is_inter, judge_numbered, judge_outward, needs, original_invoice, rate_groups, status_gate,
+    stored_gst_mismatch,
 };
+use crate::GstError;
+use crate::pack::RulePack;
+
+/// The invoice that `note`, a debit note raised on a customer, raises, when GSTR-1 places the note;
+/// else GSTR-1's reason for leaving it out, which names the note. It is the return's own
+/// judgement of the note (every check of this module), so another document made from the note,
+/// such as its e-invoice, is made only for a note the return holds.
+///
+/// `note` may be a draft: with no number the number is not checked, and with no GST block and no
+/// ledger line there is no posted tax to compare. What the return checks across documents (a
+/// number used twice) is not looked at.
+///
+/// # Errors
+/// [`GstError`] as for [`super::build_gstr1`].
+pub fn customer_debit_invoice<'a>(
+    books: &'a Books,
+    note: &Voucher,
+    pack: &RulePack,
+) -> Result<Result<&'a Voucher, String>, GstError> {
+    if !note.rare.customer_debit_note {
+        return Ok(Err(
+            "the voucher is not a debit note raised on a customer's invoice".to_owned(),
+        ));
+    }
+    let number = match status_gate(note).and_then(|()| match note.number {
+        Some(_) => document_number(note),
+        None => Ok(String::new()),
+    }) {
+        Ok(number) => number,
+        Err(s) => return Ok(Err(s.reason)),
+    };
+    let unposted = note.gst.is_none() && note.ledger_lines.is_empty();
+    if let Err(s) = judge_numbered(books, note, true, pack, number, unposted)? {
+        return Ok(Err(s.reason));
+    }
+    Ok(original_invoice(books, note).map_err(|s| s.reason))
+}
 
 /// The word a message uses for the note: a debit note raised on a customer, or a credit note.
 pub(super) fn note_word(v: &Voucher) -> &'static str {
@@ -57,14 +95,6 @@ fn label(v: &Voucher) -> String {
     v.number
         .as_deref()
         .map_or_else(|| "a debit note".to_owned(), |n| format!("debit note {n}"))
-}
-
-/// Why Table 12 cannot take a debit note.
-fn table_12_gap(v: &Voucher) -> String {
-    format!(
-        "unsupported: {}: Table 12 for a debit note on a customer's invoice: no source read says whether it adds to the HSN rows; adjust Table 12 for it in the portal by hand",
-        label(v)
-    )
 }
 
 /// What the note's invoice was reported as.
@@ -221,7 +251,9 @@ pub(super) fn build(
         Ok(g) => g,
         Err(s) => return Ok(Err(s)),
     };
-    if let Some(reason) = stored_gst_mismatch(c)? {
+    if !c.unposted
+        && let Some(reason) = stored_gst_mismatch(c)?
+    {
         return Ok(Err(super::stop(super::Bucket::Mismatch, reason)));
     }
     let Some(pos) = c.v.place_of_supply else {
@@ -251,12 +283,13 @@ pub(super) fn build(
         inv_type: B2bInvoiceType::Regular,
         items,
     };
+    let (hsn, hsn_gap) = hsn_parts(c, true)?;
     let placement = place(c, recipient, &basis, inv, &groups);
     Ok(placement.map(|placement| Part {
         placement,
         nil: Vec::new(),
-        hsn: Vec::new(),
-        hsn_gap: Some(table_12_gap(c.v)),
+        hsn,
+        hsn_gap,
         registered: recipient.registered(),
         eco: None,
     }))

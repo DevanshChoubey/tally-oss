@@ -33,8 +33,57 @@ pub(crate) enum StockCmd {
     /// Pre-close a row of the order outstandings: keep a Pre-Close Quantity and its reason on the
     /// order's line, closed on a date (round s27).
     Preclose(PrecloseArgs),
+    /// What a voucher that would take stock below zero does: print it, or set it with --set.
+    Policy(PolicyArgs),
     /// Post a delivery note, receipt note, rejection in or rejection out (round s27).
     Note(crate::stock_note::NoteArgs),
+}
+
+/// Arguments of `stock policy`.
+#[derive(Debug, Args)]
+pub(crate) struct PolicyArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The new choice.
+    #[arg(long, value_enum)]
+    set: Option<PolicyFlag>,
+}
+
+/// What a voucher that would take stock below zero does.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum PolicyFlag {
+    /// A screen asks once and the voucher may be saved; this command saves it and warns.
+    Ask,
+    /// The voucher is not saved. An import still brings it in and names it.
+    Refuse,
+    /// The voucher is saved and nothing is said.
+    Allow,
+}
+
+/// Runs `stock policy`.
+fn policy(a: &PolicyArgs) -> anyhow::Result<ExitCode> {
+    use ledgerly_model::NegativeStockPolicy::{Allow, Block, Warn};
+    let mut api = if a.set.is_some() {
+        crate::open_company_for_changes(&a.file)?
+    } else {
+        open_company(&a.file)?
+    };
+    if let Some(set) = a.set {
+        api.set_stock_policy(match set {
+            PolicyFlag::Ask => Warn,
+            PolicyFlag::Refuse => Block,
+            PolicyFlag::Allow => Allow,
+        })?;
+    }
+    println!(
+        "{}",
+        match api.stock_policy()? {
+            Warn => "ask",
+            Block => "refuse",
+            Allow => "allow",
+        }
+    );
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Arguments of `stock preclose`.
@@ -150,6 +199,7 @@ pub(crate) fn run(cmd: &StockCmd) -> anyhow::Result<ExitCode> {
         StockCmd::Price(a) => price(a),
         StockCmd::Bom(a) => bom(a),
         StockCmd::Preclose(a) => preclose(a),
+        StockCmd::Policy(a) => policy(a),
         StockCmd::Note(a) => crate::stock_note::run(a),
     }
 }

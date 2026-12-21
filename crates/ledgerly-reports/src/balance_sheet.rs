@@ -42,8 +42,8 @@
 //! Any other ledger without a group is corrupt input and an error.
 //!
 //! Opening balances may be unbalanced (spec invariant 4). The difference is an explicit
-//! [`RowKind::Difference`] row on the short side, so both totals agree. Opening stock is not
-//! absorbed there. The one form of opening stock this report takes is the opening balance of a
+//! [`RowKind::Difference`] row on the short side, so both totals agree. Opening stock entered by
+//! hand is the opening balance of a
 //! ledger under Stock-in-Hand (the accounting product's way of entering stock by hand: create a
 //! Stock-in-Hand ledger and enter the opening stock amount as its opening balance, TallyPrime
 //! help "Stock Items - FAQ", <https://help.tallysolutions.com/stock-items-faq/>, read
@@ -54,8 +54,12 @@
 //! profit = - (net debit of every income and expense ledger) + closing stock - opening stock
 //! ```
 //!
-//! Books with item opening stock (an item with an opening quantity and rate) stay `Unsupported`:
-//! the item's value would be both an opening stock and part of the injected closing valuation.
+//! The opening stock of the stock items (an item's opening quantity and rate, round s110) is on no
+//! ledger. It is deducted from the profit in the same way, at the value the profit and loss takes
+//! as its opening stock, and counts among the opening balances on the asset side, so the
+//! difference in opening balances is what the ledgers and the items together leave (the
+//! `opening_stock` module has the working). Opening stock on both a Stock-in-Hand ledger and an
+//! item is one stock entered twice and is `Unsupported`.
 //! Postings that do not balance among themselves are corrupt input and an error, never absorbed.
 //!
 //! Bills and ledgers in a foreign currency (round s26) are shown at their value at the Standard
@@ -70,11 +74,12 @@
 //! # What is not computed (returns `Unsupported`)
 //!
 //! * comparative or monthly columns, filters and `exceptions_only`;
-//! * a named scenario over memorandum or reversing-journal postings;
+//! * a scenario naming statuses over memorandum or reversing-journal postings, and any scenario
+//!   adding a voucher that moves stock (the closing stock given is the actual stock);
 //! * a primary group with no nature that holds a non-zero balance;
 //! * closing stock being `Unsupported`;
-//! * books with item opening stock (an item with a non-zero opening quantity and rate), a stock
-//!   movement dated before `books_begin`, or a ledger under the Stock-in-Hand group that is
+//! * an item whose opening stock its method cannot value, opening stock on both an item and a
+//!   Stock-in-Hand ledger, a stock movement dated before `books_begin`, or a ledger under the Stock-in-Hand group that is
 //!   posted to or has a credit opening balance: the profit would be overstated, or the stock
 //!   counted twice, with no visible sign because the opening difference row absorbs the gap.
 //!
@@ -95,13 +100,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, GroupId, LedgerId, Outcome, Paise, SignedAmount, VoucherTypeId};
-use ledgerly_model::{
-    BaseVoucherKind, Books, Group, Ledger, Nature, Posting, ReservedGroup, ReservedLedger,
-    Scenario, VoucherStatus, VoucherType,
-};
+use ledgerly_core::{Date, GroupId, LedgerId, Outcome, Paise, SignedAmount};
+use ledgerly_model::{Books, Group, Ledger, Nature, ReservedGroup, ReservedLedger};
 use ledgerly_stock::{ProvisionalReason, StockValuation, ValuationStatus};
 
+use crate::scenario::{self, Inclusion};
 use crate::stock_reason::negative_stock_reason;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter,
@@ -283,6 +286,9 @@ fn sheet(
         return Ok(unsupported);
     }
     let held = supported!(stock_in_hand_opening(books)?);
+    // On no ledger, so it joins the opening balances here (`opening_stock`).
+    let items = supported!(crate::opening_stock::items(books)?);
+    let opening_net = opening_net.checked_add(items)?;
     // The opening stock is deducted from the profit, so the ledgers that hold it are not also an
     // asset: the closing stock row stands for the stock on hand.
     let mut walked = balances;
@@ -303,7 +309,7 @@ fn sheet(
         Figures {
             opening_net,
             stock: &stock,
-            opening_stock: held,
+            opening_stock: held.checked_add(items)?,
             forex_dr: forex,
         },
         keep,
@@ -384,27 +390,10 @@ pub(crate) fn under_stock_in_hand(books: &Books, group: Option<GroupId>) -> bool
 
 /// Books whose stock cannot be folded into the profit correctly.
 ///
-/// The profit row is `-(income and expense net) + closing stock - opening stock`. Item opening
-/// stock, or stock moved before the books begin, would need an opening stock the engine does not
-/// get for them (the item's value would also sit inside the closing valuation); the opening
-/// difference row would hide the error, so the report says `Unsupported` instead. The opening
-/// balance of a Stock-in-Hand ledger is the supported opening stock ([`stock_in_hand_opening`]).
+/// The profit row is `-(income and expense net) + closing stock - opening stock`. Stock moved
+/// before the books begin is in the closing valuation and in no opening stock; the opening
+/// difference row would hide the error, so the report says `Unsupported` instead.
 fn unsupported_stock_books<T>(books: &Books) -> Option<Outcome<T>> {
-    for item in books.masters.stock_items.values() {
-        let valued = item
-            .opening
-            .iter()
-            .any(|o| !o.qty.0.is_zero() && !o.rate.0.is_zero());
-        if valued {
-            return Some(Outcome::unsupported(
-                "balance sheet: opening stock",
-                format!(
-                    "item '{}' has opening stock; the profit row would be overstated by its value",
-                    item.name
-                ),
-            ));
-        }
-    }
     if let Some(m) = books
         .stock_moves
         .iter()
@@ -429,7 +418,11 @@ fn unsupported_stock_books<T>(books: &Books) -> Option<Outcome<T>> {
 /// Items - FAQ", <https://help.tallysolutions.com/stock-items-faq/>, and "Accounting - FAQ",
 /// <https://help.tallysolutions.com/tally-prime/accounting-and-inventory/accounting-faq/>, both
 /// read 2026-11-25). So a posting to such a ledger, or a credit opening balance, is
-/// `Unsupported`: it is not stock on hand when the books began.
+/// `Unsupported`: it is not stock on hand when the books began. So is an opening balance beside
+/// stock items with opening stock of their own: a company that values its items has no use for the
+/// ledger's figure (Stock Valuation FAQ, <https://help.tallysolutions.com/stock-valuation-faq/>,
+/// read 2026-12-21: such a ledger "should have impact on the financial reports" only with
+/// Integrate Accounts and Inventory off), and adding both would count the stock twice.
 pub(crate) fn stock_in_hand_opening(books: &Books) -> Result<Outcome<Paise>, ReportError> {
     let mut total = Paise::ZERO;
     for ledger in books.masters.ledgers.values() {
@@ -452,6 +445,17 @@ pub(crate) fn stock_in_hand_opening(books: &Books) -> Result<Outcome<Paise>, Rep
                 format!(
                     "ledger '{}' under Stock-in-Hand has a credit opening balance; stock on hand cannot be a credit",
                     ledger.name
+                ),
+            ));
+        }
+        if !opening.is_zero()
+            && let Some(item) = crate::opening_stock::first_valued(books)
+        {
+            return Ok(Outcome::unsupported(
+                "opening stock entered twice",
+                format!(
+                    "ledger '{}' under Stock-in-Hand has an opening balance and stock item '{}' has opening stock, so the opening stock would be counted twice; remove the ledger's opening balance, or the items' opening stock",
+                    ledger.name, item.name
                 ),
             ));
         }
@@ -513,68 +517,6 @@ fn stock_total(
     Ok(Outcome::Value(StockTotal { value, provisional }))
 }
 
-/// What a posting contributes under the scenario.
-enum Inclusion {
-    Include,
-    Exclude,
-    Unsupported,
-}
-
-fn inclusion(posting: &Posting, voucher_type: &VoucherType, scenario: &Scenario) -> Inclusion {
-    // Spec invariant 3: memorandum and reversing vouchers never touch base balances; only a named
-    // scenario could include them, and no rule says how, so a named scenario is unsupported.
-    match voucher_type.base {
-        BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal => {
-            return match scenario {
-                Scenario::Actual => Inclusion::Exclude,
-                Scenario::Including(statuses) if statuses.is_empty() => Inclusion::Exclude,
-                Scenario::Including(_) => Inclusion::Unsupported,
-            };
-        }
-        BaseVoucherKind::Contra
-        | BaseVoucherKind::Payment
-        | BaseVoucherKind::Receipt
-        | BaseVoucherKind::Journal
-        | BaseVoucherKind::Sales
-        | BaseVoucherKind::Purchase
-        | BaseVoucherKind::CreditNote
-        | BaseVoucherKind::DebitNote
-        | BaseVoucherKind::ReceiptNote
-        | BaseVoucherKind::DeliveryNote
-        | BaseVoucherKind::RejectionIn
-        | BaseVoucherKind::RejectionOut
-        | BaseVoucherKind::StockJournal
-        | BaseVoucherKind::PhysicalStock
-        | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => {}
-    }
-    let included = match posting.status {
-        // Post-dated vouchers enter the books on their date; the caller has already cut at as_of.
-        VoucherStatus::Regular | VoucherStatus::PostDated => true,
-        // A cancelled voucher keeps its number but has no amounts.
-        VoucherStatus::Cancelled => false,
-        VoucherStatus::Optional => match scenario {
-            Scenario::Actual => false,
-            Scenario::Including(statuses) => statuses.contains(&VoucherStatus::Optional),
-        },
-    };
-    if included {
-        Inclusion::Include
-    } else {
-        Inclusion::Exclude
-    }
-}
-
-fn voucher_type_of(books: &Books, id: VoucherTypeId) -> Result<&VoucherType, ReportError> {
-    books
-        .masters
-        .voucher_types
-        .get(&id)
-        .ok_or_else(|| ReportError::NotFound {
-            what: format!("voucher type {}", id.0),
-        })
-}
-
 /// Debit-positive value of a side-tagged amount, rejecting negative stored amounts.
 fn signed_amount(amount: SignedAmount, field: &str) -> Result<Paise, ReportError> {
     if amount.amount.is_negative() {
@@ -591,19 +533,25 @@ fn movement_by_ledger(
     books: &Books,
     params: &ReportParams,
 ) -> Result<Outcome<BTreeMap<LedgerId, Paise>>, ReportError> {
+    scenario::check(books, &params.scenario)?;
+    supported!(scenario::unvalued_stock(
+        books,
+        &params.scenario,
+        params.as_of,
+        "balance sheet"
+    )?);
     let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     let mut net = Paise::ZERO;
     for posting in &books.postings {
         if posting.date > params.as_of {
             continue;
         }
-        let voucher_type = voucher_type_of(books, posting.type_id)?;
-        match inclusion(posting, voucher_type, &params.scenario) {
+        match scenario::posting(books, posting, &params.scenario, params.as_of)? {
             Inclusion::Exclude => continue,
-            Inclusion::Unsupported => {
+            Inclusion::Unsupported(reason) => {
                 return Ok(Outcome::unsupported(
                     "balance sheet: memorandum or reversing journal vouchers in a named scenario",
-                    "no rule defines whether a named scenario includes them; use the actual scenario",
+                    reason,
                 ));
             }
             Inclusion::Include => {}
@@ -1028,8 +976,10 @@ fn walk_primaries(
 /// The figures [`build_report`] adds beside the group tree.
 #[derive(Clone, Copy)]
 struct Figures<'a> {
+    /// The net of the ledgers' opening balances and the items' opening stock.
     opening_net: Paise,
     stock: &'a StockTotal,
+    /// Opening stock, on ledgers and on items.
     opening_stock: Paise,
     forex_dr: Paise,
 }
@@ -1076,7 +1026,7 @@ fn build_report(
             ],
             rows,
             totals,
-            notes: report_notes(&params.scenario, params.as_of, provisional),
+            notes: report_notes(books, params, provisional),
         },
         shown,
     )))
@@ -1097,7 +1047,7 @@ fn add_figure_rows(
     } = figures;
     let provisional = stock.provisional.as_deref();
     // Cumulative profit as a debit-positive figure: income and expense net, less closing stock,
-    // plus the opening stock held on Stock-in-Hand ledgers.
+    // plus the opening stock held on Stock-in-Hand ledgers and on stock items.
     let profit_dr = st
         .profit_net
         .checked_sub(stock.value)?
@@ -1159,17 +1109,12 @@ fn add_figure_rows(
     Ok(())
 }
 
-fn report_notes(scenario: &Scenario, as_of: Date, provisional: Option<&str>) -> Vec<String> {
-    let scenario_note = match scenario {
-        Scenario::Actual => format!("Scenario: Actual. Balances as of {as_of}."),
-        Scenario::Including(statuses) => {
-            let names: Vec<&str> = statuses.iter().map(|s| status_name(*s)).collect();
-            format!(
-                "Scenario: Actual plus {}. Balances as of {as_of}.",
-                names.join(", ")
-            )
-        }
-    };
+fn report_notes(books: &Books, params: &ReportParams, provisional: Option<&str>) -> Vec<String> {
+    let scenario_note = format!(
+        "{} Balances as of {}.",
+        scenario::words(books, &params.scenario),
+        params.as_of
+    );
     let mut notes = vec![
         scenario_note,
         "Profit and Loss A/c is the profit from the beginning of the books to the as-of date, \
@@ -1183,13 +1128,4 @@ fn report_notes(scenario: &Scenario, as_of: Date, provisional: Option<&str>) -> 
         ));
     }
     notes
-}
-
-fn status_name(status: VoucherStatus) -> &'static str {
-    match status {
-        VoucherStatus::Regular => "Regular",
-        VoucherStatus::Optional => "Optional",
-        VoucherStatus::PostDated => "PostDated",
-        VoucherStatus::Cancelled => "Cancelled",
-    }
 }

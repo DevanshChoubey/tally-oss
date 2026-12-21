@@ -82,6 +82,8 @@ use ledgerly_model::{
 
 use crate::GstError;
 use crate::pack::RuleSet;
+use crate::stray_outward::is_money_ledger;
+use crate::voucher_label::{registration_not_set, voucher_label};
 
 /// The `Voucher::extra` key that carries the supplier's s.16(3) choice or a deemed-export
 /// declaration. Values: `with_payment`, `under_lut`, `deemed_export`.
@@ -420,8 +422,8 @@ fn line_facts(
                 return unsupported(
                     "classification of a ledger line without a GST classification",
                     format!(
-                        "ledger {} has no GST details; set its taxability or pick the sales or purchase ledger",
-                        l.ledger.0
+                        "ledger `{}` has no GST details; set its taxability or pick the sales or purchase ledger",
+                        ledger.name
                     ),
                 );
             };
@@ -497,10 +499,18 @@ fn recipient_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Recipient>, Gs
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
     // A party ledger without details is not known to be domestic: it could be an overseas or SEZ
     // recipient, which changes the kind of every line. It is not defaulted to a domestic recipient.
+    // Cash or a bank as the party is no person at all: a cash sale (round s110).
     let Some(details) = &party.party else {
+        if is_money_ledger(masters, party) {
+            return Ok(Outcome::Value(Recipient::OtherDomestic));
+        }
         return unsupported(
             "classification of a supply to a ledger without party details",
-            "the customer's registration is not on the party ledger, so the supply cannot be told apart as domestic, zero-rated or a deemed export; add the registration to the ledger",
+            format!(
+                "{}: {}",
+                voucher_label(v),
+                registration_not_set(&party.name)
+            ),
         );
     };
     match details.registration {

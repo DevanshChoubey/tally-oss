@@ -11,17 +11,19 @@ use crate::error::ApiError;
 use crate::facade::Api;
 
 /// A stock crate refusal as the engine's, naming its field once: an `Invalid` keeps its own
-/// field and reason, and any other error is the reason under `field`.
+/// field and reason, and any other error is the reason under `field`. So is one whose field is an
+/// inner name of the program.
 pub(crate) fn stock_invalid(
     field: &str,
     e: ledgerly_stock::StockError,
 ) -> ledgerly_engine::EngineError {
     use ledgerly_stock::StockError;
     match e {
-        StockError::Invalid { field, reason } => {
+        StockError::Invalid { field, reason } if !ledgerly_stock::is_inner_field(&field) => {
             ledgerly_engine::EngineError::Invalid { field, reason }
         }
-        e @ (StockError::Money(_)
+        e @ (StockError::Invalid { .. }
+        | StockError::Money(_)
         | StockError::Unit { .. }
         | StockError::NoStandardCost { .. }
         | StockError::NegativeStockBlocked { .. }) => ledgerly_engine::EngineError::Invalid {

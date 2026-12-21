@@ -29,7 +29,7 @@
 //! * s.16(5) (inserted by s.118 of the Finance (No. 2) Act 2024): "notwithstanding" (4), for
 //!   documents of 2017-18 to 2020-21, credit in any return filed up to 30 November 2021.
 //! * s.16(6) (same insertion), the extended limit after a revoked cancellation of registration,
-//!   is not decided here: a registration's history is not an input.
+//!   is in [`crate::revoked_cancellation`], over the limit worked out here.
 //! * s.16(2) second proviso (as substituted w.e.f. 1.10.2023, Notification 28/2023-CT) and Rule
 //!   37(1) (substituted w.e.f. 01.10.2022 by Notification 19/2022-CT; "whether wholly or partly",
 //!   "or reverse" and "proportionate to the amount not paid" inserted w.e.f. the same day by
@@ -84,7 +84,8 @@
 //! * **Rule 42(1)(i) second proviso** (no turnover: E/F of the last tax period with turnover,
 //!   read 2026-12-08) is worked out only when that period's E and F are given
 //!   ([`CommonCreditInputs::last_period_turnover`]). The real-estate formulas of Rules 42(3)-(6)
-//!   and 43(2)-(5), and Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
+//!   and 43(2)-(5) are in [`crate::real_estate_credit`]. Rule 43's Te (Tr is undefined in the
+//!   text read) is `Unsupported`.
 //! * **Re-availing** under Rule 37(2) ([`rule37_reavail`]): the rule gives the entitlement but no
 //!   return or period for taking it and no word on part payments; see the Rule 37(2) item above.
 //! * **Interest** under Rule 42(2)(a): the rate is a notified one and the rule gives no day
@@ -97,6 +98,7 @@
 
 use crate::GstError;
 use crate::gstr3b::Gstr3bTaxAmounts;
+use crate::voucher_label::voucher_label;
 use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, Period};
 use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, Voucher, VoucherStatus};
 use time::macros::date;
@@ -243,12 +245,15 @@ const SECTION_34_2_NOVEMBER_FROM: Date = date!(2022 - 10 - 01);
 
 /// The last day on which a credit note dated `note_date` may be declared so that it reduces the
 /// supplier's tax, for a supply made on `supply_date` (CGST Act s.34(2)): the thirtieth day of
-/// November following the end of the financial year of the supply. The alternative, the day the
-/// annual return was furnished "whichever is earlier", is not held by the books; a return
-/// furnished before that November would make the day earlier. The note's own date is taken as
-/// the day of declaration (the return of the month of issue carries it). `Unsupported` for a
+/// November following the end of the financial year of the supply, or `annual_return`, the day the
+/// annual return of that year was furnished, "whichever is earlier" (round s110). Whether the note is declared by
+/// then is [`crate::return_facts::credit_note_timing`]. `Unsupported` for a
 /// note dated before 1 October 2022, whose text said "September" and which is not decided.
-pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Date> {
+pub fn credit_note_time_limit(
+    supply_date: Date,
+    note_date: Date,
+    annual_return: Option<Date>,
+) -> Outcome<Date> {
     let what = || {
         format!(
             "the CGST Act s.34(2) time limit of a credit note of {note_date} on a supply of {supply_date}"
@@ -265,7 +270,10 @@ pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Dat
         .and_then(|fy| fy.start.year().checked_add(1))
         .and_then(|y| Date::from_calendar_date(y, Month::November, 30).ok());
     match limit {
-        Some(day) => Outcome::Value(day),
+        Some(day) => Outcome::Value(match annual_return {
+            Some(furnished) if furnished < day => furnished,
+            Some(_) | None => day,
+        }),
         None => Outcome::unsupported(what(), "the date is outside the supported calendar"),
     }
 }
@@ -387,6 +395,18 @@ pub fn rule42_common_credit(i: &CommonCreditInputs) -> Result<Outcome<CommonCred
         "T1 + T2 + T3 are parts of T and cannot exceed it",
     )?;
     let c2 = sub(c1, i.taxable_only, "T4 is part of C1 and cannot exceed it")?;
+    // Nothing common to share: D1 and D2 are parts of C2, so they are nil whatever E/F is, and a
+    // period without turnover needs no E/F.
+    if c2 == Gstr3bTaxAmounts::default() {
+        return Ok(Outcome::Value(CommonCredit {
+            c1,
+            c2,
+            d1: c2,
+            d2: c2,
+            c3: c2,
+            reversal: c2,
+        }));
+    }
     // Rule 42(1)(i) second proviso: with no turnover in the period, E/F is "of the last tax
     // period for which the details of such turnover are available, previous to the month".
     let (e, f) = if i.total_turnover.is_zero() {
@@ -643,7 +663,7 @@ pub fn rule42_annual_recomputation(
         return Ok(Outcome::unsupported(
             what,
             "Rule 42(2) does not apply to services of para 5(b) of Schedule II; Rule 42(3) \
-             does, and its formula is not worked out",
+             does, project by project on carpet area, and is worked out on its own",
         ));
     }
     let final_credit = match rule42_common_credit(&i.year)? {
@@ -939,19 +959,19 @@ pub fn unpaid_invoice_from_bills<'a>(
             VoucherStatus::Regular | VoucherStatus::PostDated => {}
             VoucherStatus::Optional | VoucherStatus::Cancelled => continue,
         }
-        // A debit note raised on a customer is an outward document, not a return to a supplier.
-        if v.rare.customer_debit_note {
-            continue;
-        }
+        // A debit note raised on a customer is an outward document, not a return to a supplier, so
+        // its reference names a sale. Its bill references still count below: one that settles this
+        // bill leaves the amount paid unknown, as any voucher other than a payment does.
         if kind == BaseVoucherKind::DebitNote
+            && !v.rare.customer_debit_note
             && v.party == Some(supplier)
             && names_invoice(v, purchase)
         {
             return Ok(Outcome::unsupported(
                 BILLS_RULE,
                 format!(
-                    "voucher {} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
-                    v.id.0
+                    "{} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
+                    voucher_label(v)
                 ),
             ));
         }
@@ -1033,9 +1053,9 @@ fn settlement(
     let settles = match (r.kind, r.amount.side) {
         (BillRefKind::OnAccount, DrCr::Dr) => {
             return Err(format!(
-                "voucher {} debits the supplier on account, tied to no bill, so it may or may not \
+                "{} debits the supplier on account, tied to no bill, so it may or may not \
                  pay this invoice",
-                v.id.0
+                voucher_label(v)
             ));
         }
         (BillRefKind::OnAccount, DrCr::Cr) => return Ok(None),
@@ -1050,8 +1070,8 @@ fn settlement(
     };
     if !settles {
         return Err(format!(
-            "voucher {} adds to bill {bill}, so the invoice's value with tax is not the bill's",
-            v.id.0
+            "{} adds to bill {bill}, so the invoice's value with tax is not the bill's",
+            voucher_label(v)
         ));
     }
     match kind {
@@ -1073,9 +1093,9 @@ fn settlement(
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Err(format!(
-            "bill {bill} is settled by voucher {}, a {kind:?} voucher; whether that is payment \
+            "bill {bill} is settled by {}, a {kind:?} voucher; whether that is payment \
              under Rule 37 was not read",
-            v.id.0
+            voucher_label(v)
         )),
     }
 }

@@ -10,6 +10,7 @@ mod screen;
 
 pub mod i18n;
 pub mod keymap;
+pub mod language_pref;
 pub mod motion_pref;
 pub mod ocr_setup;
 pub mod open_company;
@@ -21,6 +22,7 @@ pub mod recent;
 pub mod release;
 pub mod screens;
 pub mod shell;
+pub mod start_check;
 pub mod theme;
 pub mod theme_pref;
 pub mod ui;

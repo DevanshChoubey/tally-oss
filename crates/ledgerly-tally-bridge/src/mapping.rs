@@ -38,6 +38,8 @@
 //!   `ISCANCELLED`, `ISOPTIONAL`, `ISPOSTDATED` and `ISINVOICE`
 //!   flags must each be present: a flag absent from the response is unknown, so the voucher is
 //!   [`MapError::Unsupported`] rather than read as regular or as a plain accounting voucher.
+//!   A debit note whose ledgers say it was raised on a customer is marked as one, and one that
+//!   may be is a warning (`crate::customer_note`).
 //!   Every element the mapping does not model is kept in `Voucher::extra` (rule A9).
 //!
 //! # Ids
@@ -67,6 +69,7 @@ use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, GroupId, LedgerId, MoneyError,
     Paise, SignedAmount, StockGroupId, StockItemId, TallyRef, UnitId, VoucherId, VoucherTypeId,
 };
+use ledgerly_model::cash_buyer::kept_gstin_note;
 use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::shared_rows::SharedMap;
@@ -77,6 +80,7 @@ use ledgerly_model::{
 };
 use ledgerly_store::{Event, StoreError};
 
+use crate::customer_note::{self, NoteSide};
 use crate::stock::{self, Fields};
 use ledgerly_tally_xml::masters::{ImportMasterKind, MasterRecord, RawElement, TallyMaster};
 use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
@@ -354,6 +358,10 @@ struct Reuse {
     voucher_types: BTreeMap<String, (VoucherTypeId, BaseVoucherKind)>,
     /// The highest id of each kind in the company, by counter name.
     highest: BTreeMap<&'static str, u64>,
+    /// The units that already have a GST unit code here.
+    coded_units: BTreeSet<UnitId>,
+    /// The ledgers that already have bank details here.
+    banked: BTreeSet<LedgerId>,
 }
 
 impl Reuse {
@@ -391,6 +399,8 @@ impl Reuse {
         let highest = |ids: &mut dyn Iterator<Item = u64>| ids.max().unwrap_or(0);
         Reuse {
             by_guid,
+            coded_units: coded_units(base),
+            banked: banked_ledgers(base),
             cost_categories: base
                 .cost_categories
                 .values()
@@ -401,12 +411,7 @@ impl Reuse {
                 .values()
                 .map(|c| (c.name.clone(), c.id))
                 .collect(),
-            voucher_types: base
-                .voucher_types
-                .values()
-                .filter(|t| t.tally.is_none())
-                .map(|t| (t.name.clone(), (t.id, t.base)))
-                .collect(),
+            voucher_types: default_types(base),
             highest: [
                 ("groups", highest(&mut base.groups.keys().map(|k| k.0))),
                 ("ledgers", highest(&mut base.ledgers.keys().map(|k| k.0))),
@@ -452,6 +457,24 @@ impl Reuse {
     fn guid(&self, kind: Kind, guid: &str) -> Option<u64> {
         self.by_guid.get(&(kind, guid.to_owned())).copied()
     }
+}
+
+/// The voucher types of `m` with no GUID (the defaults), by name, with their base kind.
+fn default_types(m: &Masters) -> BTreeMap<String, (VoucherTypeId, BaseVoucherKind)> {
+    let untagged = m.voucher_types.values().filter(|t| t.tally.is_none());
+    untagged.map(|t| (t.name.clone(), (t.id, t.base))).collect()
+}
+
+/// The ledgers of `m` that have bank details.
+fn banked_ledgers(m: &Masters) -> BTreeSet<LedgerId> {
+    let banked = m.ledgers.values().filter(|l| l.bank.is_some());
+    banked.map(|l| l.id).collect()
+}
+
+/// The units of `m` that have a GST unit code.
+fn coded_units(m: &Masters) -> BTreeSet<UnitId> {
+    let coded = m.units.values().filter(|u| u.uqc.is_some());
+    coded.map(|u| u.id).collect()
 }
 
 /// A counter that refuses to wrap.
@@ -536,6 +559,7 @@ impl State {
             ledgers: BTreeMap::new(),
             voucher_types: BTreeMap::new(),
             masters: Masters {
+                groups: seeds.iter().map(|g| (g.id, g.clone())).collect(),
                 godowns: godowns.iter().map(|g| (g.id, g.clone())).collect(),
                 ..Masters::default()
             },
@@ -687,6 +711,7 @@ impl State {
             let mut after = seed.clone();
             after.name.clone_from(&rec.name);
             after.tally = Some(rec.tally_ref.clone());
+            self.masters.groups.insert(after.id, after.clone());
             self.warn_dropped(&format!("group '{}'", rec.name), rec, &["RESERVEDNAME"]);
             self.events.push(Event::MasterAltered {
                 before: MasterSnapshot::Group(seed.clone()),
@@ -739,18 +764,20 @@ impl State {
         )?);
         self.groups.insert(rec.name.clone(), id);
         self.warn_dropped(&format!("group '{}'", rec.name), rec, &[]);
+        let group = Group {
+            ineligible_itc: None,
+            id,
+            name: rec.name.clone(),
+            aliases: Vec::new(),
+            parent: Some(parent),
+            reserved: None,
+            nature: None,
+            affects_gross_profit: false,
+            tally: Some(rec.tally_ref.clone()),
+        };
+        self.masters.groups.insert(id, group.clone());
         self.events
-            .push(Event::MasterCreated(MasterSnapshot::Group(Group {
-                ineligible_itc: None,
-                id,
-                name: rec.name.clone(),
-                aliases: Vec::new(),
-                parent: Some(parent),
-                reserved: None,
-                nature: None,
-                affects_gross_profit: false,
-                tally: Some(rec.tally_ref.clone()),
-            })));
+            .push(Event::MasterCreated(MasterSnapshot::Group(group)));
         Ok(())
     }
 
@@ -855,6 +882,11 @@ impl State {
             .chain(tax_read.notes)
         {
             self.warn(&object, note);
+        }
+        // A pull again keeps the bank details entered here.
+        if !self.reuse.banked.contains(&id) {
+            let note = crate::file_import::no_bank_details_note(&self.masters, group);
+            self.warn_all(&object, note.into_iter().collect());
         }
         let ledger = Ledger {
             ineligible_itc: None,
@@ -1056,6 +1088,13 @@ impl State {
             "units",
         )?);
         self.warn_all(&f.object(), built.dropped);
+        // A pull again keeps the code set here, so there is nothing to ask for.
+        if !self.reuse.coded_units.contains(&unit.id) {
+            self.warn_all(
+                &f.object(),
+                stock::no_unit_code_note(&unit).into_iter().collect(),
+            );
+        }
         self.masters.units.insert(unit.id, unit.clone());
         self.events
             .push(Event::MasterCreated(MasterSnapshot::Unit(unit)));
@@ -1335,9 +1374,7 @@ impl State {
             self.next_batch.0,
         )?;
         let supply = crate::supply::read_supply(&v.extra);
-        for note in &supply.notes {
-            self.warn(&label, note.clone());
-        }
+        self.warn_all(&label, supply.notes.clone());
         let mut extra = voucher_extra(v);
         supply.consume(&mut extra);
         self.register_guid(guid)?;
@@ -1374,9 +1411,23 @@ impl State {
             gst: None,
             tally: (crate::file_import::tally_ref(Some(guid), v.alter_id)).map(Box::new),
         };
-        self.vouchers.insert(id, voucher.clone());
-        self.events.push(Event::VoucherPosted(voucher));
+        self.post(&label, base, voucher);
         Ok(())
+    }
+
+    /// Posts a mapped voucher of `base`, a debit note marked as a customer's when its ledgers
+    /// say so.
+    fn post(&mut self, label: &str, base: BaseVoucherKind, mut voucher: Voucher) {
+        match customer_note::judge(&self.masters, base, &voucher) {
+            NoteSide::NotCustomer => {}
+            NoteSide::Customer => voucher.rare.customer_debit_note = true,
+            NoteSide::Unsure(note) => self.warn(label, note),
+        }
+        if let Some(note) = kept_gstin_note(&self.masters, base, &voucher) {
+            self.warn(label, note);
+        }
+        self.vouchers.insert(voucher.id, voucher.clone());
+        self.events.push(Event::VoucherPosted(voucher));
     }
 
     fn ledger_id(&self, label: &str, name: &str) -> Result<LedgerId, MapError> {

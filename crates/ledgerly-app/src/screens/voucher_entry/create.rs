@@ -70,7 +70,7 @@ impl VoucherEntryScreen {
         match form.show(ui, ctx) {
             OnTop::Open => return true,
             OnTop::Ledger(id, name) => self.take_new_ledger(id, name),
-            OnTop::Item(..) | OnTop::Closed(None) => {}
+            OnTop::Item(..) | OnTop::Godown(..) | OnTop::Closed(None) => {}
             OnTop::Closed(Some(why)) => self.fail(why),
         }
         self.create = None;

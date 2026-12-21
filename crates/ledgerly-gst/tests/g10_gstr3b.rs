@@ -130,6 +130,7 @@ fn company() -> Company {
             state: state(KARNATAKA),
             effective_from: date!(2017 - 07 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -675,6 +676,7 @@ fn a_company_with_two_registrations_is_unsupported() {
         state: state(MAHARASHTRA),
         effective_from: date!(2017 - 07 - 01),
         composition: false,
+        type_changes: Vec::new(),
     });
     assert_unsupported(&books);
 }
@@ -1919,7 +1921,8 @@ fn set_off_after_a_note_uses_the_net_tax() {
 // Source: the CBIC copy of the Act (p.63) as amended by Finance Act 2022 s.102: "not later than
 // the thirtieth day of November following the end of the financial year in which such supply was
 // made, or the date of furnishing of the relevant annual return, whichever is earlier"; read
-// 2026-12-20. A sale of 10 March 2026 (financial year 2025-26) has the limit 30 November 2026.
+// 2026-12-20. A sale of 10 March 2026 (financial year 2025-26) has the limit 30 November 2026,
+// and the day the note's return is furnished is compared with it (round s110).
 
 /// A sale of 1,000.00 on 10 March 2026, a sale of 3,000.00 on `on`, and a credit note of 400.00
 /// dated `on` that names the first sale. Sale 91 keeps 3.1(a) above zero.
@@ -1964,16 +1967,56 @@ fn a_march_sale_returned_in_april_reduces_april_3_1_a() {
     assert_eq!(w.outward_tax, amounts(0, 23_400, 23_400));
 }
 
+/// [`working_in`] for the month from `from`, with the given facts.
+fn working_with(
+    books: &Books,
+    from: Date,
+    to: Date,
+    facts: &ledgerly_gst::return_facts::ReturnFacts,
+) -> Outcome<Gstr3bWorking> {
+    ledgerly_gst::gstr3b::build_gstr3b_with_facts(
+        books,
+        &gstin(),
+        Period::new(from, to).unwrap(),
+        &pack_3a(),
+        None,
+        facts,
+    )
+    .unwrap()
+}
+
 #[test]
-fn a_note_on_the_last_day_of_the_limit_reduces_tax() {
-    // provenance: derived — the same sale 90 (FY 2025-26): the limit is 30 Nov 2026. Note 92 dated
-    // 30 Nov 2026 is on the last day, so it counts: value 300,000 - 40,000; CGST = SGST = 23,400.
-    let books = march_sale_books(date!(2026 - 11 - 30));
-    let Outcome::Value(w) = working_in(&books, date!(2026 - 11 - 01), date!(2026 - 11 - 30)) else {
+fn the_last_month_whose_note_reduces_tax_is_october() {
+    // provenance: derived — changed in round s110. This test was
+    // `a_note_on_the_last_day_of_the_limit_reduces_tax`: it had note 92 of 30 Nov 2026 count,
+    // taking the note's own date as the day of declaration. s.34(2) has the note declared "in the
+    // return for the month during which such credit note has been issued", and the Ministry of
+    // Finance release of 4 Oct 2022 (gstcouncil.gov.in/sites/default/files/2024-02/pib1865179.pdf,
+    // read 2026-12-21), asked about s.34(2) among others, says the act is done in a return
+    // "filed/ furnished upto 30th November", not in the return for November. The return for
+    // November is furnished in December, so the note of 30 Nov is refused, naming 2026-11-30. For
+    // a monthly filer the last is 31 Oct 2026, whose return is due by 24 Nov: value 300,000 -
+    // 40,000; CGST = SGST = 27,000 - 3,600 = 23,400.
+    let monthly = ledgerly_gst::return_facts::ReturnFacts::with_cycle(Some(
+        ledgerly_gst::itc_conditions::ReturnCycle::Monthly,
+    ));
+    let books = march_sale_books(date!(2026 - 10 - 31));
+    let (from, to) = (date!(2026 - 10 - 01), date!(2026 - 10 - 31));
+    let Outcome::Value(w) = working_with(&books, from, to, &monthly) else {
         panic!("expected a value");
     };
     assert_eq!(w.outward_taxable_value, Paise::new(260_000));
     assert_eq!(w.outward_tax, amounts(0, 23_400, 23_400));
+
+    let books = march_sale_books(date!(2026 - 11 - 30));
+    let (from, to) = (date!(2026 - 11 - 01), date!(2026 - 11 - 30));
+    match working_with(&books, from, to, &monthly) {
+        Outcome::Unsupported(u) => {
+            assert!(u.reason.contains("voucher 92"), "{}", u.reason);
+            assert!(u.reason.contains("2026-11-30"), "{}", u.reason);
+        }
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
 }
 
 #[test]
@@ -1987,6 +2030,44 @@ fn a_note_the_day_after_the_limit_is_refused_naming_the_limit() {
             assert!(u.reason.contains("2026-11-30"), "{}", u.reason);
         }
         Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+#[test]
+fn the_annual_return_ends_the_limit_of_a_note_earlier() {
+    // provenance: derived (round s110) — s.34(2) "or the date of furnishing of the relevant annual
+    // return, whichever is earlier". Sale 90 is of 2025-26, whose annual return was furnished on
+    // 10 Nov 2026. Note 92 of 15 Oct is declared in the October return: filed on 9 Nov it counts,
+    // CGST = SGST = 27,000 - 3,600 = 23,400; filed on 11 Nov it is refused, naming 2026-11-10; not
+    // marked filed it is refused, saying to mark it.
+    let books = march_sale_books(date!(2026 - 10 - 15));
+    let october = |filed: Option<Date>| {
+        let facts = ledgerly_gst::return_facts::ReturnFacts {
+            cycle: Some(ledgerly_gst::itc_conditions::ReturnCycle::Monthly),
+            annual_returns: [(2025, date!(2026 - 11 - 10))].into(),
+            gstr3b_filed: filed
+                .map(|on| (date!(2026 - 10 - 01), on))
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        working_with(&books, date!(2026 - 10 - 01), date!(2026 - 10 - 31), &facts)
+    };
+    match october(Some(date!(2026 - 11 - 09))) {
+        Outcome::Value(w) => assert_eq!(w.outward_tax, amounts(0, 23_400, 23_400)),
+        Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
+    }
+    for (filed, part) in [
+        (Some(date!(2026 - 11 - 11)), "2026-11-10"),
+        (None, "mark that GSTR-3B as filed"),
+    ] {
+        match october(filed) {
+            Outcome::Unsupported(u) => {
+                assert!(u.reason.contains("voucher 92"), "{}", u.reason);
+                assert!(u.reason.contains(part), "{}", u.reason);
+            }
+            Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+        }
     }
 }
 
@@ -2343,4 +2424,67 @@ fn an_inter_state_purchase_is_not_held_back_by_its_place_of_supply() {
     let t = table_4_of(&value(&books, None));
     assert_eq!(t.all_other, amounts(180_000, 0, 0));
     assert_eq!(t.ineligible_other, Gstr3bTaxAmounts::default());
+}
+
+/// An item purchase from the Maharashtra supplier of two items, 10,000.00 and 5,000.00, whose
+/// purchase ledger is on two ledger lines (round s110), changed by `change`.
+fn split_purchase(change: impl FnOnce(&mut [LedgerLine])) -> Books {
+    let mut lines = vec![
+        line(PURCHASE_ITEM, 1_000_000, false),
+        line(PURCHASE_ITEM, 500_000, false),
+    ];
+    change(&mut lines);
+    books_with(vec![Voucher {
+        party: Some(SUPPLIER_MH),
+        ledger_lines: lines.into(),
+        inventory_lines: vec![
+            inv_line(1_000_000, PURCHASE_ITEM),
+            inv_line(500_000, PURCHASE_ITEM),
+        ]
+        .into(),
+        ..voucher(
+            71,
+            PURCHASE_TYPE,
+            VoucherMode::ItemInvoice,
+            date!(2026 - 01 - 15),
+        )
+    }])
+}
+
+#[test]
+fn a_purchase_ledger_on_two_like_lines_gives_the_credit_of_both() {
+    // provenance: derived (round s110). CGST Act s.16(1): credit of the tax charged on the supply,
+    // however the books split it into lines. 15,000.00 at 18 per cent inter-State: IGST 1,800.00 +
+    // 900.00 = 2,700.00 = 270,000 paise. Marked ineligible alike, all of it is not claimable.
+    let w = value(&split_purchase(|_| {}), None);
+    assert_eq!(w.itc_all_other.integrated, Paise::new(270_000));
+    assert_eq!(w.itc_not_claimable.integrated, Paise::ZERO);
+    let marked = split_purchase(|lines| {
+        for l in lines {
+            l.rare.ineligible_itc = Some(true);
+        }
+    });
+    let w = value(&marked, None);
+    assert_eq!(w.itc_all_other.integrated, Paise::ZERO);
+    assert_eq!(w.itc_not_claimable.integrated, Paise::new(270_000));
+}
+
+#[test]
+fn a_purchase_ledger_on_two_unlike_lines_is_refused_naming_the_voucher() {
+    // provenance: derived (rule A1). With one of the two lines marked, or one on the credit side,
+    // the books do not say which item is which, so no figure is given.
+    let marked = split_purchase(|lines| lines[1].rare.ineligible_itc = Some(true));
+    let credited = split_purchase(|lines| lines[1] = line(PURCHASE_ITEM, 500_000, true));
+    for (books, part) in [
+        (marked, "marked differently"),
+        (credited, "debited and credited"),
+    ] {
+        match run(&books, &pack(true), None).unwrap() {
+            Outcome::Unsupported(u) => {
+                assert!(u.reason.contains("voucher 71"), "{u:?}");
+                assert!(u.reason.contains(part), "{u:?}");
+            }
+            Outcome::Value(w) => panic!("a guess was made: {w:?}"),
+        }
+    }
 }

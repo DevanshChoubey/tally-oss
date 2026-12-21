@@ -5,7 +5,8 @@
 //!
 //! A line is `item=NAME,qty=Q,rate=R` with optional `godown=NAME` (needed when the company has
 //! more than one godown), `batch=NAME` (an existing batch of the item), `tracking=NUMBER` and
-//! `order=NUMBER`. A delivery or receipt note line with no `tracking` takes the note's own number,
+//! `order=NUMBER`. A value with a comma in it goes in double quotes, `item="Drip kit, 1 acre"`, and
+//! a quote inside the quotes is written twice. A delivery or receipt note line with no `tracking` takes the note's own number,
 //! as the delivery note page says ("By default the invoice number will appear"); a rejection line
 //! with none carries no tracking number (Not Applicable). The amount is the quantity times the
 //! rate, refused when that is not a whole number of paise (the note screen's rule).
@@ -100,7 +101,9 @@ pub(crate) struct NoteArgs {
     #[arg(long)]
     date: String,
     /// A line: `item=NAME,qty=Q,rate=R[,godown=NAME][,batch=NAME][,tracking=NO][,order=NO]`.
-    /// Give one `--line` per line.
+    /// Give one `--line` per line. Put a value that has a comma in double quotes, and the whole line
+    /// in single quotes for the shell: `--line 'item="Drip kit, 1 acre",qty=2,rate=150'`. Inside
+    /// the quotes, write a double quote twice.
     #[arg(long = "line", required = true)]
     lines: Vec<String>,
     /// The narration.
@@ -249,19 +252,51 @@ fn refuse(what: &str, reason: &str) -> ExitCode {
     ExitCode::from(EXIT_COULD_NOT_RUN)
 }
 
-/// The `key=value` fields of a line, each key once.
+/// A value in double quotes at the start of `text`, and what follows it: a comma is part of the
+/// value and two quotes in a row are one. `None` when `text` does not start with a quote, or when
+/// the quotes do not close just before a comma or the end; it is then read as it is, up to the
+/// next comma, so a name such as `"A" grade pipe` needs no quoting.
+fn quoted(text: &str) -> Option<(String, &str)> {
+    let mut rest = text.trim_start().strip_prefix('"')?;
+    let mut value = String::new();
+    loop {
+        let (part, after) = rest.split_once('"')?;
+        value.push_str(part);
+        if let Some(more) = after.strip_prefix('"') {
+            value.push('"');
+            rest = more;
+            continue;
+        }
+        let after = after.trim_start();
+        return (after.is_empty() || after.starts_with(',')).then_some((value, after));
+    }
+}
+
+/// The `key=value` fields of a line, each key once. A value may be in double quotes
+/// ([`quoted`]).
 fn fields(text: &str) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
-    for part in text.split(',') {
-        let (key, value) = part
-            .split_once('=')
-            .ok_or_else(|| format!("'{part}' is not key=value"))?;
+    let mut rest = Some(text);
+    while let Some(text) = rest {
+        let to_comma = text.split_once(',').map_or(text, |(part, _)| part);
+        let (key, value) = to_comma.split_once('=').ok_or_else(|| {
+            format!(
+                "'{to_comma}' is not key=value; put a value with a comma in double quotes: \
+                 item=\"Drip kit, 1 acre\""
+            )
+        })?;
         let key = key.trim().to_ascii_lowercase();
         match key.as_str() {
             "item" | "qty" | "rate" | "godown" | "batch" | "tracking" | "order" => {}
             other => return Err(format!("unknown field '{other}'")),
         }
-        if out.insert(key.clone(), value.trim().to_owned()).is_some() {
+        let after_key = text.split_once('=').map_or("", |(_, after)| after);
+        let (value, after) = quoted(after_key).unwrap_or_else(|| {
+            let after = after_key.get(value.len()..).unwrap_or("");
+            (value.trim().to_owned(), after)
+        });
+        rest = after.strip_prefix(',');
+        if out.insert(key.clone(), value).is_some() {
             return Err(format!("'{key}' is given twice"));
         }
     }
@@ -360,4 +395,52 @@ fn line(books: &Books, text: &str, own_number: Option<&str>) -> Result<Inventory
             amount,
         }],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test code: rule B2 lets tests unwrap")]
+
+    use super::fields;
+
+    fn value(text: &str, key: &str) -> String {
+        fields(text).unwrap().remove(key).unwrap()
+    }
+
+    // provenance: derived from the rule in the help text of `--line`.
+    #[test]
+    fn a_quoted_value_keeps_its_commas_and_quotes() {
+        let line = r#"item="Drip kit, 1 acre" , qty=2,rate=150"#;
+        assert_eq!(value(line, "item"), "Drip kit, 1 acre");
+        assert_eq!(value(line, "qty"), "2");
+        assert_eq!(value(line, "rate"), "150");
+        assert_eq!(
+            value(r#"item="Pipe, 2"" bore""#, "item"),
+            r#"Pipe, 2" bore"#
+        );
+        assert_eq!(value("qty=1,godown=\"\"", "godown"), "");
+    }
+
+    #[test]
+    fn values_without_quoting_read_as_before() {
+        let line = r#"ITEM = Pipe 2" x 6 m ,qty=1,order=SO=1"#;
+        assert_eq!(value(line, "item"), r#"Pipe 2" x 6 m"#);
+        assert_eq!(value(line, "order"), "SO=1");
+        assert_eq!(
+            value(r#"item="A" grade pipe,qty=1"#, "item"),
+            r#""A" grade pipe"#
+        );
+    }
+
+    #[test]
+    fn a_line_that_cannot_be_read_says_why() {
+        let why = fields("item=Drip kit, 1 acre,qty=2").unwrap_err();
+        assert!(
+            why.contains("' 1 acre'") && why.contains("double quotes"),
+            "{why}"
+        );
+        assert!(fields("item=A,item=B").unwrap_err().contains("twice"));
+        assert!(fields("colour=red").unwrap_err().contains("colour"));
+        assert!(fields("item=A,").is_err());
+    }
 }

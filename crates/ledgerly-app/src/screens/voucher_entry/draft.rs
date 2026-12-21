@@ -288,6 +288,9 @@ pub struct VoucherDraft {
     /// Which of the company's GSTINs the voucher belongs to (round s110); needed only when it
     /// carries GST, which `shell::submit` checks when it is saved.
     pub registration: GstinChoice,
+    /// Regular, or the mark Ctrl+L (Optional) or Ctrl+Shift+T (Post-Dated) put on the voucher
+    /// (round s110).
+    pub status: VoucherStatus,
 }
 
 impl VoucherDraft {
@@ -316,6 +319,7 @@ impl VoucherDraft {
             number_text: String::new(),
             number_prefill: None,
             registration: GstinChoice::default(),
+            status: VoucherStatus::Regular,
         }
     }
 
@@ -702,7 +706,7 @@ impl VoucherDraft {
             number: self.typed_number().map(Into::into),
             rare: ledgerly_model::VoucherRare::new(),
             date,
-            status: VoucherStatus::Regular,
+            status: self.status,
             mode: VoucherMode::AsVoucher,
             party: None,
             place_of_supply: None,

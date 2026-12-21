@@ -27,11 +27,16 @@ pub enum TdsNature {
     /// Interest other than interest on securities (1961 s.194A; 2025 s.393(1) Table Sl. 5(ii)
     /// and 5(iii)).
     Interest,
+    /// Rent of machinery, plant or equipment (2025 s.393(1) Table Sl. 2(ii) D(a); round s110).
+    RentMachinery,
+    /// Rent of land, a building, land appurtenant to one, furniture or fittings (2025 Sl. 2(ii)
+    /// D(b); round s110).
+    RentLandBuilding,
 }
 
 impl TdsNature {
     /// Every nature collected on a sale (a goods ledger's nature), in the order lists show them.
-    pub const ALL: [TdsNature; 9] = [
+    pub const ALL: [TdsNature; 11] = [
         TdsNature::Contractor,
         TdsNature::Commission,
         TdsNature::ProfessionalFees,
@@ -41,6 +46,8 @@ impl TdsNature {
         TdsNature::VirtualDigitalAsset,
         TdsNature::PurchaseOfGoods,
         TdsNature::Interest,
+        TdsNature::RentMachinery,
+        TdsNature::RentLandBuilding,
     ];
 
     /// Stable code stored with masters and vouchers.
@@ -55,6 +62,8 @@ impl TdsNature {
             TdsNature::VirtualDigitalAsset => "virtual_digital_asset",
             TdsNature::PurchaseOfGoods => "purchase_of_goods",
             TdsNature::Interest => "interest",
+            TdsNature::RentMachinery => "rent_machinery",
+            TdsNature::RentLandBuilding => "rent_land_building",
         }
     }
 
@@ -75,6 +84,25 @@ impl TdsNature {
             TdsNature::VirtualDigitalAsset => "Transfer of a virtual digital asset",
             TdsNature::PurchaseOfGoods => "Purchase of goods",
             TdsNature::Interest => "Interest other than interest on securities",
+            TdsNature::RentMachinery => "Rent of machinery, plant or equipment",
+            TdsNature::RentLandBuilding => "Rent of land, building, furniture or fittings",
+        }
+    }
+
+    /// Whether the limit is on the sums of a month rather than the year's: rent, "for a month or
+    /// part of a month" (2025 Act s.393(1) Table Sl. 2(ii)).
+    pub fn limited_by_month(self) -> bool {
+        match self {
+            TdsNature::RentMachinery | TdsNature::RentLandBuilding => true,
+            TdsNature::Contractor
+            | TdsNature::Commission
+            | TdsNature::ProfessionalFees
+            | TdsNature::TechnicalFees
+            | TdsNature::DirectorRemuneration
+            | TdsNature::Perquisite
+            | TdsNature::VirtualDigitalAsset
+            | TdsNature::PurchaseOfGoods
+            | TdsNature::Interest => false,
         }
     }
 }
@@ -309,20 +337,24 @@ impl PayeeAge {
     /// year" (1961 s.194A(3) Explanation; 2025 s.393(1) Table Sl. 5(ii) D(a)). `None` when
     /// nothing is recorded. The books are taken to record residents only.
     ///
+    /// One born on 1 April attains sixty on 31 March, the day before the birthday (CBDT Circular
+    /// 28/2016 of 27-7-2016, as given for tax year 2026-27 in ICAI's chapter 1,
+    /// resource.cdn.icai.org/93394bos-aps5909-ch1.pdf, read 2026-12-21).
+    ///
     /// # Errors
     /// [`crate::TdsError`] at the edges of the calendar.
     pub fn senior_citizen(
         self,
         date: ledgerly_core::Date,
-    ) -> Result<ledgerly_core::Outcome<Option<bool>>, crate::TdsError> {
-        use ledgerly_core::{FinancialYear, Outcome};
+    ) -> Result<Option<bool>, crate::TdsError> {
         let born = match self {
-            PayeeAge::NotRecorded => return Ok(Outcome::Value(None)),
-            PayeeAge::NotAnIndividual => return Ok(Outcome::Value(Some(false))),
+            PayeeAge::NotRecorded => return Ok(None),
+            PayeeAge::NotAnIndividual => return Ok(Some(false)),
             PayeeAge::BornOn(born) => born,
         };
-        let end = FinancialYear::containing(date)?.end()?;
-        let after = end
+        // The first day after the year.
+        let after = ledgerly_core::FinancialYear::containing(date)?
+            .end()?
             .next_day()
             .ok_or(ledgerly_core::PeriodError::OutOfRange)?;
         // The sixtieth anniversary, compared as (year, month, day) so 29 February needs no
@@ -332,18 +364,8 @@ impl PayeeAge {
             u8::from(born.month()),
             born.day(),
         );
-        let key = |d: ledgerly_core::Date| (d.year(), u8::from(d.month()), d.day());
-        if sixtieth <= key(end) {
-            Ok(Outcome::Value(Some(true)))
-        } else if sixtieth == key(after) {
-            Ok(Outcome::unsupported(
-                "Senior citizen: sixtieth birthday the day after the year",
-                "The payee turns sixty on the first day of the next year. Whether a person \
-                 attains an age on the day before the anniversary is not settled in what \
-                 Ledgerly read; work this deduction out by hand.",
-            ))
-        } else {
-            Ok(Outcome::Value(Some(false)))
-        }
+        Ok(Some(
+            sixtieth <= (after.year(), u8::from(after.month()), after.day()),
+        ))
     }
 }

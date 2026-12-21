@@ -196,18 +196,22 @@ fn rupees(p: Paise) -> Decimal {
     p.to_rupees()
 }
 
-fn mul(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
+pub(crate) fn mul(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
     a.checked_mul(b)
         .ok_or(PayrollError::Money(ledgerly_core::MoneyError::Overflow))
 }
 
-fn div(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
+pub(crate) fn div(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
     a.checked_div(b)
         .ok_or(PayrollError::Money(ledgerly_core::MoneyError::Overflow))
 }
 
 /// The slab holding `base`, among the revision in force on `on`.
-fn slab_for(revisions: &[crate::masters::SlabRevision], on: Date, base: Paise) -> Option<Slab> {
+pub(crate) fn slab_for(
+    revisions: &[crate::masters::SlabRevision],
+    on: Date,
+    base: Paise,
+) -> Option<Slab> {
     let revision = revisions
         .iter()
         .filter(|r| r.from <= on)
@@ -219,16 +223,22 @@ fn slab_for(revisions: &[crate::masters::SlabRevision], on: Date, base: Paise) -
         .copied()
 }
 
-struct Worked {
+pub(crate) struct Worked {
     /// Amounts so far, by pay head.
-    amounts: BTreeMap<LedgerId, Paise>,
+    pub(crate) amounts: BTreeMap<LedgerId, Paise>,
     /// Earnings so far.
-    earnings: Paise,
-    /// The wages the PF Account head was worked on.
-    pf_gross: Option<Paise>,
+    pub(crate) earnings: Paise,
+    /// The wages the PF Account head was worked on, after the ceiling.
+    pub(crate) pf_gross: Option<Paise>,
+    /// The same wages before the ceiling: what the other PF heads are worked on, each putting the
+    /// ceiling on itself (September 2026 would otherwise be split between the ceilings twice).
+    pub(crate) pf_wages: Option<Paise>,
 }
 
-fn base_of(compute: &ComputeOn, worked: &Worked) -> Result<Outcome<Paise>, PayrollError> {
+pub(crate) fn base_of(
+    compute: &ComputeOn,
+    worked: &Worked,
+) -> Result<Outcome<Paise>, PayrollError> {
     match compute {
         ComputeOn::CurrentEarningsTotal => Ok(Outcome::Value(worked.earnings)),
         ComputeOn::PfGross => match worked.pf_gross {
@@ -393,7 +403,9 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
         amounts: BTreeMap::new(),
         earnings: Paise::ZERO,
         pf_gross: None,
+        pf_wages: None,
     };
+    let mut esi_wages: Vec<Paise> = Vec::new();
     let mut lines = Vec::new();
     let mut reimbursements = Paise::ZERO;
     let mut deductions = Paise::ZERO;
@@ -445,42 +457,47 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
                 )
             }
             Calculation::Computed { compute, revisions } => {
-                let base = match base_of(compute, &worked)? {
-                    Outcome::Value(b) => b,
+                match computed(head, compute, revisions, &worked, input.to)? {
+                    Outcome::Value((amount, base, w)) => (amount, Some(base), w),
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-                };
-                match slab_for(revisions, input.to, base) {
-                    None => (Paise::ZERO, Some(base), "no slab holds the base".to_owned()),
-                    Some(s) => match s.value {
-                        SlabValue::Percent(Rate(p)) => (
-                            round(
-                                div(mul(rupees(base), p)?, Decimal::ONE_HUNDRED)?,
-                                head.rounding,
-                            )?,
-                            Some(base),
-                            format!("{p}% of {}", rupees(base)),
-                        ),
-                        SlabValue::Amount(a) => {
-                            (a, Some(base), format!("{} for the slab", rupees(a)))
-                        }
-                    },
                 }
             }
             Calculation::Statutory { compute } => {
                 let Some(ty) = head.statutory else {
                     return unsupported(what, "a statutory calculation needs a statutory pay type");
                 };
-                let base = match base_of(compute, &worked)? {
-                    Outcome::Value(b) => b,
-                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                let base = match (base_of(compute, &worked)?, worked.pf_wages) {
+                    (Outcome::Value(_), Some(whole))
+                        if *compute == ComputeOn::PfGross && is_pf(ty) =>
+                    {
+                        whole
+                    }
+                    (Outcome::Value(b), _) => b,
+                    (Outcome::Unsupported(u), _) => return Ok(Outcome::Unsupported(u)),
                 };
                 if !needed(input.process, head, ty) {
                     continue;
                 }
-                match statutory::amount(head, ty, base, input, &worked.amounts)? {
+                let full_base = if ty == StatutoryType::EmployeeStateInsurance {
+                    match full_month_base(input, head.ledger, compute, &worked)? {
+                        Outcome::Value(b) => b,
+                        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                    }
+                } else {
+                    base
+                };
+                match statutory::amount(head, ty, base, input, full_base, &worked.amounts)? {
                     Outcome::Value(s) => {
+                        // For an employee not covered, more wages change nothing.
+                        if ty == StatutoryType::EmployeeStateInsurance
+                            && crate::esi::was_covered(base, s.amount, e.esi.disabled)
+                                != Some(false)
+                        {
+                            esi_wages.push(base);
+                        }
                         if ty == StatutoryType::PfAccount && worked.pf_gross.is_none() {
                             worked.pf_gross = Some(s.wages);
+                            worked.pf_wages = Some(base);
                         }
                         (s.amount, Some(s.wages), s.working)
                     }
@@ -521,6 +538,9 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
             included,
         });
     }
+    if let Some(reason) = wages_added_to(input, &worked, &esi_wages, reimbursements)? {
+        return unsupported(what, reason);
+    }
     let net = worked
         .earnings
         .checked_add(reimbursements)?
@@ -547,6 +567,130 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
         net,
         attendance: input.attendance.clone(),
     }))
+}
+
+/// Why the month's PF or ESI wages cannot be used: the half-of-remuneration test
+/// ([`crate::wage_test`]) adds to them. `None` when it does not.
+fn wages_added_to(
+    input: &PayInput<'_>,
+    worked: &Worked,
+    esi_wages: &[Paise],
+    reimbursements: Paise,
+) -> Result<Option<String>, PayrollError> {
+    let e = input.employee;
+    let pay = worked.earnings.checked_add(reimbursements)?;
+    let member =
+        e.pf.joined.is_some_and(|j| j <= input.to) && e.pf.relieved.is_none_or(|r| r >= input.from);
+    let rate = input.statutory.pf_rate.filter(|_| member);
+    // At or above the ceiling more wages change nothing.
+    let pf = worked
+        .pf_wages
+        .filter(|w| member && *w < crate::pf::wage_ceiling(input.to))
+        .map(|w| ("PF", w));
+    let esi = esi_wages.iter().map(|w| ("ESI", *w));
+    for (name, wages) in pf.into_iter().chain(esi) {
+        if crate::wage_test::exceeds_half(wages, pay, rate)? {
+            return Ok(Some(format!(
+                "{}'s {name} wages ({}) are too small a part of the pay ({}): the Code on Social Security 2020, s.2(88), adds to the wages the allowances above half of all remuneration, which Ledgerly does not work; count more of the pay as {name} wages, or work this employee's {name} by hand",
+                e.name,
+                rupees(wages),
+                rupees(pay)
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// The amount of an "As Computed Value" head, its base and the working.
+fn computed(
+    head: &PayHead,
+    compute: &ComputeOn,
+    revisions: &[crate::masters::SlabRevision],
+    worked: &Worked,
+    on: Date,
+) -> Result<Outcome<(Paise, Paise, String)>, PayrollError> {
+    let base = match base_of(compute, worked)? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let (amount, working) = match slab_for(revisions, on, base) {
+        None => (Paise::ZERO, "no slab holds the base".to_owned()),
+        Some(s) => match s.value {
+            SlabValue::Percent(Rate(p)) => (
+                round(
+                    div(mul(rupees(base), p)?, Decimal::ONE_HUNDRED)?,
+                    head.rounding,
+                )?,
+                format!("{p}% of {}", rupees(base)),
+            ),
+            SlabValue::Amount(a) => (a, format!("{} for the slab", rupees(a))),
+        },
+    };
+    Ok(Outcome::Value((amount, base, working)))
+}
+
+/// The base of the ESI head `esi` at the full monthly rates of pay: heads on attendance by the
+/// month take their whole rate, computed earnings follow them, and the others stay as worked.
+fn full_month_base(
+    input: &PayInput<'_>,
+    esi: LedgerId,
+    compute: &ComputeOn,
+    worked: &Worked,
+) -> Result<Outcome<Paise>, PayrollError> {
+    let mut full = Worked {
+        amounts: BTreeMap::new(),
+        earnings: Paise::ZERO,
+        pf_gross: worked.pf_gross,
+        pf_wages: worked.pf_wages,
+    };
+    for line in input.details.lines.iter().take_while(|l| l.pay_head != esi) {
+        let (Some(head), Some(actual)) = (
+            input.heads.get(&line.pay_head),
+            worked.amounts.get(&line.pay_head),
+        ) else {
+            continue;
+        };
+        let earning = head.kind == PayHeadType::Earnings;
+        let amount = match &head.calculation {
+            Calculation::OnAttendance {
+                period: CalcPeriod::Months,
+                ..
+            } if earning => round(rupees(line.rate.unwrap_or(Paise::ZERO)), head.rounding)?,
+            Calculation::Computed { compute, revisions } if earning => {
+                match computed(head, compute, revisions, &full, input.to)? {
+                    Outcome::Value((amount, _, _)) => amount,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                }
+            }
+            Calculation::FlatRate
+            | Calculation::UserDefined
+            | Calculation::OnAttendance { .. }
+            | Calculation::OnProduction { .. }
+            | Calculation::Computed { .. }
+            | Calculation::Statutory { .. }
+            | Calculation::IncomeTaxSlab => *actual,
+        };
+        full.amounts.insert(head.ledger, amount);
+        if earning {
+            full.earnings = full.earnings.checked_add(amount)?;
+        }
+    }
+    base_of(compute, &full)
+}
+
+/// Whether a statutory pay type is worked by the PF rule pack.
+fn is_pf(ty: StatutoryType) -> bool {
+    match ty {
+        StatutoryType::PfAccount
+        | StatutoryType::EpsAccount
+        | StatutoryType::EdliContribution
+        | StatutoryType::AdminCharges => true,
+        StatutoryType::EmployeeStateInsurance
+        | StatutoryType::ProfessionalTax
+        | StatutoryType::NpsTier1
+        | StatutoryType::NpsTier2
+        | StatutoryType::IncomeTax => false,
+    }
 }
 
 /// Whether a statutory head must be worked for this process: for the salary, the heads that

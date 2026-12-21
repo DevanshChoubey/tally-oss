@@ -316,8 +316,10 @@ fn the_cases_no_source_settles_are_refused_naming_the_note() {
 }
 
 // derived: the reference date names the invoice's date; a date that is not the saved invoice's
-// is refused, and so is an invoice that is not in the books with no date given. An invoice not
-// in the books with a date given is written with that date.
+// is refused. An invoice that is not in the books is refused with or without a date: GSTR-1 leaves
+// such a note out (CGST Act s.34(4) has the note declared in the return of its month, and its
+// table follows from the invoice), so an IRN would be for a document missing from the returns.
+// Changed in the review of the round: the dated INV/0077 was written before.
 #[test]
 fn the_preceding_invoice_comes_from_the_reference_and_its_date() {
     let (_dir, mut api) = filed(KA_BUYER, 29);
@@ -335,18 +337,233 @@ fn the_preceding_invoice_comes_from_the_reference_and_its_date() {
     unknown.reference = Some("INV/0077".into());
     unknown.reference_date = None;
     let reason = why(api.einvoice_check(&unknown));
+    assert!(reason.contains("debit note DN/0009"), "{reason}");
     assert!(
-        reason.contains("names invoice INV/0077, which is not in the books"),
+        reason.contains("`INV/0077` names no sales invoice of this party"),
         "{reason}"
     );
-    assert!(reason.contains("enter the reference date"), "{reason}");
     let mut older = rise_note(KA_BUYER, 29, 100_000);
     older.reference = Some("INV/0077".into());
     older.reference_date = Some(date!(2026 - 03 - 20));
     let note = post(&mut api, "DN/0001", older);
-    let v: serde_json::Value = serde_json::from_str(&ok(api.einvoice_json(note.id))).unwrap();
-    assert_eq!(v["RefDtls"]["PrecDocDtls"][0]["InvNo"], "INV/0077");
-    assert_eq!(v["RefDtls"]["PrecDocDtls"][0]["InvDt"], "20/03/2026");
+    let reason = why(api.einvoice_json(note.id));
+    assert!(
+        reason.contains("`INV/0077` dated 2026-03-20 names no sales invoice of this party"),
+        "{reason}"
+    );
+}
+
+// derived: the Widget is taxed at 18 per cent on 5 October 2026 and, by its GST history, at 5 per
+// cent from 1 November 2026. The note of 10 November computes 1,000.00 x 5 / 100 = 50.00, which is
+// not a rate of its invoice, so GSTR-1 leaves it out and no DBN is written.
+#[test]
+fn a_note_at_a_rate_its_invoice_did_not_have_is_refused() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let mut widget = s23_fixture::widget();
+    widget.gst_history.push(ledgerly_model::GstHistory {
+        effective_from: date!(2026 - 11 - 01),
+        taxability: ledgerly_model::Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(5))),
+    });
+    ok(api.execute(Command::AlterStockItem(widget)));
+    let note = post(
+        &mut api,
+        "DN/0001",
+        note_with(KA_BUYER, 29, rise_lines(s23_fixture::ITEM, 100_000)),
+    );
+    let reason = why(api.einvoice_json(note.id));
+    assert!(
+        reason.contains("debit note DN/0001: it is taxed at 5% but its invoice was not"),
+        "{reason}"
+    );
+}
+
+// derived: the invoice is inter-State (place of supply 27, IGST) and the note is entered at 29
+// (CGST and SGST), so the two differ in place of supply and heads and GSTR-1 leaves the note out.
+#[test]
+fn a_note_with_another_place_of_supply_than_its_invoice_is_refused() {
+    let (_dir, mut api) = filed(MH_BUYER, 27);
+    let note = post(&mut api, "DN/0001", rise_note(MH_BUYER, 29, 100_000));
+    let reason = why(api.einvoice_json(note.id));
+    assert!(
+        reason.contains("debit note DN/0001: its place of supply or tax heads differ"),
+        "{reason}"
+    );
+}
+
+// derived: a note with no reference names no invoice, and one with a supply date other than its
+// date is not declared by its own month (s.34(4)); GSTR-1 leaves both out.
+#[test]
+fn a_note_with_no_reference_or_another_supply_date_is_refused() {
+    let (_dir, api) = filed(KA_BUYER, 29);
+    let mut bare = rise_note(KA_BUYER, 29, 100_000);
+    bare.reference = None;
+    bare.reference_date = None;
+    let reason = why(api.einvoice_check(&bare));
+    assert!(reason.contains("names no original invoice"), "{reason}");
+    let mut supplied = rise_note(KA_BUYER, 29, 100_000);
+    supplied.rare.supply_date = Some(date!(2026 - 11 - 09));
+    let reason = why(api.einvoice_check(&supplied));
+    assert!(
+        reason.contains("its supply date differs from its date"),
+        "{reason}"
+    );
+}
+
+/// The `InvNo` and `InvDt` of the first preceding document of `json`.
+fn preceding(json: &str) -> (String, String) {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap();
+    let doc = &v["RefDtls"]["PrecDocDtls"][0];
+    (
+        doc["InvNo"].as_str().unwrap().to_owned(),
+        doc["InvDt"].as_str().unwrap().to_owned(),
+    )
+}
+
+/// The books of [`filed`] with a second `INV/0001`, of 1 April 2027: numbers restart each
+/// financial year, so both stand.
+fn filed_over_two_years() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = filed(KA_BUYER, 29);
+    let mut next = note_of(BaseVoucherKind::Sales, KA_BUYER, Some(29), 5, 500_000);
+    next.id = VoucherId(2);
+    next.date = date!(2027 - 04 - 01);
+    save_note(&mut api, "INV/0001", next);
+    (dir, api)
+}
+
+/// A price-rise note of 10 May 2027 on `INV/0001`, with this reference date.
+fn next_year_note(reference_date: Option<time::Date>) -> Voucher {
+    let mut note = rise_note(KA_BUYER, 29, 100_000);
+    note.id = VoucherId(3);
+    note.date = date!(2027 - 05 - 10);
+    note.reference_date = reference_date;
+    note
+}
+
+// derived: of the two invoices INV/0001 the reference date 1 April 2027 picks the later one, whose
+// date is written dd/mm/yyyy: 01/04/2027.
+#[test]
+fn the_reference_date_picks_the_invoice_among_two_years() {
+    let (_dir, mut api) = filed_over_two_years();
+    let note = post(
+        &mut api,
+        "DN/0001",
+        next_year_note(Some(date!(2027 - 04 - 01))),
+    );
+    assert_eq!(
+        preceding(&ok(api.einvoice_json(note.id))),
+        ("INV/0001".to_owned(), "01/04/2027".to_owned())
+    );
+}
+
+// derived: with no reference date the number INV/0001 names two invoices, so neither is taken; the
+// message names the note, the number and the way out. A credit note is asked the same.
+#[test]
+fn a_number_used_in_two_years_with_no_date_is_refused_by_name() {
+    let (_dir, mut api) = filed_over_two_years();
+    let note = post(&mut api, "DN/0001", next_year_note(None));
+    let reason = why(api.einvoice_json(note.id));
+    assert!(reason.contains("debit note DN/0001"), "{reason}");
+    assert!(
+        reason.contains("`INV/0001` names 2 sales invoices of this party"),
+        "{reason}"
+    );
+    let mut credit = note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000);
+    credit.date = date!(2027 - 05 - 10);
+    credit.reference = Some("INV/0001".into());
+    let reason = why(api.einvoice_check(&credit));
+    assert!(
+        reason.contains("INV/0001 names 2 sales invoices of this party"),
+        "{reason}"
+    );
+}
+
+// derived: the number is matched without regard to case, as GSTR-1 does, and written as the
+// invoice has it: INV/0001 of 05/10/2026.
+#[test]
+fn a_reference_in_another_case_finds_the_invoice() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let mut draft = rise_note(KA_BUYER, 29, 100_000);
+    draft.reference = Some("inv/0001".into());
+    let note = post(&mut api, "DN/0001", draft);
+    assert_eq!(
+        preceding(&ok(api.einvoice_json(note.id))),
+        ("INV/0001".to_owned(), "05/10/2026".to_owned())
+    );
+}
+
+// derived: no goods move with a debit note, so the bill of another document is not recorded on
+// it, alone or in the IRP's answer, and its IRN can still be cancelled inside the 24 hours.
+#[test]
+fn an_e_way_bill_is_not_recorded_on_a_debit_note() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let mut answer = ledgerly_api::parse_irp_response(&response(&note_qr("DBN"))).unwrap();
+    answer.ewb = Some(ledgerly_model::edoc::EwbFromIrp {
+        ewb_no: 191_008_688_443,
+        generated_at: datetime!(2026-11-10 11:00:00 +05:30),
+        valid_until: None,
+    });
+    let reason = why(api.record_irn(note.id, &answer, IrnSource::ApiResponse));
+    assert!(reason.contains("moves no goods"), "{reason}");
+    answer.ewb = None;
+    ok(api.record_irn(note.id, &answer, IrnSource::ApiResponse));
+    let bill = ledgerly_api::EwbAnswer {
+        ewb_no: 191_008_688_443,
+        generated_at: datetime!(2026-11-10 11:00:00 +05:30),
+        valid_until: None,
+    };
+    let reason = why(api.record_ewb(note.id, &bill));
+    assert!(
+        reason.contains("debit note DN/0001 moves no goods"),
+        "{reason}"
+    );
+    assert_eq!(ok(api.edoc_status(note.id)).ewb, None);
+    api.set_clock(ledgerly_core::Clock::Fixed(
+        datetime!(2026-11-11 10:59:00 +05:30),
+    ));
+    ok(api.record_irn_cancelled(note.id, IrnCancelReason::Duplicate, ""));
+}
+
+// derived: the IRN stands on the IRP for a DBN, so the note cannot stop being one while the IRN is
+// active; another alteration (the narration) is taken, as for an invoice. Once the IRN is
+// cancelled the note can be made a purchase return.
+#[test]
+fn a_note_with_an_active_irn_stays_raised_on_a_customer() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let answer = ledgerly_api::parse_irp_response(&response(&note_qr("DBN"))).unwrap();
+    ok(api.record_irn(note.id, &answer, IrnSource::ApiResponse));
+    let mut worded = note.clone();
+    worded.narration = "price rise".into();
+    ok(api.execute(Command::AlterVoucher(worded.clone())));
+    let mut cleared = worded;
+    cleared.rare.customer_debit_note = false;
+    let reason = why(api.execute(Command::AlterVoucher(cleared.clone())));
+    assert!(
+        reason.contains("DN/0001 is registered on the IRP as a DBN document"),
+        "{reason}"
+    );
+    assert!(reason.contains(IRN), "{reason}");
+    let books = ok(api.books()).clone();
+    assert!(
+        books
+            .vouchers
+            .get(&note.id)
+            .unwrap()
+            .rare
+            .customer_debit_note
+    );
+    api.set_clock(ledgerly_core::Clock::Fixed(
+        datetime!(2026-11-11 10:59:00 +05:30),
+    ));
+    ok(api.record_irn_cancelled(note.id, IrnCancelReason::DataEntryMistake, "Wrong party"));
+    // The guard no longer speaks; the engine's own checks of a purchase return are not its part.
+    let out = api.execute(Command::AlterVoucher(cleared));
+    assert!(
+        !format!("{out:?}").contains("registered on the IRP"),
+        "{out:?}"
+    );
 }
 
 // derived: a debit note to a supplier is the purchase-side document, still refused in words.

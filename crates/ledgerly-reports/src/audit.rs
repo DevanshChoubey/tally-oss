@@ -177,6 +177,10 @@ pub fn audit_report(
     })
 }
 
+/// The setting key of the company's logo (round s110), a PNG file stored in hexadecimal: the edit
+/// log shows its size in place of the digits.
+pub const LOGO_KEY: &str = "print.logo";
+
 /// The latest name of each user in the user directory: the last `SettingChanged` of the key
 /// `user.<id>.name` among `records` (S23). A user the records do not name has no entry.
 fn user_names(records: &[&AuditRecord]) -> BTreeMap<u64, String> {
@@ -402,6 +406,7 @@ fn master_kind(s: &MasterSnapshot) -> &'static str {
         MasterSnapshot::LedgerCurrency(_) => "ledger currency",
         MasterSnapshot::OpeningBills(_) => "opening bills",
         MasterSnapshot::VoucherClasses(_) => "voucher classes",
+        MasterSnapshot::CreditTerms(_) => "credit terms",
     }
 }
 
@@ -430,6 +435,10 @@ fn master_key(s: &MasterSnapshot) -> (ObjectKey, String) {
         MasterSnapshot::VoucherClasses(x) => (
             ObjectKey::VoucherType(x.voucher_type),
             format!("voucher type id {}", x.voucher_type.0),
+        ),
+        MasterSnapshot::CreditTerms(x) => (
+            ObjectKey::Ledger(x.ledger),
+            format!("ledger id {}", x.ledger.0),
         ),
     };
     (key, format!("{} '{name}'", master_kind(s)))

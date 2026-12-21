@@ -38,7 +38,7 @@ mod data {
     use ledgerly_core::{Date, Decimal, DrCr, Paise, Rate};
     use ledgerly_model::{
         Address, BaseVoucherKind, Books, ForexTarget, GstLine, GstRegistration, InventoryLine,
-        Ledger, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
+        Ledger, PartyDetails, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
         VoucherStatus, registrations_for,
     };
 
@@ -48,6 +48,12 @@ mod data {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(super) enum DocKind {
         TaxInvoice,
+        /// A sale of nothing but exempt supplies: CGST Act s.31(3)(c), "a registered person
+        /// supplying exempted goods or services or both ... shall issue, instead of a tax invoice,
+        /// a bill of supply", with the particulars of rule 49.
+        BillOfSupply,
+        /// Taxable and exempt supplies on one paper to an unregistered person (rule 46A).
+        InvoiceCumBill,
         /// An optional sale (round s56): help.tallysolutions.com/print-invoices-reports/, read
         /// 2026-12-08: "If the voucher is marked as optional, then it will get printed as a
         /// Proforma Invoice."
@@ -60,6 +66,8 @@ mod data {
         fn title(self) -> &'static str {
             match self {
                 Self::TaxInvoice => "Tax Invoice",
+                Self::BillOfSupply => "Bill of Supply",
+                Self::InvoiceCumBill => "Invoice-cum-Bill of Supply",
                 Self::ProformaInvoice => "Proforma Invoice",
                 Self::CreditNote => "Credit Note",
                 Self::DebitNote => "Debit Note",
@@ -68,7 +76,8 @@ mod data {
 
         fn number_label(self) -> &'static str {
             match self {
-                Self::TaxInvoice | Self::ProformaInvoice => "Invoice No",
+                Self::TaxInvoice | Self::InvoiceCumBill | Self::ProformaInvoice => "Invoice No",
+                Self::BillOfSupply => "Bill of Supply No",
                 Self::CreditNote => "Credit Note No",
                 Self::DebitNote => "Debit Note No",
             }
@@ -81,7 +90,7 @@ mod data {
         }
     }
 
-    fn missing(what: impl Into<String>) -> PrintError {
+    pub(super) fn missing(what: impl Into<String>) -> PrintError {
         PrintError::Render {
             reason: what.into(),
         }
@@ -99,15 +108,15 @@ mod data {
         a.checked_add(b).ok_or_else(overflow)
     }
 
-    fn sum(values: impl IntoIterator<Item = Paise>) -> Result<Paise, PrintError> {
+    pub(super) fn sum(values: impl IntoIterator<Item = Paise>) -> Result<Paise, PrintError> {
         values.into_iter().try_fold(Paise::ZERO, add)
     }
 
-    fn plain(d: Decimal) -> String {
+    pub(super) fn plain(d: Decimal) -> String {
         d.normalize().to_string()
     }
 
-    fn two_places(d: Decimal) -> String {
+    pub(super) fn two_places(d: Decimal) -> String {
         let mut n = d.normalize();
         if n.scale() < 2 {
             n.rescale(2);
@@ -115,16 +124,16 @@ mod data {
         n.to_string()
     }
 
-    fn percent(rate: Rate) -> String {
+    pub(super) fn percent(rate: Rate) -> String {
         format!("{}%", plain(rate.0))
     }
 
     /// `dd-mm-yyyy`.
-    fn date_text(d: Date) -> String {
+    pub(super) fn date_text(d: Date) -> String {
         format!("{:02}-{:02}-{}", d.day(), u8::from(d.month()), d.year())
     }
 
-    fn address_text(a: &Address) -> Option<String> {
+    pub(super) fn address_text(a: &Address) -> Option<String> {
         let mut parts: Vec<String> = a
             .lines
             .iter()
@@ -141,6 +150,40 @@ mod data {
             None
         } else {
             Some(parts.join(", "))
+        }
+    }
+
+    /// A party's number line: "GSTIN" with its GSTIN, or "UIN" with the UIN of a UN body, embassy
+    /// or other notified person (CGST Rules rule 46: "GSTIN or UIN, if registered, of the
+    /// recipient"; GST Council tax invoice flyer, read 2026-12-20). `label` names the voucher in a
+    /// refusal.
+    pub(super) fn party_number(
+        details: &PartyDetails,
+        label: &str,
+    ) -> Result<(&'static str, String), PrintError> {
+        if let Some(g) = &details.gstin {
+            return Ok(("GSTIN", g.as_str().to_owned()));
+        }
+        match details.registration {
+            RegistrationType::Unregistered | RegistrationType::Consumer => {
+                Ok(("GSTIN", "Unregistered".to_owned()))
+            }
+            // A party outside India holds no GSTIN (CGST Act s.25 registers persons in India).
+            RegistrationType::Overseas => Ok(("GSTIN", "Outside India".to_owned())),
+            RegistrationType::Uin => details
+                .uin
+                .as_ref()
+                .map(|u| ("UIN", u.as_str().to_owned()))
+                .ok_or_else(|| {
+                    missing(format!(
+                        "{label}: the party is a UIN holder but has no UIN on its ledger"
+                    ))
+                }),
+            RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez => {
+                Err(missing(format!(
+                    "{label}: the party is registered but has no GSTIN on its ledger"
+                )))
+            }
         }
     }
 
@@ -169,14 +212,25 @@ mod data {
         pub hsn: String,
         /// Positions in `Voucher::inventory_lines` of the lines in this group.
         pub lines: Vec<usize>,
-        /// The taxable value of the group.
+        /// The value of the group's lines.
         pub taxable: Paise,
+        /// Whether the lines are exempt supplies (CGST Act s.2(47): nil-rated, wholly exempt or
+        /// non-taxable), which carry no tax and are not taxable value.
+        pub exempt: bool,
         /// Central GST, when the supply is intra-state.
         pub central: Option<GroupTax>,
         /// State or union territory GST, when the supply is intra-state.
         pub state: Option<GroupTax>,
         /// Integrated GST, when the supply is inter-state.
         pub integrated: Option<GroupTax>,
+    }
+
+    impl TaxGroup {
+        /// Whether any tax is charged on the group. A taxable group without tax is a supply under
+        /// bond or a letter of undertaking.
+        fn is_taxed(&self) -> bool {
+            self.central.is_some() || self.state.is_some() || self.integrated.is_some()
+        }
     }
 
     /// One row of the tax table: a taxable value and the tax on it.
@@ -213,6 +267,17 @@ mod data {
 
     fn tax_cell(c: Option<Component>) -> String {
         c.map_or_else(|| "-".to_owned(), |c| format_inr(c.tax))
+    }
+
+    /// The cess of a row with its rate, "100.00 (1%)": rule 46(l) and (m) ask for both, and the
+    /// table has one column for them.
+    fn cess_cell(c: Option<Component>) -> String {
+        match c {
+            Some(c) if !c.rate.0.is_zero() => {
+                format!("{} ({})", format_inr(c.tax), percent(c.rate))
+            }
+            Some(_) | None => tax_cell(c),
+        }
     }
 
     /// Groups the stored tax lines into rows.
@@ -302,10 +367,34 @@ mod data {
         Ok(rows)
     }
 
+    /// An export or a supply to an SEZ unit or developer: which of the two endorsements of rule 46
+    /// its invoice carries.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct ZeroRated<'a> {
+        /// Whether integrated tax is paid on it; `false` under bond or a letter of undertaking.
+        pub on_payment: bool,
+        /// The country of destination of an export, when the books hold it.
+        pub country: Option<&'a str>,
+    }
+
+    impl ZeroRated<'_> {
+        /// The words of the rule (third proviso, as substituted by Notification 17/2017-CT).
+        fn endorsement(&self) -> &'static str {
+            if self.on_payment {
+                "SUPPLY MEANT FOR EXPORT/SUPPLY TO SEZ UNIT OR SEZ DEVELOPER FOR AUTHORISED \
+                 OPERATIONS ON PAYMENT OF INTEGRATED TAX"
+            } else {
+                "SUPPLY MEANT FOR EXPORT/SUPPLY TO SEZ UNIT OR SEZ DEVELOPER FOR AUTHORISED \
+                 OPERATIONS UNDER BOND OR LETTER OF UNDERTAKING WITHOUT PAYMENT OF INTEGRATED TAX"
+            }
+        }
+    }
+
     /// The figures of the totals block.
     #[derive(Debug, Clone, Copy)]
     struct Totals {
         taxable: Paise,
+        exempt: Paise,
         tax: Paise,
         round_off: Paise,
         grand: Paise,
@@ -391,7 +480,8 @@ mod data {
                 |pick: fn(&TaxGroup) -> Option<GroupTax>| -> Result<Paise, PrintError> {
                     sum(self.groups.iter().filter_map(pick).map(|c| c.tax))
                 };
-            if sum(rows.iter().map(|r| r.taxable))? != sum(self.groups.iter().map(|g| g.taxable))?
+            let taxed = self.groups.iter().filter(|g| g.is_taxed());
+            if sum(rows.iter().map(|r| r.taxable))? != sum(taxed.map(|g| g.taxable))?
                 || heads(|r| r.central)? != from_groups(|g| g.central)?
                 || heads(|r| r.state)? != from_groups(|g| g.state)?
                 || heads(|r| r.integrated)? != from_groups(|g| g.integrated)?
@@ -430,7 +520,7 @@ mod data {
                         self.label()
                     )))
                 }
-                BaseVoucherKind::Sales => Ok(DocKind::TaxInvoice),
+                BaseVoucherKind::Sales => self.sale_kind(),
                 BaseVoucherKind::CreditNote => Ok(DocKind::CreditNote),
                 BaseVoucherKind::DebitNote => Ok(DocKind::DebitNote),
                 BaseVoucherKind::Contra
@@ -452,6 +542,42 @@ mod data {
                     self.label()
                 ))),
             }
+        }
+
+        /// The document a sale prints as, by what it supplies. Without tax groups nothing says a
+        /// line is exempt, and the sale is a tax invoice.
+        fn sale_kind(&self) -> Result<DocKind, PrintError> {
+            if self.groups.iter().all(|g| !g.exempt) {
+                return Ok(DocKind::TaxInvoice);
+            }
+            if self.groups.iter().all(|g| g.exempt) {
+                return Ok(DocKind::BillOfSupply);
+            }
+            // A UIN holder is not a registered person (CGST Act s.2(94)), nor is a person outside
+            // India.
+            let registered = self
+                .party()?
+                .party
+                .as_ref()
+                .is_some_and(|p| match p.registration {
+                    RegistrationType::Regular
+                    | RegistrationType::Composition
+                    | RegistrationType::Sez => true,
+                    RegistrationType::Unregistered
+                    | RegistrationType::Consumer
+                    | RegistrationType::Overseas
+                    | RegistrationType::Uin => false,
+                });
+            if registered {
+                return Err(unsupported(format!(
+                    "{}: it has taxable and exempt items for a registered buyer. Section 31 of the \
+                     CGST Act asks for a tax invoice for the taxable items and a bill of supply for \
+                     the exempt ones, and rule 46A lets one document cover both only for an \
+                     unregistered buyer; enter the exempt items as a sale of their own",
+                    self.label()
+                )));
+            }
+            Ok(DocKind::InvoiceCumBill)
         }
 
         /// The company's registration in force on the voucher date. A composition registration
@@ -478,7 +604,7 @@ mod data {
                     first.gstin
                 )));
             }
-            if first.composition {
+            if first.composition_on(self.v.date) {
                 return Err(unsupported(format!(
                     "{}: a composition taxpayer issues a bill of supply, not a tax invoice",
                     self.label()
@@ -545,7 +671,13 @@ mod data {
                         self.label()
                     ))),
                 },
-                Slot::TaxableTotal => Ok(("Taxable value", format_inr(self.totals()?.taxable))),
+                Slot::TaxableTotal => {
+                    let totals = self.totals()?;
+                    if self.is_bill_of_supply() {
+                        return Ok(("Value of supply", format_inr(totals.exempt)));
+                    }
+                    Ok(("Taxable value", format_inr(totals.taxable)))
+                }
                 Slot::TaxTotal => Ok(("Total tax", format_inr(self.totals()?.tax))),
                 Slot::RoundOff => Ok(("Round off", format_inr(self.totals()?.round_off))),
                 Slot::GrandTotal => Ok(("Grand total", format_inr(self.totals()?.grand))),
@@ -561,40 +693,12 @@ mod data {
                 .is_some_and(|p| p.registration == RegistrationType::Overseas))
         }
 
-        /// The recipient's number line: "GSTIN" with its GSTIN, or "UIN" with the UIN of a UN body,
-        /// embassy or other notified person (CGST Rules rule 46: "GSTIN or UIN, if registered, of
-        /// the recipient"; GST Council tax invoice flyer, read 2026-12-20).
+        /// The recipient's number line: see [`party_number`].
         fn party_gstin(&self) -> Result<(&'static str, String), PrintError> {
-            let ledger = self.party()?;
-            let details = ledger.party.as_ref().ok_or_else(|| {
+            let details = self.party()?.party.as_ref().ok_or_else(|| {
                 missing(format!("{}: the party has no party details", self.label()))
             })?;
-            if let Some(g) = &details.gstin {
-                return Ok(("GSTIN", g.as_str().to_owned()));
-            }
-            match details.registration {
-                RegistrationType::Unregistered | RegistrationType::Consumer => {
-                    Ok(("GSTIN", "Unregistered".to_owned()))
-                }
-                // A party outside India holds no GSTIN (CGST Act s.25 registers persons in India).
-                RegistrationType::Overseas => Ok(("GSTIN", "Outside India".to_owned())),
-                RegistrationType::Uin => details
-                    .uin
-                    .as_ref()
-                    .map(|u| ("UIN", u.as_str().to_owned()))
-                    .ok_or_else(|| {
-                        missing(format!(
-                            "{}: the party is a UIN holder but has no UIN on its ledger",
-                            self.label()
-                        ))
-                    }),
-                RegistrationType::Regular
-                | RegistrationType::Composition
-                | RegistrationType::Sez => Err(missing(format!(
-                    "{}: the party is registered but has no GSTIN on its ledger",
-                    self.label()
-                ))),
-            }
+            party_number(details, &self.label())
         }
 
         /// Totals, checked against the stored lines and the amount posted to the party.
@@ -603,23 +707,27 @@ mod data {
             // An invoice that charges no tax (an export under LUT or bond, IGST Act s.16(3)(a))
             // stores no tax line to carry a taxable value: its value is its items', and the
             // party check below still confirms the total.
+            let exempt = sum(self.groups.iter().filter(|g| g.exempt).map(|g| g.taxable))?;
             let taxable = if self.gst.lines.is_empty() {
                 sum(self.v.inventory_lines.iter().map(|l| l.amount))?
+                    .checked_sub(exempt)
+                    .map_err(|_| overflow())?
             } else {
                 sum(rows.iter().map(|r| r.taxable))?
             };
+            let value = add(taxable, exempt)?;
             let tax = sum(self.gst.lines.iter().map(|l| l.tax))?;
             let round_off = self.gst.round_off;
-            let grand = add(add(taxable, tax)?, round_off)?;
+            let grand = add(add(value, tax)?, round_off)?;
             if !self.v.inventory_lines.is_empty() {
                 let items = sum(self.v.inventory_lines.iter().map(|l| l.amount))?;
-                if items != taxable {
+                if items != value {
                     return Err(unsupported(format!(
                         "{}: the item lines total {} but the stored taxable value is {}; \
                      charges added to the taxable value are not apportioned to items yet",
                         self.label(),
                         format_inr(items),
-                        format_inr(taxable)
+                        format_inr(value)
                     )));
                 }
             }
@@ -629,24 +737,39 @@ mod data {
                     self.label()
                 ))
             })?;
-            // Debits count plus and credits minus, so a balanced pair nets to nothing and a credit
-            // cannot stand in for the debit the invoice total needs.
+            // The side the document's total is posted on counts plus and the other minus, so a
+            // balanced pair nets to nothing and an entry on the wrong side cannot stand in for the
+            // total. A credit note takes the value back from the customer, who is credited; an
+            // invoice and a debit note (to a customer or to a supplier) are debits.
+            let side = match self.kind {
+                DocKind::CreditNote => DrCr::Cr,
+                DocKind::TaxInvoice
+                | DocKind::BillOfSupply
+                | DocKind::InvoiceCumBill
+                | DocKind::ProformaInvoice
+                | DocKind::DebitNote => DrCr::Dr,
+            };
             let mut net: i64 = 0;
             for l in self.v.ledger_lines.iter().filter(|l| l.ledger == party) {
-                let value = match l.amount.side {
-                    DrCr::Dr => l.amount.amount.get(),
-                    DrCr::Cr => l.amount.amount.get().checked_neg().ok_or_else(overflow)?,
+                let value = if l.amount.side == side {
+                    l.amount.amount.get()
+                } else {
+                    l.amount.amount.get().checked_neg().ok_or_else(overflow)?
                 };
                 net = net.checked_add(value).ok_or_else(overflow)?;
             }
             if net != grand.get() {
+                let (wrong, order) = match side {
+                    DrCr::Dr => ("a net credit", "debits less credits"),
+                    DrCr::Cr => ("a net debit", "credits less debits"),
+                };
                 let posted = if net < 0 {
-                    "a net credit".to_owned()
+                    wrong.to_owned()
                 } else {
                     format_inr(Paise::new(net))
                 };
                 return Err(missing(format!(
-                    "{}: the invoice totals {} but {} is posted to the party ledger (debits less credits)",
+                    "{}: the invoice totals {} but {} is posted to the party ledger ({order})",
                     self.label(),
                     format_inr(grand),
                     posted
@@ -654,6 +777,7 @@ mod data {
             }
             Ok(Totals {
                 taxable,
+                exempt,
                 tax,
                 round_off,
                 grand,
@@ -735,6 +859,132 @@ mod data {
         /// The grand total in words.
         pub(super) fn words(&self) -> Result<String, PrintError> {
             Ok(amount_in_words(self.grand_total()?))
+        }
+
+        /// Whether the document is an invoice whose copies can be marked: rule 48 marks no copy of
+        /// a credit or debit note, and a proforma invoice is not one. The rule does not ask for the
+        /// marks on a bill of supply and does not forbid them.
+        pub(super) fn has_marked_copies(&self) -> bool {
+            match self.kind {
+                DocKind::TaxInvoice | DocKind::BillOfSupply | DocKind::InvoiceCumBill => true,
+                DocKind::ProformaInvoice | DocKind::CreditNote | DocKind::DebitNote => false,
+            }
+        }
+
+        /// Whether the document is a bill of supply, which has no tax to show (rule 49).
+        pub(super) fn is_bill_of_supply(&self) -> bool {
+            self.kind == DocKind::BillOfSupply
+        }
+
+        /// The value of the exempt lines of a document that also has taxable value to show, or of
+        /// a credit or debit note; `None` when there are none, and on a bill of supply, whose value
+        /// they are.
+        pub(super) fn exempt_value(&self) -> Result<Option<String>, PrintError> {
+            let exempt = self.totals()?.exempt;
+            Ok((exempt != Paise::ZERO && !self.is_bill_of_supply()).then(|| format_inr(exempt)))
+        }
+
+        /// The item columns this document prints: a bill of supply has no taxable value or rate of
+        /// tax, and a line with a discount shows it, since its quantity times its rate is not its
+        /// value.
+        pub(super) fn shown_item_columns(&self, cols: &[ItemColumn]) -> Vec<ItemColumn> {
+            let mut shown = cols.to_vec();
+            if self.is_bill_of_supply() {
+                shown.retain(|c| !matches!(c, ItemColumn::TaxableValue | ItemColumn::TaxRate));
+            }
+            let discounted = self
+                .v
+                .inventory_lines
+                .iter()
+                .any(|l| l.discount_percent.is_some_and(|d| !d.0.is_zero()));
+            if discounted
+                && !shown.contains(&ItemColumn::Discount)
+                && let Some(at) = shown.iter().position(|c| *c == ItemColumn::Rate)
+            {
+                shown.insert(at.saturating_add(1), ItemColumn::Discount);
+            }
+            shown
+        }
+
+        /// The tax columns this document prints: the total tax holds the cess, so an invoice with
+        /// cess shows it whatever the template names (rule 46(m)).
+        pub(super) fn shown_tax_columns(&self, cols: &[TaxColumn]) -> Vec<TaxColumn> {
+            let mut shown = cols.to_vec();
+            let cess = self.gst.lines.iter().any(|l| l.kind == TaxLedgerKind::Cess);
+            if cess && !shown.contains(&TaxColumn::CessAmount) {
+                let at = shown.iter().position(|c| *c == TaxColumn::TotalTax);
+                shown.insert(at.unwrap_or(shown.len()), TaxColumn::CessAmount);
+            }
+            shown
+        }
+
+        /// The party's State and its code, "29-Karnataka": rule 46(e) asks for the "name of the
+        /// State and its code" of an unregistered recipient. The State is the one the tax is worked
+        /// out by. `None` for a party outside India and one with no State.
+        pub(super) fn party_state(&self) -> Result<Option<String>, PrintError> {
+            let Some(details) = self.party()?.party.as_ref() else {
+                return Ok(None);
+            };
+            if details.registration == RegistrationType::Overseas {
+                return Ok(None);
+            }
+            Ok(details
+                .state
+                .or(details.address.state)
+                .map(|s| format!("{:02}-{}", s.get(), s.name())))
+        }
+
+        /// The statements the CGST Rules ask for besides the figures (consolidated Rules as amended
+        /// up to 1 January 2022,
+        /// <https://cbic-gst.gov.in/pdf/01012022-CGST-Rules-2017-amended_Part-A.pdf>, read
+        /// 2026-12-21):
+        /// * a tax invoice, "whether the tax is payable on reverse charge basis" (rule 46(p)), and
+        ///   on an export or a supply to an SEZ the endorsement of rule 46's third proviso with the
+        ///   country of destination;
+        /// * a credit or debit note, "serial number(s) and date(s) of the corresponding tax
+        ///   invoice(s) or, as the case may be, bill(s) of supply" (rule 53(1A)(g)), which the
+        ///   books keep as the note's reference.
+        pub(super) fn statements(&self, zero_rated: Option<&ZeroRated<'_>>) -> Vec<String> {
+            let mut out = Vec::new();
+            match self.kind {
+                DocKind::TaxInvoice | DocKind::InvoiceCumBill => {
+                    let payable = if self.v.reverse_charge { "Yes" } else { "No" };
+                    out.push(format!("Tax payable on reverse charge: {payable}"));
+                    if let Some(z) = zero_rated {
+                        out.push(z.endorsement().to_owned());
+                        if let Some(country) = z.country {
+                            out.push(format!("Country of destination: {country}"));
+                        }
+                    }
+                }
+                DocKind::CreditNote | DocKind::DebitNote => {
+                    let number = self.v.reference.as_deref().map_or("", str::trim);
+                    let on = self.v.reference_date.map(date_text);
+                    match (number.is_empty(), on) {
+                        (false, Some(on)) => {
+                            out.push(format!("Original invoice: {number} dated {on}"));
+                        }
+                        (false, None) => out.push(format!("Original invoice: {number}")),
+                        (true, Some(on)) => out.push(format!("Original invoice dated {on}")),
+                        (true, None) => {}
+                    }
+                }
+                DocKind::BillOfSupply | DocKind::ProformaInvoice => {}
+            }
+            out
+        }
+
+        /// Whether the document asks the party to pay: an invoice of any kind, not a
+        /// credit or debit note. Only these carry the company's bank
+        /// details and terms.
+        pub(super) fn asks_payment(&self) -> bool {
+            match self.kind {
+                DocKind::TaxInvoice
+                | DocKind::BillOfSupply
+                | DocKind::InvoiceCumBill
+                | DocKind::ProformaInvoice => true,
+                DocKind::CreditNote | DocKind::DebitNote => false,
+            }
         }
 
         /// The voucher number, for a payment note.
@@ -821,6 +1071,9 @@ mod data {
                 .ok_or_else(|| {
                     missing(format!("{}: an item line is in no tax group", self.label()))
                 })?;
+            if group.exempt {
+                return Ok("Nil".to_owned());
+            }
             let total = [group.central, group.state, group.integrated]
                 .into_iter()
                 .flatten()
@@ -855,11 +1108,15 @@ mod data {
                 } else {
                     single.clone()
                 };
+                let exempt = self
+                    .groups
+                    .iter()
+                    .any(|g| g.exempt && g.lines.contains(&at));
                 let item = self.item(line)?;
                 let unit = self.unit(line)?;
                 let mut row = Vec::with_capacity(cols.len());
                 for col in cols {
-                    row.push(self.item_cell(*col, serial, (line, item, unit), &rate)?);
+                    row.push(self.item_cell(*col, serial, (line, item, unit), (&rate, exempt))?);
                 }
                 rows.push(row);
             }
@@ -871,7 +1128,7 @@ mod data {
             col: ItemColumn,
             serial: u32,
             (line, item, unit): (&InventoryLine, &StockItem, &Unit),
-            rate: &str,
+            (rate, exempt): (&str, bool),
         ) -> Result<String, PrintError> {
             Ok(match col {
                 ItemColumn::Serial => serial.to_string(),
@@ -893,6 +1150,7 @@ mod data {
                 ItemColumn::Discount => line
                     .discount_percent
                     .map_or_else(|| "-".to_owned(), percent),
+                ItemColumn::TaxableValue if exempt => "-".to_owned(),
                 ItemColumn::TaxableValue | ItemColumn::Amount => format_inr(line.amount),
                 ItemColumn::TaxRate => rate.to_owned(),
             })
@@ -907,7 +1165,7 @@ mod data {
                 })
             };
             let mut out = Vec::new();
-            for g in self.groups {
+            for g in self.groups.iter().filter(|g| !g.exempt) {
                 let (central, state, integrated) =
                     (comp(g.central), comp(g.state), comp(g.integrated));
                 let total = sum([central, state, integrated]
@@ -961,7 +1219,7 @@ mod data {
                         TaxColumn::SgstAmount => tax_cell(row.state),
                         TaxColumn::IgstRate => rate_cell(row.integrated),
                         TaxColumn::IgstAmount => tax_cell(row.integrated),
-                        TaxColumn::CessAmount => tax_cell(row.cess),
+                        TaxColumn::CessAmount => cess_cell(row.cess),
                         TaxColumn::TotalTax => format_inr(row.total_tax()?),
                     });
                 }
@@ -983,9 +1241,11 @@ mod page {
 
     use std::collections::BTreeSet;
 
-    use pdf_writer::{Content, Name, Pdf, Rect, Ref, Str};
+    use pdf_writer::{Content, Filter, Name, Pdf, Rect, Ref, Str};
     use unicode_segmentation::UnicodeSegmentation;
 
+    use crate::copies::{self, CopyLabel};
+    use crate::logo::Logo;
     use crate::setup::{PrintSetup, setup_error};
     use crate::shaped;
     use crate::template::PrintError;
@@ -994,6 +1254,8 @@ mod page {
     pub(super) const MARGIN: i32 = 36;
     /// Space kept free at the bottom of every page for the page number.
     const FOOTER: i32 = 28;
+    /// Baseline of the words that say whose copy a page is, inside the top margin.
+    const MARK: i32 = 24;
     /// Padding inside table cells.
     pub(super) const PAD: i32 = 3;
     /// Body text size.
@@ -1111,7 +1373,8 @@ mod page {
     pub struct PrintedDocument {
         /// The PDF bytes.
         pub pdf: Vec<u8>,
-        /// The pages of one copy, in order.
+        /// The pages of one copy, in order; with marked copies (round s110) those of each marked
+        /// copy, one after another.
         pub pages: Vec<PageLayout>,
         /// How many times the PDF holds those pages (one copy after another).
         pub copies: u32,
@@ -1126,6 +1389,42 @@ mod page {
         pub height: i32,
         /// What is drawn, in drawing order.
         pub items: Vec<PageItem>,
+        /// The images, drawn under the items (round s110).
+        pub images: Vec<PageImage>,
+    }
+
+    /// An image on a page: the company's logo.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct PageImage {
+        /// Left edge.
+        pub x: i32,
+        /// Top edge.
+        pub y: i32,
+        /// Width.
+        pub w: i32,
+        /// Height.
+        pub h: i32,
+        /// The image, stretched over that rectangle.
+        pub logo: Logo,
+    }
+
+    /// The operations and images of one page.
+    #[derive(Clone, Default)]
+    struct Sheet {
+        ops: Vec<Op>,
+        images: Vec<PageImage>,
+    }
+
+    impl Sheet {
+        /// The public view of this page.
+        fn layout(&self, width: i32, height: i32) -> PageLayout {
+            PageLayout {
+                width,
+                height,
+                items: self.ops.iter().map(Op::item).collect(),
+                images: self.images.clone(),
+            }
+        }
     }
 
     /// One thing drawn on a page, as written into the PDF.
@@ -1263,8 +1562,9 @@ mod page {
     pub(super) struct Canvas {
         width: i32,
         height: i32,
-        done: Vec<Vec<Op>>,
+        done: Vec<Sheet>,
         current: Vec<Op>,
+        images: Vec<PageImage>,
         y: i32,
     }
 
@@ -1276,6 +1576,7 @@ mod page {
                 height,
                 done: Vec::new(),
                 current: Vec::new(),
+                images: Vec::new(),
                 y: MARGIN,
             }
         }
@@ -1294,6 +1595,28 @@ mod page {
             self.height.saturating_sub(MARGIN).saturating_sub(FOOTER)
         }
 
+        /// Puts the page being laid out with the finished ones.
+        fn end_page(&mut self) {
+            self.done.push(Sheet {
+                ops: std::mem::take(&mut self.current),
+                images: std::mem::take(&mut self.images),
+            });
+        }
+
+        /// Prints `logo` at the left margin and moves below it.
+        pub(super) fn logo(&mut self, logo: &Logo) {
+            let (w, h) = logo.printed_size();
+            self.ensure(h);
+            self.images.push(PageImage {
+                x: MARGIN,
+                y: self.y,
+                w,
+                h,
+                logo: logo.clone(),
+            });
+            self.skip(h);
+        }
+
         /// Moves down `n` points.
         pub(super) fn skip(&mut self, n: i32) {
             self.y = self.y.saturating_add(n);
@@ -1302,7 +1625,7 @@ mod page {
         /// Starts a new page when `h` more points do not fit; returns whether it did.
         pub(super) fn ensure(&mut self, h: i32) -> bool {
             if self.y.saturating_add(h) > self.bottom() && self.y > MARGIN {
-                self.done.push(std::mem::take(&mut self.current));
+                self.end_page();
                 self.y = MARGIN;
                 true
             } else {
@@ -1332,6 +1655,22 @@ mod page {
             for line in wrap(text, self.content_width(), size, bold) {
                 self.ensure(leading(size));
                 self.text_at(MARGIN, size, bold, &line)?;
+                self.skip(leading(size));
+            }
+            Ok(())
+        }
+
+        /// Prints wrapped text against the right margin.
+        pub(super) fn right_lines(
+            &mut self,
+            text: &str,
+            size: i32,
+            bold: bool,
+        ) -> Result<(), PrintError> {
+            for line in wrap(text, self.content_width(), size, bold) {
+                self.ensure(leading(size));
+                let x = self.right().saturating_sub(text_width(&line, size, bold));
+                self.text_at(x, size, bold, &line)?;
                 self.skip(leading(size));
             }
             Ok(())
@@ -1501,48 +1840,33 @@ mod page {
             Ok(())
         }
 
+        /// [`Canvas::finish_marked`] for a document no rule gives marked copies.
+        pub(super) fn finish(self, setup: &PrintSetup) -> Result<PrintedDocument, PrintError> {
+            copies::chosen(setup.copy_labels.as_deref().unwrap_or(&[]), &[])?;
+            self.finish_marked(setup, &[])
+        }
+
         /// Adds the page numbers and writes the document as `setup` says, returning the PDF
         /// with the pages of one copy.
         ///
         /// Pages are numbered from `first_page_number`; the pages in the selection (by those
-        /// numbers) are kept, and the file holds them once per copy.
-        pub(super) fn finish(mut self, setup: &PrintSetup) -> Result<PrintedDocument, PrintError> {
+        /// numbers) are kept, and the file holds them once per copy. With `marks`, a copy is the
+        /// kept pages once per mark, the mark at the top right of each.
+        pub(super) fn finish_marked(
+            mut self,
+            setup: &PrintSetup,
+            marks: &[CopyLabel],
+        ) -> Result<PrintedDocument, PrintError> {
             setup.check()?;
-            self.done.push(std::mem::take(&mut self.current));
-            let count = u32::try_from(self.done.len()).map_err(|_| too_large())?;
-            let first = setup.first_page_number;
-            let last = first.checked_add(count - 1).ok_or_else(too_large)?;
-            let baseline = self.height.saturating_sub(MARGIN);
-            let centre = self.width / 2;
-            let mut kept: Vec<Vec<Op>> = Vec::new();
-            for (ops, number) in std::mem::take(&mut self.done).into_iter().zip(first..) {
-                if !setup.pages.contains(number) {
-                    continue;
-                }
-                let mut ops = ops;
-                let label = format!("Page {number} of {last}");
-                let x = centre.saturating_sub(text_width(&label, TABLE, false) / 2);
-                push_text(&mut ops, x, baseline, TABLE, false, &label)?;
-                kept.push(ops);
-            }
-            if kept.is_empty() {
-                return Err(setup_error(format!(
-                    "the pages to print ({}) select no page: the document has pages {first} to {last}",
-                    setup.pages.describe()
-                )));
-            }
-            let mut file: Vec<Vec<Op>> = Vec::new();
+            let kept = marked(self.numbered(setup)?, marks, self.right())?;
+            let mut file: Vec<Sheet> = Vec::new();
             for _ in 0..setup.copies {
                 file.extend(kept.iter().cloned());
             }
             let pdf = write_pdf(self.width, self.height, &file)?;
             let pages = kept
                 .iter()
-                .map(|ops| PageLayout {
-                    width: self.width,
-                    height: self.height,
-                    items: ops.iter().map(Op::item).collect(),
-                })
+                .map(|sheet| sheet.layout(self.width, self.height))
                 .collect();
             Ok(PrintedDocument {
                 pdf,
@@ -1550,6 +1874,52 @@ mod page {
                 copies: u32::from(setup.copies),
             })
         }
+
+        /// The pages of the selection, each with its number.
+        fn numbered(&mut self, setup: &PrintSetup) -> Result<Vec<Sheet>, PrintError> {
+            self.end_page();
+            let count = u32::try_from(self.done.len()).map_err(|_| too_large())?;
+            let first = setup.first_page_number;
+            let last = first.checked_add(count - 1).ok_or_else(too_large)?;
+            let baseline = self.height.saturating_sub(MARGIN);
+            let centre = self.width / 2;
+            let mut kept: Vec<Sheet> = Vec::new();
+            for (mut sheet, number) in std::mem::take(&mut self.done).into_iter().zip(first..) {
+                if !setup.pages.contains(number) {
+                    continue;
+                }
+                let label = format!("Page {number} of {last}");
+                let x = centre.saturating_sub(text_width(&label, TABLE, false) / 2);
+                push_text(&mut sheet.ops, x, baseline, TABLE, false, &label)?;
+                kept.push(sheet);
+            }
+            if kept.is_empty() {
+                return Err(setup_error(format!(
+                    "the pages to print ({}) select no page: the document has pages {first} to {last}",
+                    setup.pages.describe()
+                )));
+            }
+            Ok(kept)
+        }
+    }
+
+    /// `kept` once per mark, with the mark in the top margin of each page against `right`; `kept`
+    /// as it is without marks.
+    fn marked(kept: Vec<Sheet>, marks: &[CopyLabel], right: i32) -> Result<Vec<Sheet>, PrintError> {
+        if marks.is_empty() {
+            return Ok(kept);
+        }
+        let mut all = Vec::with_capacity(kept.len().saturating_mul(marks.len()));
+        for mark in marks {
+            let words = mark.words();
+            let x = right.saturating_sub(text_width(words, TABLE, true));
+            for sheet in &kept {
+                let mut sheet = sheet.clone();
+                push_text(&mut sheet.ops, x, MARK, TABLE, true, words)?;
+                all.push(sheet);
+            }
+        }
+        Ok(all)
     }
 
     /// One page of `width` by `height` points holding only `texts` (left edge, baseline, size,
@@ -1563,14 +1933,14 @@ mod page {
         for (x, baseline, size, text) in texts {
             push_text(&mut ops, *x, *baseline, *size, false, text)?;
         }
-        let pdf = write_pdf(width, height, std::slice::from_ref(&ops))?;
+        let sheet = Sheet {
+            ops,
+            images: Vec::new(),
+        };
+        let pdf = write_pdf(width, height, std::slice::from_ref(&sheet))?;
         Ok(PrintedDocument {
             pdf,
-            pages: vec![PageLayout {
-                width,
-                height,
-                items: ops.iter().map(Op::item).collect(),
-            }],
+            pages: vec![sheet.layout(width, height)],
             copies: 1,
         })
     }
@@ -1592,13 +1962,54 @@ mod page {
         Ok((Ref::new(page), Ref::new(page + 1)))
     }
 
+    /// The resource name of the `index`th logo of a document.
+    fn logo_name(index: usize) -> String {
+        format!("L{index}")
+    }
+
+    /// The logos of `pages`, each once.
+    fn logos(pages: &[Sheet]) -> Vec<&Logo> {
+        let mut out: Vec<&Logo> = Vec::new();
+        for image in pages.iter().flat_map(|p| &p.images) {
+            if !out.contains(&&image.logo) {
+                out.push(&image.logo);
+            }
+        }
+        out
+    }
+
+    /// Embeds `logo` as object `id`: its pixels, compressed, in the file itself.
+    fn embed_logo(pdf: &mut Pdf, id: Ref, logo: &Logo) -> Result<(), PrintError> {
+        let side = |v: u32| i32::try_from(v).map_err(|_| too_large());
+        let data = miniz_oxide::deflate::compress_to_vec_zlib(logo.rgb(), 6);
+        let mut image = pdf.image_xobject(id, &data);
+        image
+            .width(side(logo.width())?)
+            .height(side(logo.height())?)
+            .bits_per_component(8);
+        image.color_space().device_rgb();
+        image.filter(Filter::FlateDecode);
+        Ok(())
+    }
+
     fn content_stream(
         height: i32,
-        ops: &[Op],
+        sheet: &Sheet,
+        logos: &[&Logo],
         used: &mut BTreeSet<usize>,
     ) -> Result<Vec<u8>, PrintError> {
         let mut content = Content::new();
-        for op in ops {
+        for image in &sheet.images {
+            let Some(at) = logos.iter().position(|l| **l == image.logo) else {
+                continue;
+            };
+            let bottom = height.saturating_sub(image.y.saturating_add(image.h));
+            content.save_state();
+            content.transform([pt(image.w), 0.0, 0.0, pt(image.h), pt(image.x), pt(bottom)]);
+            content.x_object(Name(logo_name(at).as_bytes()));
+            content.restore_state();
+        }
+        for op in &sheet.ops {
             match op {
                 Op::Text {
                     x,
@@ -1639,7 +2050,7 @@ mod page {
         Ok(content.finish().to_vec())
     }
 
-    fn write_pdf(width: i32, height: i32, pages: &[Vec<Op>]) -> Result<Vec<u8>, PrintError> {
+    fn write_pdf(width: i32, height: i32, pages: &[Sheet]) -> Result<Vec<u8>, PrintError> {
         let catalog = Ref::new(1);
         let tree = Ref::new(2);
         let regular = Ref::new(3);
@@ -1654,12 +2065,23 @@ mod page {
             .encoding_predefined(Name(b"WinAnsiEncoding"));
         let mut kids = Vec::with_capacity(pages.len());
         let mut used = BTreeSet::new();
+        let logos = logos(pages);
         let streams = pages
             .iter()
-            .map(|ops| content_stream(height, ops, &mut used))
+            .map(|sheet| content_stream(height, sheet, &logos, &mut used))
             .collect::<Result<Vec<_>, _>>()?;
-        // The embedded fonts are numbered after the last page's objects.
-        let embedded = page_refs(pages.len())?.0.get();
+        // The logos are numbered after the last page's objects, and the embedded fonts after them.
+        let first_logo = page_refs(pages.len())?.0.get();
+        let logo_ref = |at: usize| {
+            i32::try_from(at)
+                .ok()
+                .and_then(|at| first_logo.checked_add(at))
+                .ok_or_else(too_large)
+        };
+        let embedded = logo_ref(logos.len())?;
+        for (at, logo) in logos.iter().enumerate() {
+            embed_logo(&mut pdf, Ref::new(logo_ref(at)?), logo)?;
+        }
         for (index, data) in streams.iter().enumerate() {
             let (page_ref, content_ref) = page_refs(index)?;
             kids.push(page_ref);
@@ -1674,6 +2096,14 @@ mod page {
                 for (name, font) in shaped::resources(&used, embedded) {
                     fonts.pair(Name(name.as_bytes()), font);
                 }
+                drop(fonts);
+                if !logos.is_empty() {
+                    let mut images = resources.x_objects();
+                    for at in 0..logos.len() {
+                        let id = Ref::new(logo_ref(at)?);
+                        images.pair(Name(logo_name(at).as_bytes()), id);
+                    }
+                }
             }
             pdf.stream(content_ref, data);
         }
@@ -1684,17 +2114,23 @@ mod page {
     }
 }
 
+mod foot;
+mod stock_doc;
+
 use ledgerly_bank::upi::upi_payload;
 use ledgerly_core::Paise;
 use ledgerly_model::{Books, StoredGst, Voucher};
 use qrcode::{Color, QrCode};
 
+use crate::copies::{self, CopyLabel, invoice_copies};
+use crate::letterhead::Letterhead;
 use crate::setup::{Paper, PrintSetup};
 use crate::template::{Block, BlockBody, ItemColumn, PrintError, Slot, TaxColumn, Template};
-pub use data::{GroupTax, TaxGroup};
+pub use data::{GroupTax, TaxGroup, ZeroRated};
 use data::{Invoice, unsupported};
 use page::{Align, BODY, Canvas, Column};
-pub use page::{PageItem, PageLayout, PrintedDocument};
+pub use page::{PageImage, PageItem, PageLayout, PrintedDocument};
+pub use stock_doc::{LineTaxes, render_challan_pages, render_order_pages};
 
 /// Size of one QR module in points.
 const QR_MODULE: i32 = 3;
@@ -1807,15 +2243,16 @@ pub fn render_invoice_pages_grouped(
 ) -> Result<PrintedDocument, PrintError> {
     setup.check()?;
     let invoice = Invoice::new(books, v, gst, groups)?;
+    let marks = invoice_marks(&invoice, books, v, setup)?;
     let (width_mm, height_mm) = setup
         .paper
         .map_or_else(|| t.page.millimetres(), Paper::millimetres);
     let mut canvas = Canvas::new(mm_to_points(width_mm), mm_to_points(height_mm));
     for block in &t.blocks {
-        render_block(&mut canvas, &invoice, block, upi)?;
+        render_block(&mut canvas, &invoice, block, (upi, None))?;
         canvas.skip(8);
     }
-    canvas.finish(setup)
+    canvas.finish_marked(setup, &marks)
 }
 
 /// What the IRP and the e-way bill portal gave for an invoice, printed under its first block
@@ -1843,6 +2280,10 @@ pub struct InvoiceExtras<'a> {
     pub upi: Option<UpiPayee<'a>>,
     /// The e-invoice and e-way bill facts.
     pub edoc: Option<EDocPrint<'a>>,
+    /// The company's own printed matter (round s110); `None` prints none.
+    pub letterhead: Option<&'a Letterhead>,
+    /// Set on an export or a supply to an SEZ, for the endorsement of rule 46.
+    pub zero_rated: Option<ZeroRated<'a>>,
 }
 
 /// Like [`render_invoice_pages_grouped`], with the [`InvoiceExtras`] printed.
@@ -1870,8 +2311,18 @@ pub fn render_invoice_pages_extras(
     } else {
         None
     };
+    let marks = invoice_marks(&invoice, books, v, setup)?;
+    foot::logo(
+        &mut canvas,
+        extras.letterhead.and_then(|own| own.logo.as_ref()),
+    );
     for (i, block) in t.blocks.iter().enumerate() {
-        render_block(&mut canvas, &invoice, block, upi)?;
+        render_block(
+            &mut canvas,
+            &invoice,
+            block,
+            (upi, extras.zero_rated.as_ref()),
+        )?;
         if let (BlockBody::Totals { .. }, Some((label, value))) = (&block.body, &foreign) {
             canvas.label_value(label, value, BODY, true)?;
         }
@@ -1890,7 +2341,30 @@ pub fn render_invoice_pages_extras(
         canvas.paragraph("Scan to pay with UPI", BODY, true)?;
         render_upi(&mut canvas, &invoice, Some(payee))?;
     }
-    canvas.finish(setup)
+    if let Some(own) = extras.letterhead {
+        if invoice.asks_payment() {
+            foot::payment_and_terms(&mut canvas, own)?;
+        }
+        let (_, company) = invoice.slot(Slot::CompanyName)?;
+        foot::signature(&mut canvas, &company, &own.signatory)?;
+    }
+    canvas.finish_marked(setup, &marks)
+}
+
+/// The copies to mark, as `setup` asks: only a tax invoice has them (rule 48; see
+/// [`crate::copies`]), so a mark asked for on another document is refused.
+fn invoice_marks(
+    invoice: &Invoice<'_>,
+    books: &Books,
+    v: &Voucher,
+    setup: &PrintSetup,
+) -> Result<Vec<CopyLabel>, PrintError> {
+    let allowed = if invoice.has_marked_copies() {
+        invoice_copies(books, v)
+    } else {
+        &[]
+    };
+    copies::chosen(setup.copy_labels.as_deref().unwrap_or(&[]), allowed)
 }
 
 fn render_edoc(canvas: &mut Canvas, e: &EDocPrint<'_>) -> Result<(), PrintError> {
@@ -1946,8 +2420,11 @@ fn render_block(
     canvas: &mut Canvas,
     invoice: &Invoice<'_>,
     block: &Block,
-    upi: Option<&UpiPayee<'_>>,
+    (upi, zero_rated): (Option<&UpiPayee<'_>>, Option<&ZeroRated<'_>>),
 ) -> Result<(), PrintError> {
+    if invoice.is_bill_of_supply() && matches!(block.body, BlockBody::TaxTable { .. }) {
+        return Ok(());
+    }
     if let Some(title) = &block.title {
         canvas.paragraph(title, BODY, true)?;
     }
@@ -1956,23 +2433,38 @@ fn render_block(
             for slot in slots {
                 render_slot(canvas, invoice, *slot)?;
             }
+            if slots.contains(&Slot::DocumentTitle) {
+                for statement in invoice.statements(zero_rated) {
+                    canvas.paragraph(&statement, BODY, false)?;
+                }
+            }
             Ok(())
         }
         BlockBody::Totals { slots } => {
             for slot in slots {
+                if *slot == Slot::TaxTotal && invoice.is_bill_of_supply() {
+                    continue;
+                }
                 let (label, value) = invoice.slot(*slot)?;
                 let bold = matches!(slot, Slot::GrandTotal);
                 canvas.label_value(label, &value, BODY, bold)?;
+                if *slot == Slot::TaxableTotal
+                    && let Some(exempt) = invoice.exempt_value()?
+                {
+                    canvas.label_value("Exempt value", &exempt, BODY, false)?;
+                }
             }
             Ok(())
         }
         BlockBody::ItemTable { columns } => {
-            let rows = invoice.item_rows(columns)?;
-            canvas.table(&item_columns(columns), &rows)
+            let shown = invoice.shown_item_columns(columns);
+            let rows = invoice.item_rows(&shown)?;
+            canvas.table(&item_columns(&shown), &rows)
         }
         BlockBody::TaxTable { columns } => {
-            let rows = invoice.tax_table_rows(columns)?;
-            canvas.table(&tax_columns(columns), &rows)
+            let shown = invoice.shown_tax_columns(columns);
+            let rows = invoice.tax_table_rows(&shown)?;
+            canvas.table(&tax_columns(&shown), &rows)
         }
         BlockBody::AmountInWords => canvas.paragraph(&invoice.words()?, BODY, false),
         BlockBody::UpiQr => render_upi(canvas, invoice, upi),
@@ -2004,7 +2496,13 @@ fn render_slot(canvas: &mut Canvas, invoice: &Invoice<'_>, slot: Slot) -> Result
         | Slot::TaxTotal
         | Slot::RoundOff
         | Slot::GrandTotal => canvas.paragraph(&text, BODY, false),
+    }?;
+    if slot == Slot::PartyAddress
+        && let Some(state) = invoice.party_state()?
+    {
+        canvas.paragraph(&format!("State: {state}"), BODY, false)?;
     }
+    Ok(())
 }
 
 fn render_upi(
@@ -2248,4 +2746,89 @@ pub fn render_report_pages_with(
         canvas.paragraph(&format!("Note: {note}"), BODY, false)?;
     }
     canvas.finish(setup)
+}
+
+/// One part of a letter, down the page (see [`crate::letter`]).
+pub(crate) enum LetterPart<'a> {
+    /// Wrapped text.
+    Text {
+        /// The text, one paragraph.
+        text: &'a str,
+        /// Bold face.
+        bold: bool,
+    },
+    /// Empty space, in points.
+    Gap(i32),
+    /// The next points stay on one page: a new page starts when they do not fit.
+    Keep(i32),
+    /// A table.
+    Table {
+        /// The column headings.
+        headings: &'a [String],
+        /// The width of each column, in points.
+        widths: &'a [i32],
+        /// Whether each column sits against the right edge.
+        right: &'a [bool],
+        /// The rows.
+        rows: &'a [Vec<String>],
+        /// Whether each row prints bold.
+        bold: &'a [bool],
+    },
+}
+
+/// The page a letter is laid out on, empty.
+fn letter_canvas() -> Canvas {
+    let (w, h) = Paper::A4.millimetres();
+    Canvas::new(mm_to_points(w), mm_to_points(h))
+}
+
+/// The width between a letter's margins, in points.
+pub(crate) fn letter_width() -> i32 {
+    letter_canvas().content_width()
+}
+
+/// The height of a line of a letter's text, in points.
+pub(crate) fn letter_line_height() -> i32 {
+    page::leading(BODY)
+}
+
+/// The width a table column needs to hold `text` on one line, padding included.
+pub(crate) fn letter_table_width(text: &str) -> i32 {
+    page::text_width(text, page::TABLE, true)
+        .saturating_add(page::PAD.saturating_mul(2))
+        .saturating_add(2)
+}
+
+/// Lays out and writes `parts`, one under the other.
+pub(crate) fn render_parts(parts: &[LetterPart<'_>]) -> Result<PrintedDocument, PrintError> {
+    let mut canvas = letter_canvas();
+    for part in parts {
+        match part {
+            LetterPart::Text { text, bold } => canvas.paragraph(text, BODY, *bold)?,
+            LetterPart::Gap(points) => canvas.skip(*points),
+            LetterPart::Keep(points) => {
+                canvas.ensure(*points);
+            }
+            LetterPart::Table {
+                headings,
+                widths,
+                right,
+                rows,
+                bold,
+            } => {
+                let columns: Vec<Column<'_>> = headings
+                    .iter()
+                    .zip(*widths)
+                    .zip(*right)
+                    .map(|((title, weight), right)| Column {
+                        title: title.as_str(),
+                        weight: *weight,
+                        align: if *right { Align::Right } else { Align::Left },
+                    })
+                    .collect();
+                canvas.table_styled(&columns, rows, bold)?;
+            }
+        }
+    }
+    canvas.finish(&PrintSetup::default())
 }

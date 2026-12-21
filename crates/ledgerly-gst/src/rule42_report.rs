@@ -38,8 +38,9 @@
 //!   (table 4(D)(2)) is not in T; a Rule 37 reversal is of bills of earlier periods and is not
 //!   taken off T.
 //! * E: table 3.1(c), nil-rated and exempt supplies. F: tables 3.1(a), 3.1(b) and 3.1(c) together.
-//!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: the rule does not
-//!   say whether they are in E and F.
+//!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: they are
+//!   exempt supplies (CGST Act s.2(47)) and part of E and F (s.2(112)), less the excise duty and
+//!   sales tax on them (Explanation to rule 42(1)(i)), which the books do not tell apart.
 //!
 //! # What is reversed
 //!
@@ -57,12 +58,12 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period};
-use ledgerly_model::Books;
+use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, Unsupported};
+use ledgerly_model::{Books, TypeOver};
 
 use crate::GstError;
 use crate::gstr3b::{
-    Gstr3bTaxAmounts, Gstr3bWorking, add_amounts, build_gstr3b_with_cycle, sub_amounts,
+    Gstr3bTaxAmounts, Gstr3bWorking, add_amounts, build_gstr3b_with_facts, sub_amounts,
 };
 use crate::itc_adjustment::{AdjustmentReason, ItcAdjustment, adjustments, adjustments_in_period};
 use crate::itc_conditions::{
@@ -72,6 +73,8 @@ use crate::itc_conditions::{
 };
 use crate::pack::RulePack;
 use crate::registration::several_gstins;
+use crate::registration_type::change_reason;
+use crate::return_facts::ReturnFacts;
 
 /// Returns the value of an `Outcome`, or leaves the function with the `Unsupported`.
 macro_rules! supported {
@@ -261,8 +264,11 @@ fn turnover_of(w: &Gstr3bWorking) -> Result<Outcome<(Paise, Paise)>, GstError> {
         return Ok(Outcome::unsupported(
             WHAT,
             format!(
-                "the books have outward supplies outside GST in {} (vouchers {}); the rule does not \
-                 say whether they count in E and F, so the share is not worked out",
+                "the books have outward supplies outside GST in {} (vouchers {}). They are exempt \
+                 supplies and count in E and F (CGST Act s.2(47) and s.2(112)), but without the \
+                 excise duty and the sales tax on them (Explanation to rule 42(1)(i)), and the \
+                 books do not say how much of their value is such duty or tax, so the share is not \
+                 worked out",
                 w.period.from(),
                 ids_text(&w.other_outward_vouchers)
             ),
@@ -290,16 +296,11 @@ fn basis_of(
     books: &Books,
     gstin: &Gstin,
     period: Period,
-    cycle: ReturnCycle,
+    facts: &ReturnFacts,
     pack: &RulePack,
 ) -> Result<Outcome<Basis>, GstError> {
-    let working = supported!(build_gstr3b_with_cycle(
-        books,
-        gstin,
-        period,
-        pack,
-        None,
-        Some(cycle)
+    let working = supported!(build_gstr3b_with_facts(
+        books, gstin, period, pack, None, facts
     )?);
     let table = match &working.itc_table_4 {
         Outcome::Value(table) => table,
@@ -366,7 +367,7 @@ fn last_with_turnover(
     books: &Books,
     gstin: &Gstin,
     period: Period,
-    cycle: ReturnCycle,
+    (cycle, facts): (ReturnCycle, &ReturnFacts),
     pack: &RulePack,
 ) -> Result<Option<(Period, PeriodTurnover)>, GstError> {
     let mut at = period;
@@ -375,7 +376,7 @@ fn last_with_turnover(
             return Ok(None);
         };
         at = before;
-        match basis_of(books, gstin, before, cycle, pack)? {
+        match basis_of(books, gstin, before, facts, pack)? {
             Outcome::Value(basis) if !basis.total_turnover.is_zero() => {
                 return Ok(Some((
                     before,
@@ -452,10 +453,26 @@ pub fn rule42_month(
     pack: &RulePack,
     marks: Rule42Marks,
 ) -> Result<Outcome<Rule42Month>, GstError> {
+    let facts = ReturnFacts::with_cycle(cycle);
+    rule42_month_with_facts(books, gstin, period, &facts, pack, marks)
+}
+
+/// As [`rule42_month`], with everything the company records about its returns.
+///
+/// # Errors
+/// As [`rule42_month`].
+pub fn rule42_month_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    facts: &ReturnFacts,
+    pack: &RulePack,
+    marks: Rule42Marks,
+) -> Result<Outcome<Rule42Month>, GstError> {
     if let Some(reason) = several_gstins(&books.company, MARKS_WHY) {
         return Ok(Outcome::unsupported(WHAT, reason));
     }
-    let Some(cycle) = cycle else {
+    let Some(cycle) = facts.cycle else {
         return Ok(no_cycle());
     };
     if tax_period_containing(period.from(), cycle) != Some(period) {
@@ -464,11 +481,12 @@ pub fn rule42_month(
             "the period is not one return period; choose a month, or a quarter if you file quarterly",
         ));
     }
-    let basis = supported!(basis_of(books, gstin, period, cycle, pack)?);
+    let basis = supported!(basis_of(books, gstin, period, facts, pack)?);
     let mut inputs = supported!(marked_inputs(&basis, &marks, period)?);
     let mut earlier = None;
     if inputs.total_turnover.is_zero()
-        && let Some((before, turnover)) = last_with_turnover(books, gstin, period, cycle, pack)?
+        && let Some((before, turnover)) =
+            last_with_turnover(books, gstin, period, (cycle, facts), pack)?
     {
         inputs.last_period_turnover = Some(turnover);
         earlier = Some(before);
@@ -590,6 +608,28 @@ fn periods_of(fy: FinancialYear, cycle: ReturnCycle) -> Option<Vec<Period>> {
     Some(out)
 }
 
+/// The refusal of a year in which the registration changes type: Rule 42(2) sums the turnover and
+/// the credit of the year, and no text read says whether the composition months count.
+fn change_in_year(
+    books: &Books,
+    gstin: &Gstin,
+    fy: FinancialYear,
+) -> Result<Option<Unsupported>, GstError> {
+    let year = Period::new(fy.start, fy.end()?)?;
+    let registration = books
+        .company
+        .registrations
+        .iter()
+        .find(|r| r.gstin == *gstin);
+    Ok(match registration.map(|r| (r, r.type_over(year))) {
+        Some((r, TypeOver::Changes { on })) => Some(Unsupported {
+            what: WHAT.to_owned(),
+            reason: change_reason(r, year, on),
+        }),
+        Some((_, TypeOver::Regular | TypeOver::Composition)) | None => None,
+    })
+}
+
 /// Whether the registration takes effect, or the books begin, after `period` has ended.
 fn before_start(books: &Books, gstin: &Gstin, period: Period) -> bool {
     let registered_after = books
@@ -609,7 +649,7 @@ fn year_rows(
     books: &Books,
     gstin: &Gstin,
     periods: &[Period],
-    cycle: ReturnCycle,
+    facts: &ReturnFacts,
     pack: &RulePack,
     marks: &BTreeMap<Date, Rule42Marks>,
 ) -> Result<Outcome<YearRows>, GstError> {
@@ -633,7 +673,7 @@ fn year_rows(
             continue;
         }
         let mark = marks.get(&period.from()).copied().unwrap_or_default();
-        let basis = supported!(basis_of(books, gstin, *period, cycle, pack)?);
+        let basis = supported!(basis_of(books, gstin, *period, facts, pack)?);
         let inputs = supported!(marked_inputs(&basis, &mark, *period)?);
         sums.total = add_amounts(sums.total, inputs.total)?;
         sums.non_business = add_amounts(sums.non_business, mark.non_business)?;
@@ -684,12 +724,32 @@ pub fn rule42_year(
     marks: &BTreeMap<Date, Rule42Marks>,
     today: Date,
 ) -> Result<Outcome<Rule42Year>, GstError> {
+    let facts = ReturnFacts::with_cycle(cycle);
+    rule42_year_with_facts(books, gstin, fy, &facts, pack, marks, today)
+}
+
+/// As [`rule42_year`], with everything the company records about its returns.
+///
+/// # Errors
+/// As [`rule42_month`].
+pub fn rule42_year_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    fy: FinancialYear,
+    facts: &ReturnFacts,
+    pack: &RulePack,
+    marks: &BTreeMap<Date, Rule42Marks>,
+    today: Date,
+) -> Result<Outcome<Rule42Year>, GstError> {
     if let Some(reason) = several_gstins(&books.company, MARKS_WHY) {
         return Ok(Outcome::unsupported(WHAT, reason));
     }
-    let Some(cycle) = cycle else {
+    let Some(cycle) = facts.cycle else {
         return Ok(no_cycle());
     };
+    if let Some(u) = change_in_year(books, gstin, fy)? {
+        return Ok(Outcome::Unsupported(u));
+    }
     let Some(periods) = periods_of(fy, cycle) else {
         return Ok(Outcome::unsupported(
             WHAT,
@@ -697,7 +757,7 @@ pub fn rule42_year(
         ));
     };
     let (rows, inputs, left_out) =
-        supported!(year_rows(books, gstin, &periods, cycle, pack, marks)?);
+        supported!(year_rows(books, gstin, &periods, facts, pack, marks)?);
     let reversed_in_months = rows
         .iter()
         .try_fold(Gstr3bTaxAmounts::default(), |sum, row| {

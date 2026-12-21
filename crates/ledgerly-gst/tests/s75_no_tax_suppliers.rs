@@ -90,6 +90,7 @@ fn company() -> Company {
             state: state(KARNATAKA),
             effective_from: date!(2017 - 07 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -389,7 +390,7 @@ fn an_inter_state_purchase_from_a_composition_supplier_is_refused_naming_the_vou
         taxed_paper(1),
         plain(3, COMP_MH, vec![line(PAPER, 500_000)]),
     ]);
-    assert!(u.reason.contains("id 3"), "{u:?}");
+    assert!(u.reason.contains("voucher 3 dated"), "{u:?}");
     assert!(u.reason.contains("inter-State"), "{u:?}");
 }
 
@@ -404,7 +405,7 @@ fn tax_posted_by_a_composition_supplier_is_refused_naming_the_voucher() {
         vec![line(PAPER, 1_000_000), line(CGST_IN, 10_000)],
     );
     let u = refusal(vec![taxed_paper(1), v]);
-    assert!(u.reason.contains("id 7"), "{u:?}");
+    assert!(u.reason.contains("voucher 7 dated"), "{u:?}");
     assert!(u.what.contains("composition supplier"), "{u:?}");
 }
 
@@ -423,7 +424,7 @@ fn tax_posted_by_an_unregistered_supplier_stays_refused_in_the_reverse_charge_ta
         Outcome::Unsupported(u) => panic!("{u:?}"),
     };
     match w.inward_reverse_charge {
-        Outcome::Unsupported(u) => assert!(u.reason.contains("id 8"), "{u:?}"),
+        Outcome::Unsupported(u) => assert!(u.reason.contains("voucher 8 dated"), "{u:?}"),
         Outcome::Value(d) => panic!("expected Unsupported, got {d:?}"),
     }
     assert_eq!(w.inward_exempt, InwardExemptSupplies::default());

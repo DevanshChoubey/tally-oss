@@ -711,7 +711,7 @@ fn a_payee_sixty_by_the_last_day_of_the_year_is_a_senior_citizen() {
     use ledgerly_tds::PayeeAge;
     let on = date!(2025 - 10 - 01);
     let senior = |born| match PayeeAge::BornOn(born).senior_citizen(on) {
-        Ok(Outcome::Value(v)) => v,
+        Ok(v) => v,
         other => panic!("{born}: {other:?}"),
     };
     assert_eq!(senior(date!(1966 - 03 - 31)), Some(true));
@@ -720,25 +720,24 @@ fn a_payee_sixty_by_the_last_day_of_the_year_is_a_senior_citizen() {
     assert_eq!(senior(date!(1990 - 01 - 01)), Some(false));
     assert!(matches!(
         PayeeAge::NotAnIndividual.senior_citizen(on),
-        Ok(Outcome::Value(Some(false)))
+        Ok(Some(false))
     ));
-    assert!(matches!(
-        PayeeAge::NotRecorded.senior_citizen(on),
-        Ok(Outcome::Value(None))
-    ));
+    assert!(matches!(PayeeAge::NotRecorded.senior_citizen(on), Ok(None)));
 }
 
 #[test]
-fn a_payee_born_on_1_april_sixty_years_before_the_year_ends_is_unsupported() {
-    // provenance: derived — born 1-4-1966, the sixtieth anniversary is 1-4-2026, the day after
-    // 2025-26 ends. Whether a person attains an age on the day before the anniversary was not
-    // read in a source, so the books cannot say whether this payee is a senior citizen in
-    // 2025-26.
+fn a_payee_born_on_1_april_is_sixty_on_the_31_march_before() {
+    // provenance: derived — CBDT Circular 28/2016 of 27-7-2016: a person born on 1 April attains
+    // an age on 31 March, "the day preceding" the birthday; ICAI's chapter 1 for tax year 2026-27
+    // (resource.cdn.icai.org/93394bos-aps5909-ch1.pdf, read 2026-12-21) gives one whose sixtieth
+    // birthday is 1-4-2027 as sixty in 2026-27. So born 1-4-1966 is a senior citizen in 2025-26
+    // and born 1-4-1967 is not. Until round s110 the first was refused, no source having been
+    // read.
     use ledgerly_tds::PayeeAge;
-    assert!(matches!(
-        PayeeAge::BornOn(date!(1966 - 04 - 01)).senior_citizen(date!(2025 - 10 - 01)),
-        Ok(Outcome::Unsupported(_))
-    ));
+    let on = date!(2025 - 10 - 01);
+    let senior = |born| PayeeAge::BornOn(born).senior_citizen(on);
+    assert!(matches!(senior(date!(1966 - 04 - 01)), Ok(Some(true))));
+    assert!(matches!(senior(date!(1967 - 04 - 01)), Ok(Some(false))));
 }
 
 #[test]
@@ -749,9 +748,13 @@ fn every_nature_in_2023_24_takes_the_2023_text_never_a_2024_25_one() {
     // TDS half asserts that each 2023-24 rule cites a 2023 source. Round s61 built TCS for 2023-24
     // from s.206C as it stood in 2023, so the TCS half, which asserted a refusal naming 2024-25,
     // now asserts the same as the TDS half.
+    // Round s110 added rent from 1-4-2026 only, so in 2023-24 it must be refused by name.
     for nature in TdsNature::ALL {
         for date in [date!(2023 - 04 - 01), date!(2024 - 03 - 31)] {
             match ledgerly_tds::pack::tds_rule(nature, date) {
+                Outcome::Unsupported(u) if nature.limited_by_month() => {
+                    assert!(u.reason.contains("194-I"), "{nature:?} on {date}: {u:?}");
+                }
                 Outcome::Value(rule) => assert!(
                     rule.citation.contains("2023") && rule.to == Some(date!(2024 - 03 - 31)),
                     "{nature:?} on {date}: {}",

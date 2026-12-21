@@ -20,6 +20,7 @@ use crate::screen::KeyHint;
 use crate::screens::save_gate::{Gate, save_button};
 use crate::screens::voucher_entry::{format_entry_date, parse_entry_date};
 use crate::screens::voucher_sheet::{self as sheet, InputSpec, Look};
+use crate::shell::stand::Stand;
 use crate::shell::submit::{self, CommandReply};
 use crate::theme::TEXT_BODY;
 use crate::ui::page_head::page_head_numbered;
@@ -48,6 +49,9 @@ pub struct PayrollAlterScreen {
     save_asked: bool,
     notice: Option<String>,
     saved: bool,
+    /// The books the voucher was opened on, and the ones the answer is about (round s110).
+    stand: Stand,
+    books_seen: Option<u64>,
 }
 
 impl std::fmt::Debug for PayrollAlterScreen {
@@ -92,6 +96,8 @@ impl PayrollAlterScreen {
             save_asked: false,
             notice: None,
             saved: false,
+            stand: Stand::default(),
+            books_seen: None,
         })
     }
 
@@ -215,7 +221,12 @@ impl PayrollAlterScreen {
         self.save_asked = false;
         if let Some(Ok(Outcome::Value(altered))) = self.answered(masters) {
             let v = altered.voucher.clone();
-            self.posting = Some(submit::send_alteration_with(worker, Vec::new(), v));
+            self.posting = Some(submit::send_alteration_from(
+                worker,
+                Vec::new(),
+                v,
+                &self.stand,
+            ));
             ui.ctx().request_repaint();
         }
     }
@@ -425,6 +436,12 @@ impl Screen for PayrollAlterScreen {
         let Some(books) = ctx.books.clone() else {
             return ScreenAction::Stay;
         };
+        self.stand.follow(ctx.books_at);
+        let seen = self.books_seen.replace(ctx.books_serial);
+        if seen.is_some_and(|serial| serial != ctx.books_serial) {
+            // The pay was worked out on the books as they were.
+            (self.answer, self.asking) = (None, None);
+        }
         if let Some(worker) = ctx.api.as_ref() {
             self.drive_answer(ui, worker, &books.masters);
             self.drive_post(ui, worker, &books.masters);

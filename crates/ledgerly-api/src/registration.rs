@@ -152,6 +152,7 @@ impl Api {
             state,
             effective_from,
             composition,
+            type_changes: Vec::new(),
         });
         self.alter_company(&company)
     }

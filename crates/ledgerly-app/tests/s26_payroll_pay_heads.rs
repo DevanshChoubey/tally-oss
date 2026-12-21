@@ -308,6 +308,7 @@ fn basic_pay_on_attendance_is_created_through_the_form_with_its_ledger() {
             limit: Paise::new(100),
         },
         taxable: true,
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -403,6 +404,7 @@ fn special_allowance() -> PayHead {
             limit: Paise::new(500),
         },
         taxable: false,
+        nps_salary: false,
         payslip_name: "Special Allowance".to_owned(),
         registration: String::new(),
     }
@@ -442,6 +444,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         },
         rounding: rupee(),
         taxable: true,
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -455,6 +458,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         calculation: Calculation::UserDefined,
         rounding: rupee(),
         taxable: false,
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -503,7 +507,7 @@ fn a_statutory_head_on_flat_rate_shows_the_apis_refusal() {
     assert!(
         has(
             &painted,
-            "From the rule pack: the slab of the employee's professional tax state for the month's salary (Maharashtra, Gujarat, West Bengal, Karnataka and Telangana; other states are refused)."
+            "From the rule pack: the slab of the employee's professional tax state for the month's salary (Maharashtra, Gujarat, West Bengal up to September 2026, Karnataka, Telangana, Andhra Pradesh, Nagaland and Assam up to March 2025; other states are refused)."
         ),
         "{painted:?}"
     );

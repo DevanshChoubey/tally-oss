@@ -2353,6 +2353,7 @@ dependencies = [
  "calamine",
  "chacha20poly1305",
  "csv",
+ "hex",
  "ledgerly-assist",
  "ledgerly-bank",
  "ledgerly-bankfmt",
@@ -2409,6 +2410,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "xkbcommon-dl",
 ]
 
 [[package]]
@@ -2611,6 +2613,7 @@ name = "ledgerly-print"
 version = "1.0.0"
 dependencies = [
  "harfrust",
+ "image",
  "insta",
  "ledgerly-bank",
  "ledgerly-core",

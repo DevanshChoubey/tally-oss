@@ -576,7 +576,7 @@ fn recipient_ok(company: &Company, v: &Voucher, tos: Date) -> Outcome<()> {
             "the company has no GST registration in force on the time of supply",
         );
     };
-    if registration.composition {
+    if registration.composition_on(tos) {
         return Outcome::unsupported(
             "reverse charge for a composition taxpayer",
             "a composition recipient's reverse-charge liability is not computed",

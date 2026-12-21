@@ -114,6 +114,7 @@ fn company() -> Company {
             state: state(KARNATAKA),
             effective_from: date!(2017 - 07 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -456,6 +457,9 @@ fn an_invoice_not_in_the_filed_return_is_unsupported() {
     let reason = unsupported_reason(amend(&after, &f, &p));
     assert!(reason.contains("INV-2"), "{reason}");
     assert!(reason.contains("not in the filed return"), "{reason}");
+    // GSTN's GSTR-1A FAQ (read 2026-12-21): "To add new records which taxpayer missed out while
+    // filing in form GSTR-1". The reason must not say that only the next GSTR-1 takes it.
+    assert!(reason.contains("GSTR-1A also takes"), "{reason}");
 }
 
 #[test]
@@ -502,7 +506,8 @@ fn an_unresolved_voucher_in_the_books_is_unsupported() {
         &[1_000_000],
     )]);
     let reason = unsupported_reason(amend(&after, &f, &p));
-    assert!(reason.contains("voucher 1"), "{reason}");
+    // Round s110: by its number, INV-1, where the message used to give the internal id 1.
+    assert!(reason.contains("voucher INV-1 dated"), "{reason}");
 }
 
 #[test]

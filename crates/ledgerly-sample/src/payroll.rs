@@ -245,6 +245,7 @@ fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> PayHea
         calculation,
         rounding: rupee(),
         taxable: kind.is_earning(),
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     }
@@ -364,6 +365,8 @@ fn employee(
             eps_number: String::new(),
             joined: factory.then_some(date!(2026 - 04 - 01)),
             relieved: None,
+            eps_joined: None,
+            outside_eps_confirmed: false,
         },
         esi: EsiDetails {
             esi_number: if factory {

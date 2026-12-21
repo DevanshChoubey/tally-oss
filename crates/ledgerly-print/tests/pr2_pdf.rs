@@ -164,6 +164,7 @@ fn registration(gstin: &str, composition: bool) -> GstRegistration {
         state: StateCode::new(29).unwrap(),
         effective_from: date(2026, Month::April, 1),
         composition,
+        type_changes: Vec::new(),
     }
 }
 
@@ -492,11 +493,95 @@ fn credit_note_uses_its_own_title() {
         BaseVoucherKind::CreditNote,
         party_ledger(RegistrationType::Regular, Some(PARTY_GSTIN), "Customer One"),
     );
-    let (v, gst) = igst_sale();
+    let (mut v, gst) = igst_sale();
+    // A credit note credits the customer (CGST Act s.34(1): it is issued to the recipient for a
+    // value or tax charged in excess, or goods returned), so the party's line is Cr 11,800.00. This
+    // test used the sale's own debit until round s110, which no saved credit note has, and so hid
+    // that every real one was refused.
+    v.ledger_lines[0].amount = SignedAmount::cr(rs(11_800));
+    v.reference = Some("INV/26-27/0000".into());
+    v.reference_date = Some(date(2026, Month::April, 5));
     let t = texts(&render_invoice(&template(FULL), &v, &b, &gst).unwrap());
+    // derived: rule 53(1A)(g), "serial number(s) and date(s) of the corresponding tax invoice(s)".
+    assert!(has(&t, "Original invoice: INV/26-27/0000 dated 05-04-2026"));
+    assert!(has(&t, "11,800.00"));
     assert!(has(&t, "Credit Note"));
     assert!(has(&t, "Credit Note No: INV/26-27/0001"));
     assert!(!has(&t, "Tax Invoice"));
+}
+
+#[test]
+fn a_credit_note_that_debits_the_party_is_an_error() {
+    // derived: the note's total is 11,800.00 and the party is debited 11,800.00, which is minus
+    // 11,800.00 on the credit side the note needs.
+    let b = books(
+        BaseVoucherKind::CreditNote,
+        party_ledger(RegistrationType::Regular, Some(PARTY_GSTIN), "Customer One"),
+    );
+    let (v, gst) = igst_sale();
+    let PrintError::Render { reason } = err(render_invoice(&template(FULL), &v, &b, &gst)) else {
+        panic!("expected a render error");
+    };
+    assert!(reason.contains("a net debit"), "{reason}");
+}
+
+#[test]
+fn a_tax_invoice_says_whether_tax_is_payable_on_reverse_charge_and_the_buyers_state_code() {
+    // derived: rule 46(p), "whether the tax is payable on reverse charge basis", and rule 46(e),
+    // "the name of the State and its code". The party ledger of this file is in Karnataka, code 29.
+    let b = default_books();
+    let (mut v, gst) = igst_sale();
+    let t = texts(&render_invoice(&template(FULL), &v, &b, &gst).unwrap());
+    assert!(has(&t, "Tax payable on reverse charge: No"));
+    assert!(has(&t, "State: 29-Karnataka"));
+    v.reverse_charge = true;
+    let t = texts(&render_invoice(&template(FULL), &v, &b, &gst).unwrap());
+    assert!(has(&t, "Tax payable on reverse charge: Yes"));
+}
+
+#[test]
+fn a_discount_is_shown_beside_the_rate_it_comes_off() {
+    // derived: 10 pieces at 1,000.00 less 10% are 9,000.00; IGST 18% is 1,620.00; 10,620.00. With
+    // no discount shown the line would read 10 x 1,000.00 = 9,000.00.
+    let b = default_books();
+    let gst = StoredGst {
+        pack_version: "test".to_owned(),
+        lines: vec![gst_line(
+            IGST,
+            TaxLedgerKind::Igst,
+            rs(9_000),
+            18,
+            rs(1_620),
+        )],
+        round_off: Paise::ZERO,
+    };
+    let mut l = line(10);
+    l.discount_percent = Some(pct(10));
+    l.amount = rs(9_000);
+    let v = voucher(rs(10_620), vec![l], &gst, 7);
+    let t = texts(&render_invoice(&template(FULL), &v, &b, &gst).unwrap());
+    assert!(has(&t, "Disc") && has(&t, "10%"), "{t:?}");
+}
+
+#[test]
+fn cess_is_shown_beside_the_total_tax_it_is_part_of() {
+    // derived: 10,000.00 at IGST 28% = 2,800.00 and cess 1% = 100.00: total tax 2,900.00, invoice
+    // 12,900.00. The template names no cess column; without one the row would read 2,800.00 of
+    // IGST and 2,900.00 of tax. Rule 46(l) and (m) ask for the rate and amount of cess too.
+    let b = default_books();
+    let gst = StoredGst {
+        pack_version: "test".to_owned(),
+        lines: vec![
+            gst_line(IGST, TaxLedgerKind::Igst, rs(10_000), 28, rs(2_800)),
+            gst_line(17, TaxLedgerKind::Cess, rs(10_000), 1, rs(100)),
+        ],
+        round_off: Paise::ZERO,
+    };
+    let v = voucher(rs(12_900), vec![line(10)], &gst, 7);
+    let t = texts(&render_invoice(&template(FULL), &v, &b, &gst).unwrap());
+    assert!(has(&t, "Cess"), "{t:?}");
+    assert!(t.join(" ").contains("100.00 (1%)"), "{t:?}");
+    assert!(has(&t, "2,900.00"), "{t:?}");
 }
 
 #[test]

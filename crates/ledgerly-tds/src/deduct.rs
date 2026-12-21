@@ -6,7 +6,8 @@
 //! deducted; those earlier bills appear as their own catch-up lines.
 
 use ledgerly_core::{
-    Date, Decimal, FinancialYear, Outcome, Paise, Rate, RoundingRule, money_ops::percent_of,
+    Date, Decimal, FinancialYear, LedgerId, Outcome, Paise, Rate, RoundingRule,
+    money_ops::percent_of,
 };
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +33,14 @@ impl LowerCertificate {
     /// Whether the certificate covers `date`.
     pub fn covers(&self, date: Date) -> bool {
         date >= self.from && date <= self.to
+    }
+
+    /// Whether `new`, for the same nature, takes this one's place: it has the same number, or
+    /// some day would be covered by both. A certificate of another period is kept, since the
+    /// vouchers of its days are worked with it.
+    #[must_use]
+    pub fn replaced_by(&self, new: &Self) -> bool {
+        self.number == new.number || (new.from <= self.to && self.from <= new.to)
     }
 }
 
@@ -172,7 +181,8 @@ pub struct TdsWorking {
     pub certificate: Option<String>,
     /// The sum on this voucher.
     pub base: Paise,
-    /// The year's sums to this deductee for the threshold, this voucher included.
+    /// The year's sums to this deductee for the threshold, this voucher included; the month's for
+    /// a nature [`TdsNature::limited_by_month`].
     pub year_total: Paise,
     /// Tax on this voucher's sum.
     pub tax_on_bill: Paise,
@@ -196,6 +206,10 @@ pub struct TdsWorking {
     /// stored text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_advances: Vec<OpenAdvance>,
+    /// On a voucher of several natures of payment (round s110), the duty ledger this nature's tax
+    /// was credited to. `None` otherwise, and then left out of the stored text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duty_ledger: Option<LedgerId>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -345,10 +359,14 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
     };
 
     let year = FinancialYear::containing(input.date)?.period()?;
+    // Rent has its limit "for a month or part of a month": only the month's sums count, and a
+    // voucher is rent of the month of its date (rent of several months goes in one a month).
+    let monthly = input.nature.limited_by_month();
     let mut same_year: Vec<&EarlierCredit> = input
         .earlier
         .iter()
         .filter(|e| year.contains(e.date) && e.date <= input.date)
+        .filter(|e| !monthly || same_month(e.date, input.date))
         .collect();
     same_year.sort_by_key(|e| e.date);
     let own: Vec<&EarlierCredit> = same_year
@@ -385,9 +403,11 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             non_resident: None,
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
+            duty_ledger: None,
         })
     };
 
+    let mut refused_above = None;
     let aggregate_limit = match (rule.payer, input.deductor.must_deduct()) {
         (PayerRule::Buyer, _) => match input.buyer {
             Some(true) => rule.aggregate_limit,
@@ -418,6 +438,10 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
         }
         (PayerRule::AnyPerson { within_limit }, false) => match within_limit {
             WithinLimit::Aggregate(limit) => Some(limit),
+            WithinLimit::RefusedAbove(limit, reason) => {
+                refused_above = Some(reason);
+                Some(limit)
+            }
             WithinLimit::Unsettled(reason) => {
                 return Ok(Outcome::unsupported(
                     format!("{} paid by an individual or HUF", rule.section),
@@ -447,6 +471,12 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
 
     let single_crossed = rule.single_limit.is_some_and(|s| input.amount > s);
     let aggregate_crossed = aggregate_limit.is_some_and(|g| year_total > g);
+    if let (Some(reason), true) = (refused_above, aggregate_crossed) {
+        return Ok(Outcome::unsupported(
+            format!("{} paid by an individual or HUF", rule.section),
+            reason,
+        ));
+    }
     let no_threshold = rule.single_limit.is_none() && aggregate_limit.is_none();
 
     if let (Some(other), Some(limit)) = (rule.shares_threshold_with, aggregate_limit) {
@@ -463,9 +493,10 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             return Ok(Outcome::unsupported(
                 format!("{} threshold shared with {}", rule.section, other.label()),
                 format!(
-                    "The year's {} and {} together exceed the threshold, and the Act's table \
+                    "The {}'s {} and {} together exceed the threshold, and the Act's table \
                      gives the items one threshold; whether they are added is not settled by \
                      its text. Work this deduction out by hand.",
+                    if monthly { "month" } else { "year" },
                     input.nature.label(),
                     other.label()
                 ),
@@ -524,6 +555,10 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
         tax_on_bill,
         catch_up,
     )?))
+}
+
+fn same_month(a: Date, b: Date) -> bool {
+    a.year() == b.year() && a.month() == b.month()
 }
 
 fn invalid(field: &str, reason: &str) -> TdsError {

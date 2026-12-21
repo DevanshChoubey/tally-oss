@@ -13,7 +13,7 @@ use ledgerly_core::{
     Date, DrCr, Gstin, LedgerId, Month, Outcome, Paise, Period, Unsupported, VoucherId,
 };
 use ledgerly_gst::gstr1::Bucket;
-use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, TypeOver, Voucher, VoucherStatus};
 
 use ledgerly_store::Event;
 
@@ -326,11 +326,31 @@ impl Api {
         Ok(Outcome::Value(pairs))
     }
 
-    /// The GSTR-1 nudge, when the company has a single regular registration with GST on.
+    /// The GSTR-1 nudge, when the company has a regular registration with GST on. For several
+    /// GSTINs it counts what is left to fix in the return of each (round s110).
     fn gstr1_due(&self, books: &Books, today: Date) -> Option<Gstr1Due> {
-        let gstin = single_regular_gstin(books)?;
         let (period, due) = gstr1_next_due(today)?;
-        let needs_correction = match self.gstr1(&gstin, period) {
+        let gstins = regular_gstins(books, period);
+        let (first, rest) = gstins.split_first()?;
+        let mut needs_correction = self.left_to_fix(first, period);
+        for gstin in rest {
+            needs_correction = match (needs_correction, self.left_to_fix(gstin, period)) {
+                (Outcome::Value(a), Outcome::Value(b)) => Outcome::Value(a.saturating_add(b)),
+                (Outcome::Unsupported(u), _) | (Outcome::Value(_), Outcome::Unsupported(u)) => {
+                    Outcome::Unsupported(u)
+                }
+            };
+        }
+        Some(Gstr1Due {
+            period,
+            due,
+            needs_correction,
+        })
+    }
+
+    /// How many vouchers and advances of the GSTR-1 of `gstin` are left to fix.
+    fn left_to_fix(&self, gstin: &Gstin, period: Period) -> Outcome<usize> {
+        match self.gstr1(gstin, period) {
             Ok(Outcome::Value(ret)) => {
                 let held = |voucher| {
                     ret.buckets
@@ -364,12 +384,7 @@ impl Api {
                 what: "GSTR-1".to_owned(),
                 reason: format!("the return could not be worked out: {e}"),
             }),
-        };
-        Some(Gstr1Due {
-            period,
-            due,
-            needs_correction,
-        })
+        }
     }
 }
 
@@ -381,15 +396,25 @@ fn unsettled(bucket: Bucket) -> bool {
     }
 }
 
-/// The GSTIN of the company's one regular registration, when GST is on and there is exactly one.
-pub(crate) fn single_regular_gstin(books: &Books) -> Option<Gstin> {
-    if !books.company.features.gst {
-        return None;
-    }
+/// The GSTIN of the company's one registration, when GST is on, there is exactly one and it is not
+/// composition over the whole of `period`. A period with a change inside is given, so that the
+/// return's own refusal, which names the date, is shown.
+pub(crate) fn single_regular_gstin(books: &Books, period: Period) -> Option<Gstin> {
     match books.company.registrations.as_slice() {
-        [only] if !only.composition => Some(only.gstin.clone()),
-        _ => None,
+        [_] => regular_gstins(books, period).pop(),
+        [] | [_, _, ..] => None,
     }
+}
+
+/// The company's GSTINs that are not composition over the whole of `period`, when GST is on.
+fn regular_gstins(books: &Books, period: Period) -> Vec<Gstin> {
+    if !books.company.features.gst {
+        return Vec::new();
+    }
+    let all = books.company.registrations.iter();
+    all.filter(|r| r.type_over(period) != TypeOver::Composition)
+        .map(|r| r.gstin.clone())
+        .collect()
 }
 
 /// The refusal of a window that is not 1 to [`MAX_DUPLICATE_WINDOW`] days.

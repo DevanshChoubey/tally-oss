@@ -118,6 +118,7 @@ impl Case {
         let ctx = StatutoryContext {
             pf_rate: Some(pct(12, 0)),
             tax_to_date: TaxToDate::default(),
+            esi_covered_earlier: None,
         };
         compute_pay(&PayInput {
             employee: &self.employee,

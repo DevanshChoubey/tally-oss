@@ -6,7 +6,7 @@
 //! working.
 //!
 //! Seen failing (round s26): the four value tests failed on their assertions against a
-//! statutory module that refused every head; the two refusal tests failed with the PAN check
+//! statutory module that refused every head; the two refusal tests failed with the PAN check (round s110 built that case)
 //! and the earning-after-income-tax check removed.
 
 #![allow(
@@ -130,6 +130,7 @@ fn run(
     let ctx = StatutoryContext {
         pf_rate: Some(pct(12, 0)),
         tax_to_date: TaxToDate::default(),
+        esi_covered_earlier: None,
     };
     run_with(employee, list, process, (from, to), &ctx)
 }
@@ -271,20 +272,80 @@ fn income_tax_is_the_years_tax_spread_and_rounded_up_by_the_head() {
     assert_eq!(w.net, rs(1_56_250 - 13_867));
 }
 
-#[test]
-fn an_employee_with_no_pan_or_an_unsourced_state_is_refused() {
-    let mut no_pan = ravi();
-    no_pan.pan = ledgerly_payroll::masters::PanEntry::NotAvailable;
-    assert!(
-        run(
-            &no_pan,
-            &heads(),
-            Process::Salary,
-            date!(2026 - 11 - 01),
-            date!(2026 - 11 - 30)
-        )
-        .is_unsupported()
+const NPS_ER: LedgerId = LedgerId(135);
+
+/// Basic 1,50,000 a month (marked for the NPS limit), the employer's NPS at 10% of it, and
+/// income tax last.
+fn nps_heads() -> Vec<(PayHead, Option<Paise>)> {
+    let mut basic = flat(BASIC);
+    basic.nps_salary = true;
+    let mut nps = head(
+        NPS_ER,
+        PayHeadType::EmployerStatutoryContributions,
+        Calculation::Computed {
+            compute: basic_only(),
+            revisions: percent_slab(date!(2026 - 04 - 01), pct(10, 0)),
+        },
     );
+    nps.statutory = Some(StatutoryType::NpsTier1);
+    let mut list = vec![(basic, Some(rs(1_50_000))), (nps, None)];
+    list.extend(heads().into_iter().filter(|(h, _)| h.ledger == TDS));
+    list
+}
+
+fn april(e: &Employee, list: &[(PayHead, Option<Paise>)]) -> Outcome<PayWorking> {
+    run(
+        e,
+        list,
+        Process::Salary,
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+    )
+}
+
+#[test]
+fn the_employers_nps_is_salary_and_deducted_within_the_limit() {
+    // provenance: derived (sources in income_tax/nps.rs) — pay 1,50,000 × 12 = 18,00,000 and
+    // NPS 15,000 × 12 = 1,80,000: 19,80,000. Limit 14% of 18,00,000 = 2,52,000, so 1,80,000 is
+    // deducted; less 75,000: 17,25,000. Tax 1,20,000 + 20% of 1,25,000 = 1,45,000; cess 5,800;
+    // 1,50,800 ÷ 12 = 12,566.67, upward 12,567. The contribution does not touch the net pay.
+    let w = match april(&ravi(), &nps_heads()) {
+        Outcome::Value(w) => w,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(w.amount_of(NPS_ER), Some(rs(15_000)));
+    assert_eq!(w.amount_of(TDS), Some(rs(12_567)));
+    assert_eq!(w.net, rs(1_50_000 - 12_567));
+}
+
+#[test]
+fn an_nps_contribution_the_tax_cannot_see_is_refused() {
+    // Listed after income tax.
+    let mut last = nps_heads();
+    last.swap(1, 2);
+    assert!(april(&ravi(), &last).is_unsupported());
+    // Typed in the NPS voucher, so not known to the salary.
+    let mut typed = nps_heads();
+    typed[1].0.calculation = Calculation::UserDefined;
+    assert!(april(&ravi(), &typed).is_unsupported());
+}
+
+#[test]
+fn an_employee_with_no_pan_is_worked_where_the_rate_is_settled() {
+    // provenance: derived (sources in income_tax/no_pan.rs). Round s110: no PAN was refused in
+    // every case before s.397(2) was read.
+    let mut e = ravi();
+    e.pan = ledgerly_payroll::masters::PanEntry::NotAvailable;
+    // Average rate 1,45,000 / 17,25,000 = 8.4%, below 20%: refused.
+    assert!(april(&e, &nps_heads()).is_unsupported());
+    // 16,000 a month, 80,000 from November to March, less the standard deduction is within the
+    // slab without tax: nothing to deduct.
+    let w = november(&e, &heads(), Process::Salary);
+    assert_eq!(w.amount_of(TDS), Some(Paise::ZERO));
+}
+
+#[test]
+fn an_unsourced_state_is_refused() {
     // Tamil Nadu (33): its professional tax is levied half-yearly by each local body, which the
     // rule pack does not hold (Karnataka, used here before, now has a source).
     let mut tamil_nadu = ravi();
@@ -326,6 +387,7 @@ fn a_pf_head_without_the_companys_pf_rate_is_refused() {
     let ctx = StatutoryContext {
         pf_rate: None,
         tax_to_date: TaxToDate::default(),
+        esi_covered_earlier: None,
     };
     match run_with(
         &ravi(),

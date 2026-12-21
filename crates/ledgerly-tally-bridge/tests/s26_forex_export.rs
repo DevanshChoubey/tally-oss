@@ -115,3 +115,48 @@ fn a_pull_again_that_changes_the_lines_of_a_voucher_with_dollar_amounts_is_refus
     );
     assert!(out.is_err(), "{out:?}");
 }
+
+/// The journal without dollar amounts, stated to be raised on a customer (round s105). The merge
+/// and the export read the stated fact alone; the engine checks the voucher type on saving.
+fn stated_on_a_customer() -> ledgerly_model::Voucher {
+    let mut v = pulled_dollar_journal();
+    v.rare.forex = Vec::new().into();
+    v.rare.customer_debit_note = true;
+    v
+}
+
+// derived (round s105): the pull does not carry the fact, so the one stated here is kept and the
+// voucher is unchanged.
+#[test]
+fn a_pull_again_keeps_that_a_note_was_raised_on_a_customer() {
+    let base = with_voucher(books_with_usd(Vec::new()), stated_on_a_customer());
+    let mut fresh = stated_on_a_customer();
+    fresh.rare.customer_debit_note = false;
+    let out = ledgerly_tally_bridge::repull::rebase(
+        vec![ledgerly_store::Event::VoucherPosted(fresh)],
+        &std::collections::BTreeSet::new(),
+        &base,
+        None,
+    )
+    .unwrap();
+    assert_eq!(out.events, Vec::new());
+}
+
+// rule A9: the file has no field for the fact, so the export names it as left out.
+#[test]
+fn the_export_says_it_leaves_out_that_a_note_was_raised_on_a_customer() {
+    let out = export_books(&with_voucher(
+        books_with_usd(Vec::new()),
+        stated_on_a_customer(),
+    ));
+    let voucher = out
+        .left_out
+        .iter()
+        .find(|l| l.object.starts_with("voucher"))
+        .unwrap();
+    assert!(
+        voucher.reason.contains("raised on a customer"),
+        "{}",
+        voucher.reason
+    );
+}

@@ -32,7 +32,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{BatchId, Date, Decimal, GodownId, MoneyError, Qty, StockItemId};
+use ledgerly_core::{BatchId, Date, Decimal, GodownId, MoneyError, Qty, StockItemId, VoucherId};
 use ledgerly_model::Books;
 use serde::{Deserialize, Serialize};
 
@@ -74,22 +74,32 @@ fn check_location(books: &Books, key: Key, field: &str) -> Result<(), StockError
     if !books.masters.godowns.contains_key(&godown) {
         return Err(invalid(
             field,
-            format!("item {item:?} refers to godown {godown:?}, which does not exist"),
+            format!(
+                "{} refers to godown no. {}, which does not exist",
+                books.masters.item_name(item),
+                godown.0
+            ),
         ));
     }
     if let Some(batch_id) = batch {
         let Some(master) = books.masters.batches.get(&batch_id) else {
             return Err(invalid(
                 field,
-                format!("item {item:?} refers to batch {batch_id:?}, which does not exist"),
+                format!(
+                    "{} refers to batch no. {}, which does not exist",
+                    books.masters.item_name(item),
+                    batch_id.0
+                ),
             ));
         };
         if master.item != item {
             return Err(invalid(
                 field,
                 format!(
-                    "batch {batch_id:?} belongs to item {:?}, not to item {item:?}",
-                    master.item
+                    "batch {} belongs to {}, not to {}",
+                    master.name,
+                    books.masters.item_name(master.item),
+                    books.masters.item_name(item)
                 ),
             ));
         }
@@ -103,7 +113,7 @@ fn add_openings(books: &Books, totals: &mut BTreeMap<Key, Decimal>) -> Result<()
             if o.qty.0 < Decimal::ZERO {
                 return Err(invalid(
                     "opening",
-                    format!("item {:?} has a negative opening quantity", item.id),
+                    format!("{} has a negative opening quantity", item.name),
                 ));
             }
             let key = (item.id, o.godown, o.batch);
@@ -112,6 +122,14 @@ fn add_openings(books: &Books, totals: &mut BTreeMap<Key, Decimal>) -> Result<()
         }
     }
     Ok(())
+}
+
+/// The voucher as messages call it.
+fn moved_by(books: &Books, id: VoucherId) -> String {
+    books.vouchers.get(&id).map_or_else(
+        || format!("the voucher with id {}", id.0),
+        |v| books.masters.voucher_name(v),
+    )
 }
 
 fn add_moves(
@@ -124,8 +142,9 @@ fn add_moves(
             return Err(invalid(
                 "moves",
                 format!(
-                    "voucher {:?} moves item {:?}, which does not exist",
-                    m.voucher, m.item
+                    "{} moves stock item no. {}, which does not exist",
+                    moved_by(books, m.voucher),
+                    m.item.0
                 ),
             ));
         }
@@ -133,8 +152,9 @@ fn add_moves(
             return Err(invalid(
                 "moves",
                 format!(
-                    "voucher {:?} has a negative movement quantity for item {:?}",
-                    m.voucher, m.item
+                    "{} has a negative movement quantity for {}",
+                    moved_by(books, m.voucher),
+                    books.masters.item_name(m.item)
                 ),
             ));
         }
@@ -193,5 +213,5 @@ pub fn batch_expiry(books: &Books, batch: BatchId) -> Result<Option<Date>, Stock
         .batches
         .get(&batch)
         .map(|b| b.expiry)
-        .ok_or_else(|| invalid("batch", format!("batch {batch:?} does not exist")))
+        .ok_or_else(|| invalid("batch", format!("batch no. {} does not exist", batch.0)))
 }

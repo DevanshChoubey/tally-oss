@@ -23,6 +23,7 @@ use ledgerly_store::{AuditRecord, Event};
 use serde::Serialize;
 use serde_json::Value;
 
+use super::LOGO_KEY;
 use crate::ReportError;
 
 /// Names of the fields that hold a bare `Paise`.
@@ -34,6 +35,16 @@ pub(super) struct Change {
     pub(super) field: String,
     pub(super) before: String,
     pub(super) after: String,
+}
+
+/// The logo setting in words: its size, never the image itself.
+fn logo_words(stored: &str) -> String {
+    if stored.is_empty() {
+        String::new()
+    } else {
+        // Two hexadecimal digits a byte.
+        format!("PNG image, {} bytes", stored.len() / 2)
+    }
 }
 
 fn to_json<T: Serialize>(seq: EventSeq, value: &T) -> Result<Value, ReportError> {
@@ -63,6 +74,7 @@ fn snapshot_json(seq: EventSeq, s: &MasterSnapshot) -> Result<Value, ReportError
         MasterSnapshot::LedgerCurrency(x) => to_json(seq, x),
         MasterSnapshot::OpeningBills(x) => to_json(seq, x),
         MasterSnapshot::VoucherClasses(x) => to_json(seq, x),
+        MasterSnapshot::CreditTerms(x) => to_json(seq, x),
     }
 }
 
@@ -91,6 +103,16 @@ pub(super) fn changes_of(rec: &AuditRecord) -> Result<Vec<Change>, ReportError> 
                 })
             };
             diff_values("", &read(before)?, &read(after)?, &mut out);
+        }
+        // The company's logo is stored as the PNG file in hexadecimal; its size says enough.
+        Event::SettingChanged { key, before, after } if key == LOGO_KEY => {
+            if before != after {
+                out.push(Change {
+                    field: key.clone(),
+                    before: logo_words(before),
+                    after: logo_words(after),
+                });
+            }
         }
         Event::SettingChanged { key, before, after } => {
             if before != after {

@@ -13,7 +13,9 @@
 //! type, transporter, transport document),
 //! <https://docs.ewaybillgst.gov.in/apidocs/version1.03/generate-eway-bill.html>.
 
-use ledgerly_api::{EwbTransport, NoteMovement, SubSupplyType, TransMode, VehicleType};
+use ledgerly_api::{
+    EwbExtension, EwbTransport, NoteMovement, SubSupplyType, TransMode, VehicleType,
+};
 use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason};
 use thiserror::Error;
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
@@ -37,6 +39,8 @@ pub enum Field {
     FromPlace,
     /// The remaining distance.
     RemainingKm,
+    /// The distance the bill was generated with.
+    OriginalKm,
     /// The new validity.
     ValidUntil,
 }
@@ -54,6 +58,7 @@ impl Field {
             Self::DocDate => "edoc.f.doc_date",
             Self::FromPlace => "edoc.f.from_place",
             Self::RemainingKm => "edoc.f.remaining_km",
+            Self::OriginalKm => "edoc.f.original_km",
             Self::ValidUntil => "edoc.f.valid_until",
         }
     }
@@ -70,6 +75,7 @@ impl Field {
             Self::DocDate => "Transport doc. date",
             Self::FromPlace => "From place",
             Self::RemainingKm => "Remaining distance (km)",
+            Self::OriginalKm => "Distance on the e-way bill (km)",
             Self::ValidUntil => "Valid until",
         }
     }
@@ -493,23 +499,10 @@ pub struct ExtendEwbForm {
     pub from_place: String,
     /// The distance still to go, in kilometres.
     pub remaining_km: String,
+    /// The distance the bill was generated with, in kilometres; empty when it is not known.
+    pub original_km: String,
     /// The new validity the portal gave, `dd-mm-yyyy hh:mm` in IST.
     pub valid_until: String,
-}
-
-/// What an extension gives the API.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Extension {
-    /// The reason.
-    pub reason: EwbExtendReason,
-    /// The remark, trimmed.
-    pub remark: String,
-    /// The place, trimmed.
-    pub from_place: String,
-    /// The remaining distance.
-    pub remaining_km: u32,
-    /// The new validity.
-    pub valid_until: OffsetDateTime,
 }
 
 impl ExtendEwbForm {
@@ -517,17 +510,22 @@ impl ExtendEwbForm {
     ///
     /// # Errors
     /// A [`FormError`] naming the first field that cannot be read.
-    pub fn read(&self) -> Result<Extension, FormError> {
+    pub fn read(&self) -> Result<EwbExtension, FormError> {
         let reason = self.reason.ok_or(FormError::NoReason)?;
         let from_place = self.from_place.trim();
         if from_place.is_empty() {
             return Err(FormError::Blank(Field::FromPlace));
         }
-        Ok(Extension {
+        Ok(EwbExtension {
             reason,
             remark: self.remark.trim().to_owned(),
             from_place: from_place.to_owned(),
             remaining_km: whole(Field::RemainingKm, &self.remaining_km)?,
+            original_km: if self.original_km.trim().is_empty() {
+                None
+            } else {
+                Some(whole(Field::OriginalKm, &self.original_km)?)
+            },
             valid_until: ist_input(Field::ValidUntil, &self.valid_until)?,
         })
     }

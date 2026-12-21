@@ -8,7 +8,7 @@
 
 use ledgerly_app::i18n::Catalog;
 use ledgerly_app::screens::setup::form::{Step, step_label_in};
-use ledgerly_app::screens::setup::{key_hints_in, kind_label_in};
+use ledgerly_app::screens::setup::{backup_law_in, key_hints_in, kind_label_in};
 use ledgerly_model::EntityKind;
 
 #[test]
@@ -70,5 +70,30 @@ fn every_step_name_on_the_rail_comes_from_the_hindi_file() {
                 .any(|c| ('\u{0900}'..='\u{097F}').contains(&c)),
             "{step:?} is not in Hindi: {label}"
         );
+    }
+}
+
+// derived: Companies (Accounts) Rules 2014, rule 3(5) asks a daily backup on a server in India of
+// companies. The Backup step names the business as the type chosen on the Company step, so a sole
+// proprietor is not told the firm is a partnership.
+#[test]
+fn the_backup_note_names_the_type_of_business_chosen() {
+    let catalog = Catalog::builtin().unwrap();
+    let en = catalog.tr("en");
+    let hi = catalog.tr("hi");
+    for (kind, words) in [
+        (Some(EntityKind::Company), "for your company"),
+        (Some(EntityKind::Llp), "a limited liability partnership,"),
+        (Some(EntityKind::Partnership), "a partnership,"),
+        (Some(EntityKind::Proprietorship), "a sole proprietorship,"),
+        (Some(EntityKind::Other), "any business"),
+        (None, "any business"),
+    ] {
+        let note = backup_law_in(kind, &en);
+        assert!(note.contains(words), "{kind:?}: {note}");
+        assert!(note.contains("a server located in India"), "{note}");
+        let partnership = kind == Some(EntityKind::Partnership);
+        assert_eq!(note.contains("is a partnership"), partnership, "{note}");
+        assert_ne!(backup_law_in(kind, &hi), note, "{kind:?} is not in Hindi");
     }
 }

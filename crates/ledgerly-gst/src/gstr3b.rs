@@ -82,7 +82,8 @@
 //!   (`LineRareFields::ineligible_reason`) goes there and in neither 4(A) nor 4(B)(1); so does
 //!   every line of a purchase that is charged CGST and SGST (or UTGST) while its place of supply
 //!   is not the State of the company's registration (the supplier's State is the place of supply
-//!   under those heads). A mark without a reason, and a mark from a master or the company, stay
+//!   under those heads), and so does every line of a purchase whose supplier's invoice is past the
+//!   s.16(4) limit (round s110; *Time limit of the credit* below). A mark without a reason, and a mark from a master or the company, stay
 //!   s.17(5): 4(A) and 4(B)(1), as before. A debit note or a reverse-charge purchase touching
 //!   4(D)(2) credit makes the working `Unsupported`, naming the voucher. An invoice
 //!   whose tax rounds differently as one figure than as its eligible and marked parts makes table
@@ -98,12 +99,24 @@
 //!   rules, card G12, are not applied; a payment dated before the invoice without a supply date is
 //!   `Unsupported`).
 //! * Purchase vouchers: those whose voucher date falls in the period. ITC is shown in the period
-//!   in which the purchase is recorded. The conditions of CGST Act s.16(2) and s.16(4) (2B match,
-//!   receipt of goods, payment to the supplier, time limit) are **not** checked, so 4(A)(5) is the
+//!   in which the purchase is recorded. The conditions of CGST Act s.16(2) (2B match,
+//!   receipt of goods, payment to the supplier) are **not** checked, so 4(A)(5) is the
 //!   credit the books could claim, not what 2B allows. The rule set for a purchase is selected by
 //!   its time of supply as for sales.
 //! * Optional and cancelled vouchers are not in the books and are left out. Regular and post-dated
 //!   vouchers dated in the period are included.
+//!
+//! # Time limit of the credit (round s110)
+//!
+//! A purchase with a supplier's invoice date (`Voucher::reference_date`) is checked against
+//! s.16(4) by [`crate::return_facts::credit_timing`], which needs no mark on the voucher. Too
+//! late: its tax is in 4(D)(2) only, whatever its lines are marked. Not settled by the dates
+//! recorded: the working is `Unsupported`, naming the purchase and what to record. A purchase
+//! with **no** invoice date is counted as before, as in time: the books hold no date to compare.
+//! A reverse-charge purchase from a registered supplier that is too late makes 4(A)(3)
+//! `Unsupported`, as how that credit is reported is not worked out; from an unregistered supplier
+//! the document is the company's own invoice (s.31(3)(f)), whose date is not compared. A debit
+//! note on a purchase whose credit was too late is refused like one on a marked purchase.
 //!
 //! # Rounding
 //!
@@ -202,11 +215,14 @@
 //!   will provide the value as zero"), and no source read says how the rest is carried, so a
 //!   3.1(a) or 3.2 figure below zero is `Unsupported`. CGST Act s.34(2) limits when a note may
 //!   reduce tax (round s84, text read 2026-12-20, see [`crate::itc_conditions`]): a note on an
-//!   invoice of an earlier financial year reduces tax when it is dated on or before the thirtieth
-//!   day of November following that year, and is `Unsupported` after it. The invoice is found
+//!   invoice of an earlier financial year reduces tax when the return that declares it is
+//!   furnished on or before the thirtieth day of November following that year
+//!   ([`crate::return_facts::credit_note_timing`], round s110: a note of November is declared in
+//!   December, too late), and is `Unsupported` after it. The invoice is found
 //!   through the note's reference, else its reference date; a note with neither is
 //!   `Unsupported`, saying to enter them. No limit applies inside a financial year. The day the
-//!   annual return was furnished (the earlier limit) is not held. The Finance Act 2025 proviso
+//!   annual return was furnished, when recorded, is the limit if it is earlier
+//!   ([`ReturnFacts::annual_returns`], round s110). The Finance Act 2025 proviso
 //!   (the supplier's reduction needs the recipient's reversal) is a fact of the recipient's books
 //!   and is not checked.
 //! * A **credit note on a supply to an SEZ or an export** (round s82) reduces 3.1(b): the portal's
@@ -232,9 +248,10 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, Decimal, Gstin, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode, Unsupported,
-    VoucherId, round_rupees_to_paise,
+    Date, Decimal, Gstin, LedgerId, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode,
+    Unsupported, VoucherId, round_rupees_to_paise,
 };
+use ledgerly_model::cash_buyer::registered_buyer_note;
 use ledgerly_model::{
     BaseVoucherKind, Books, EcommerceSection, Masters, RegistrationType, Taxability, Voucher,
     VoucherMode, VoucherStatus,
@@ -250,7 +267,7 @@ use crate::compute::{
     purchase_heads,
 };
 use crate::gstr1::{ZeroRatedNote, first_unplaced_note, supply_of, zero_rated_note_gap};
-use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
+use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility, purchase_line_of};
 use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use crate::pack::{RulePack, RuleSet};
@@ -258,7 +275,10 @@ use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
 use crate::registration::registration_books;
-use crate::rule37_period::rule37_in_period;
+use crate::return_facts::{CreditTiming, ReturnFacts, credit_note_timing, credit_timing};
+use crate::rule37_period::rule37_in_period_with_facts;
+use crate::stray_outward::{is_money_ledger, stray_outward};
+use crate::voucher_label::voucher_label as label;
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -471,7 +491,7 @@ pub struct ItcTable4 {
     /// [`ItcTable4::net_before_4b2`] but not in [`ItcTable4::all_other`].
     pub reclaimed: Gstr3bTaxAmounts,
     /// 4(D)(2): credit not available because of the s.16(4) time limit or the place of supply
-    /// (round s91, Circular 170/02/2022-GST para 4.3 F). It is in no row of 4(A), 4(B) or 4(C).
+    /// (rounds s91 and s110, Circular 170/02/2022-GST para 4.3 F). It is in no row of 4(A), 4(B) or 4(C).
     pub ineligible_other: Gstr3bTaxAmounts,
     /// 4(B)(2): the credit reversed in this return under Rule 37(1) (the 180-day rule), per tax
     /// head (round s73, [`crate::rule37_period`]). `Unsupported` when no filing frequency is
@@ -561,14 +581,6 @@ fn invalid(field: &str, reason: String) -> GstError {
     GstError::Invalid {
         field: field.to_owned(),
         reason,
-    }
-}
-
-/// The voucher, as a short label for messages (number when there is one, never an amount).
-fn label(v: &Voucher) -> String {
-    match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
     }
 }
 
@@ -834,6 +846,7 @@ struct Scope<'a> {
     books: &'a Books,
     period: Period,
     pack: &'a RulePack,
+    facts: &'a ReturnFacts,
 }
 
 /// Builds the GSTR-3B working of `gstin` for `period` (see the module docs for what is worked
@@ -869,6 +882,23 @@ pub fn build_gstr3b_with_cycle(
     portal: Option<&Gstr3bPortalValues>,
     cycle: Option<ReturnCycle>,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
+    let facts = ReturnFacts::with_cycle(cycle);
+    build_gstr3b_with_facts(books, gstin, period, pack, portal, &facts)
+}
+
+/// As [`build_gstr3b_with_cycle`], with everything the company records about its returns: the
+/// annual returns and filed returns decide the time limits of s.16(4) and s.34(2).
+///
+/// # Errors
+/// As [`build_gstr3b`].
+pub fn build_gstr3b_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    portal: Option<&Gstr3bPortalValues>,
+    facts: &ReturnFacts,
+) -> Result<Outcome<Gstr3bWorking>, GstError> {
     let view = supported!(registration_books(books, gstin)?);
     let books = view.as_ref();
     supported!(check_registration(books, gstin, period)?);
@@ -876,6 +906,7 @@ pub fn build_gstr3b_with_cycle(
         books,
         period,
         pack,
+        facts,
     };
     let mut totals = Totals::default();
     for voucher in books.vouchers.values() {
@@ -906,23 +937,7 @@ pub fn build_gstr3b_with_cycle(
         zero_rated_value: totals.zero_rated_value,
         zero_rated_tax: totals.zero_rated_tax,
         zero_rated_vouchers: totals.zero_rated_vouchers,
-        inter_state_supplies: match totals.inter_state_unsupported {
-            Some(u) => Outcome::Unsupported(u),
-            None => Outcome::Value(
-                totals
-                    .inter_state
-                    .into_iter()
-                    .map(
-                        |((recipient, place_of_supply), (taxable_value, igst))| InterStateSupply {
-                            recipient,
-                            place_of_supply,
-                            taxable_value,
-                            igst,
-                        },
-                    )
-                    .collect(),
-            ),
-        },
+        inter_state_supplies: inter_state(totals.inter_state_unsupported, totals.inter_state),
         inward_exempt: totals.inward_exempt,
         reverse_charge_purchases: totals.reverse_charge_purchases,
         inward_reverse_charge: match &totals.rc_unsupported {
@@ -939,7 +954,7 @@ pub fn build_gstr3b_with_cycle(
     let (unplaced, other) = (totals.table_4_unsupported, totals.itc_other_ineligible);
     working.itc_table_4 = table_4(&working, unplaced, other)?;
     if let Outcome::Value(t) = &mut working.itc_table_4 {
-        let r = rule37_in_period(books, gstin, period, cycle, pack)?;
+        let r = rule37_in_period_with_facts(books, gstin, period, pack, facts)?;
         t.reversed_rule_37 = r.reversed;
         t.reclaimable = r.reclaimable;
         let adjusted = adjustments_in_period(books, period)?;
@@ -949,6 +964,28 @@ pub fn build_gstr3b_with_cycle(
         working.comparison = Some(compare(&working, portal)?);
     }
     Ok(Outcome::Value(working))
+}
+
+/// Table 3.2 from the sums by recipient kind and place of supply, or why it cannot be read.
+fn inter_state(
+    unsupported: Option<Unsupported>,
+    sums: BTreeMap<(InterStateRecipient, StateCode), (Paise, Paise)>,
+) -> Outcome<Vec<InterStateSupply>> {
+    if let Some(u) = unsupported {
+        return Outcome::Unsupported(u);
+    }
+    Outcome::Value(
+        sums.into_iter()
+            .map(
+                |((recipient, place_of_supply), (taxable_value, igst))| InterStateSupply {
+                    recipient,
+                    place_of_supply,
+                    taxable_value,
+                    igst,
+                },
+            )
+            .collect(),
+    )
 }
 
 /// Table 4 with the journal adjustments of the period: the reclaim is added to 4(A)(5) (and is
@@ -1019,11 +1056,13 @@ pub(crate) fn check_registration(
             "vouchers are not tied to one GSTIN, so the figures of one registration cannot be told apart",
         );
     }
-    if registration.composition {
-        return unsupported(
-            "GSTR-3B working for a composition registration",
-            "composition taxpayers do not file GSTR-3B",
-        );
+    if let Outcome::Unsupported(u) = crate::registration_type::regular_over(
+        registration,
+        period,
+        "GSTR-3B working",
+        "composition taxpayers do not file GSTR-3B",
+    ) {
+        return Ok(Outcome::Unsupported(u));
     }
     if registration.effective_from > period.to() {
         return unsupported(
@@ -1089,8 +1128,8 @@ fn add_voucher(
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Journal
-        | BaseVoucherKind::Memorandum
-        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Receipt => check_no_stray_supply(scope, v, voucher_type.base),
+        BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::DeliveryNote
@@ -1100,6 +1139,23 @@ fn add_voucher(
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Ok(Outcome::Value(())),
+    }
+}
+
+/// A journal, receipt, payment or contra adds nothing to the working. One dated in the period that
+/// posts what looks like an outward supply makes it `Unsupported`, naming the voucher, as GSTR-1
+/// does ([`crate::stray_outward`], round s110): table 3.1(a) would be short of it.
+fn check_no_stray_supply(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    base: BaseVoucherKind,
+) -> Result<Outcome<()>, GstError> {
+    if !scope.period.contains(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    match stray_outward(v, base, &scope.books.masters)? {
+        Some(reason) => unsupported("GSTR-3B", format!("{}: {reason}", label(v))),
+        None => Ok(Outcome::Value(())),
     }
 }
 
@@ -1232,13 +1288,20 @@ fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
         &rules,
         &scope.books.company
     )?);
-    // A voucher with no stored block whose posted tax differs from the computed one (imported or
-    // pulled, round s78) cannot be counted: the working names it rather than show our figure.
+    // A voucher whose posted tax (imported or pulled, round s78) or saved tax (its masters were
+    // changed afterwards, round s110) differs from the computed one cannot be counted: the working
+    // names it rather than show a figure that neither the books nor GSTR-1 hold.
     let charged = crate::posted_tax::charged_breakup(scope.books, v, &breakup)?;
     if let Some(d) = crate::posted_tax::posted_tax_difference(v, masters, &charged)? {
         return Ok(Outcome::Unsupported(Unsupported {
             what: "GSTR-3B".to_owned(),
             reason: format!("{}: {}; it is not counted", label(v), d.describe()),
+        }));
+    }
+    if let Some(d) = crate::posted_tax::stored_tax_difference(v, &charged)? {
+        return Ok(Outcome::Unsupported(Unsupported {
+            what: "GSTR-3B".to_owned(),
+            reason: format!("{}: {}", label(v), d.describe_stored()),
         }));
     }
     let positions = line_positions(v, masters)?;
@@ -1440,7 +1503,7 @@ fn check_operator_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B table 3.1.1(ii)",
                 format!(
@@ -1575,10 +1638,11 @@ fn fy_start_year(d: Date) -> i32 {
     }
 }
 
-/// CGST Act s.34(2) (see [`credit_note_time_limit`]): a credit note on an invoice of an earlier
+/// CGST Act s.34(2) (see [`credit_note_timing`]): a credit note on an invoice of an earlier
 /// financial year reduces tax only if declared by the thirtieth day of November following the end
-/// of that year. The note's date is the day of declaration. Within a financial year no limit can
-/// have passed. A note whose invoice date cannot be told (no invoice found through its reference,
+/// of that year, in the return of the month it is issued. Within a financial year no limit can
+/// have passed. The annual return of the invoice's year ends the time earlier when it is recorded
+/// as furnished earlier. A note whose invoice date cannot be told (no invoice found through its reference,
 /// no reference date) is refused: an invoice of any earlier year could be behind it.
 fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
     let Some(invoice) = crate::gstr1::note_original_date(scope.books, v) else {
@@ -1590,15 +1654,30 @@ fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, 
     if fy_start_year(invoice) >= fy_start_year(v.date) {
         return Ok(Outcome::Value(()));
     }
-    match credit_note_time_limit(invoice, v.date) {
-        Outcome::Value(limit) if v.date <= limit => Ok(Outcome::Value(())),
-        Outcome::Value(limit) => credit_note_refused(
+    match credit_note_timing(invoice, v.date, scope.facts) {
+        Outcome::Value(CreditTiming::InTime) => Ok(Outcome::Value(())),
+        Outcome::Value(CreditTiming::Late) => {
+            let annual_return = scope.facts.annual_return_for(invoice);
+            let limit = supported!(credit_note_time_limit(invoice, v.date, annual_return));
+            credit_note_refused(
+                v,
+                &format!(
+                    "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only when it is declared by {limit}{}; the return that declares this note is furnished after that day, so the note does not reduce the tax",
+                    if annual_return == Some(limit) {
+                        ", the day the annual return was furnished"
+                    } else {
+                        ""
+                    }
+                ),
+            )
+        }
+        Outcome::Unsupported(u) => credit_note_refused(
             v,
             &format!(
-                "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only up to {limit}; this note is dated after that day, so it does not reduce the tax of the return"
+                "corrects an invoice of an earlier financial year: {}",
+                u.reason
             ),
         ),
-        Outcome::Unsupported(u) => credit_note_refused(v, &u.reason),
     }
 }
 
@@ -1621,6 +1700,9 @@ fn add_credit_note(
     }
     if v.reverse_charge {
         return credit_note_refused(v, "is marked reverse charge, which is not worked out");
+    }
+    if let Some(reason) = crate::registration_type::note_across_change(scope.books, v) {
+        return credit_note_refused(v, &format!("is left out: {reason}"));
     }
     let priced = supported!(price(scope, v)?);
     let scan = supported!(scan_note(scope, v, &priced)?);
@@ -1684,6 +1766,9 @@ fn add_customer_debit_note(
     }
     if v.reverse_charge {
         return customer_debit_refused(v, "is marked reverse charge, which is not worked out");
+    }
+    if let Some(reason) = crate::registration_type::note_across_change(scope.books, v) {
+        return customer_debit_refused(v, &format!("is left out: {reason}"));
     }
     if v.rare.supply_date.is_some_and(|d| d != v.date) {
         return customer_debit_refused(
@@ -1782,7 +1867,7 @@ fn check_notes_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B net of credit notes",
                 format!(
@@ -1839,9 +1924,9 @@ fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
                 Unsupported {
                     what: "GSTR-3B table 3.2 net of credit notes".to_owned(),
                     reason: format!(
-                        "the credit notes of this period on supplies to {:?} in place {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
-                        key.0,
-                        key.1.get()
+                        "the credit notes of this period on supplies to {} in {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
+                        recipient_words(key.0),
+                        key.1.name()
                     ),
                 },
             );
@@ -2066,6 +2151,7 @@ fn add_debit_note(
         books: scope.books,
         period: month_containing(original.date)?,
         pack: scope.pack,
+        facts: scope.facts,
     };
     if supported!(route(&origin_scope, original)?) == Route::Reverse {
         return debit_note_refused(
@@ -2080,6 +2166,12 @@ fn add_debit_note(
         );
     }
     supported!(original_state_check(scope, v, original)?);
+    if supported!(credit_is_late(scope, original, original.date)) {
+        return debit_note_refused(
+            v,
+            "corrects a purchase whose credit was past its time limit (CGST Act s.16(4)); that credit is in table 4(D)(2), and how a note nets against it is not worked out, so adjust 4(D)(2) for this note in the portal by hand",
+        );
+    }
     let priced = supported!(price(scope, v)?);
     let mut split = CreditSplit::default();
     for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
@@ -2171,6 +2263,15 @@ fn add_zero_rated(
     Ok(())
 }
 
+/// A table 3.2 recipient kind as a message says it.
+const fn recipient_words(kind: InterStateRecipient) -> &'static str {
+    match kind {
+        InterStateRecipient::Unregistered => "unregistered persons",
+        InterStateRecipient::Composition => "composition taxpayers",
+        InterStateRecipient::Uin => "UIN holders",
+    }
+}
+
 /// The table 3.2 row (recipient kind and place of supply) an inter-State sale or credit note
 /// belongs to, or `None` when it is not in table 3.2 (CBIC Circular 170/02/2022-GST para 3.2 and
 /// 3.3): a sale to a registered person is not, and one whose party or place cannot be read makes
@@ -2189,7 +2290,26 @@ fn inter_state_key(
                 .ledgers
                 .get(&party_id)
                 .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-            let Some(details) = &party.party else {
+            // A cash sale whose source names a registered buyer: the tax of 3.1(a) is the same
+            // whoever the buyer is, but 3.2 takes supplies to unregistered persons.
+            let masters = &scope.books.masters;
+            let base = masters.voucher_types.get(&v.type_id).map(|t| t.base);
+            if let Some(note) = base.and_then(|b| registered_buyer_note(masters, b, v)) {
+                rc_unsupported(
+                    &mut totals.inter_state_unsupported,
+                    Unsupported {
+                        what: "GSTR-3B table 3.2".to_owned(),
+                        reason: format!("{}: {note}", label(v)),
+                    },
+                );
+                return Ok(None);
+            }
+            let registration = party.party.as_ref().map(|d| d.registration);
+            // Cash or a bank as the party is a cash sale, as with no party (round s110).
+            let cash_sale = is_money_ledger(&scope.books.masters, party);
+            let Some(registration) =
+                registration.or(cash_sale.then_some(RegistrationType::Unregistered))
+            else {
                 rc_unsupported(
                     &mut totals.inter_state_unsupported,
                     Unsupported {
@@ -2203,7 +2323,7 @@ fn inter_state_key(
                 );
                 return Ok(None);
             };
-            match details.registration {
+            match registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     InterStateRecipient::Unregistered
                 }
@@ -2281,6 +2401,17 @@ fn add_inter_intra(row: &mut InterIntra, heads: TaxHeads, value: Paise) -> Resul
     Ok(())
 }
 
+/// [`purchase_line_of`] for taxed line `k` of `v`, or why it cannot be told, naming the voucher.
+fn purchase_ledger_line(v: &Voucher, ledger: LedgerId, k: usize) -> Outcome<usize> {
+    match purchase_line_of(v, ledger) {
+        Ok(index) => Outcome::Value(index),
+        Err(why) => Outcome::unsupported(
+            "ITC on a purchase line whose ledger line cannot be told",
+            format!("line {} of {}: {why}", k + 1, label(v)),
+        ),
+    }
+}
+
 /// The position in `ledger_lines` that carries the purchase line `k` for the ITC check.
 fn itc_line_index(v: &Voucher, k: usize, position: usize) -> Outcome<usize> {
     match v.mode {
@@ -2296,23 +2427,7 @@ fn itc_line_index(v: &Voucher, k: usize, position: usize) -> Outcome<usize> {
                     ),
                 );
             };
-            let mut found = v
-                .ledger_lines
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| l.ledger == ledger)
-                .map(|(i, _)| i);
-            match (found.next(), found.next()) {
-                (Some(only), None) => Outcome::Value(only),
-                (None, _) | (Some(_), Some(_)) => Outcome::unsupported(
-                    "ITC on an inventory line whose ledger is not on exactly one ledger line",
-                    format!(
-                        "line {} of {} posts to a ledger that does not appear once among its ledger lines",
-                        k + 1,
-                        label(v)
-                    ),
-                ),
-            }
+            purchase_ledger_line(v, ledger, k)
         }
         VoucherMode::AsVoucher => Outcome::unsupported(
             "ITC on a voucher entered as plain Dr/Cr lines",
@@ -2419,10 +2534,13 @@ pub(crate) fn composition_reverse_charge_nil(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<()>, GstError> {
+    // Row 2 reads no credit, so nothing recorded about the returns bears on it.
+    let facts = ReturnFacts::default();
     let scope = Scope {
         books,
         period,
         pack,
+        facts: &facts,
     };
     for v in books.vouchers.values() {
         supported!(composition_rc_voucher(&scope, v)?);
@@ -2739,6 +2857,27 @@ fn add_reverse_charge(
     Ok(Outcome::Value(()))
 }
 
+/// Whether the document of a reverse-charge purchase is the supplier's invoice: a registered
+/// supplier issues one, while the recipient invoices an unregistered one's supply (s.31(3)(f)).
+fn invoiced_by_registered_supplier(v: &Voucher, masters: &Masters) -> bool {
+    let party = v
+        .party
+        .and_then(|id| masters.ledgers.get(&id))
+        .and_then(|l| l.party.as_ref());
+    match party.map(|p| p.registration) {
+        Some(RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez) => {
+            true
+        }
+        Some(
+            RegistrationType::Unregistered
+            | RegistrationType::Consumer
+            | RegistrationType::Overseas
+            | RegistrationType::Uin,
+        )
+        | None => false,
+    }
+}
+
 /// The credit on a reverse-charge purchase, each head rounded once per figure.
 fn rc_credit(
     v: &Voucher,
@@ -2758,27 +2897,7 @@ fn rc_credit(
     for (k, rc_line) in payable.lines.iter().enumerate() {
         let index = match rc_line.source {
             LineSource::Inventory { index } => supported!(itc_line_index(v, k, index)),
-            LineSource::Ledger { ledger } => {
-                let mut found = v
-                    .ledger_lines
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, l)| l.ledger == ledger)
-                    .map(|(i, _)| i);
-                match (found.next(), found.next()) {
-                    (Some(only), None) => only,
-                    (None, _) | (Some(_), Some(_)) => {
-                        return unsupported(
-                            "ITC on a reverse-charge line whose ledger is not on exactly one ledger line",
-                            format!(
-                                "line {} of {} posts to a ledger that does not appear once among its ledger lines",
-                                k + 1,
-                                label(v)
-                            ),
-                        );
-                    }
-                }
-            }
+            LineSource::Ledger { ledger } => supported!(purchase_ledger_line(v, ledger, k)),
         };
         let eligibility = supported!(itc_eligibility(
             &marked,
@@ -2799,6 +2918,14 @@ fn rc_credit(
             cess: Decimal::ZERO,
         };
         split.add(&eligibility, &line)?;
+    }
+    // The return is that of the time of supply; the credit is taken no earlier than the entry.
+    let taken = v.rare.supply_date.map_or(v.date, |d| d.max(v.date));
+    if invoiced_by_registered_supplier(v, masters) && supported!(credit_is_late(scope, v, taken)) {
+        return unsupported(
+            "GSTR-3B table 4(D)(2) for a reverse-charge purchase",
+            "its credit is past the time limit (CGST Act s.16(4)), and how that credit is reported with reverse charge is not worked out; enter 4(D)(2) in the portal by hand",
+        );
     }
     let credit = split.rounded(v)?;
     if credit.other_ineligible != Gstr3bTaxAmounts::default() {
@@ -2821,11 +2948,13 @@ pub(crate) fn purchase_claimable_credit(
     pack: &RulePack,
     v: &Voucher,
     month: Period,
+    facts: &ReturnFacts,
 ) -> Result<Outcome<Option<Gstr3bTaxAmounts>>, GstError> {
     let scope = Scope {
         books,
         period: month,
         pack,
+        facts,
     };
     match supported!(route(&scope, v)?) {
         Route::Reverse => Ok(Outcome::Value(None)),
@@ -2938,7 +3067,8 @@ fn add_forward_purchase(
             masters,
             &priced.rules,
         )?);
-        let restricted = received_in_other_state(scope, v, priced.breakup.heads);
+        let restricted = received_in_other_state(scope, v, priced.breakup.heads)
+            || supported!(credit_is_late(scope, v, v.date));
         match &eligibility {
             ItcEligibility::Eligible
             | ItcEligibility::Blocked { .. }
@@ -2968,6 +3098,24 @@ fn add_forward_purchase(
         rc_unsupported(&mut totals.table_4_unsupported, u);
     }
     Ok(Outcome::Value(()))
+}
+
+/// Whether the credit of a purchase is taken after its s.16(4) limit in the return that holds
+/// `taken` (module docs, *Time limit of the credit*). `false` when the purchase has no
+/// supplier's invoice date.
+fn credit_is_late(scope: &Scope<'_>, v: &Voucher, taken: Date) -> Outcome<bool> {
+    let Some(invoice) = v.reference_date else {
+        return Outcome::Value(false);
+    };
+    match credit_timing(invoice, taken, scope.facts) {
+        Outcome::Value(timing) => Outcome::Value(match timing {
+            CreditTiming::Late => true,
+            CreditTiming::InTime => false,
+        }),
+        Outcome::Unsupported(u) => {
+            Outcome::unsupported(u.what, format!("{}: {}", label(v), u.reason))
+        }
+    }
 }
 
 /// Whether the purchase is an intra-State supply received in a State other than its place of

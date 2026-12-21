@@ -19,28 +19,41 @@
 //! follows "Overwrite voucher when a voucher with same GUID exists"
 //! (<https://help.tallysolutions.com/import-data-faq/>, read 2026-11-27; [`VoucherBehaviour`]):
 //! - Yes: "the existing voucher gets overwritten" (the latest one with that GUID, through the
-//!   engine's alter, so the lock and every check apply; an automatic number is kept);
+//!   engine's alter, so the lock and every check apply; the number it has here is kept);
 //! - No, the default: the voucher in the books is kept as it is and the file's is not posted.
 //!
 //! The FAQ's duplicate under No ("a duplicate voucher gets created") is for a voucher exported
 //! from a company and imported back into the same company. For one "Exported from one company &
 //! imported to another company" it says "The voucher gets imported once irrespective of whether
-//! the option is Yes or No" (read 2026-11-28). This app writes no GUID of its own on a voucher, so
-//! every voucher with a GUID came from another company, and a file imported again never doubles.
+//! the option is Yes or No" (read 2026-11-28), so a file imported again never doubles.
+//!
+//! A voucher this company exported carries this company's identity for it (round s110). Imported
+//! back into this company it is the voucher already here: kept under No, overwritten under Yes.
+//! Under No the FAQ's program makes a duplicate; this one does not, since a second copy counts
+//! every amount twice.
+//!
+//! A voucher the file gives no GUID, or one whose GUID is not in the books, may still be there from
+//! a file that carried none. One that looks the same as a voucher with no GUID that was in the books
+//! before the import (`crate::repeats`) is left out and listed in [`FileImportSummary::repeats`],
+//! and [`Api::bring_in_repeats`] posts those the user says are separate vouchers.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use ledgerly_core::{BatchId, Outcome, StockItemId, VoucherId};
-use ledgerly_model::{Batch, Books, StockItem, Voucher};
+use ledgerly_model::{BaseVoucherKind, Batch, Books, StockItem, Voucher};
 use ledgerly_store::Actor;
+use ledgerly_tally_bridge::file_import::TVoucher;
 use ledgerly_tally_bridge::file_import::{
     Exception, ImportMaster, ImportMasterKind, MasterBehaviour, MasterStep, StockItemPlan,
     VoucherPlan, master_label, master_step, read_masters, read_vouchers, voucher_object,
     voucher_step,
 };
+use ledgerly_tally_bridge::own_gstin::OwnGstins;
 
 use crate::facade::Api;
+use crate::repeats::{Repeats, repeat_reason};
 use crate::{ApiError, Command, command};
 
 /// What to import from the file.
@@ -111,6 +124,15 @@ impl fmt::Display for ImportNote {
     }
 }
 
+/// A voucher left out because it looks like one already in the books, kept as the file gave it so
+/// that the user can still bring it in ([`Api::bring_in_repeats`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepeatedVoucher {
+    /// The voucher in the file and the one in the books it looks like.
+    pub note: ImportNote,
+    voucher: TVoucher,
+}
+
 /// What a file import did, for the user to read. Every exception is listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileImportSummary {
@@ -135,6 +157,11 @@ pub struct FileImportSummary {
     /// Fields that were read but not imported, and the reader's warnings, each with its object
     /// or place in the file.
     pub warnings: Vec<ImportNote>,
+    /// Vouchers left out because they look like ones that were in the books before the import, and
+    /// the file gives no identity that settles it.
+    pub repeats: Vec<RepeatedVoucher>,
+    /// Vouchers whose number here is not the one the file gives, with both and why.
+    pub renumbered: Vec<ImportNote>,
     /// The backup of the company taken before the import, when one was asked for
     /// ([`Api::back_up_and_import_tally_xml_file`]).
     pub backup: Option<PathBuf>,
@@ -158,6 +185,12 @@ impl fmt::Display for FileImportSummary {
         for note in &self.ignored_notes {
             writeln!(f, "  ignored: {note}")?;
         }
+        for r in &self.repeats {
+            writeln!(f, "  looks like a repeat: {}", r.note)?;
+        }
+        for note in &self.renumbered {
+            writeln!(f, "  another number: {note}")?;
+        }
         Ok(())
     }
 }
@@ -175,6 +208,8 @@ impl FileImportSummary {
             exceptions: Vec::new(),
             ignored_notes: Vec::new(),
             warnings: Vec::new(),
+            repeats: Vec::new(),
+            renumbered: Vec::new(),
             backup: None,
         }
     }
@@ -267,10 +302,34 @@ impl Api {
                             .into_iter()
                             .map(|w| ImportNote::new(format!("offset {}", w.offset), w.message)),
                     );
-                    self.import_vouchers(&c.items, behaviour, &mut summary)
+                    self.import_vouchers(&c.items, behaviour, true, &mut summary)
                 })
             }
         };
+        self.set_actor(saved);
+        result.map(|()| Outcome::Value(summary))
+    }
+
+    /// Posts `repeats`, vouchers an import left out as look-alikes, because the user says each is a
+    /// voucher of its own. Only these are posted, so nothing else in the file comes in again.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] as [`Api::import_tally_xml_file`].
+    pub fn bring_in_repeats(
+        &mut self,
+        path: &Path,
+        repeats: Vec<RepeatedVoucher>,
+    ) -> Result<Outcome<FileImportSummary>, ApiError> {
+        if let Outcome::Unsupported(refusal) = self.books()? {
+            return Ok(Outcome::Unsupported(refusal));
+        }
+        let what = XmlImport::default_transactions();
+        let mut summary = FileImportSummary::new(what, path);
+        let vouchers: Vec<TVoucher> = repeats.into_iter().map(|r| r.voucher).collect();
+        let saved = self.actor().clone();
+        self.set_actor(import_actor(&saved, self.clock_date()));
+        let result =
+            self.import_vouchers(&vouchers, VoucherBehaviour::default(), false, &mut summary);
         self.set_actor(saved);
         result.map(|()| Outcome::Value(summary))
     }
@@ -284,6 +343,7 @@ impl Api {
         // A master is imported after the masters it names: kinds in this order, and within a
         // kind, a master whose parent (or a compound unit's units) the file still has to create
         // waits for the next pass.
+        self.import_begins(masters.len());
         for kind in MASTER_ORDER {
             let mut pending: Vec<&ImportMaster> =
                 masters.iter().filter(|m| m.kind == kind).collect();
@@ -396,6 +456,7 @@ impl Api {
         behaviour: MasterBehaviour,
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
+        self.import_steps();
         let object = master_label(m);
         let books = match self.books()? {
             Outcome::Value(b) => b,
@@ -459,80 +520,138 @@ impl Api {
         Ok(())
     }
 
+    /// This company's own vouchers, by the identity it exports them with; read only when the file
+    /// gives any voucher an identity.
+    fn own_vouchers(&self, file: &[TVoucher]) -> Result<BTreeMap<String, VoucherId>, ApiError> {
+        if file.iter().all(|v| v.guid.is_none()) {
+            return Ok(BTreeMap::new());
+        }
+        let all = self.voucher_identities()?;
+        Ok(all.into_iter().map(|(id, guid)| (guid, id)).collect())
+    }
+
     fn import_vouchers(
         &mut self,
-        vouchers: &[ledgerly_tally_bridge::file_import::TVoucher],
+        vouchers: &[TVoucher],
         behaviour: VoucherBehaviour,
+        look_for_repeats: bool,
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
+        let own = self.own_vouchers(vouchers)?;
+        let mut repeats = match self.books()? {
+            Outcome::Value(b) if look_for_repeats => Repeats::of(&b, |v| v.tally.is_none()),
+            Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
+        };
+        self.import_begins(vouchers.len());
+        let mut gstins = OwnGstins::default();
         for v in vouchers {
-            let object = voucher_object(v);
-            let books = match self.books()? {
-                Outcome::Value(b) => b,
-                Outcome::Unsupported(u) => {
-                    summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
-                    continue;
-                }
-            };
-            let same_guid: Vec<&Voucher> = match v.guid.as_deref() {
-                Some(guid) => books
-                    .vouchers
-                    .values()
-                    .filter(|b| b.tally.as_ref().is_some_and(|t| t.guid == guid))
-                    .collect(),
-                None => Vec::new(),
-            };
-            let target = match (behaviour.overwrite_same_guid, same_guid.last()) {
-                (_, None) => None,
-                (true, Some(last)) => Some(*last),
-                (false, Some(_)) => {
-                    summary.ignored = summary.ignored.saturating_add(1);
-                    summary.ignored_notes.push(ImportNote::new(
-                        object,
-                        "a voucher with the same GUID was imported before; a voucher from another \
-                         company is imported once, and with overwrite off the one in the books is \
-                         kept as it is",
-                    ));
-                    continue;
-                }
-            };
-            let id = if let Some(existing) = target {
-                existing.id
-            } else {
-                let next = books
-                    .vouchers
-                    .keys()
-                    .next_back()
-                    .map_or(Some(1), |id| id.0.checked_add(1));
-                let Some(next) = next else {
-                    summary.exception(object, "too many vouchers to number".to_owned());
-                    continue;
-                };
-                VoucherId(next)
-            };
-            let plan = match voucher_step(v, &books, id) {
-                Ok(step) => step,
-                Err(e) => {
-                    summary.bridge_exception(e);
-                    continue;
-                }
-            };
-            let VoucherPlan {
-                voucher,
-                new_batches,
-                enable_batches,
-                dropped,
-            } = plan;
-            let steps = voucher_steps(&books, voucher, target, new_batches, enable_batches);
-            if self.run_together(&books, steps, &object, summary)? {
-                summary.warnings.extend(
-                    dropped
-                        .into_iter()
-                        .map(|d| ImportNote::new(object.clone(), d)),
-                );
+            self.import_voucher(v, behaviour, &own, (&mut repeats, &mut gstins), summary)?;
+            self.import_steps();
+        }
+        let notes = gstins.warnings().into_iter();
+        summary
+            .warnings
+            .extend(notes.map(|w| ImportNote::new(w.place, w.message)));
+        Ok(())
+    }
+
+    /// Posts one voucher of the file, overwrites the one it is, or lists why neither was done.
+    fn import_voucher(
+        &mut self,
+        v: &TVoucher,
+        behaviour: VoucherBehaviour,
+        own: &BTreeMap<String, VoucherId>,
+        (repeats, gstins): (&mut Repeats, &mut OwnGstins),
+        summary: &mut FileImportSummary,
+    ) -> Result<(), ApiError> {
+        let object = voucher_object(v);
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => {
+                summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
+                return Ok(());
             }
+        };
+        let held = held_voucher(&books, v.guid.as_deref(), own);
+        if let Some(b) = held
+            && !behaviour.overwrite_same_guid
+        {
+            summary.ignored = summary.ignored.saturating_add(1);
+            let note = ImportNote::new(object, kept_note(b.tally.is_none()));
+            summary.ignored_notes.push(note);
+            return Ok(());
+        }
+        let next = books.vouchers.keys().next_back();
+        let next = next.map_or(Some(1), |id| id.0.checked_add(1));
+        let Some(id) = held.map(|b| b.id).or(next.map(VoucherId)) else {
+            summary.exception(object, "too many vouchers to number".to_owned());
+            return Ok(());
+        };
+        let plan = match voucher_step(v, &books, id) {
+            Ok(step) => step,
+            Err(e) => {
+                summary.bridge_exception(e);
+                return Ok(());
+            }
+        };
+        let VoucherPlan {
+            mut voucher,
+            new_batches,
+            enable_batches,
+            dropped,
+        } = plan;
+        let number = v.number.as_deref().map(str::trim).filter(|n| !n.is_empty());
+        if held.is_none()
+            && let Some(like) = repeats.take(&voucher, number)
+        {
+            summary.repeats.push(RepeatedVoucher {
+                note: ImportNote::new(object, repeat_reason(&books, like)),
+                voucher: v.clone(),
+            });
+            return Ok(());
+        }
+        gstins.record(&books.company, &mut voucher, held, || object.clone());
+        let not_kept = match (held, number) {
+            (None, Some(n)) => keep_number(&books, &mut voucher, n),
+            (Some(_), _) | (None, None) => None,
+        };
+        let steps = voucher_steps(&books, voucher, held, new_batches, enable_batches);
+        if self.run_together(&books, steps, &object, summary)? {
+            if let Some(n) = number {
+                let changed = self.number_changed(id, n, not_kept)?;
+                summary
+                    .renumbered
+                    .extend(changed.map(|note| ImportNote::new(object.clone(), note)));
+            }
+            summary.warnings.extend(
+                dropped
+                    .into_iter()
+                    .map(|d| ImportNote::new(object.clone(), d)),
+            );
         }
         Ok(())
+    }
+
+    /// What to say when voucher `id`, `number` in the file, is numbered otherwise here; `why` when
+    /// its number was tried and refused.
+    fn number_changed(
+        &self,
+        id: VoucherId,
+        number: &str,
+        why: Option<String>,
+    ) -> Result<Option<String>, ApiError> {
+        let here = match self.cached_books()? {
+            Outcome::Value(b) => b.vouchers.get(&id).and_then(|v| v.number.clone()),
+            Outcome::Unsupported(_) => None,
+        };
+        let here = here.as_deref().unwrap_or("(no number)");
+        if here == number {
+            return Ok(None);
+        }
+        let why = why.unwrap_or_else(|| "its voucher type numbers its own vouchers".to_owned());
+        Ok(Some(format!(
+            "it is number {number} in the file and number {here} here: {why}"
+        )))
     }
 
     /// Creates a stock item, then the batches of its openings and the item with those openings,
@@ -628,7 +747,18 @@ impl Api {
             applied.push(counted);
         }
         let actor = self.actor().clone();
-        self.commit_as(&events, &actor)?;
+        let reason = match self.save_gates(&events, &actor) {
+            Ok(reason) => reason,
+            Err(e @ ApiError::CreditLimit(_)) => {
+                // The stock was gone through first; what it noted is of a voucher not taken.
+                drop(self.take_stock_notes());
+                summary.exception(object.to_owned(), e.to_string());
+                return Ok(false);
+            }
+            Err(e) => return Err(e),
+        };
+        self.commit_as_with(&events, &actor, reason)?;
+        self.note_passed(object, summary);
         summary.warnings.extend(
             gst_warnings
                 .into_iter()
@@ -656,6 +786,7 @@ impl Api {
     ) -> Result<bool, ApiError> {
         match self.execute(command) {
             Ok(Outcome::Value(_)) => {
+                self.note_passed(&object, summary);
                 let counter = match applied {
                     Applied::Created => &mut summary.created,
                     Applied::Altered => &mut summary.altered,
@@ -668,12 +799,72 @@ impl Api {
                 summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
                 Ok(false)
             }
-            Err(ApiError::Engine(e)) => {
+            Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+                drop(self.take_stock_notes());
                 summary.exception(object, e.to_string());
                 Ok(false)
             }
             Err(other) => Err(other),
         }
+    }
+
+    /// Lists what importing `object` did to its party's credit limit and to the stock.
+    fn note_passed(&mut self, object: &str, summary: &mut FileImportSummary) {
+        summary.warnings.extend(
+            self.take_credit_notes()
+                .into_iter()
+                .chain(self.take_stock_notes())
+                .map(|note| ImportNote::new(object.to_owned(), note)),
+        );
+    }
+}
+
+/// The voucher of `books` that a file's voucher with `guid` is: the latest that carries it from
+/// another company, or the one this company exports with it (`own`).
+fn held_voucher<'a>(
+    books: &'a Books,
+    guid: Option<&str>,
+    own: &BTreeMap<String, VoucherId>,
+) -> Option<&'a Voucher> {
+    let guid = guid?;
+    books.vouchers.values().rfind(|b| match &b.tally {
+        Some(t) => t.guid == guid,
+        None => own.get(guid) == Some(&b.id),
+    })
+}
+
+/// Gives a new `voucher` the file's `number` when it is a sales invoice, a credit note or a debit
+/// note, and says why not when the engine refuses it.
+///
+/// The import FAQ has an automatic voucher type number what it imports
+/// (<https://help.tallysolutions.com/import-data-faq/>, "How are Voucher Numbers imported?", read
+/// 2026-12-21), and every other type follows it. These three are documents already issued: the
+/// serial number is a particular of a tax invoice (CGST Rules, rule 46(b)) and of a credit or debit
+/// note (rule 53), GSTR-1 reports it, and the copy the customer holds shows it. A new number would
+/// make all three wrong, so the law comes before the FAQ.
+fn keep_number(books: &Books, voucher: &mut Voucher, number: &str) -> Option<String> {
+    let base = books.masters.voucher_types.get(&voucher.type_id)?.base;
+    let issued = matches!(
+        base,
+        BaseVoucherKind::Sales | BaseVoucherKind::CreditNote | BaseVoucherKind::DebitNote
+    );
+    if voucher.number.is_some() || !issued {
+        return None;
+    }
+    voucher.number = Some(number.into());
+    let refused = ledgerly_engine::vouchers::check_new_number(voucher, books).err()?;
+    voucher.number = None;
+    Some(format!("the file's number cannot be used ({refused})"))
+}
+
+/// Why a voucher whose identity is in the books was not posted; `ours` when it was entered here.
+fn kept_note(ours: bool) -> &'static str {
+    if ours {
+        "this company exported this voucher and still has it; with overwrite off the one in the \
+         books is kept as it is"
+    } else {
+        "a voucher with the same GUID was imported before; a voucher from another company is \
+         imported once, and with overwrite off the one in the books is kept as it is"
     }
 }
 
@@ -750,6 +941,10 @@ fn voucher_steps(
     );
     steps.push(match target {
         Some(existing) => {
+            // This company's own voucher stays its own: it does not become another program's.
+            if existing.tally.is_none() {
+                voucher.tally = None;
+            }
             // An automatic number is the books' own; the overwrite keeps it.
             if voucher.number.is_none() {
                 voucher.number.clone_from(&existing.number);
@@ -769,6 +964,11 @@ fn voucher_steps(
             // Nor is the e-commerce operator of a sale (round s99): the one saved is kept.
             if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
                 voucher.rare.ecommerce = existing.rare.ecommerce;
+            }
+            // Nor is it said that a debit note was raised on a customer (round s105): kept while
+            // the voucher is still of the type it was stated on.
+            if existing.rare.customer_debit_note && voucher.type_id == existing.type_id {
+                voucher.rare.customer_debit_note = true;
             }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }

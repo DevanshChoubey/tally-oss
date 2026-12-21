@@ -9,8 +9,9 @@
 mod form;
 mod period;
 mod report;
+mod table;
 mod words;
 
-pub use form::{GroupFormScreen, companies_for_group};
+pub use form::GroupFormScreen;
 pub use report::{GroupReportScreen, Shown};
 pub(crate) use words::error_text;

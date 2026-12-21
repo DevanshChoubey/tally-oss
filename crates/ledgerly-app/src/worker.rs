@@ -27,6 +27,8 @@ pub struct ApiWorker {
     thread: Option<JoinHandle<()>>,
     /// This worker's number, unique in the process ([`ApiWorker::serial`]).
     serial: u64,
+    /// What the company's last imports did ([`ApiWorker::kept`]).
+    kept: crate::screens::kept_import::KeptImports,
 }
 
 /// Another thread's way to the company's thread (round s30: a connection of another computer). It
@@ -102,6 +104,7 @@ impl ApiWorker {
             jobs: Door(Arc::new(Mutex::new(Some(tx)))),
             thread: Some(thread),
             serial: NEXT_SERIAL.fetch_add(1, Ordering::Relaxed),
+            kept: crate::screens::kept_import::KeptImports::default(),
         })
     }
 
@@ -109,6 +112,13 @@ impl ApiWorker {
     #[must_use]
     pub fn door(&self) -> Door {
         self.jobs.clone()
+    }
+
+    /// What the last import of each kind did in this company, for its screen when it is opened
+    /// again. Every company opened has its own worker, so no other company's is ever shown.
+    #[must_use]
+    pub fn kept(&self) -> &crate::screens::kept_import::KeptImports {
+        &self.kept
     }
 
     /// This worker's number: unique among the workers this process started, never 0. Every
@@ -179,6 +189,12 @@ pub struct Ticket<R> {
     rx: Receiver<R>,
     /// The result was already taken.
     done: bool,
+}
+
+/// A ticket answered by hand through its sender, for a job whose reply waits for the user.
+pub(crate) fn ticket_pair<R>() -> (Sender<R>, Ticket<R>) {
+    let (tx, rx) = mpsc::channel::<R>();
+    (tx, Ticket { rx, done: false })
 }
 
 /// What [`Ticket::poll`] found.

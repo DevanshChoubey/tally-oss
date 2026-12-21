@@ -18,11 +18,11 @@ mod s23_fixture;
 
 use std::fmt::Debug;
 
-use ledgerly_api::{Api, ApiError, Command, GstFiling};
-use ledgerly_core::{Date, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
+use ledgerly_api::{Api, ApiError, Command, GstFiling, RegistrationCancellation};
+use ledgerly_core::{Clock, Date, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
 use ledgerly_model::{BaseVoucherKind, ReservedGroup, Voucher, VoucherMode};
 use s23_fixture::{COMPANY, KA_BUYER, SALES, gstin_of, invoice, items, ok, party, vtype};
-use time::macros::date;
+use time::macros::{date, datetime};
 
 /// The company's Maharashtra GSTIN, first 14 characters.
 const MAHARASHTRA: &str = "27ABCDE1234F1Z";
@@ -255,5 +255,102 @@ fn documents_are_issued_for_the_gstin_whose_address_is_kept_and_refused_for_the_
     ] {
         assert!(reason.contains(mh().as_str()), "{reason}");
         assert!(reason.contains("address"), "{reason}");
+    }
+}
+
+// derived: composition is taken from 1 April (Rules 3(3) and 4(1)) and left on any day (Rule 6(2)),
+// for one registration. The Karnataka sale of 5 October rests on Karnataka's type alone.
+#[test]
+fn a_type_change_of_one_gstin_is_not_stopped_by_the_others_vouchers() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), true));
+    post(&mut api, sale(1, Some(ka()), 1_000_000));
+    ok(api.record_registration_change(&mh(), date!(2026 - 10 - 01), false));
+    // Maharashtra is regular from 1 October, so its sale of 5 October is taxed; Karnataka's type
+    // on that day is what it was.
+    post(&mut api, sale(2, Some(mh()), 2_000_000));
+    let w = ok(api.gstr3b(&mh(), october()));
+    assert_eq!(w.outward_tax.integrated, Paise::new(360_000));
+    // Taking the change back would leave that sale under composition.
+    let reason = refusal(api.remove_registration_change(&mh(), date!(2026 - 10 - 01)));
+    assert!(reason.contains("2026-10-05"), "{reason}");
+}
+
+// derived: s.37(1) puts the GSTR-1 on "every registered person", so a filed copy is of one GSTIN,
+// with that GSTIN's supplies only: 20,000.00 of Maharashtra's and not Karnataka's 10,000.00.
+#[test]
+fn a_filed_copy_belongs_to_one_gstin() {
+    let (_dir, mut api) = two();
+    post(&mut api, sale(1, Some(ka()), 1_000_000));
+    post(&mut api, sale(2, Some(mh()), 2_000_000));
+    // The day of filing must not be in the future.
+    api.set_clock(Clock::Fixed(datetime!(2026-11-10 12:00 UTC)));
+    let filed = ok(api.record_gstr1_filed(&mh(), october(), date!(2026 - 11 - 10), None));
+    assert_eq!(filed.gstin, mh());
+    assert_eq!(api.gstr1_filed(&mh()).unwrap(), vec![filed]);
+    assert_eq!(api.gstr1_filed(&ka()).unwrap(), Vec::new());
+}
+
+// derived: each regular registration has a GSTR-1 of its own for October (s.37(1)), due 11
+// November. Two good sales leave nothing to correct in either; a sale that records no GSTIN stops
+// both, so the count is refused and not shown as nil.
+#[test]
+fn the_home_reminder_reads_the_return_of_every_gstin() {
+    let (_dir, mut api) = two();
+    post(&mut api, sale(1, Some(ka()), 1_000_000));
+    post(&mut api, sale(2, Some(mh()), 2_000_000));
+    let today = date!(2026 - 11 - 05);
+    let due = api.home_nudges(today).unwrap().gstr1.unwrap();
+    assert_eq!(due.period, october());
+    assert_eq!(due.needs_correction, Outcome::Value(0));
+
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 11 - 01), false));
+    let due = api.home_nudges(today).unwrap().gstr1.unwrap();
+    assert!(
+        matches!(due.needs_correction, Outcome::Unsupported(_)),
+        "{due:?}"
+    );
+}
+
+// derived: s.16(6) gives more time to the registered person whose registration was cancelled and
+// restored, and s.25(4) makes each registration a person. An invoice of 31 March 2026 is of the
+// year 2025-26, so s.16(4) ends its credit on 30 November 2026: a purchase of 5 December is late,
+// with no credit. Maharashtra's restoration changes that for a Maharashtra purchase only.
+#[test]
+fn a_restored_registration_gives_time_to_its_own_purchases_only() {
+    let (_dir, mut api) = two();
+    s23_fixture::classify_purchases(&mut api);
+    let restored = RegistrationCancellation {
+        ordered_on: date!(2026 - 11 - 15),
+        effective_from: date!(2026 - 11 - 01),
+        revoked_on: Some(date!(2026 - 12 - 01)),
+    };
+    ok(api.set_registration_cancellations(&mh(), &[restored]));
+    let bill = |own: Gstin| {
+        let mut v = Voucher {
+            date: date!(2026 - 12 - 05),
+            reference: Some("S-1".into()),
+            reference_date: Some(date!(2026 - 03 - 31)),
+            inventory_lines: items(1, 100_000, s23_fixture::PURCHASE).into(),
+            ..invoice(
+                BaseVoucherKind::Purchase,
+                VoucherMode::ItemInvoice,
+                s23_fixture::SUPPLIER,
+                Some(29),
+                Vec::new(),
+            )
+        };
+        v.rare.gst_registration = Some(own);
+        v
+    };
+    match ok(api.invoice_gst(&bill(ka()))).eligible_itc {
+        Some(Outcome::Value(credit)) => assert_eq!(credit.eligible, Paise::ZERO),
+        other => panic!("{other:?}"),
+    }
+    match ok(api.invoice_gst(&bill(mh()))).eligible_itc {
+        Some(Outcome::Unsupported(u)) => assert!(u.reason.contains("s.16(6)"), "{u:?}"),
+        other => panic!("{other:?}"),
     }
 }

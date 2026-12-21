@@ -24,7 +24,9 @@
 
 use std::fmt::Debug;
 
-use ledgerly_api::{Api, ApiError, Command, TaxLedgerPicks, TaxLedgerQuestion, saved_tax_picks};
+use ledgerly_api::{
+    Api, ApiError, Command, MissingTaxLedger, TaxLedgerPicks, TaxLedgerQuestion, saved_tax_picks,
+};
 use ledgerly_core::{
     Clock, CompanyId, Decimal, DrCr, GroupId, Gstin, LedgerId, Outcome, Paise, Rate, SignedAmount,
     StateCode, VoucherId, VoucherTypeId, gstin_check_character,
@@ -149,6 +151,7 @@ fn company() -> Company {
             state: state(29),
             effective_from: date!(2026 - 04 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -193,6 +196,17 @@ fn line(ledger: LedgerId, side: DrCr, paise: i64) -> LedgerLine {
 /// Karnataka and a Maharashtra buyer, a Karnataka supplier, Service Charges (a sales ledger) and
 /// Purchase of Services, both taxable at 18 per cent.
 fn books_with_two_ledgers_a_head() -> (tempfile::TempDir, Api) {
+    books_with(vec![
+        tax(OUT_CGST, "Output CGST", TaxLedgerKind::Cgst, None),
+        tax(OUT_SGST, "Output SGST", TaxLedgerKind::Sgst, None),
+        tax(IGST, "IGST", TaxLedgerKind::Igst, None),
+        tax(IN_CGST, "Input CGST", TaxLedgerKind::Cgst, None),
+        tax(IN_SGST, "Input SGST", TaxLedgerKind::Sgst, None),
+    ])
+}
+
+/// The same company with `tax_ledgers` as its ledgers under Duties & Taxes.
+fn books_with(tax_ledgers: Vec<Ledger>) -> (tempfile::TempDir, Api) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("company.ledgerly");
     let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
@@ -228,13 +242,8 @@ fn books_with_two_ledgers_a_head() -> (tempfile::TempDir, Api) {
             "Purchase of Services",
             ReservedGroup::PurchaseAccounts,
         )),
-        tax(OUT_CGST, "Output CGST", TaxLedgerKind::Cgst, None),
-        tax(OUT_SGST, "Output SGST", TaxLedgerKind::Sgst, None),
-        tax(IGST, "IGST", TaxLedgerKind::Igst, None),
-        tax(IN_CGST, "Input CGST", TaxLedgerKind::Cgst, None),
-        tax(IN_SGST, "Input SGST", TaxLedgerKind::Sgst, None),
     ];
-    for l in ledgers {
+    for l in ledgers.into_iter().chain(tax_ledgers) {
         let _ = ok(api.execute(Command::CreateLedger(l)));
     }
     (dir, api)
@@ -743,4 +752,86 @@ fn altering_a_two_rate_invoice_keeps_all_four_ledgers() {
     let mut bare = posted;
     bare.gst = None;
     assert_eq!(saved_tax_picks(&masters, &bare).picks().len(), 4);
+}
+
+// Round s110: the ledgers a new company does not have. Provenance: `derived`: the heads are those
+// of the tax worked out at the top of this file (CGST and SGST at 9% inside the State, IGST at 18%
+// outside it), and the user makes the ledgers (help.tallysolutions.com/set-up-tax-ledgers-for-gst/,
+// read 2026-12-21).
+
+fn heads(missing: &[MissingTaxLedger]) -> Vec<(&str, Vec<Decimal>, Option<LedgerId>)> {
+    missing
+        .iter()
+        .map(|m| (m.head.as_str(), m.rates.clone(), m.same_name))
+        .collect()
+}
+
+#[test]
+fn a_company_with_no_tax_ledgers_is_told_which_ones_the_invoice_needs() {
+    let (_dir, mut api) = books_with(Vec::new());
+    let nine = Decimal::from(9);
+    let draft = sale(1_000_000);
+    let missing = ok(api.missing_tax_ledgers(&draft));
+    assert_eq!(
+        heads(&missing),
+        vec![("CGST", vec![nine], None), ("SGST", vec![nine], None)]
+    );
+    let reason = refusal(api.invoice_gst(&draft));
+    assert!(
+        reason.contains("no tax ledger for CGST and SGST"),
+        "{reason}"
+    );
+    let outside = accounting(
+        BaseVoucherKind::Sales,
+        MH_BUYER,
+        27,
+        line(SERVICES, DrCr::Cr, 1_000_000),
+    );
+    let missing = ok(api.missing_tax_ledgers(&outside));
+    assert_eq!(
+        heads(&missing),
+        vec![("IGST", vec![Decimal::from(18)], None)]
+    );
+    // With one ledger made, only the other is missing; with both, none is and the tax is posted.
+    let _ = ok(api.execute(Command::CreateLedger(tax(
+        OUT_CGST,
+        "CGST",
+        TaxLedgerKind::Cgst,
+        None,
+    ))));
+    let missing = ok(api.missing_tax_ledgers(&draft));
+    assert_eq!(heads(&missing), vec![("SGST", vec![nine], None)]);
+    let _ = ok(api.execute(Command::CreateLedger(tax(
+        OUT_SGST,
+        "SGST",
+        TaxLedgerKind::Sgst,
+        None,
+    ))));
+    assert_eq!(ok(api.missing_tax_ledgers(&draft)), Vec::new());
+    assert_eq!(
+        ok(api.invoice_gst(&draft)).invoice_total,
+        Paise::new(1_180_000)
+    );
+}
+
+#[test]
+fn a_ledger_with_the_name_but_not_the_type_of_tax_is_named() {
+    let (_dir, api) = books_with(vec![
+        plain(OUT_CGST, "Cgst", ReservedGroup::DutiesAndTaxes),
+        tax(OUT_SGST, "SGST", TaxLedgerKind::Sgst, None),
+    ]);
+    let draft = sale(1_000_000);
+    let missing = ok(api.missing_tax_ledgers(&draft));
+    assert_eq!(
+        heads(&missing),
+        vec![("CGST", vec![Decimal::from(9)], Some(OUT_CGST))]
+    );
+    let reason = refusal(api.invoice_gst(&draft));
+    assert!(reason.contains("set its type of tax"), "{reason}");
+}
+
+#[test]
+fn several_ledgers_for_a_head_are_not_missing_ones() {
+    let (_dir, api) = books_with_two_ledgers_a_head();
+    assert_eq!(ok(api.missing_tax_ledgers(&sale(1_000_000))), Vec::new());
 }

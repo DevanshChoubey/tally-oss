@@ -19,15 +19,19 @@ mod bank;
 mod bank_ai;
 mod bank_rules;
 mod bank_voucher;
+mod books_changed;
 mod brs_statement;
 mod budgets;
 mod certificate;
+mod challan_print;
 mod cheque_print;
 mod cheque_ranges;
 mod command;
 mod company_details;
 mod company_vault;
 mod composition;
+mod copy_choice;
+mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
 mod deleted_names;
@@ -44,14 +48,17 @@ mod forex;
 mod group_company;
 mod gst;
 mod gst_filing;
+mod gstr1_filed;
 mod gstr1_sections;
 mod gstr1_table13;
 mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+mod import_watch;
 mod insert_voucher;
 mod invoice_forex;
+mod invoice_settings;
 mod itc_adjustment;
 mod itc_draft;
 pub mod lan;
@@ -59,21 +66,28 @@ mod maintenance;
 mod manufacture;
 mod migration_check;
 mod nudges;
+mod optional_guard;
 mod paid_from;
+mod party_docs;
 pub mod password;
 pub mod payroll;
 pub mod plain_invoice;
 mod prices;
 mod print;
 mod rcm_documents;
+mod rcm_einvoice;
 mod rcm_issued;
 mod rcm_journal;
 mod received_in;
 mod recon;
 mod records_about;
 mod registration;
+mod registration_change;
+mod registration_history;
+mod repeats;
 mod report;
 mod return_against;
+mod return_facts;
 mod review;
 mod rule42;
 mod save_feedback;
@@ -81,6 +95,7 @@ mod search;
 pub mod security;
 pub mod shared;
 mod sheet_import;
+mod stock_gate;
 mod stock_tracking;
 mod tally_file_import;
 mod tally_import;
@@ -121,8 +136,14 @@ pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
+pub use books_changed::BooksChange;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
-pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use composition::{
+    cmp08_not_worked_out, cmp08_text, composition_category_from_stored, composition_category_stored,
+};
+pub use credit_limit::{
+    CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
+};
 pub use delete_voucher::DeletionPreview;
 pub use einvoice::{
     EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SERVICE_PLACE_KEY,
@@ -133,7 +154,7 @@ pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
 };
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
-pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
+pub use eway_bill::{EwbAnswer, EwbExtension, PartBJson, parse_ewb_response, portal_time};
 pub use eway_note::{NOTE_SUB_SUPPLIES, NoteMovement};
 pub use group_company::{
     BETWEEN_NOTE as GROUP_BETWEEN_NOTE, GROUP_FILE_EXTENSION, GroupCompany, GroupError,
@@ -141,7 +162,7 @@ pub use group_company::{
     MemberRefusal, TOTAL_LABEL as GROUP_TOTAL_LABEL,
 };
 pub use gst_filing::GstFiling;
-pub use gstr9::gstr9_text;
+pub use gstr9::{gstr9_text, gstr9_to_put_right};
 pub use insert_voucher::{InsertionPreview, duplicate_of};
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
@@ -163,6 +184,7 @@ pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
     Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
 };
+pub use ledgerly_engine::credit_limit::{CreditExcess, OverdueBill};
 pub use ledgerly_engine::currency::DatedRates;
 pub use ledgerly_gst::advance::{ADVANCE_KEY, AdvanceDetails, AdvanceRate};
 pub use ledgerly_gst::advance_book::{AdvanceIssue, AdvanceRow, AdvanceTables, AdvanceTax};
@@ -170,6 +192,7 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr1::{EcoIssue, EcoRow, EcoTables};
+pub use ledgerly_gst::gstr1_amend::{AmendmentIssue, AmendmentTables, Amendments, FiledGstr1};
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
 pub use ledgerly_gst::itc_adjustment::{
     AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,
@@ -181,6 +204,7 @@ pub use ledgerly_gst::itc_conditions::{
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
+pub use ledgerly_gst::revoked_cancellation::{CreditLimit, ExtendedCredit};
 pub use ledgerly_gst::rule42_report::{
     Rule42Marks, Rule42Month, Rule42Note, Rule42Year, Rule42YearRow,
 };
@@ -193,7 +217,7 @@ pub use ledgerly_gst_formats::ewb::{
 };
 pub use ledgerly_gst_formats::gstr1::PORT_CODE_MAX_CHARS;
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
-pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
+pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, RegistrationCancellation};
 pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarget, CentreFigure};
 pub use ledgerly_reports::cheque_register::ChequeRange;
@@ -204,7 +228,14 @@ pub use ledgerly_stock::orders::PrecloseRequest;
 pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
+// Where the books stand, for a screen that keeps what it worked out on them (round s110).
+pub use ledgerly_store::shared::Head as BooksHead;
+pub use party_docs::{
+    PartyDocKind, PartyDocParty, PartyDocRequest, PartyDocSkip, PartyDocSkipped, PartyDocWording,
+    PartyDocWritten, PartyDocsRun, PartyDocsStop, PartySide,
+};
 pub use password::Password;
+pub use rcm_einvoice::self_invoice_needs_irn;
 pub use rcm_issued::{
     RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus, RcmWithdrawn,
 };
@@ -222,6 +253,7 @@ pub use bank_rules::BankRuleSuggestion;
 pub use brs_statement::{BrsLine, BrsStatement};
 pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use company_vault::{open_vault, verify_vault_file};
+pub use copy_choice::copy_choices;
 pub use day_book_meta::EntryOrigin;
 pub use error::ApiError;
 pub use facade::Api;
@@ -230,18 +262,21 @@ pub use gst::{
     HsnGap, HsnSplit, InterIntra, InterStateRecipient, InterStateSupply, InwardExemptSupplies,
     InwardReverseCharge, ItcReverseCharge, ItcTable4, RulePack,
 };
+pub use gstr1_filed::gstr1_amendments_text;
 pub use gstr1_sections::{Gstr1Section, TaxableAgreement};
 pub use gstr3b_answers::Gstr3bPaymentAnswers;
 pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
 pub use home::{
     CUSTOMER_LATE_DAYS, CashAndBank, HomeFigures, LateBills, MonthSales, SUPPLIER_LATE_DAYS,
 };
+pub use invoice_settings::{InvoiceSettings, MAX_SIGNATORY_CHARS, MAX_TERMS_CHARS, invoice_banks};
 pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::compute::NoTaxSupplier;
 pub use ledgerly_gst::rcm::RcmPayable;
+pub use ledgerly_gst::registration_type::type_word as registration_type_word;
 pub use ledgerly_gst::setoff::{
     Rule86bAnswers, Rule86bEarlierMonths, Rule86bException, Rule86bStatus, SetOff,
     rule_86b_clause_f_in_force,
@@ -250,7 +285,9 @@ pub use ledgerly_model::{
     AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
     LineRare, LineRareFields, NegativeStockPolicy, RareFields, Voucher, VoucherRare,
 };
-pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
+pub use ledgerly_print::copies::CopyLabel;
+pub use ledgerly_print::logo::{Logo, MAX_LOGO_BYTES, MAX_LOGO_SIDE};
+pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageImage, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
@@ -275,6 +312,7 @@ pub use ledgerly_store::backup::{
 };
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
+pub use registration_change::registration_change_duty;
 
 /// The company record of the plain company file at `path`, read without changing the file (the
 /// company switch names the files of the data folder with it).
@@ -285,6 +323,7 @@ pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
 pub fn peek_company(path: &std::path::Path) -> Result<Company, StoreError> {
     ledgerly_store::SqliteStore::peek_company(path)
 }
+pub use import_watch::ImportWatch;
 pub use ledgerly_engine::vouchers::DraftTotals;
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
@@ -303,15 +342,18 @@ pub use search::{MatchedOn, SearchHit};
 pub use sheet_import::{
     GroupColumns, InventoryColumns, LedgerGstColumns, MappingTemplate, MasterColumns, PlannedGroup,
     SHARED_TEMPLATES_FILE, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
-    SheetPlan, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
+    SheetPlan, SheetRepeat, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
+pub use stock_gate::{STOCK_POLICY_KEY, StockBelowZero, StockRefusal, stock_text};
 pub use tally_file_import::{
-    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
+    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, RepeatedVoucher,
+    VoucherBehaviour, XmlImport,
 };
 pub use tally_import::{ImportSummary, PreparedImport, TallyCompanies};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
 pub use tax_pick::{
-    TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion, TaxPick, saved_tax_picks,
+    MissingTaxLedger, TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion, TaxPick,
+    saved_tax_picks,
 };
 pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
 pub use voucher_audit::{ChangeKind, VoucherAudit, VoucherChange, VoucherDetail};

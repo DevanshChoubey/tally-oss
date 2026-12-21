@@ -193,25 +193,36 @@ fn an_intra_state_note_is_in_the_return_of_its_own_month() {
     assert_eq!(three_b_oct.outward_taxable_value, Paise::new(1_000_000));
 }
 
-// derived: Table 12 is not settled for a debit note (no source), so the voucher is named as
-// needing correction and its invoice is still in the tables.
+// derived (changed in round s110, when a source for Table 12 was found): the HSN rows are net of
+// notes, so the debit note adds its value and tax and, as a price rise, no quantity. November holds
+// the note alone: HSN 8501 at 18 per cent, quantity 0, taxable 1,000.00, CGST and SGST 90.00 each,
+// value 1,180.00, in the B2B tab (a registered buyer). The return is complete and its JSON is made.
 #[test]
-fn table_12_is_named_as_short_by_the_note() {
+fn table_12_takes_the_note() {
     let (_dir, mut api) = company_file();
     post_sale(&mut api, 1, "INV/0001", KA_BUYER, 29, 1_000_000);
     let _ = post(&mut api, "DN/0001", customer_note(KA_BUYER, 29, 100_000));
-    let nov = ok(api.gstr1(&gstin_of(COMPANY), november()));
+    let gstin = gstin_of(COMPANY);
+    let nov = ok(api.gstr1(&gstin, november()));
     let entry = nov
         .buckets
         .iter()
         .find(|b| b.voucher == VoucherId(2))
         .unwrap();
-    assert_eq!(entry.bucket, Bucket::NeedsCorrection);
-    assert!(entry.in_tables);
-    assert!(
-        entry.reason.as_deref().unwrap().contains("Table 12"),
-        "{entry:?}"
-    );
+    assert_eq!(entry.bucket, Bucket::Ready, "{entry:?}");
+    assert!(nov.is_complete());
+    let split = ok(api.gstr1_hsn_split(&gstin, november()));
+    assert!(split.b2c.is_empty() && split.b2b_gaps.is_empty());
+    assert_eq!(split.b2b.len(), 1);
+    let row = &split.b2b[0];
+    assert_eq!(row.hsn.as_str(), "8501");
+    assert_eq!(row.qty, Qty(Decimal::ZERO));
+    assert_eq!(row.taxable, Paise::new(100_000));
+    assert_eq!(row.cgst, Paise::new(9_000));
+    assert_eq!(row.sgst, Paise::new(9_000));
+    assert_eq!(row.value, Paise::new(118_000));
+    let json = ok(api.gstr1_json(&gstin, november()));
+    assert!(json.contains("DN/0001"), "{json}");
 }
 
 // derived: inter-State, the Maharashtra buyer: IGST 180.00 on a taxable 1,000.00, note value
@@ -454,4 +465,44 @@ fn a_customer_party_alone_does_not_make_a_note_outward() {
         [] as [ledgerly_gst_formats::gstr1::CdnrParty; 0]
     );
     assert_eq!(nov.table13_notes.len(), 1);
+}
+
+// derived: a credit note of 2,000.00 (tax 360.00) and a debit note of 1,000.00 (tax 180.00) in one
+// month are two rows of Table 9B. One lowers the tax and one raises it, so no row says 3,000.00.
+#[test]
+fn credit_and_debit_notes_of_one_month_are_summed_apart() {
+    let (_dir, mut api) = company_file();
+    post_sale(&mut api, 1, "INV/0001", KA_BUYER, 29, 1_000_000);
+    let _ = post(&mut api, "DN/0001", customer_note(KA_BUYER, 29, 100_000));
+    let mut credit = note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 2, 200_000);
+    credit.id = VoucherId(3);
+    credit.date = date!(2026 - 11 - 12);
+    credit.reference = Some("INV/0001".into());
+    credit.reference_date = Some(date!(2026 - 10 - 05));
+    let _ = save_note(&mut api, "CN/0001", credit);
+    let nov = ok(api.gstr1(&gstin_of(COMPANY), november()));
+    let rows: Vec<_> = nov
+        .sections()
+        .unwrap()
+        .into_iter()
+        .filter(|s| s.code == "9B")
+        .map(|s| (s.name, s.records, s.taxable, s.tax))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "Credit notes",
+                1,
+                Some(Paise::new(200_000)),
+                Some(Paise::new(36_000))
+            ),
+            (
+                "Debit notes",
+                1,
+                Some(Paise::new(100_000)),
+                Some(Paise::new(18_000))
+            ),
+        ]
+    );
 }

@@ -49,6 +49,11 @@ pub struct StockMove {
     /// moves (the actual stock; a post-dated move counts from its date); `Optional` moves are
     /// carried by the store's projection for a scenario and are never counted as actual stock.
     pub status: VoucherStatus,
+    /// The goods came back from a customer: the move of a credit note or a rejection in. They
+    /// come back at cost, so `value` (the note's selling price) is not a cost and valuation takes
+    /// the move as a negative outward, never as a purchase (`ledgerly_stock::avg`).
+    #[serde(default)]
+    pub customer_return: bool,
 }
 
 /// The read model every pure domain function consumes.
@@ -79,4 +84,8 @@ pub enum Scenario {
     Actual,
     /// [`Scenario::Actual`] plus vouchers with these statuses.
     Including(Vec<VoucherStatus>),
+    /// [`Scenario::Actual`] plus the provisional vouchers of these voucher types: every voucher of
+    /// a memorandum or reversing journal type listed, and the optional vouchers of any other type
+    /// listed. Provisional vouchers of a type not listed stay out.
+    WithTypes(Vec<ledgerly_core::VoucherTypeId>),
 }

@@ -663,7 +663,7 @@ impl ReviewScreen {
                         return;
                     };
                     self.notice = Some((NoteKind::Info, crate::i18n::t("review.draft_accepting")));
-                    self.draft_decision.start(handle, move |api| {
+                    self.draft_decision.start_asking(handle, move |api| {
                         accept_draft_on(api, id).map_err(|e| e.to_string())
                     });
                 }

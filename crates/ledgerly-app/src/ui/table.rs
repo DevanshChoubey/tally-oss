@@ -199,6 +199,10 @@ pub fn paint_cell_rule(ui: &Ui, rect: Rect) {
 /// Paints `text` in `font` and `color`, vertically centred in `rect` (less its bottom rule of
 /// `rule` points), placed by `place`. Text wider than the cell ends in "…" and the full text shows
 /// in a tooltip while the pointer is over the cell (UX review F-17); nothing is cut mid-glyph.
+///
+/// A figure is never cut: part of "5,900.00" reads as another figure. One too wide for its cell is
+/// drawn smaller, down to [`FIGURE_LEAST`] points, and one that still does not fit, or that the
+/// edge of a table scrolled sideways would cut, is the "…" alone.
 pub fn paint_cell_text(
     ui: &Ui,
     rect: Rect,
@@ -213,6 +217,10 @@ pub fn paint_cell_text(
         CellPlace::Right => rect.width() - 2.0 * CELL_PAD_X,
     }
     .max(0.0);
+    if place == CellPlace::Right && is_figure(text) {
+        paint_figure(ui, rect, rule, text, font, color, room);
+        return;
+    }
     let (galley, clipped) = fitted_galley(ui, text, font, color, room);
     let y = rect.top() + (rect.height() - rule - galley.size().y) / 2.0;
     let x = match place {
@@ -222,18 +230,90 @@ pub fn paint_cell_text(
     ui.painter()
         .with_clip_rect(rect)
         .galley(pos2(x, y), galley, color);
-    if clipped && ui.rect_contains_pointer(rect) {
-        let id = ui
-            .scope_id()
-            .with(("cell-tip", rect.min.x.to_bits(), rect.min.y.to_bits()));
-        egui::Tooltip::always_open(
-            ui.ctx().clone(),
-            ui.layer_id(),
-            id,
-            egui::PopupAnchor::Pointer,
-        )
-        .show(|ui| ui.label(text));
+    if clipped {
+        cell_tip(ui, rect, text);
     }
+}
+
+/// The whole text of a cell in a tooltip while the pointer is over it.
+fn cell_tip(ui: &Ui, rect: Rect, text: &str) {
+    if !ui.rect_contains_pointer(rect) {
+        return;
+    }
+    let id = ui
+        .scope_id()
+        .with(("cell-tip", rect.min.x.to_bits(), rect.min.y.to_bits()));
+    egui::Tooltip::always_open(
+        ui.ctx().clone(),
+        ui.layer_id(),
+        id,
+        egui::PopupAnchor::Pointer,
+    )
+    .show(|ui| ui.label(text));
+}
+
+/// The smallest size a figure too wide for its cell is drawn at, in points.
+pub const FIGURE_LEAST: f32 = 9.0;
+
+/// Whether `text` is a figure: digits with their grouping, point, sign, percent, rupee sign or
+/// brackets, and a "Dr" or "Cr" after them.
+#[must_use]
+pub fn is_figure(text: &str) -> bool {
+    let bare = text.trim();
+    let bare = bare
+        .strip_suffix(" Dr")
+        .or_else(|| bare.strip_suffix(" Cr"))
+        .unwrap_or(bare);
+    bare.chars().any(|c| c.is_ascii_digit())
+        && bare
+            .chars()
+            .all(|c| c.is_ascii_digit() || " ,.-+%()\u{2212}\u{20B9}".contains(c))
+}
+
+/// Whether the span `x` starts or ends outside what `ui` shows, so the edge would cut it.
+#[must_use]
+pub fn cut_by_edge(ui: &Ui, x: egui::Rangef) -> bool {
+    let shown = ui.clip_rect().x_range();
+    x.max > shown.max + 0.5 || x.min < shown.min - 0.5
+}
+
+/// Paints the figure `text` at the right of `rect`, whole or not at all.
+fn paint_figure(
+    ui: &Ui,
+    rect: Rect,
+    rule: f32,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    room: f32,
+) {
+    let lay = |text: &str, font: FontId| ui.painter().layout_no_wrap(text.to_owned(), font, color);
+    let mut galley = lay(text, font.clone());
+    if galley.size().x > room + 0.5 {
+        let size = (font.size * room / galley.size().x).floor();
+        if size >= FIGURE_LEAST {
+            galley = lay(text, FontId::new(size, font.family.clone()));
+        }
+    }
+    let right = rect.right() - CELL_PAD_X;
+    let left = right - galley.size().x;
+    let whole = galley.size().x <= room + 0.5 && !cut_by_edge(ui, egui::Rangef::new(left, right));
+    let (galley, right) = if whole {
+        (galley, right)
+    } else {
+        // The dots stand in the part of the cell that shows.
+        let edge = ui.clip_rect().right() - CELL_PAD_X;
+        cell_tip(ui, rect, text);
+        (lay("\u{2026}", font), right.min(edge))
+    };
+    let x = right - galley.size().x;
+    if x < rect.left() {
+        return;
+    }
+    let y = rect.top() + (rect.height() - rule - galley.size().y) / 2.0;
+    ui.painter()
+        .with_clip_rect(rect.intersect(ui.clip_rect()))
+        .galley(pos2(x, y), galley, color);
 }
 
 /// `text` laid out on one line no wider than `room`: as it is when it fits, otherwise cut at a
@@ -259,6 +339,46 @@ pub fn fitted_galley(
         overflow_character: Some('\u{2026}'),
     };
     (ui.painter().layout_job(job), true)
+}
+
+/// `text` cut at a letter and ended with "…" when it is wider than `room` in `font`; `None` when it
+/// fits. For words only: a figure is never cut.
+#[must_use]
+pub fn short_words(ui: &Ui, text: &str, font: &FontId, room: f32) -> Option<String> {
+    let fits = |text: &str| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+            <= room + 0.5
+    };
+    if fits(text) {
+        return None;
+    }
+    let mut kept = text.to_owned();
+    while kept.pop().is_some() {
+        let shown = format!("{}\u{2026}", kept.trim_end());
+        if fits(&shown) {
+            return Some(shown);
+        }
+    }
+    Some("\u{2026}".to_owned())
+}
+
+/// The size a figure is drawn at so that it fits `room`: `size`, or smaller down to
+/// [`FIGURE_LEAST`].
+#[must_use]
+pub fn figure_size(ui: &Ui, text: &str, size: f32, room: f32) -> f32 {
+    let wide = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), FontId::proportional(size), Color32::WHITE)
+        .size()
+        .x;
+    if wide <= room {
+        size
+    } else {
+        (size * room / wide).floor().max(FIGURE_LEAST)
+    }
 }
 
 /// Where [`paint_cell_text`] puts its text.

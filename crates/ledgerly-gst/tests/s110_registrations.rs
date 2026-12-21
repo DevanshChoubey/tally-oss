@@ -94,6 +94,7 @@ fn registration(text: &str) -> GstRegistration {
         state: gstin(text).state().unwrap(),
         effective_from: date!(2017 - 07 - 01),
         composition: false,
+        type_changes: Vec::new(),
     }
 }
 

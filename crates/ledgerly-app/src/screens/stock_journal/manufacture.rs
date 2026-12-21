@@ -20,10 +20,11 @@ use ledgerly_core::{
     Date, FinancialYear, GodownId, LedgerId, Outcome, Qty, Rate, RoundingRule, StockItemId,
     round_rupees_to_paise,
 };
-use ledgerly_model::{AdditionalCost, BomLineKind, Masters};
+use ledgerly_model::{AdditionalCost, BomLineKind, Masters, Voucher};
 
 use super::draft::{asks_godown, number};
 use crate::screens::voucher_entry::parse_entry_date;
+use crate::shell::stand::draft_on_newest;
 use crate::shell::submit::{CommandReply, note_changed, note_saved};
 
 pub use ledgerly_api::{BomFill, Manufactured};
@@ -251,21 +252,26 @@ pub fn work(api: &Api, inputs: &MfgInputs) -> MfgReply {
     }
 }
 
-/// Works the journal out again from `inputs` and posts it with `narration`, in one job.
-pub fn save(api: &mut Api, inputs: &MfgInputs, narration: String) -> CommandReply {
-    let made = match work(api, inputs).worked {
-        Worked::Made(m) => m,
+/// Works the journal out again from `inputs` on the newest books and posts it with `narration`, in
+/// one job; nothing is posted when it is not the journal `shown` any more (round s110).
+pub fn save(
+    api: &mut Api,
+    inputs: &MfgInputs,
+    narration: String,
+    shown: Option<&Voucher>,
+) -> CommandReply {
+    let made = draft_on_newest(api, shown, |api| match work(api, inputs).worked {
+        Worked::Made(m) => Ok(m.voucher),
         Worked::Waiting => {
-            return CommandReply::Failed(
-                "type the rate of every component (and choose the godown) first".to_owned(),
-            );
+            Err("type the rate of every component (and choose the godown) first".to_owned())
         }
-        Worked::Unsupported(reason) => {
-            return CommandReply::Failed(format!("the journal is not worked out: {reason}"));
-        }
-        Worked::Failed(reason) => return CommandReply::Failed(reason),
+        Worked::Unsupported(reason) => Err(format!("the journal is not worked out: {reason}")),
+        Worked::Failed(reason) => Err(reason),
+    });
+    let mut v = match made {
+        Ok(v) => v,
+        Err(reason) => return CommandReply::Failed(reason),
     };
-    let mut v = made.voucher;
     v.narration = narration.into();
     match api.execute(Command::PostVoucher(v)) {
         Ok(Outcome::Value(result)) => {

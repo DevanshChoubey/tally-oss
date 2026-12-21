@@ -9,9 +9,9 @@ use std::process::ExitCode;
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::{
-    Api, EInvoiceSection, EwbCancelReason, EwbExtendReason, EwbTransport, IrnCancelReason,
-    IrnSource, NoteMovement, SubSupplyType, TransMode, VehicleType, parse_ewb_response,
-    parse_irp_response, portal_time,
+    Api, EInvoiceSection, EwbCancelReason, EwbExtendReason, EwbExtension, EwbTransport,
+    IrnCancelReason, IrnSource, NoteMovement, SubSupplyType, TransMode, VehicleType,
+    parse_ewb_response, parse_irp_response, portal_time,
 };
 use ledgerly_core::{Outcome, VoucherId};
 
@@ -20,7 +20,8 @@ use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date, write_atomic};
 /// The `edoc` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EdocCmd {
-    /// Write the e-invoice JSON of a sales invoice, credit note or debit note raised on a customer
+    /// Write the e-invoice JSON of a sales invoice, credit note, debit note raised on a customer or
+    /// (`--self-invoice`) the invoice issued for a reverse-charge purchase
     /// (with Part B of its e-way bill in `EwbDtls` when transport is given).
     Einvoice(EinvoiceArgs),
     /// Record the IRP's Generate IRN response (JSON) for an invoice.
@@ -49,6 +50,10 @@ pub(crate) enum EdocCmd {
 
 /// The voucher a command is about.
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one command-line flag, and the flags exclude each other"
+)]
 pub(crate) struct Target {
     /// The company file.
     file: PathBuf,
@@ -64,6 +69,9 @@ pub(crate) struct Target {
     /// A delivery note rather than a sales invoice: its e-way bill goes as a delivery challan.
     #[arg(long, conflicts_with_all = ["credit_note", "debit_note"])]
     delivery_note: bool,
+    /// The invoice the company issued for a reverse-charge purchase, by that invoice's number.
+    #[arg(long, conflicts_with_all = ["credit_note", "debit_note", "delivery_note"])]
+    self_invoice: bool,
 }
 
 /// Part B of an e-way bill.
@@ -268,6 +276,9 @@ pub(crate) struct EwbRecordArgs {
     /// The Generate response JSON file.
     #[arg(long)]
     response: PathBuf,
+    /// The distance the e-way bill was generated with, km; an extension is checked against it.
+    #[arg(long)]
+    distance: Option<u32>,
 }
 
 /// An e-way bill cancel reason (`cancelRsnCode`).
@@ -328,6 +339,9 @@ pub(crate) struct EwbExtendArgs {
     /// The distance still to travel, km.
     #[arg(long)]
     remaining_km: u32,
+    /// The distance the e-way bill was generated with, km; default: the one kept with the bill.
+    #[arg(long)]
+    original_km: Option<u32>,
     /// The new validity the portal gave, "DD/MM/YYYY hh:mm:ss AM" (IST).
     #[arg(long)]
     valid_until: String,
@@ -378,6 +392,11 @@ fn voucher(api: &Api, t: &Target) -> anyhow::Result<Outcome<VoucherId>> {
     if t.delivery_note {
         return api
             .delivery_note_voucher(&t.number)
+            .context("cannot read the vouchers");
+    }
+    if t.self_invoice {
+        return api
+            .rcm_purchase_of_invoice(&t.number)
             .context("cannot read the vouchers");
     }
     let kind = document_kind(t);
@@ -473,7 +492,7 @@ pub(crate) fn run(cmd: &EdocCmd) -> anyhow::Result<ExitCode> {
             let id = take!(voucher(&api, &a.target)?);
             let answer = parse_ewb_response(&read(&a.response)?)
                 .map_err(|e| anyhow!("the response cannot be read: {e}"))?;
-            take!(api.record_ewb(id, &answer)?);
+            take!(api.record_ewb_with_distance(id, &answer, a.distance)?);
             println!("Recorded e-way bill {}.", answer.ewb_no);
             Ok(ExitCode::SUCCESS)
         }
@@ -591,7 +610,15 @@ fn ewb_extend(a: &EwbExtendArgs) -> anyhow::Result<ExitCode> {
     };
     let until = portal_time(&a.valid_until)
         .ok_or_else(|| anyhow!("--valid-until must be DD/MM/YYYY hh:mm:ss AM (IST)"))?;
-    take!(api.record_ewb_extended(id, reason, &a.remark, &a.from_place, a.remaining_km, until)?);
+    let extension = EwbExtension {
+        reason,
+        remark: a.remark.clone(),
+        from_place: a.from_place.clone(),
+        remaining_km: a.remaining_km,
+        original_km: a.original_km,
+        valid_until: until,
+    };
+    take!(api.record_ewb_extension(id, &extension)?);
     println!("Recorded the e-way bill extended to {}.", a.valid_until);
     Ok(ExitCode::SUCCESS)
 }

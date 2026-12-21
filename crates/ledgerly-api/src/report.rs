@@ -23,7 +23,7 @@ use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
 use ledgerly_reports::valuation_columns::{
-    balance_sheet_by_method, profit_loss_by_method, stock_summary_by_method,
+    balance_sheet_by_method, books_valued_by, profit_loss_by_method, stock_summary_by_method,
 };
 use ledgerly_reports::{
     AuditReportKind, ColumnSpec, Detail, Report, ReportKind, ReportParams, RowKind,
@@ -167,21 +167,6 @@ pub(crate) struct ItemValuations {
     pub(crate) valued: Vec<StockValuation>,
     /// The items without one, in item order, with the reason.
     pub(crate) refused: Vec<(StockItemId, Unsupported)>,
-}
-
-/// The books with every stock item carrying `method`, for a column of the Stock Valuation
-/// Methods choice (round s101). The valuation code then runs unchanged, so stock journals,
-/// tracking numbers and returns follow the method too. The vouchers and stock movements are
-/// shared, not copied.
-fn books_valued_by(books: &Books, method: ValuationMethod) -> Books {
-    let mut masters = books.masters.clone();
-    for item in masters.stock_items.values_mut() {
-        item.valuation = method;
-    }
-    Books {
-        masters,
-        ..books.clone()
-    }
 }
 
 /// Valuations of every stock item at the end of `as_of`'s day (the balance sheet's closing
@@ -371,7 +356,11 @@ fn value_one(
 /// note, so it is given as it is.
 fn refusal_words(e: &StockError) -> String {
     match e {
-        StockError::Invalid { field, reason } if field == "stock return" => reason.clone(),
+        StockError::Invalid { field, reason }
+            if field == ledgerly_stock::returns::REFUSED_FIELD =>
+        {
+            reason.clone()
+        }
         StockError::Invalid { .. }
         | StockError::Money(_)
         | StockError::Unit { .. }
@@ -436,7 +425,8 @@ fn whole_valuations(books: &Books, period: Period) -> Outcome<Vec<StockValuation
 }
 
 /// The period a valuation is computed over. Movements start at the books' first day, so the
-/// period starts there; a date before the books (the opening of a period that starts on the
+/// period starts there, and average cost and FIFO close each financial year of it in turn
+/// (`ledgerly_stock::avg`, "Year ends"); a date before the books (the opening of a period that starts on the
 /// first day) is a single-day period, which holds no movements.
 fn valuation_period(books_begin: Date, as_of: Date) -> Result<Period, PeriodError> {
     if as_of >= books_begin {

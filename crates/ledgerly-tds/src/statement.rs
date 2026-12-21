@@ -920,6 +920,30 @@ fn check_salary(h: &StatementHeader, challans: &[StatementChallan]) -> Result<()
     Ok(())
 }
 
+/// The certificate number's length and characters, beside remark A. The 1961 Act formats ask for
+/// "10 digit alphanumeric value" (26Q v7.8 and 27EQ v6.9, DD field 34). The 2025 Act
+/// formats say "10 or 15 digit", but the validation utility takes 15 only and answers a number of
+/// 10 with `T_FV_6455` (help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, read
+/// 2026-12-20), so a file with one could not be filed.
+fn check_certificate_number(
+    form: StatementForm,
+    name: &str,
+    number: &str,
+) -> Result<(), Outcome<String>> {
+    let length = if form.is_act_2025() { 15 } else { 10 };
+    if number.chars().count() == length && number.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Ok(());
+    }
+    Err(Outcome::unsupported(
+        "Statement file",
+        format!(
+            "the certificate number {number} of {name} must be {length} letters and digits in \
+             Form {}; correct it in the party's TDS or TCS details",
+            form.number()
+        ),
+    ))
+}
+
 /// A row's remark against its form: a certificate needs its number, and the s.206CCA remark
 /// (code I) is Form 27EQ's.
 fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
@@ -927,6 +951,7 @@ fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
     match (r.reason, &r.certificate) {
         (RowReason::Certificate, Some(n)) => {
             need("Certificate number", n, if act_2025 { 15 } else { 10 })?;
+            check_certificate_number(form, &r.name, n)?;
         }
         (RowReason::Certificate, None) => {
             return Err(Outcome::unsupported(
@@ -1097,6 +1122,8 @@ fn check_challans(
     }
     for c in challans {
         whole_rupees("The challan amount", c.amount)?;
+        whole_rupees("The challan interest", c.interest)?;
+        whole_rupees("The challan fee", c.fee)?;
         check_split(form, c)?;
         if book_entry {
             need("Form 24G receipt number", &c.bsr_code, 7)?;
@@ -1432,21 +1459,23 @@ fn challan_record(
         cd.set(22, amount(it));
         cd.set(23, amount(sc));
         cd.set(24, amount(ce));
-        cd.set(25, zero.as_str());
+        cd.set(25, amount(c.interest));
         cd.set(26, zero.as_str());
-        cd.set(27, amount(c.amount));
+        // "Income Tax + Surcharge + Cess + Interest + Fee + Others".
+        cd.set(27, amount(total));
         cd.set(29, amount(rows));
         cd.set(30, amount(sums.income_tax));
         cd.set(31, amount(sums.surcharge));
         cd.set(32, amount(sums.cess));
         cd.set(33, amount(rows));
-        cd.set(34, zero.as_str());
+        // "Mention value as provided in field no. 25".
+        cd.set(34, amount(c.interest));
         cd.set(35, zero.as_str());
         // Field 37: Y for a transfer voucher, N for a bank challan. Field 40 (minor head) is
         // mandatory "if the deposit of tax is through challan"; a transfer voucher has none.
         cd.set(37, if book_entry { "Y" } else { "N" });
         // Fee under section 234E: "If not applicable mention 0.00".
-        cd.set(39, zero.as_str());
+        cd.set(39, amount(c.fee));
         if !book_entry {
             cd.set(40, "200");
         }
@@ -1621,6 +1650,10 @@ const SALARY_ONLY: &str = "Form 138 carries salary only; its section codes are i
 
 /// The section code of a TDS row (Annexure 2 of F26Q and F140).
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm for each code of the two lists"
+)]
 pub fn tds_section_code(
     form: StatementForm,
     nature: TdsNature,
@@ -1693,6 +1726,15 @@ pub fn tds_section_code(
                 );
             }
         },
+        (StatementForm::Form26Q, TdsNature::RentMachinery | TdsNature::RentLandBuilding) => {
+            return Outcome::unsupported(
+                "Section code",
+                "rent is worked from 1-4-2026, and Form 26Q is for deductions before it",
+            );
+        }
+        // Annexure 2 of Form 140: Sl. 2(ii).D(a) and Sl. 2(ii).D(b).
+        (StatementForm::Form140, TdsNature::RentMachinery) => "1008",
+        (StatementForm::Form140, TdsNature::RentLandBuilding) => "1009",
         (StatementForm::Form138, _) => return Outcome::unsupported("Section code", SALARY_ONLY),
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");

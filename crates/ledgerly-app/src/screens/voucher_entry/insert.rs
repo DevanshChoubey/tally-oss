@@ -22,6 +22,7 @@ use ledgerly_model::{Books, Voucher};
 use super::alter::DraftSource;
 use super::state::{Notice, OpenError, VoucherEntryScreen};
 use crate::i18n::Tr;
+use crate::shell::stand::Saving;
 use crate::shell::submit::{self, CommandReply};
 use crate::worker::{ApiWorker, Poll, Ticket};
 use crate::{AppCtx, KeyHint};
@@ -75,7 +76,12 @@ impl Insertion {
 }
 
 /// Works out the insertion of `voucher` before `before` on the worker, writing nothing.
-fn preview_job(api: &mut Api, voucher: Voucher, place: Place) -> PreviewReply {
+fn preview_job(api: &mut Api, voucher: Voucher, place: Place, saving: &Saving) -> PreviewReply {
+    match saving.look_again(api, &voucher) {
+        Ok(()) | Err(CommandReply::Booked(_)) => {}
+        Err(CommandReply::Unsupported(u)) => return PreviewReply::Refused(u.reason),
+        Err(CommandReply::Failed(why)) => return PreviewReply::Failed(why),
+    }
     if let Some(missing) = submit::gstin_missing(api, &voucher) {
         return PreviewReply::Refused(missing.reason);
     }
@@ -101,7 +107,11 @@ fn insert_job(
     voucher: Voucher,
     place: Place,
     asked: &InsertionPreview,
+    saving: &Saving,
 ) -> CommandReply {
+    if let Err(held) = saving.look_again(api, &voucher) {
+        return held;
+    }
     let saved = match place {
         Place::Before(before) => api.insert_voucher(voucher, before, Some(asked)),
         Place::Added => api.add_voucher(voucher, Some(asked)),
@@ -117,7 +127,7 @@ fn insert_job(
             CommandReply::Booked(Box::new(result))
         }
         Ok(Outcome::Unsupported(u)) => CommandReply::Unsupported(u),
-        Err(e) => CommandReply::Failed(e.to_string()),
+        Err(e) => saving.refused(api, &e),
     }
 }
 
@@ -213,7 +223,9 @@ impl VoucherEntryScreen {
             return;
         };
         let place = insertion.place;
-        insertion.previewing = Some(worker.run(move |api| preview_job(api, voucher, place)));
+        let saving = Saving::new(self.extras.gate.stand());
+        insertion.previewing =
+            Some(worker.run(move |api| preview_job(api, voucher, place, &saving)));
         self.notice = Some(Notice::Info(self.tr.t("voucher.insert.checking")));
     }
 
@@ -229,7 +241,11 @@ impl VoucherEntryScreen {
             return false;
         };
         let place = insertion.place;
-        self.posting = Some(worker.run(move |api| insert_job(api, voucher, place, &asked)));
+        let saving = Saving::new(self.extras.gate.stand());
+        self.posting = Some(crate::shell::credit_question::run_asking(
+            worker,
+            move |api| insert_job(api, voucher.clone(), place, &asked, &saving),
+        ));
         self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
         true
     }

@@ -229,12 +229,18 @@ impl Api {
         self.upstream.as_ref().is_some_and(|u| u.lost)
     }
 
-    /// Brings a copy up to date with what the other computers saved. `true` when there was
-    /// something. A company kept here is always up to date.
+    /// Brings the books up to date with what was saved elsewhere: by the other computers, for a
+    /// copy, and by another program on the same file, for a company kept here (round s110). `true`
+    /// when there was something. When there was nothing it costs one question to the keeper, or one
+    /// read of the newest record.
     ///
     /// # Errors
     /// [`ApiError::Shared`] when the keeper does not answer; the copy stays as it was.
+    /// [`ApiError::Store`] when the file cannot be read.
     pub fn catch_up(&mut self) -> Result<bool, ApiError> {
+        if self.upstream.is_none() {
+            return self.follow_file();
+        }
         let mut changed = false;
         while let Some(upstream) = self.upstream.as_mut() {
             let Reply::Records(records) = upstream.ask(&Request::Since(self.at))? else {

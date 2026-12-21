@@ -45,12 +45,14 @@
 
 mod burst;
 pub mod chrome;
+pub mod credit_question;
 pub mod gateway;
 mod keeper;
 pub mod navigate;
 mod region;
 pub mod sidebar;
 mod stack;
+pub mod stand;
 pub mod submit;
 pub mod topbar;
 mod voucher_list_keys;
@@ -98,7 +100,7 @@ pub use gateway::GatewayScreen;
 pub use stack::{ScreenStack, StackChange, Tabs};
 pub use welcome::{FileJobsHold, hold_file_jobs};
 pub use welcome::{WelcomeScreen, company_from_form};
-pub(crate) use welcome::{hand_over, spawn_file_job};
+pub(crate) use welcome::{hand_over, spawn_file_job, spawn_worded_job};
 
 /// Height of the top bar, in points (`design/mock-v2/index.html:80`, `grid-template-rows: 48px`).
 pub const TOP_BAR_HEIGHT: f32 = 48.0;
@@ -174,6 +176,8 @@ pub struct Shell {
     books_seen: u64,
     /// Asks the computer that keeps the open company, when that is another one.
     keeper: keeper::Watch,
+    /// Looks for what another program saved in the open company's file.
+    look: stand::Look,
     /// The books fetch in progress, if any.
     books_ticket: Option<Ticket<BooksReply>>,
     /// Why the books could not be read, when the last fetch failed.
@@ -208,6 +212,8 @@ pub struct Shell {
     notice_action: Option<(String, ChromeCmd)>,
     /// The open question about cancelling or deleting a voucher.
     voucher_question: Option<voucher_question::VoucherQuestion>,
+    /// The open question about a party's credit limit or overdue bills.
+    credit_question: Option<credit_question::CreditAsked>,
     /// The voucher saved last, with the company it was saved in ([`AppCtx::company_epoch`]).
     last_voucher: Option<(u64, ledgerly_core::VoucherId)>,
     /// The notice on screen and the time it first showed, for the toast's timeout.
@@ -307,6 +313,7 @@ impl Shell {
             rail: false,
             books_seen: submit::change_count(),
             keeper: keeper::Watch::default(),
+            look: stand::Look::default(),
             books_ticket: None,
             books_problem: None,
             pending_motion: None,
@@ -323,6 +330,7 @@ impl Shell {
             notice_action: None,
             last_voucher: None,
             voucher_question: None,
+            credit_question: None,
             notice_born: None,
         }
     }
@@ -366,10 +374,16 @@ impl Shell {
     /// Opens the palette for `action` (open-palette or switch-palette) with today's rows.
     fn open_palette(&mut self, action: Action) {
         let mut entries = palette_rows(&self.keymap);
-        entries.push(PaletteEntry::new(
-            PaletteTarget::Setting(LANGUAGE_SETTING.to_owned()),
-            self.tr.t("palette.language"),
-        ));
+        // The row is found by each language's own name and by the English names ("hindi").
+        let languages = self.catalog.languages().into_iter().map(|l| l.name);
+        let words = ["Language", "Hindi", "English"].map(str::to_owned);
+        entries.push(
+            PaletteEntry::new(
+                PaletteTarget::Setting(LANGUAGE_SETTING.to_owned()),
+                self.tr.t("palette.language"),
+            )
+            .with_aliases(words.into_iter().chain(languages)),
+        );
         entries.extend(navigate::screen_entries(self.app_ctx.books.as_ref()));
         self.palette.set_entries(entries);
         if self.palette.open_for(action) {
@@ -483,7 +497,15 @@ impl Shell {
                 .into_iter()
                 .find(|l| l.code == code)
                 .map_or_else(String::new, |l| l.name);
-            self.notice = Some(self.tr.tf("chrome.language_switched", &[("name", &name)]));
+            let kept = self
+                .app_ctx
+                .recent_dir
+                .as_deref()
+                .map_or(Ok(()), |dir| crate::language_pref::save(dir, &code));
+            self.notice = Some(match kept {
+                Ok(()) => self.tr.tf("chrome.language_switched", &[("name", &name)]),
+                Err(why) => self.tr.tf("s110.ui.language_not_kept", &[("why", &why)]),
+            });
         }
     }
 
@@ -686,6 +708,8 @@ impl Shell {
         self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
         self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
         if self.app_ctx.opening.is_some() {
+            // The books of the company before say nothing about this one's file.
+            self.app_ctx.books_at = None;
             self.ai_reading = self.ai_ticket.is_some();
         }
     }
@@ -760,7 +784,8 @@ impl Shell {
         // read; the name the opener gave is not needed any more.
         self.app_ctx.opening = None;
         match reply {
-            BooksReply::Loaded(books) => {
+            BooksReply::Loaded(books, at) => {
+                self.app_ctx.books_at = Some(at);
                 self.app_ctx.books = Some(*books);
                 self.app_ctx.books_serial = self.app_ctx.books_serial.wrapping_add(1);
                 self.books_problem = None;
@@ -816,6 +841,11 @@ impl Shell {
                 shell.theme_choice = choice;
                 shell.theme = choice.drawn(None);
             }
+            Err(why) => shell.notice = Some(why),
+        }
+        match crate::language_pref::load(&dir) {
+            Ok(Some(code)) => shell.set_language(&code),
+            Ok(None) => {}
             Err(why) => shell.notice = Some(why),
         }
         shell.app_ctx.recent_dir = Some(dir);
@@ -1017,6 +1047,7 @@ impl Shell {
             // A company opening whose tier is not known yet has no tier to show.
             ai_reading: self.ai_reading
                 || (self.app_ctx.opening.is_some() && self.app_ctx.ai_tier.is_none()),
+            group: self.tabs.active_stack().and_then(ScreenStack::top_group),
         }
     }
 
@@ -1047,6 +1078,7 @@ impl Shell {
             self.palette.close();
             self.forget_voucher_note();
             self.voucher_question = None;
+            self.credit_question = None;
         }
     }
 
@@ -1077,10 +1109,18 @@ impl Shell {
             .tabs
             .active_stack()
             .map_or_default(|stack| stack.breadcrumbs(&self.tr));
+        let tab = self.tabs.active_index();
+        self.look.tick(ui.ctx(), &self.app_ctx, (tab, &trail));
         let can_go_back = trail.len() > 1;
         let top = self.tabs.active_stack_mut().and_then(ScreenStack::top_mut);
         // While the top screen opens a company file, its own keys do not work (UX review F-28).
         let opening_file = top.as_ref().is_some_and(|screen| screen.opening_company());
+        let on_voucher = !opening_file
+            && self.voucher_question.is_none()
+            && self.app_ctx.api.is_some()
+            && top
+                .as_ref()
+                .is_some_and(|screen| screen.voucher_under_cursor().is_some());
         let keys = if opening_file {
             Vec::new()
         } else if let Some(asked) = self
@@ -1089,12 +1129,15 @@ impl Shell {
             .and_then(|question| question.keys(&self.tr))
         {
             asked
+        } else if self.credit_question.is_some() {
+            credit_question::keys(&self.tr)
         } else {
             top.map_or_default(|screen| screen.keys(&self.tr))
         };
         let held = chrome::Held::of(ui.input(|i| i.modifiers));
         let (context, hints) = if let (Some(held), false) = (held, self.palette.is_open()) {
-            (String::new(), chrome::held_hints(&self.keymap, held))
+            let listed = chrome::held_hints(&self.keymap, held, &keys, on_voucher, &self.tr);
+            (String::new(), listed)
         } else if self.palette.is_open() {
             chrome::palette_key_bar(&self.palette.key_hints())
         } else {
@@ -1123,7 +1166,7 @@ impl Shell {
                     &self.app_ctx,
                     navigate::today(),
                     (self.theme, self.theme_choice),
-                    waits,
+                    &waits,
                     &t,
                 ));
             });
@@ -1170,6 +1213,9 @@ impl Shell {
         if !self.palette.is_open() {
             self.voucher_question_frame(ui);
             if self.voucher_question.is_none() {
+                self.credit_question_frame(ui);
+            }
+            if self.voucher_question.is_none() && self.credit_question.is_none() {
                 self.list_voucher_keys(ui);
             }
         }
@@ -1649,8 +1695,14 @@ fn asked_name(target: &PaletteTarget) -> &str {
     }
 }
 
-/// Whether a widget lies in the screen's area. The clipped rect is used, so a field scrolled out
-/// of view inside the screen still counts as the screen's.
+/// Whether a widget lies in the screen's area. The clipped rect is used; a field scrolled out of
+/// view has none (its clipped rect is inside out), and is the screen's when it stands over or under
+/// the area: the chrome beside it never scrolls out there.
 fn in_area(area: egui::Rect, r: &egui::Response) -> bool {
-    area.expand(1.0).contains_rect(r.interact_rect)
+    let area = area.expand(1.0);
+    if r.interact_rect.is_positive() {
+        area.contains_rect(r.interact_rect)
+    } else {
+        area.x_range().contains(r.rect.center().x)
+    }
 }

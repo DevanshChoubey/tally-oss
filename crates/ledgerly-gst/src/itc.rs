@@ -13,7 +13,11 @@
 //! # What `line` is
 //!
 //! `line` is a zero-based position in [`Voucher::ledger_lines`]. It must be a purchase or expense
-//! line, that is a line whose ledger carries a GST classification.
+//! line: its ledger carries a GST classification, or stock items are posted to it. The items then
+//! say whether the purchase is taxable, as they do for its tax (round s110). CGST Act s.16(1)
+//! gives credit of "input tax charged on any supply of goods or services or both"
+//! (<https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf>, read 2026-12-21), so the supply decides and
+//! not how the ledger it is booked to is set up.
 //!
 //! # Resolution, in order
 //!
@@ -46,7 +50,8 @@
 //! * `Eligible`: a taxable purchase from a registered (or SEZ) supplier, or a reverse-charge
 //!   purchase, with an explicit No, or with nothing set and no blocked HSN/SAC category.
 //! * `Unsupported`: a voucher that is not a regular purchase, a cancelled voucher, an overseas or
-//!   UIN supplier, a line without a GST classification, a conflict or a broken parent chain, and
+//!   UIN supplier, a line whose ledger has no GST classification and no stock item, a conflict or a
+//!   broken parent chain, and
 //!   the HSN/SAC fallback cases above.
 //!
 //! # Not decided
@@ -64,7 +69,7 @@
 
 use std::collections::BTreeSet;
 
-use ledgerly_core::{GroupId, Hsn, Outcome, StockGroupId};
+use ledgerly_core::{GroupId, Hsn, LedgerId, Outcome, StockGroupId};
 use ledgerly_model::{
     BaseVoucherKind, Company, Group, ItcMarkReason, Ledger, LedgerLine, Masters, RegistrationType,
     StockGroup, StockItem, Taxability, Voucher, VoucherStatus, registrations_for,
@@ -184,6 +189,43 @@ fn pack_err(reason: String) -> GstError {
     GstError::Pack { reason }
 }
 
+/// The ledger line that speaks for the purchase lines posted to `ledger`, for [`itc_eligibility`].
+///
+/// A voucher can post one ledger in several lines, as an import keeps the items with cost centres
+/// apart from those without (round s110). The credit of a line depends on its ledger, the items
+/// posted there and the line's own input credit marks, so lines on one side with the same marks
+/// all give the same answer and the first of them stands for all; the tax itself comes from the
+/// items and is counted once each.
+///
+/// # Errors
+/// Why no line can stand for them, in words for the user: the ledger is on no line, on both sides,
+/// or on lines marked differently.
+pub fn purchase_line_of(v: &Voucher, ledger: LedgerId) -> Result<usize, &'static str> {
+    let mut lines = v
+        .ledger_lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.ledger == ledger);
+    let Some((index, first)) = lines.next() else {
+        return Err("its ledger is on none of the voucher's ledger lines");
+    };
+    for (_, other) in lines {
+        if other.amount.side != first.amount.side {
+            return Err(
+                "its ledger is both debited and credited in the voucher; put the credit on another ledger",
+            );
+        }
+        if (other.rare.ineligible_itc, other.rare.ineligible_reason)
+            != (first.rare.ineligible_itc, first.rare.ineligible_reason)
+        {
+            return Err(
+                "its ledger is on several lines marked differently for input credit; mark them alike, or use a ledger for each",
+            );
+        }
+    }
+    Ok(index)
+}
+
 /// Decides whether the tax on `v.ledger_lines[line]` is eligible input tax credit (module docs,
 /// resolution order).
 ///
@@ -216,14 +258,9 @@ pub fn itc_eligibility(
         .ledgers
         .get(&ledger_line.ledger)
         .ok_or_else(|| not_found(format!("ledger {}", ledger_line.ledger.0)))?;
-    let Some(class) = ledger.gst.as_ref() else {
-        return unsupported(
-            "ITC on a ledger line without a GST classification",
-            format!(
-                "ledger `{}` is not a purchase or expense ledger with a GST classification",
-                ledger.name
-            ),
-        );
+    let taxability = match ledger.gst.as_ref() {
+        Some(class) => class.taxability,
+        None => supported!(items_taxability(v, ledger, masters)?),
     };
     if supported!(composition_on(company, v)) {
         return ineligible(
@@ -231,7 +268,7 @@ pub fn itc_eligibility(
             "the company pays tax under composition, and a composition taxpayer is not entitled to any credit of input tax (CGST Act s.10(4))",
         );
     }
-    match class.taxability {
+    match taxability {
         Taxability::Taxable => {}
         Taxability::Exempt | Taxability::NilRated | Taxability::NonGst => {
             return ineligible(
@@ -250,6 +287,57 @@ pub fn itc_eligibility(
         }
         Some(false) => value(ItcEligibility::Eligible),
         None => hsn_fallback(v, ledger, masters, rules),
+    }
+}
+
+/// Whether the stock items posted to `ledger` are taxable, for a ledger with no GST classification
+/// of its own: taxable when any of them is (the untaxed ones carry no tax to claim), else what the
+/// first of them is. Each item's GST details are those in force on the time of supply.
+/// `Unsupported` when no item is posted to the ledger, or an item has no GST details then.
+fn items_taxability(
+    v: &Voucher,
+    ledger: &Ledger,
+    masters: &Masters,
+) -> Result<Outcome<Taxability>, GstError> {
+    let on = v.rare.supply_date.unwrap_or(v.date);
+    let mut found: Option<Taxability> = None;
+    for inv in v
+        .inventory_lines
+        .iter()
+        .filter(|l| l.ledger == Some(ledger.id))
+    {
+        let item = masters
+            .stock_items
+            .get(&inv.item)
+            .ok_or_else(|| not_found(format!("stock item {}", inv.item.0)))?;
+        let details = item
+            .gst_history
+            .iter()
+            .filter(|h| h.effective_from <= on)
+            .max_by_key(|h| h.effective_from);
+        let Some(details) = details else {
+            return unsupported(
+                "ITC on an item without GST details",
+                format!(
+                    "stock item `{}` has no GST details in force on {on}, so whether the purchase bears tax is not known; add them to the item",
+                    item.name
+                ),
+            );
+        };
+        if details.taxability == Taxability::Taxable {
+            return value(Taxability::Taxable);
+        }
+        found.get_or_insert(details.taxability);
+    }
+    match found {
+        Some(taxability) => value(taxability),
+        None => unsupported(
+            "ITC on a line that is neither taxable nor exempt",
+            format!(
+                "ledger `{}` has no GST details and no stock item is posted to it, so whether the purchase bears tax is not known; set the ledger's GST details (taxability, rate and HSN or SAC), or enter the purchase with its items",
+                ledger.name
+            ),
+        ),
     }
 }
 
@@ -286,7 +374,7 @@ fn composition_on(company: &Company, v: &Voucher) -> Outcome<bool> {
     match registrations_for(company, v) {
         Ok(own) => Outcome::Value(
             own.iter()
-                .any(|r| r.effective_from <= v.date && r.composition),
+                .any(|r| r.effective_from <= v.date && r.composition_on(v.date)),
         ),
         Err(e) => Outcome::unsupported("ITC with several registrations", e.to_string()),
     }

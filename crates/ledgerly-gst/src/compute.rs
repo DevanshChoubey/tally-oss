@@ -91,6 +91,7 @@ use crate::GstError;
 use crate::classify::{SUPPLY_OPTION_KEY, SupplyKind, classify_line};
 use crate::pack::{PackEntry, RuleSet};
 use crate::registration::{own_registration_party, own_supply_reason};
+use crate::voucher_label::voucher_label;
 
 /// Pack entry ids that hold a rate slab (`igst_percent`, `cgst_percent`, `sgst_percent` params).
 ///
@@ -419,14 +420,6 @@ pub fn purchase_heads(
     supply_heads(v, masters, company, Supplier::Party, tos)
 }
 
-/// The voucher's name for a message.
-fn voucher_label(v: &Voucher) -> String {
-    match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
-    }
-}
-
 /// `Unsupported` when the voucher posts tax from a supplier that charges none.
 fn no_tax_posted(
     v: &Voucher,
@@ -618,9 +611,9 @@ pub(crate) fn bill_of_supply_value(
         return bill_unsupported(
             v,
             format!(
-                "the classified lines come to {} paise but the party's line is {} paise",
-                value.get(),
-                party_amount.get()
+                "the classified lines come to Rs {} but the party's line is Rs {}",
+                value.to_rupees(),
+                party_amount.to_rupees()
             ),
         );
     }
@@ -666,10 +659,7 @@ fn bill_unsupported<T>(
     v: &Voucher,
     reason: impl std::fmt::Display,
 ) -> Result<Outcome<T>, GstError> {
-    let label = match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
-    };
+    let label = voucher_label(v);
     unsupported(
         "a composition taxpayer's bill of supply",
         format!("{label}: {reason}"),
@@ -695,7 +685,7 @@ fn bill_of_supply_scope(
             "the company must have exactly one GST registration in force".to_owned(),
         );
     };
-    if !registration.composition {
+    if !registration.composition_on(tos) {
         return bill_unsupported(
             v,
             "the registration in force is not a composition one".to_owned(),
@@ -743,18 +733,18 @@ fn bill_party_amount(v: &Voucher, masters: &Masters) -> Result<Outcome<Paise>, G
             return bill_unsupported(
                 v,
                 format!(
-                    "the voucher posts tax to ledger {}, and a composition taxpayer collects no tax \
+                    "the voucher posts tax to ledger `{}`, and a composition taxpayer collects no tax \
                  (CGST Act s.10(4))",
-                    line.ledger.0
+                    ledger.name
                 ),
             );
         } else if ledger.gst.is_none() && v.mode == VoucherMode::AccountingInvoice {
             return bill_unsupported(
                 v,
                 format!(
-                    "a line on ledger {} has no GST classification, so its supply is neither taxable \
+                    "a line on ledger `{}` has no GST classification, so its supply is neither taxable \
                  nor exempt turnover",
-                    line.ledger.0
+                    ledger.name
                 ),
             );
         }
@@ -874,7 +864,7 @@ fn company_supplier_state(v: &Voucher, company: &Company, tos: Date) -> Outcome<
             "the company has no GST registration in force on the time of supply",
         );
     };
-    if registration.composition {
+    if registration.composition_on(tos) {
         return Outcome::unsupported(
             "GST by a composition taxpayer",
             "a composition supplier does not charge tax on its invoices; not computed",

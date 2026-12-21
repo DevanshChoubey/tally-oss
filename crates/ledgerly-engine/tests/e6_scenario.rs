@@ -326,3 +326,36 @@ fn order_of_books_is_kept() {
         vec![5, 3, 4]
     );
 }
+
+#[test]
+fn a_scenario_naming_types_takes_their_provisional_vouchers_only() {
+    // Round s110; derived from the rules in the module notes: 1 regular is in; 2 optional and 3
+    // memorandum are in when their type is named; 4, a cancelled memorandum, has no amounts.
+    let b = books(vec![
+        posting(1, date!(2026 - 05 - 01), VoucherStatus::Regular, T_SALES),
+        posting(2, date!(2026 - 05 - 02), VoucherStatus::Optional, T_SALES),
+        posting(3, date!(2026 - 05 - 03), VoucherStatus::Regular, T_MEMO),
+        posting(4, date!(2026 - 05 - 04), VoucherStatus::Cancelled, T_MEMO),
+    ]);
+    let run = |types: Vec<VoucherTypeId>| {
+        included(effective_postings(&b, &Scenario::WithTypes(types), AS_OF))
+    };
+    assert_eq!(run(vec![]), vec![1]);
+    assert_eq!(run(vec![T_MEMO]), vec![1, 3]);
+    assert_eq!(run(vec![T_SALES]), vec![1, 2]);
+    assert_eq!(run(vec![T_SALES, T_MEMO]), vec![1, 2, 3]);
+}
+
+#[test]
+fn a_reversing_journal_named_by_a_scenario_counts_on_its_own_date_only() {
+    // The date it is applicable up to is not stored, so on a later date the answer is unknown.
+    let b = books(vec![posting(1, AS_OF, VoucherStatus::Regular, T_REVERSING)]);
+    let named = Scenario::WithTypes(vec![T_REVERSING]);
+    assert_eq!(included(effective_postings(&b, &named, AS_OF)), vec![1]);
+    let later = effective_postings(&b, &named, date!(2026 - 07 - 01)).unwrap();
+    assert!(later.is_unsupported());
+    // Not named, it is out and settles nothing.
+    let memo = Scenario::WithTypes(vec![T_MEMO]);
+    let none: Vec<u64> = included(effective_postings(&b, &memo, date!(2026 - 07 - 01)));
+    assert_eq!(none, Vec::<u64>::new());
+}

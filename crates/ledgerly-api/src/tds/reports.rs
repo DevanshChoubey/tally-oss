@@ -21,7 +21,8 @@ use serde::Serialize;
 
 use super::TaxKind;
 use super::payment::{PendingDeduction, deductions, duty_map, stored_challan};
-use super::voucher::{counts, stored_tcs_working, stored_tds_working};
+use super::untaxed::{UntaxedSum, untaxed_sums};
+use super::voucher::{counts, readable_workings, stored_tcs_working};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -165,6 +166,8 @@ pub struct ReturnData {
     pub challans: Vec<ChallanRow>,
     /// What needs correcting before filing.
     pub uncertain: Vec<String>,
+    /// The quarter's sums with no tax on them, which have no row above.
+    pub untaxed: Vec<UntaxedSum>,
 }
 
 impl Api {
@@ -309,21 +312,31 @@ impl Api {
         // The vouchers this return holds, for its challan rows.
         let mut included = std::collections::BTreeSet::new();
         for d in all.iter().filter(|d| in_quarter(d.date)) {
-            if !seen.insert(d.voucher) {
+            // One row for each voucher, and on a voucher of several natures one for each nature.
+            if !seen.insert((d.voucher, d.nature)) {
                 continue;
             }
             let Some(v) = books.vouchers.get(&d.voucher) else {
                 continue;
             };
             let label = d.number.clone().unwrap_or_else(|| d.voucher.0.to_string());
-            // The working saved with the voucher says whether the sum went to a non-resident;
-            // a later change to the party's address does not move it between returns.
-            let non_resident = match tax {
-                TaxKind::Tds => stored_tds_working(v)
-                    .and_then(Result::ok)
-                    .and_then(|w| w.non_resident),
+            // Whether another of the voucher's deductions belongs to this row.
+            let same_row = |x: &PendingDeduction| x.voucher == d.voucher && x.nature == d.nature;
+            // The working of this row; none when the voucher has several and the line is not one
+            // nature's (it was changed by hand).
+            let working = match tax {
+                TaxKind::Tds => {
+                    let mut workings = readable_workings(v);
+                    if workings.len() > 1 {
+                        workings.retain(|w| Some(w.nature) == d.nature);
+                    }
+                    workings.pop()
+                }
                 TaxKind::Tcs => None,
             };
+            // The working saved with the voucher says whether the sum went to a non-resident;
+            // a later change to the party's address does not move it between returns.
+            let non_resident = working.as_ref().and_then(|w| w.non_resident.clone());
             if non_resident.is_some() != abroad {
                 continue;
             }
@@ -340,7 +353,7 @@ impl Api {
                     .map_or_default(|p| p.address.country.trim().to_owned()),
             });
             let row = match tax {
-                TaxKind::Tds => stored_tds_working(v).and_then(Result::ok).map(|w| {
+                TaxKind::Tds => working.map(|w| {
                     let amount = w
                         .catch_up
                         .iter()
@@ -391,7 +404,7 @@ impl Api {
             let amount = amount.map_err(ledgerly_tds::TdsError::from)?;
             let on_voucher = all
                 .iter()
-                .filter(|x| x.voucher == d.voucher)
+                .filter(|x| same_row(x))
                 .try_fold(Paise::ZERO, |acc, x| acc.checked_add(x.deducted))
                 .map_err(ledgerly_tds::TdsError::from)?;
             if on_voucher != tax_amount {
@@ -403,17 +416,18 @@ impl Api {
             }
             let challan = payments
                 .iter()
-                .find(|(_, _, c)| c.covers.iter().any(|x| x.voucher == d.voucher))
+                .find(|(_, _, c)| {
+                    c.covers
+                        .iter()
+                        .any(|x| x.voucher == d.voucher && x.pays(d.nature))
+                })
                 .map(|(id, _, c)| ChallanRef {
                     payment: *id,
                     bsr_code: c.bsr_code.clone(),
                     challan_number: c.challan_number.clone(),
                     challan_date: c.challan_date,
                 });
-            if all
-                .iter()
-                .any(|x| x.voucher == d.voucher && !x.pending.is_zero())
-            {
+            if all.iter().any(|x| same_row(x) && !x.pending.is_zero()) {
                 uncertain.push(format!(
                     "Voucher {label}: {} deducted but not paid.",
                     tax.label()
@@ -486,6 +500,7 @@ impl Api {
             deductees,
             challans,
             uncertain,
+            untaxed: untaxed_sums(&books, &map, tax, (from, to), abroad)?,
         }))
     }
 }

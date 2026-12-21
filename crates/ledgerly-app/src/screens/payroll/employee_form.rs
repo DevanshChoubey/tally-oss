@@ -37,6 +37,8 @@ pub enum EmpPick {
     Bank,
     /// Whether the employee is a member of the Employees' Pension Scheme.
     EpsMember,
+    /// Whether a member of the fund outside EPS is confirmed as staying outside it.
+    OutsideEps,
     /// Whether the employee is a person with disability (ESI).
     EsiDisabled,
     /// The state whose professional tax applies.
@@ -112,6 +114,10 @@ pub struct StatutoryDraft {
     pub eps_number: String,
     /// Date of joining for PF, DD-MM-YYYY; empty when none.
     pub pf_joined: String,
+    /// Date of joining EPS, DD-MM-YYYY; empty when none.
+    pub eps_joined: String,
+    /// Confirmed as staying outside EPS under the rule of 17-09-2026.
+    pub outside_eps_confirmed: bool,
     /// ESI number.
     pub esi_number: String,
     /// ESI dispensary name.
@@ -267,6 +273,8 @@ impl StatutoryDraft {
             eps_member: Some(e.pf.eps_member),
             eps_number: e.pf.eps_number.clone(),
             pf_joined: opt_date_text(e.pf.joined),
+            eps_joined: opt_date_text(e.pf.eps_joined),
+            outside_eps_confirmed: e.pf.outside_eps_confirmed,
             esi_number: e.esi.esi_number.clone(),
             dispensary: e.esi.dispensary.clone(),
             esi_disabled: Some(e.esi.disabled),
@@ -286,6 +294,8 @@ impl StatutoryDraft {
             eps_number: self.eps_number.clone(),
             joined: parse_opt_date(&self.pf_joined, "payroll.employee.field.pf_joined", tr)?,
             relieved,
+            eps_joined: parse_opt_date(&self.eps_joined, "payroll.employee.field.eps_joined", tr)?,
+            outside_eps_confirmed: self.outside_eps_confirmed,
         })
     }
 
@@ -418,6 +428,7 @@ pub(super) fn options(m: &PayrollMasters, field: EmpPick, tr: &Tr) -> Vec<(Strin
         .collect(),
         EmpPick::Bank
         | EmpPick::EpsMember
+        | EmpPick::OutsideEps
         | EmpPick::EsiDisabled
         | EmpPick::Resident
         | EmpPick::DefineSalary => yes_no(),
@@ -441,6 +452,7 @@ pub(super) fn current(d: &EmployeeDraft, field: EmpPick) -> EmpValue {
         EmpPick::Gender => EmpValue::Gender(d.general.gender),
         EmpPick::Bank => EmpValue::Flag(Some(d.bank.provide)),
         EmpPick::EpsMember => EmpValue::Flag(s.eps_member),
+        EmpPick::OutsideEps => EmpValue::Flag(Some(s.outside_eps_confirmed)),
         EmpPick::EsiDisabled => EmpValue::Flag(s.esi_disabled),
         EmpPick::PtState => EmpValue::State(s.pt_state),
         EmpPick::TaxRegime => EmpValue::Regime(s.tax_regime),
@@ -457,6 +469,7 @@ pub(super) fn set(d: &mut EmployeeDraft, field: EmpPick, value: EmpValue) {
         (EmpPick::Gender, EmpValue::Gender(g)) => d.general.gender = g,
         (EmpPick::Bank, EmpValue::Flag(Some(b))) => d.bank.provide = b,
         (EmpPick::EpsMember, EmpValue::Flag(f)) => s.eps_member = f,
+        (EmpPick::OutsideEps, EmpValue::Flag(Some(f))) => s.outside_eps_confirmed = f,
         (EmpPick::EsiDisabled, EmpValue::Flag(f)) => s.esi_disabled = f,
         (EmpPick::PtState, EmpValue::State(st)) => s.pt_state = st,
         (EmpPick::TaxRegime, EmpValue::Regime(r)) => s.tax_regime = r,

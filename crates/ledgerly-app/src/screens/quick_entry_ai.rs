@@ -244,7 +244,7 @@ impl AiEntry {
             line_ledgers: Vec::new(),
             confirmed: Vec::new(),
         };
-        self.latest.start(worker, move |api: &mut Api| {
+        self.latest.start_asking(worker, move |api: &mut Api| {
             Reply::Accepted(
                 api.accept_ai_draft(id, &edits)
                     .map(|out| match out {
@@ -254,7 +254,13 @@ impl AiEntry {
                         Outcome::Value(Accepted::Blocked { reason, .. }) => Err(reason),
                         Outcome::Unsupported(u) => Err(unsupported_text(&u)),
                     })
-                    .map_err(|e| e.to_string()),
+                    .map_err(|e| {
+                        if matches!(e, ledgerly_api::ApiError::BooksChanged(_)) {
+                            // The newest books were read: the screens read them too.
+                            crate::shell::submit::note_changed();
+                        }
+                        e.to_string()
+                    }),
             )
         });
     }
@@ -428,6 +434,7 @@ impl AiEntry {
                     let response = ui.add_enabled(
                         typing,
                         TextEdit::singleline(&mut self.text)
+                            .id_salt("quick-entry-text")
                             .hint_text(hint)
                             .font(FontId::proportional(TEXT_INPUT))
                             .frame(Frame::NONE)

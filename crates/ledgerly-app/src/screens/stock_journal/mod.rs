@@ -34,6 +34,7 @@ use crate::screens::number_box::NumberBox;
 use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
 use crate::screens::wire::{Done, Latest};
+use crate::shell::stand::Saving;
 use crate::shell::submit::{self, CommandReply};
 use crate::worker::Ticket;
 use crate::{AppCtx, Screen, ScreenAction};
@@ -406,6 +407,10 @@ impl StockJournalScreen {
     /// Ctrl+A: checks the journal and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         if self.mfg.is_some() {
             match self.manufacture_inputs(masters) {
                 Ok(Some(inputs)) => {
@@ -1030,28 +1035,43 @@ impl StockJournalScreen {
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
             self.posting = Some(if self.alteration.is_some() {
-                submit::send_alteration_with(worker, batches, v)
+                submit::send_alteration_from(worker, batches, v, self.extras.gate.stand())
             } else {
                 let shown = self.extras.number_shown(&v);
-                submit::send_shown_voucher(worker, batches, v, shown)
+                submit::send_voucher_from(worker, batches, v, shown, self.extras.gate.stand())
             });
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.worked_outbox.take()
             && let Some(stored) = self.alteration.as_ref().map(|a| a.stored.clone())
         {
-            let batches = self
+            let mut batches = self
                 .take_new_batches()
                 .into_iter()
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
-            self.posting =
-                Some(worker.run(move |api| alter::save_worked(api, &stored, &inputs, batches)));
+            let saving = Saving::new(self.extras.gate.stand());
+            self.posting = Some(crate::shell::credit_question::run_asking(
+                worker,
+                move |api| alter::save_worked(api, &stored, &inputs, &mut batches, &saving),
+            ));
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {
             let narration = self.draft.narration.trim().to_owned();
-            self.posting = Some(worker.run(move |api| manufacture::save(api, &inputs, narration)));
+            // The work-out on screen is what is posted, or nothing is.
+            let shown =
+                self.mfg
+                    .as_ref()
+                    .and_then(|m| match m.worked_for(Some(&inputs)) {
+                        Some(Worked::Made(made)) => Some(made.voucher.clone()),
+                        Some(Worked::Waiting | Worked::Unsupported(_) | Worked::Failed(_))
+                        | None => None,
+                    });
+            self.posting = Some(crate::shell::credit_question::run_asking(
+                worker,
+                move |api| manufacture::save(api, &inputs, narration.clone(), shown.as_ref()),
+            ));
             ui.ctx().request_repaint();
         }
     }
@@ -1180,6 +1200,7 @@ impl Screen for StockJournalScreen {
         }
         let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        let _changed = self.extras.follow_books(ctx);
         if self.create_ui(ui, ctx) {
             return ScreenAction::Stay;
         }
@@ -1203,14 +1224,14 @@ impl Screen for StockJournalScreen {
 }
 
 impl StockJournalScreen {
-    /// Alt+C on an item field: the stock item's own form on top of the voucher; the item it
-    /// creates goes on the line. `true` while the form takes the screen.
+    /// Alt+C on an item or a godown field: the master's own form on top of the voucher; what it
+    /// creates goes in the field. `true` while the form takes the screen.
     fn create_ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> bool {
         if self.create.is_none() {
-            let Some(name) = self.item_to_create(ui) else {
+            let Some(form) = self.master_to_create(ui) else {
                 return false;
             };
-            self.create = Some(Box::new(CreateOnTop::item(&name)));
+            self.create = Some(Box::new(form));
         }
         let Some(form) = self.create.as_mut() else {
             return false;
@@ -1235,19 +1256,58 @@ impl StockJournalScreen {
                 }
             }
             OnTop::Closed(Some(why)) => self.notice = Some(JournalNotice::Error(why)),
+            OnTop::Godown(id, name) => {
+                if let JournalField::Godown(side, i) = self.focus
+                    && let Some(row) = self.draft.rows_mut(side).get_mut(i)
+                {
+                    row.godown = Some(id);
+                    row.godown_text = name;
+                } else if let JournalField::SpreadGodown(side, i, k) = self.focus
+                    && let Some(a) = self
+                        .draft
+                        .rows_mut(side)
+                        .get_mut(i)
+                        .and_then(|r| r.more.get_mut(k))
+                {
+                    a.godown = Some(id);
+                    a.godown_text = name;
+                }
+                if let Some(books) = ctx.books.as_ref() {
+                    self.submit(&books.masters, self.focus);
+                }
+            }
             OnTop::Open | OnTop::Ledger(..) | OnTop::Closed(None) => {}
         }
         true
     }
 
-    /// The name typed on the item field Alt+C was pressed on.
-    fn item_to_create(&self, ui: &Ui) -> Option<String> {
-        let JournalField::Item(side, i) = self.focus else {
-            return None;
-        };
-        let row = self.draft.rows(side).get(i).filter(|r| r.item.is_none())?;
+    /// The form of the master the field with the keyboard takes, once Alt+C is pressed on it while
+    /// it holds none; the text typed there is the name.
+    fn master_to_create(&self, ui: &Ui) -> Option<CreateOnTop> {
+        let form = if let JournalField::Item(side, i) = self.focus {
+            self.draft
+                .rows(side)
+                .get(i)
+                .filter(|r| r.item.is_none())
+                .map(|r| CreateOnTop::item(r.item_text.trim()))
+        } else if let JournalField::Godown(side, i) = self.focus {
+            self.draft
+                .rows(side)
+                .get(i)
+                .filter(|r| r.godown.is_none())
+                .map(|r| CreateOnTop::godown(r.godown_text.trim()))
+        } else if let JournalField::SpreadGodown(side, i, k) = self.focus {
+            self.draft
+                .rows(side)
+                .get(i)
+                .and_then(|r| r.more.get(k))
+                .filter(|a| a.godown.is_none())
+                .map(|a| CreateOnTop::godown(a.godown_text.trim()))
+        } else {
+            None
+        }?;
         let pressed = !self.confirm_discard
             && ui.input_mut(|i| self.keymap.consume_action(i, Action::CreateMaster));
-        pressed.then(|| row.item_text.trim().to_owned())
+        pressed.then_some(form)
     }
 }

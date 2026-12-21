@@ -69,7 +69,7 @@ pub enum StoreError {
     Encoding(String),
     /// A voucher uses a feature whose effect is not documented, so no figure is computed for it.
     /// This is valid input that Ledgerly does not handle yet, not corrupt data.
-    #[error("voucher {voucher:?} is unsupported: {reason}")]
+    #[error("the voucher with id {} is not supported: {reason}", voucher.0)]
     Unsupported {
         /// The voucher that cannot be projected.
         voucher: VoucherId,
@@ -109,4 +109,38 @@ pub enum StoreError {
     /// or does not fit it. The message names the file.
     #[error("the backup cannot be restored: {0}")]
     BackupChain(String),
+}
+
+impl StoreError {
+    /// Whether SQLite gave up because another connection holds the file, past the busy timeout.
+    /// The file itself may be sound.
+    #[must_use]
+    pub fn is_in_use(&self) -> bool {
+        matches!(
+            self.sqlite_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        )
+    }
+
+    /// Whether SQLite could not open or read the file at all (no such path, no permission, a
+    /// failing disk or network folder). This says nothing of what the file holds.
+    #[must_use]
+    pub fn is_unreachable(&self) -> bool {
+        matches!(
+            self.sqlite_code(),
+            Some(
+                rusqlite::ErrorCode::CannotOpen
+                    | rusqlite::ErrorCode::SystemIoFailure
+                    | rusqlite::ErrorCode::PermissionDenied
+            )
+        )
+    }
+
+    fn sqlite_code(&self) -> Option<rusqlite::ErrorCode> {
+        if let StoreError::Sqlite(error) = self {
+            error.sqlite_error_code()
+        } else {
+            None
+        }
+    }
 }

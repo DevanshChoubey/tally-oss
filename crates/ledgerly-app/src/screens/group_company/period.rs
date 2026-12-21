@@ -8,6 +8,7 @@ use ledgerly_core::{Date, Period, PeriodError};
 
 use crate::i18n::lit;
 use crate::screens::report_view::{PeriodTextError, parse_period_text};
+use crate::screens::voucher_sheet::select_all;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::card;
@@ -112,6 +113,7 @@ impl PeriodEdit {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui) -> Option<Edit> {
         let t = tokens(ui);
         let mut asked = None;
+        let mut wanted = None;
         card(ui, |ui| {
             ui.label(
                 RichText::new(lit("Period (DD-MM-YYYY)"))
@@ -123,24 +125,20 @@ impl PeriodEdit {
             }
             ui.horizontal(|ui| {
                 ui.label(RichText::new(lit("From")).size(TEXT_BODY).color(t.text));
-                let from = ui.add(
-                    line(&mut self.from)
-                        .id(Id::unique("group_period_from"))
-                        .desired_width(110.0),
-                );
-                ui.label(RichText::new(lit("To")).size(TEXT_BODY).color(t.text));
-                let to = ui.add(
-                    line(&mut self.to)
-                        .id(Id::unique("group_period_to"))
-                        .desired_width(110.0),
+                let (from_id, to_id) = (
+                    Id::unique("group_period_from"),
+                    Id::unique("group_period_to"),
                 );
                 if self.focus_pending {
-                    if self.on_to {
-                        to.request_focus();
-                    } else {
-                        from.request_focus();
-                    }
-                    self.focus_pending = false;
+                    // A date typed replaces the one the field was filled with.
+                    select_all(ui.ctx(), from_id, self.from.chars().count());
+                    select_all(ui.ctx(), to_id, self.to.chars().count());
+                }
+                let from = ui.add(line(&mut self.from).id(from_id).desired_width(110.0));
+                ui.label(RichText::new(lit("To")).size(TEXT_BODY).color(t.text));
+                let to = ui.add(line(&mut self.to).id(to_id).desired_width(110.0));
+                if std::mem::take(&mut self.focus_pending) {
+                    wanted = Some(if self.on_to { to } else { from });
                 }
             });
             ui.horizontal(|ui| {
@@ -152,6 +150,11 @@ impl PeriodEdit {
                 }
             });
         });
+        // egui also acts on the Tab press by itself: the widget drawn after the field that had the
+        // keyboard takes it. After the To field that is Apply, so the keyboard is given last.
+        if let Some(field) = wanted {
+            field.request_focus();
+        }
         asked
     }
 }

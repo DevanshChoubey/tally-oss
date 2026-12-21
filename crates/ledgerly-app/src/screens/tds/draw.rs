@@ -4,6 +4,7 @@
 
 use egui::{Align, Align2, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::deposit::LateDeposit;
 use ledgerly_api::tds::masters::ReceiptCollection;
 use ledgerly_api::tds::payment::PendingDeduction;
 use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
@@ -12,6 +13,7 @@ use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, Regime,
     SurchargeBand,
 };
+use ledgerly_api::tds::untaxed::UntaxedSum;
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
 use super::fetch::{AgeKind, RoleKind, RolePick, TdsData, year_label, year_of};
@@ -150,6 +152,51 @@ fn area(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
             para(ui, hint, TEXT_META, tokens(ui).text_3);
         }
     });
+}
+
+/// The ledger, interest and fee of what a challan deposits beside the tax, in a row of three
+/// (round s110). `id` tells the payment form's fields from the challan form's.
+fn deposit_fields(ui: &mut Ui, tr: &Tr, id: &str, form: &mut super::DepositForm) {
+    let ink = tokens(ui).text_3;
+    let third = (ui.available_width() - 24.0) / 3.0;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        for (key, name, value) in [
+            ("tds.dep.ledger", "dep-ledger", &mut form.ledger),
+            ("tds.dep.interest", "dep-interest", &mut form.interest),
+            ("tds.dep.fee", "dep-fee", &mut form.fee),
+        ] {
+            ui.allocate_ui_with_layout(vec2(third, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(third);
+                field(ui, &tr.t(key), &format!("{id}-{name}"), value, "");
+            });
+        }
+    });
+    ui.add_space(4.0);
+    para(ui, &tr.t("tds.dep.hint"), TEXT_META, ink);
+}
+
+/// What a late payment comes to in interest, in the user's language.
+fn late_text(tr: &Tr, late: &LateDeposit) -> String {
+    let tax = amount(late.tax);
+    match &late.interest {
+        Outcome::Unsupported(u) => tr.tf(
+            "tds.dep.late_unknown",
+            &[("tax", &tax), ("reason", &u.reason)],
+        ),
+        Outcome::Value(i) if i.from_day == i.by_calendar => tr.tf(
+            "tds.dep.late",
+            &[("tax", &tax), ("interest", &amount(i.from_day))],
+        ),
+        Outcome::Value(i) => tr.tf(
+            "tds.dep.late_two",
+            &[
+                ("tax", &tax),
+                ("from_day", &amount(i.from_day)),
+                ("calendar", &amount(i.by_calendar)),
+            ],
+        ),
+    }
 }
 
 /// A caption over a bordered list of choices with the chosen one marked (the mock's `.plist`).
@@ -588,8 +635,14 @@ impl TdsScreen {
                     );
                     ui.add_space(8.0);
                     self.instrument_fields(ui);
+                    ui.add_space(8.0);
+                    deposit_fields(ui, &tr, "pay", &mut self.form.deposit);
                     ui.add_space(12.0);
                     self.payment_table(ui, data, request);
+                    if let Some(late) = &data.draft_late {
+                        ui.add_space(8.0);
+                        note(ui, NoteKind::Warn, &late_text(&tr, late));
+                    }
                     ui.add_space(14.0);
                     let t = tokens(ui);
                     ui.label(
@@ -905,6 +958,7 @@ impl TdsScreen {
                 },
             );
         }
+        untaxed_note(ui, tr, &r.untaxed);
         ui.add_space(SPACE_3);
         let quarter = format!(
             "{} to {} {}",
@@ -2038,6 +2092,12 @@ impl TdsScreen {
                     },
                 );
             }
+            ui.add_space(8.0);
+            deposit_fields(ui, &tr, "chl", &mut f.deposit);
+            if let Some(late) = shown.late.get(&f.payment) {
+                ui.add_space(8.0);
+                note(ui, NoteKind::Warn, &late_text(&tr, late));
+            }
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if button(
@@ -2380,6 +2440,31 @@ const STATEMENT_HEAD: f32 = 100.0;
 /// it is, so what sits above it (the deductions behind a refusal) stays in view.
 fn statement_needs_reveal(card_top: f32, view_bottom: f32) -> bool {
     card_top + STATEMENT_HEAD > view_bottom
+}
+
+/// The quarter's sums with no tax on them, which have no row in the return.
+fn untaxed_note(ui: &mut Ui, tr: &Tr, sums: &[UntaxedSum]) {
+    if sums.is_empty() {
+        return;
+    }
+    ui.add_space(SPACE_3);
+    note_with_icon(
+        ui,
+        NoteKind::Info,
+        crate::ui::icon::Icon::Info,
+        |ui, ink| {
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new(tr.t("tds.ret.untaxed"))
+                        .font(bold_font(ui, TEXT_BODY))
+                        .color(ink),
+                );
+                for sum in sums {
+                    ui.label(para_text(&sum.text(), TEXT_BODY, ink));
+                }
+            });
+        },
+    );
 }
 
 #[cfg(test)]

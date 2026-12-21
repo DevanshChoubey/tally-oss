@@ -64,6 +64,7 @@ fn company(gst: bool) -> Company {
                 state: StateCode::new(29).unwrap(),
                 effective_from: date!(2026 - 04 - 01),
                 composition: false,
+                type_changes: Vec::new(),
             }]
         } else {
             Vec::new()
@@ -325,11 +326,11 @@ fn a_taxable_file_sale_with_no_tax_line_is_named_and_not_counted() {
     );
     let s = import_vouchers(&mut api, dir.path(), &xml);
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
-    // derived: the file posts no CGST and 18 per cent on Rs 10,000.00 gives 90,000 paise of it.
+    // derived: the file posts no CGST and 18 per cent on Rs 10,000.00 gives Rs 900.00 of it.
     assert!(
         s.warnings
             .iter()
-            .any(|n| n.note.contains("CGST of 0 paise") && n.note.contains("90000")),
+            .any(|n| n.note.contains("CGST of Rs 0.00") && n.note.contains("Rs 900.00")),
         "{:?}",
         s.warnings
     );
@@ -678,4 +679,138 @@ fn a_pull_again_keeps_a_value_set_here_and_takes_a_missing_one_from_the_export()
     assert_eq!(after.reference.as_deref(), Some("PO-1"));
     // The reference date was missing here, so it is taken from the export.
     assert_eq!(after.reference_date, Some(date!(2026 - 10 - 03)));
+}
+
+// Round s110, derived: the file path says the same of a sale taken in Cash whose source gives the
+// buyer's GSTIN (<PARTYGSTIN>, row 139 of the tags page): the voucher is imported and named.
+#[test]
+fn a_file_cash_sale_that_names_a_registered_buyer_is_named() {
+    let (dir, mut api) = imported_company();
+    let tags = format!("{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>");
+    let body = sale("v-1", "SI-1", "900.00", "900.00", "11800.00", &tags);
+    let s = import_vouchers(&mut api, dir.path(), &body.replace("Ka Buyer", "Cash"));
+    assert_eq!((s.created, s.errors), (1, 0), "{s}");
+    let named: Vec<_> = s
+        .warnings
+        .iter()
+        .filter(|n| n.note.contains("27RSTUV3456W1Z1"))
+        .collect();
+    assert_eq!(named.len(), 1, "{:?}", s.warnings);
+    assert!(named[0].object.contains("SI-1"), "{named:?}");
+}
+
+// Round s110, derived: the pull now asks for the voucher's party GSTIN. A voucher pulled before
+// that holds none; a pull again that brings it changes no figure, so the voucher stays as it is,
+// even when the books are locked for its date.
+#[test]
+fn a_pull_again_that_only_adds_the_party_gstin_changes_nothing() {
+    let (_dir, mut api, _) = pull(SUPPLY_TAGS);
+    ok(api.execute(Command::LockPeriod(date!(2026 - 10 - 31))));
+    let before = only_voucher(&api);
+    let again = Fake {
+        voucher: pulled_sale(&format!(
+            "{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>"
+        )),
+    };
+    let _ = ok(api.repull_tally_with(&again, "Test Traders", &CancelToken::new()));
+    assert_eq!(only_voucher(&api), before);
+}
+
+/// [`Fake`] with more ledgers in the export.
+struct FakeWith(Fake, String);
+
+const CASH_LEDGER: &str = "<LEDGER NAME=\"Cash\" RESERVEDNAME=\"\"><GUID>l-cash</GUID>\
+    <ALTERID>4</ALTERID><NAME>Cash</NAME><PARENT>Cash-in-Hand</PARENT>\
+    <OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>";
+
+impl TallyTransport for FakeWith {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        if between(xml_request, "ID") == Some("LedgerlyLedgers") {
+            return Ok(wrap(&format!("{PULLED_LEDGERS}{}", self.1)));
+        }
+        self.0.post(xml_request)
+    }
+}
+
+// Round s110, derived: a sale taken in Cash and pulled before the pull asked for the buyer's GSTIN.
+// A pull again brings it, because GSTR-1 holds the sale back by it; in a locked period the voucher
+// is kept as it is, and the pull says so instead of being refused.
+#[test]
+fn a_pull_again_brings_the_buyers_gstin_to_a_cash_sale() {
+    let export = |tags: &str| {
+        let voucher = pulled_sale(tags).replace("Ka Buyer", "Cash");
+        FakeWith(Fake { voucher }, CASH_LEDGER.to_owned())
+    };
+    let named = format!("{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>");
+    for locked in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut api =
+            Api::create(&dir.path().join("p.ledgerly"), &company(false), clock()).unwrap();
+        let token = CancelToken::new();
+        let _ = ok(api.import_tally_with(&export(SUPPLY_TAGS), "Test Traders", &token));
+        let before = only_voucher(&api);
+        if locked {
+            ok(api.execute(Command::LockPeriod(date!(2026 - 10 - 31))));
+        }
+        let summary = ok(api.repull_tally_with(&export(&named), "Test Traders", &token));
+        let after = only_voucher(&api);
+        if locked {
+            assert_eq!(after, before);
+            assert!(
+                summary.warnings.iter().any(|w| w.contains("locked")),
+                "{:?}",
+                summary.warnings
+            );
+        } else {
+            assert_eq!(
+                after.rare.extra.get("PARTYGSTIN").map(String::as_str),
+                Some("27RSTUV3456W1Z1")
+            );
+        }
+    }
+}
+
+// Round s110, derived: a customer whose ledger has a GSTIN. A voucher pulled before the pull asked
+// for the voucher's own GSTIN stays as it is when that is the ledger's, and gets it when it is
+// another, because the return names the voucher by it; the import names it too.
+#[test]
+fn a_pull_again_brings_only_a_gstin_the_ledger_does_not_have() {
+    let own = format!(
+        "29FGHIJ5678K1Z{}",
+        gstin_check_character("29FGHIJ5678K1Z").unwrap()
+    );
+    let other = format!(
+        "27RSTUV3456W1Z{}",
+        gstin_check_character("27RSTUV3456W1Z").unwrap()
+    );
+    let ledger = format!(
+        "<LEDGER NAME=\"Reg Buyer\" RESERVEDNAME=\"\"><GUID>l-reg</GUID><ALTERID>5</ALTERID>\
+         <NAME>Reg Buyer</NAME><PARENT>Sundry Debtors</PARENT><OPENINGBALANCE>0</OPENINGBALANCE>\
+         <LEDSTATENAME>Karnataka</LEDSTATENAME><COUNTRYNAME>India</COUNTRYNAME>\
+         <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE><PARTYGSTIN>{own}</PARTYGSTIN></LEDGER>"
+    );
+    let export = |tags: &str| {
+        let voucher = pulled_sale(tags).replace("Ka Buyer", "Reg Buyer");
+        FakeWith(Fake { voucher }, ledger.clone())
+    };
+    for (given, kept) in [(&own, None), (&other, Some(other.as_str()))] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut api =
+            Api::create(&dir.path().join("p.ledgerly"), &company(false), clock()).unwrap();
+        let token = CancelToken::new();
+        let _ = ok(api.import_tally_with(&export(SUPPLY_TAGS), "Test Traders", &token));
+        let before = only_voucher(&api);
+        let tags = format!("{SUPPLY_TAGS}<PARTYGSTIN>{given}</PARTYGSTIN>");
+        let summary = ok(api.repull_tally_with(&export(&tags), "Test Traders", &token));
+        let after = only_voucher(&api);
+        assert_eq!(after.rare.extra.get("PARTYGSTIN").map(String::as_str), kept);
+        let named = summary
+            .warnings
+            .iter()
+            .any(|w| w.contains("SI-7") && w.contains(&other));
+        assert_eq!(named, kept.is_some(), "{:?}", summary.warnings);
+        if kept.is_none() {
+            assert_eq!(after, before);
+        }
+    }
 }

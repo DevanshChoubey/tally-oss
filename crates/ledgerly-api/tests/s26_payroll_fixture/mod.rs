@@ -240,6 +240,7 @@ pub fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> Pa
         calculation,
         rounding: rupee(),
         taxable: kind.is_earning(),
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     }
@@ -286,6 +287,8 @@ pub fn employee(id: EmployeeId, name: &str, group: EmployeeGroupId) -> Employee 
             eps_number: String::new(),
             joined: Some(date!(2026 - 04 - 01)),
             relieved: None,
+            eps_joined: None,
+            outside_eps_confirmed: false,
         },
         esi: EsiDetails::default(),
         pran: String::new(),
