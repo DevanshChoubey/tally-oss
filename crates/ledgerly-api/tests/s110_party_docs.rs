@@ -32,15 +32,15 @@ use ledgerly_api::{
     PartyDocWording, PartyDocsRun, PartyDocsStop, PartySide,
 };
 use ledgerly_core::{
-    CancelToken, Clock, CompanyId, Date, GroupId, LedgerId, Outcome, Paise, Period, SignedAmount,
-    StateCode, VoucherId, VoucherTypeId,
+    CancelToken, Clock, CompanyId, Date, GroupId, Gstin, LedgerId, Outcome, Paise, Period,
+    SignedAmount, StateCode, VoucherId, VoucherTypeId, gstin_check_character,
 };
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
     Address, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Company, EntityKind,
-    Features, Ledger, LedgerLine, NegativeStockPolicy, ReservedGroup, Voucher, VoucherMode,
-    VoucherStatus,
+    Features, GstRegistration, Ledger, LedgerLine, NegativeStockPolicy, ReservedGroup, Voucher,
+    VoucherMode, VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -184,8 +184,12 @@ fn cr(rupees: i64) -> SignedAmount {
 }
 
 fn setup() -> (tempfile::TempDir, PathBuf, Api) {
+    setup_of(&company())
+}
+
+fn setup_of(company: &Company) -> (tempfile::TempDir, PathBuf, Api) {
     let dir = tempfile::tempdir().unwrap();
-    let mut api = Api::create(&dir.path().join("c.ledgerly"), &company(), clock()).unwrap();
+    let mut api = Api::create(&dir.path().join("c.ledgerly"), company, clock()).unwrap();
     let out = dir.path().join("out");
     std::fs::create_dir(&out).unwrap();
     let debtors = reserved(ReservedGroup::SundryDebtors);
@@ -321,6 +325,43 @@ fn a_statement_has_the_opening_each_voucher_the_running_balance_and_the_closing(
             "12,200.00 Dr",
         ],
     );
+}
+
+#[test]
+fn a_letter_names_each_gstin_in_force_on_its_last_day_once() {
+    // derived: CGST Act s.25 gives a person one registration in a State with one GSTIN, and a
+    // change to the composition levy (s.10) does not change it, so a GSTIN kept as two entries is
+    // printed once. A registration from 1 July 2026 is not the company's on 30 June, and is on 1
+    // July. GSTIN bodies are made up; the check characters come from the library.
+    let of = |first14: &str, from: Date, composition: bool| {
+        let check = gstin_check_character(first14).unwrap();
+        let gstin = Gstin::parse(&format!("{first14}{check}")).unwrap();
+        GstRegistration {
+            state: gstin.state().unwrap(),
+            gstin,
+            effective_from: from,
+            composition,
+            type_changes: Vec::new(),
+        }
+    };
+    let regular = of("27ABCDE1234F1Z", date!(2026 - 04 - 01), false);
+    let composition = of("27ABCDE1234F1Z", date!(2026 - 06 - 01), true);
+    let later = of("29ABCDE1234F1Z", date!(2026 - 07 - 01), false);
+    let company = Company {
+        registrations: vec![regular.clone(), composition, later.clone()],
+        ..company()
+    };
+    let (_dir, _out, api) = setup_of(&company);
+    let gstins = |on: Date| -> Vec<String> {
+        letter(&api, ASHA, &PartyDocRequest::Confirmation(on))
+            .into_iter()
+            .filter(|t| t.starts_with("GSTIN: "))
+            .collect()
+    };
+    let first = format!("GSTIN: {}", regular.gstin.as_str());
+    let second = format!("GSTIN: {}", later.gstin.as_str());
+    assert_eq!(gstins(JUNE_30), std::slice::from_ref(&first));
+    assert_eq!(gstins(date!(2026 - 07 - 01)), [first, second]);
 }
 
 #[test]
