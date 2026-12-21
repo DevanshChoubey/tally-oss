@@ -64,7 +64,10 @@ fn journal(books: &Books, second: &str) -> VoucherEntryScreen {
 
 /// Types `name` as the ledger of line 2 and takes it.
 fn pick(s: &mut VoucherEntryScreen, books: &Books, name: &str) {
-    s.go(Field::Ledger(1));
+    if s.focus() == Field::Amount(1) {
+        s.step_back();
+    }
+    assert_eq!(s.focus(), Field::Ledger(1), "{:?}", s.error_text());
     s.set_ledger_text(1, name);
     s.submit(&books.masters);
     assert_eq!(s.focus(), Field::Amount(1), "{:?}", s.error_text());
