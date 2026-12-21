@@ -571,7 +571,9 @@ fn place_rows(shape: Shape, member: &MemberReport) -> Result<Vec<Placed<'_>>, St
 }
 
 /// The places of every member's rows in one order: each member's rows keep their order, and a
-/// row new to the list goes after the row before it in its member's report.
+/// row new to the list goes after the row before it in its member's report, past the rows that
+/// stand under that row's place and are deeper than the new one, so no row is put between a group
+/// and its own rows.
 fn merge_order(listed: &[Vec<Placed<'_>>]) -> (Vec<String>, BTreeMap<String, Spot>) {
     let mut order: Vec<String> = Vec::new();
     let mut spots: BTreeMap<String, Spot> = BTreeMap::new();
@@ -581,7 +583,14 @@ fn merge_order(listed: &[Vec<Placed<'_>>]) -> (Vec<String>, BTreeMap<String, Spo
             if let Some(at) = order.iter().position(|k| *k == entry.key) {
                 anchor = Some(at);
             } else {
-                let at = anchor.map_or(0, |a| a.saturating_add(1));
+                let mut at = anchor.map_or(0, |a| a.saturating_add(1));
+                while order
+                    .get(at)
+                    .and_then(|key| spots.get(key))
+                    .is_some_and(|spot| spot.depth > entry.row.depth)
+                {
+                    at = at.saturating_add(1);
+                }
                 order.insert(at, entry.key.clone());
                 anchor = Some(at);
             }

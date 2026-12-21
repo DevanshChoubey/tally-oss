@@ -384,6 +384,68 @@ fn a_group_with_ledgers_on_both_sides_keeps_the_sum_of_each_side() {
     assert_eq!(report.totals, vec![dr(150_000), cr(150_000)]);
 }
 
+#[test]
+fn a_group_only_one_member_has_does_not_split_another_groups_rows() {
+    // derived: Alpha has Sales Accounts > Sales, Service income; Beta has Sales Accounts > Sales and
+    // Direct Incomes > Commission. Service income belongs to Sales Accounts, so Direct Incomes
+    // comes after it: the rows under each group add to it (Sales Accounts 100.00 + 50.00 + 40.00 =
+    // 190.00; Direct Incomes 10.00).
+    let credit = |label: &str, depth: u8, kind: RowKind, paise: i64| {
+        line(label, depth, kind, vec![Cell::Empty, cr(paise)])
+    };
+    let cash = |paise: i64| line("Cash", 0, RowKind::Ledger, vec![dr(paise), Cell::Empty]);
+    let alpha = member(
+        "Alpha",
+        TB,
+        vec![
+            credit("Sales Accounts", 0, RowKind::Group, 15_000),
+            credit("Sales", 1, RowKind::Ledger, 10_000),
+            credit("Service income", 1, RowKind::Ledger, 5_000),
+            cash(15_000),
+        ],
+        vec![dr(15_000), cr(15_000)],
+    );
+    let beta = member(
+        "Beta",
+        TB,
+        vec![
+            credit("Sales Accounts", 0, RowKind::Group, 4_000),
+            credit("Sales", 1, RowKind::Ledger, 4_000),
+            credit("Direct Incomes", 0, RowKind::Group, 1_000),
+            credit("Commission", 1, RowKind::Ledger, 1_000),
+            cash(5_000),
+        ],
+        vec![dr(5_000), cr(5_000)],
+    );
+    let report = value(
+        consolidate(
+            &params(ReportKind::TrialBalance),
+            &[alpha, beta],
+            MemberLayout::Total,
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        labels(&report),
+        vec![
+            "Sales Accounts",
+            "Sales",
+            "Service income",
+            "Direct Incomes",
+            "Commission",
+            "Cash"
+        ]
+    );
+    assert_eq!(
+        cells_of(&report, "Sales Accounts"),
+        [Cell::Empty, cr(19_000)]
+    );
+    assert_eq!(
+        cells_of(&report, "Direct Incomes"),
+        [Cell::Empty, cr(1_000)]
+    );
+}
+
 fn sheet_member(
     name: &str,
     capital: Cell,
