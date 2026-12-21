@@ -650,7 +650,10 @@ impl RcmCard {
         );
         let first = self.first_payment();
         for p in &status.payments {
-            let number = p.number.clone().unwrap_or_else(|| p.payment.0.to_string());
+            let number = p
+                .number
+                .clone()
+                .unwrap_or_else(crate::ui::format::no_number);
             let mut label = tf(
                 "rcm.payment_row",
                 &[("number", &number), ("date", &dmy(p.date))],

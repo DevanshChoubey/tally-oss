@@ -75,3 +75,23 @@ fn a_tax_payment_is_not_copied_with_the_deductions_it_paid() {
         Outcome::Value(v) => panic!("copied: {v:?}"),
     }
 }
+
+#[test]
+fn a_copy_leaves_the_days_of_the_first_supply_behind() {
+    // derived: MSMED Act s.15 counts the days to pay from the day of acceptance. A copy dated in
+    // September that kept a bill's acceptance of 3 August had its last day to pay on 18 August,
+    // before it was billed. Its date of supply, which places the tax, is its own too.
+    let (_dir, mut api) = tds_file();
+    let mut bill = journal(1, date!(2025 - 08 - 01), PROFESSIONAL, BUILDER, 1_000);
+    bill.rare.acceptance_date = Some(date!(2025 - 08 - 03));
+    bill.rare.supply_date = Some(date!(2025 - 07 - 30));
+    post(&mut api, bill);
+    let copy = api
+        .duplicate_voucher(VoucherId(1), Some(date!(2025 - 09 - 01)))
+        .unwrap();
+    let Outcome::Value(copy) = copy else {
+        panic!("not copied: {copy:?}")
+    };
+    assert_eq!(copy.rare.acceptance_date, None);
+    assert_eq!(copy.rare.supply_date, None);
+}

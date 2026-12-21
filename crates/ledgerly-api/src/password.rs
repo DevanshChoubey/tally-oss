@@ -22,6 +22,13 @@ pub enum PasswordError {
     /// The stored hash is not a PHC string this build can read. The password was not checked.
     #[error("the stored password hash is malformed")]
     MalformedHash,
+    /// The stored hash asks for far more memory or time than this program ever sets. The password
+    /// was not checked.
+    #[error(
+        "the stored password hash asks for far more memory or time than this program ever sets; \
+         the file is damaged or was changed outside this program"
+    )]
+    TooCostly,
     /// The hashing step failed. The message never contains the password.
     #[error("the password could not be hashed")]
     Hashing,
@@ -44,12 +51,22 @@ pub fn hash_password(password: &str) -> Result<String, PasswordError> {
 /// Checks `password` against a PHC string written by [`hash_password`].
 ///
 /// # Errors
-/// [`PasswordError::MalformedHash`] when `stored` is not a PHC string. A wrong password is not an
+/// [`PasswordError::MalformedHash`] when `stored` is not a PHC string, and
+/// [`PasswordError::TooCostly`] when its cost is over four times what [`hash_password`] sets (256
+/// MiB, 12 passes or 16 lanes), before anything is allocated for it. A wrong password is not an
 /// error: it returns `Ok(false)`.
 pub fn verify_password(password: &str, stored: &str) -> Result<bool, PasswordError> {
     let parsed = PasswordHash::new(stored).map_err(|_| PasswordError::MalformedHash)?;
     // The cost is read from the PHC string itself, so a hash written with other parameters
-    // still verifies.
+    // still verifies, up to the bound: a changed file could ask for terabytes.
+    let cost = argon2::Params::try_from(&parsed).map_err(|_| PasswordError::MalformedHash)?;
+    let own = params().map_err(|_| PasswordError::Hashing)?;
+    if cost.m_cost() > own.m_cost().saturating_mul(4)
+        || cost.t_cost() > own.t_cost().saturating_mul(4)
+        || cost.p_cost() > own.p_cost().saturating_mul(4)
+    {
+        return Err(PasswordError::TooCostly);
+    }
     Ok(Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok())
@@ -170,6 +187,22 @@ mod tests {
             verify_password("anything", "not-a-phc-string"),
             Err(PasswordError::MalformedHash)
         );
+    }
+
+    /// `derived`: four times m = 65536 KiB, t = 3 and p = 4 is 262144, 12 and 16; one more of any
+    /// is refused, with the right password too.
+    #[test]
+    fn a_stored_hash_asking_for_far_more_than_we_set_is_refused_before_the_work() {
+        let stored = hash_password("correct horse").unwrap();
+        for cost in ["m=262145,t=3,p=4", "m=65536,t=13,p=4", "m=65536,t=3,p=17"] {
+            let changed = stored.replace("m=65536,t=3,p=4", cost);
+            assert_ne!(changed, stored);
+            assert_eq!(
+                verify_password("correct horse", &changed),
+                Err(PasswordError::TooCostly),
+                "{cost}"
+            );
+        }
     }
 
     #[test]

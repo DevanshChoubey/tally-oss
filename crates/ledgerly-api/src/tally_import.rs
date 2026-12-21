@@ -40,8 +40,8 @@ use ledgerly_model::{
 use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::discover::{BridgeError, list_companies};
 use ledgerly_tally_bridge::import::{
-    ImportCounts, ImportError, ImportWarning, ImportedTally, import_company_watched,
-    import_export_file, import_range_through, repull_company_watched, repull_export_file,
+    ImportCounts, ImportError, ImportWarning, ImportedTally, Onto, import_company_watched,
+    import_export_file_above, import_range_through, repull_company_watched, repull_export_file,
 };
 use ledgerly_tally_bridge::pull::{PullError, PullWatch};
 use ledgerly_tally_bridge::repull::{books_after, holds_guids};
@@ -344,6 +344,7 @@ impl Api {
             backup = Some(self.back_up_now()?);
         }
         let actor = import_actor(self.actor(), today);
+        let before = self.without_gstin()?;
         self.commit_as(&imported.events, &actor)?;
         let mut out = summary(&company, period, imported);
         out.backup = backup;
@@ -353,6 +354,7 @@ impl Api {
         // past a party's credit terms, or below zero in stock, is said.
         out.warnings.extend(self.credit_standing_notes()?);
         out.warnings.extend(self.stock_standing_notes()?);
+        out.warnings.extend(self.note_without_gstin(before)?);
         Ok(Outcome::Value(out))
     }
 
@@ -421,7 +423,13 @@ impl Api {
                 import_range_through(base.company.books_begin, today, self.import_last_year)?;
             self.guard_kept_here("import")?;
             let bytes = read(path)?;
-            let mut imported = match repull_export_file(&bytes, &label, period, &base, lock)? {
+            let used = self.used_ids(&base)?;
+            let onto = Onto {
+                base: &base,
+                lock,
+                used,
+            };
+            let mut imported = match repull_export_file(&bytes, &label, period, onto)? {
                 Outcome::Value(imported) => imported,
                 Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
             };
@@ -446,7 +454,8 @@ impl Api {
         let period = import_range_through(books_begin, today, self.import_last_year)?;
         self.guard_kept_here("import")?;
         let bytes = read(path)?;
-        let mut imported = match import_export_file(&bytes, &label, period)? {
+        let used = self.used_ids_now()?;
+        let mut imported = match import_export_file_above(&bytes, &label, period, used)? {
             Outcome::Value(imported) => imported,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
@@ -652,11 +661,13 @@ impl Api {
         let period = import_range_through(books_begin, today, self.import_last_year)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
-        let mut imported =
-            match import_company_watched(transport, company, period, &capture, cancel, watch)? {
-                Outcome::Value(imported) => imported,
-                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-            };
+        let used = self.used_ids_now()?;
+        let mut imported = match import_company_watched(
+            transport, company, period, &capture, cancel, used, watch,
+        )? {
+            Outcome::Value(imported) => imported,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
         let state = self.company_state()?;
         imported.settle_state_heads(state);
         if self.holds_predefined_ledgers()? {
@@ -707,8 +718,13 @@ impl Api {
         let period = import_range_through(base.company.books_begin, today, self.import_last_year)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
+        let onto = Onto {
+            base: &base,
+            lock,
+            used: self.used_ids(&base)?,
+        };
         let mut imported = match repull_company_watched(
-            transport, company, period, &capture, cancel, &base, lock, watch,
+            transport, company, period, &capture, cancel, onto, watch,
         )? {
             Outcome::Value(imported) => imported,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),

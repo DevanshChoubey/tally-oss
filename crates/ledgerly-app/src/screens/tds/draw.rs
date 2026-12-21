@@ -19,7 +19,7 @@ use ledgerly_core::{Date, DrCr, Outcome, Paise};
 use super::fetch::{AgeKind, RoleKind, RolePick, TdsData, year_label, year_of};
 use super::{Cmd, Listed, TdsFeed, TdsScreen, TdsTab, natures};
 use crate::i18n::Tr;
-use crate::screens::home::draw::{split, title};
+use crate::screens::home::draw::{split, split_from, title};
 use crate::screens::voucher_sheet::{InputSpec, Look, input};
 use crate::screens::wire::unsupported_text;
 use crate::theme::{RADIUS_S, RADIUS_XS, SPACE_3, TEXT_BODY, TEXT_META, border_width};
@@ -45,6 +45,10 @@ const OUT_WIDTHS: [Width; 8] = [
     Width::Fixed(54.0),
     Width::Fixed(91.0),
 ];
+
+/// The width [`OUT_WIDTHS`] needs with a party name of 90 points: 54 + 74 + 90 + 74 + 86 + 86 +
+/// 54 + 91.
+const OUT_LEAST: f32 = 609.0;
 
 /// A cell of right-aligned text in `color` (`td.num`).
 fn num<'a>(value: String, color: egui::Color32) -> Cell<'a> {
@@ -459,8 +463,10 @@ impl TdsScreen {
                 return;
             }
         };
-        split(
+        // Under this the figures would not fit beside the card, so it goes below (round s110).
+        split_from(
             ui,
+            OUT_LEAST,
             |ui| {
                 card_flush(ui, |ui| {
                     ui.set_min_width(ui.available_width());
@@ -574,7 +580,11 @@ impl TdsScreen {
         };
         vec![
             mock_table::text_owned(day(d.date, tr)),
-            mock_table::text_owned(d.number.clone().unwrap_or_else(|| d.voucher.0.to_string())),
+            mock_table::text_owned(
+                d.number
+                    .clone()
+                    .unwrap_or_else(crate::ui::format::no_number),
+            ),
             mock_table::text(&d.party_name),
             mock_table::text_owned(d.section.clone().unwrap_or_else(|| DASH.to_owned())),
             num_text(amount(d.deducted)),
@@ -843,7 +853,9 @@ impl TdsScreen {
                 vec![
                     mock_table::text_owned(day(d.date, tr)),
                     mock_table::text_owned(
-                        d.number.clone().unwrap_or_else(|| d.voucher.0.to_string()),
+                        d.number
+                            .clone()
+                            .unwrap_or_else(crate::ui::format::no_number),
                     ),
                     mock_table::text(&d.party_name),
                     mock_table::text_owned(d.section.clone().unwrap_or_else(|| DASH.to_owned())),
@@ -944,7 +956,7 @@ impl TdsScreen {
                             data.numbers
                                 .get(&c.payment)
                                 .cloned()
-                                .unwrap_or_else(|| c.payment.0.to_string()),
+                                .unwrap_or_else(crate::ui::format::no_number),
                         ),
                         mock_table::text_owned(day(c.date, tr)),
                         mock_table::text_owned(opt(&c.bsr_code)),
@@ -1064,7 +1076,7 @@ impl TdsScreen {
                             data.numbers
                                 .get(&d.voucher)
                                 .cloned()
-                                .unwrap_or_else(|| d.voucher.0.to_string()),
+                                .unwrap_or_else(crate::ui::format::no_number),
                         ),
                         mock_table::text(&d.party_name),
                         mock_table::text(&a.country),
@@ -1138,7 +1150,7 @@ impl TdsScreen {
                             data.numbers
                                 .get(&d.voucher)
                                 .cloned()
-                                .unwrap_or_else(|| d.voucher.0.to_string()),
+                                .unwrap_or_else(crate::ui::format::no_number),
                         ),
                         mock_table::text(&d.party_name),
                         mock_table::text(&d.pan),
@@ -1163,8 +1175,10 @@ impl TdsScreen {
         let tr = self.tr.clone();
         let mut form_clicks = Vec::new();
         let role_row = self.role_row;
-        split(
+        split_from(
             ui,
+            // The two fixed columns, and a nature of payment in words.
+            207.0 + 161.0 + 120.0,
             |ui| {
                 card_flush(ui, |ui| {
                     ui.set_min_width(ui.available_width());
@@ -2011,7 +2025,9 @@ impl TdsScreen {
                             let c = &p.challan;
                             vec![
                                 mock_table::text_owned(
-                                    p.number.clone().unwrap_or_else(|| p.payment.0.to_string()),
+                                    p.number
+                                        .clone()
+                                        .unwrap_or_else(crate::ui::format::no_number),
                                 ),
                                 mock_table::text_owned(day(p.date, &tr)),
                                 mock_table::text_owned(tr.tf(

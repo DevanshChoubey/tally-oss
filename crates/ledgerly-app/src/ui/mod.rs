@@ -25,6 +25,7 @@ pub mod form;
 pub mod format;
 pub mod icon;
 pub mod keycap;
+pub mod leave;
 pub mod mock_table;
 pub mod note;
 pub mod option_card;

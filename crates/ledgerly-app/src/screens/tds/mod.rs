@@ -654,10 +654,26 @@ enum Cmd {
 }
 
 /// What a post or save came back with.
-type ActionReply = Result<String, String>;
+type ActionReply = Result<String, ActionRefused>;
+
+/// Why a post or save was refused.
+#[derive(Debug)]
+struct ActionRefused {
+    text: String,
+    /// The role as it is stored, when a role was saved and only the answers after it were not.
+    role: Option<RolePick>,
+}
+
+impl From<String> for ActionRefused {
+    fn from(text: String) -> Self {
+        Self { text, role: None }
+    }
+}
 
 /// The TDS and TCS screen.
 pub struct TdsScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     /// The report date.
     today: Date,
     /// TDS or TCS.
@@ -678,6 +694,10 @@ pub struct TdsScreen {
     form_seeded: bool,
     /// The details fields.
     details: DetailsForm,
+    /// The stored details `details` was filled from.
+    details_opened: Option<Box<DeductorDetails>>,
+    /// The role the role form opened on.
+    role_opened: Option<RolePick>,
     /// The details have their first values.
     details_seeded: bool,
     /// The challan form open on the Challans tab.
@@ -712,6 +732,7 @@ impl TdsScreen {
     #[must_use]
     pub fn new(today: Date) -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             today,
             tax: TaxKind::Tds,
             tab: TdsTab::Outstandings,
@@ -722,6 +743,8 @@ impl TdsScreen {
             form: PaymentForm::default(),
             form_seeded: false,
             details: DetailsForm::default(),
+            details_opened: None,
+            role_opened: None,
             details_seeded: false,
             challan_form: None,
             role_row: 0,
@@ -890,12 +913,14 @@ impl TdsScreen {
                 if !self.details_seeded {
                     let year = self.fy().map(|y| y.start.year());
                     self.details = DetailsForm::from_details(&data.details, year);
+                    self.details_opened = Some(Box::new(data.details.clone()));
                     self.details_seeded = true;
                 }
             }
             TdsFeed::NotEnabled { .. } => {
                 if !self.details_seeded {
                     self.details = DetailsForm::default();
+                    self.details_opened = None;
                     self.details_seeded = true;
                 }
             }
@@ -931,12 +956,16 @@ impl TdsScreen {
         }
         match self.action.poll() {
             Some(Done::Ready(Ok(text))) => {
+                self.typed.saved();
                 self.notice = Some((text, false));
                 self.role_form = None;
                 self.challan_form = None;
                 self.wanted = true;
             }
-            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
+            Some(Done::Ready(Err(refused))) => {
+                self.notice = Some((refused.text, true));
+                self.role_opened = refused.role.or(self.role_opened);
+            }
             Some(Done::Lost) => self.notice = Some((self.tr.t("tds.lost"), true)),
             None => {}
         }
@@ -1099,7 +1128,7 @@ impl TdsScreen {
                         data.numbers
                             .get(&c.payment)
                             .cloned()
-                            .unwrap_or_else(|| c.payment.0.to_string())
+                            .unwrap_or_else(crate::ui::format::no_number)
                     }),
                     date: c.challan_date.unwrap_or(c.date),
                     income_tax: String::new(),
@@ -1410,6 +1439,7 @@ impl TdsScreen {
                         PayeeAge::BornOn(d) => (AgeKind::BornOn, format_entry_date(d)),
                         PayeeAge::NotAnIndividual => (AgeKind::NotAnIndividual, String::new()),
                     };
+                    self.role_opened = Some(row.pick);
                     self.role_form = Some(RoleForm {
                         ledger: row.id,
                         name: row.ledger.clone(),
@@ -1427,7 +1457,10 @@ impl TdsScreen {
                     let c = &p.challan;
                     let form = ChallanForm {
                         payment: p.payment,
-                        label: p.number.clone().unwrap_or_else(|| p.payment.0.to_string()),
+                        label: p
+                            .number
+                            .clone()
+                            .unwrap_or_else(crate::ui::format::no_number),
                         bsr: c.bsr_code.clone().unwrap_or_default(),
                         number: c.challan_number.clone().unwrap_or_default(),
                         date: c.challan_date.map_or_else(String::new, format_entry_date),
@@ -1488,17 +1521,22 @@ impl TdsScreen {
                 &[("tax", self.tax.label()), ("ledger", &f.name)],
             ),
         );
-        let year = fetch::year_of(self.today);
+        let of = fetch::RoleOf {
+            tax,
+            ledger: f.ledger,
+            year: fetch::year_of(self.today),
+        };
+        let opened = self.role_opened.unwrap_or(f.pick);
         let partly = self.tr.t("tds.role.partly_saved");
         self.action.start(worker, move |api| {
-            fetch::save_role(api, tax, f.ledger, f.pick, age, year)
+            fetch::save_role(api, of, &f.name, opened, f.pick, age)
                 .map(|()| saved)
-                .map_err(|e| {
-                    if e.kept {
-                        partly.replace("{reason}", &e.reason)
-                    } else {
-                        e.reason
-                    }
+                .map_err(|e| ActionRefused {
+                    text: match e.kept {
+                        Some(_) => partly.replace("{reason}", &e.reason),
+                        None => e.reason,
+                    },
+                    role: e.kept,
                 })
         });
     }
@@ -1575,7 +1613,9 @@ impl TdsScreen {
         let done = self.tr.tf("tds.chl.reconciled", &[("payment", &f.label)]);
         let payment = f.payment;
         self.action.start(worker, move |api| {
-            fetch::reconcile(api, payment, &details, deposit.as_ref()).map(|()| done)
+            fetch::reconcile(api, payment, &details, deposit.as_ref())
+                .map(|()| done)
+                .map_err(ActionRefused::from)
         });
     }
 
@@ -1643,6 +1683,7 @@ impl TdsScreen {
                     ],
                 )
             })
+            .map_err(ActionRefused::from)
         });
         self.form.bsr.clear();
         self.form.number.clear();
@@ -1758,8 +1799,11 @@ impl TdsScreen {
             },
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));
+        let opened = self.details_opened.clone();
         self.action.start(worker, move |api| {
-            fetch::save_details(api, tax, &details).map(|()| saved)
+            fetch::save_details(api, tax, opened.as_deref(), &details)
+                .map(|()| saved)
+                .map_err(ActionRefused::from)
         });
         self.details_seeded = false;
     }
@@ -2035,6 +2079,11 @@ impl Screen for TdsScreen {
         let worker = ctx.api.as_ref();
         let mut action = ScreenAction::Stay;
         let list_open = self.role_form.is_some() || self.statement_form.is_some();
+        // The payment and the company's details are typed in their tab; the other tabs open a form.
+        let form = list_open
+            || self.challan_form.is_some()
+            || matches!(self.tab, TdsTab::Payment | TdsTab::Details);
+        self.typed.guard(ui, form);
         for cmd in read_keys(ui, self.tab, list_open) {
             if matches!(self.apply(cmd, worker), ScreenAction::Pop) {
                 action = ScreenAction::Pop;

@@ -93,7 +93,7 @@ pub struct Api {
     /// Where each voucher's records are in the log, and the names of deleted ledgers (round
     /// s31): read at every load, kept current at every save, and compared with one read from the
     /// whole log after every save in a debug build.
-    trail: Trail,
+    pub(crate) trail: Trail,
     /// The newest record the books hold.
     pub(crate) at: Head,
     /// How this copy reaches the computer that keeps the company; `None` when the file is here.
@@ -358,6 +358,9 @@ impl Api {
     ///   succeeded but the books could not be reloaded. In the second case the change is saved
     ///   and the next command reloads the books.
     pub fn execute(&mut self, cmd: Command) -> Result<Outcome<CommandResult>, ApiError> {
+        if let Some(u) = self.pay_head_ledger_guard(&cmd)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         self.execute_with(cmd, None, |_| Vec::new())
     }
 
@@ -563,7 +566,13 @@ impl Api {
         if let Some(u) = self.irn_kind_guard(cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }
+        if let Some(u) = self.document_gstin_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         if let Some(u) = self.optional_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = self.filed_date_guard(cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }
         self.matched_voucher_guard(cmd, books)
@@ -628,7 +637,8 @@ impl Api {
             Outcome::Value(removed) => removed,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let cmd = command::assign_ids(cmd, books)?;
+        let taken = self.taken_id(&cmd, books)?;
+        let cmd = command::assign_ids(cmd, books, taken)?;
         if let Command::InsertVoucher { voucher, before } = cmd {
             // Checked against the audit log as well as the books (round s102).
             let holds = crate::insert_voucher::Holds::read(self, books)?;
@@ -707,6 +717,21 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
+        Ok(self.export_report_naming_gaps(p, format, path)?.map(|_| ()))
+    }
+
+    /// [`Api::export_report`], giving why each figure that the file has none for could not be
+    /// worked out (its cell says so too): empty when every figure is there. For a caller that
+    /// must not take the file as whole, such as a script.
+    ///
+    /// # Errors
+    /// As [`Api::export_report`].
+    pub fn export_report_naming_gaps(
+        &self,
+        p: &ReportParams,
+        format: ExportFormat,
+        path: &Path,
+    ) -> Result<Outcome<Vec<Unsupported>>, ApiError> {
         self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
         match &self.cache {
             Cache::Ready(books) => report::export(self, books, p, format, path),

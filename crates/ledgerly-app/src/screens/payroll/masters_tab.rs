@@ -32,6 +32,7 @@ use ledgerly_api::payroll::rules::masters::{
 use ledgerly_core::{Date, Decimal, LedgerId, Outcome};
 
 use super::employee_form::{self, EmpPick, EmployeeDraft, EmployeeForm};
+use super::opened::{Opened, save_over};
 use super::pay_head_form::{self, HeadPick, PayHeadBooks, PayHeadDraft, PayHeadForm};
 use super::salary_form::{self, SalPick, SalaryDraft, SalaryForm};
 use super::settings_form::{SettingsDraft, view_lines};
@@ -815,6 +816,17 @@ enum Built {
     Type(AttendanceType),
 }
 
+impl Built {
+    /// What a message calls it.
+    fn name(&self) -> &str {
+        match self {
+            Built::Unit(u) => &u.symbol,
+            Built::Group(g) => &g.name,
+            Built::Type(t) => &t.name,
+        }
+    }
+}
+
 /// Reads the typed numbers of a unit draft. Only what cannot be read as a number, or a unit not
 /// picked, is refused here; every rule of the unit is the API's.
 fn build_unit(d: &UnitDraft, tr: &Tr) -> Result<PayrollUnit, String> {
@@ -938,6 +950,8 @@ pub struct MastersTab {
     books: PayHeadBooks,
     /// The employee form waiting while a group is created from its Under list (Alt+C).
     waiting: Option<Box<EmployeeForm>>,
+    /// The master being altered as it was when its form opened.
+    opened: Option<Opened>,
 }
 
 /// The kind on show; the first, the payroll settings, until another is picked.
@@ -965,6 +979,12 @@ impl Default for ModeSlot {
 pub(super) type Finished = (String, bool);
 
 impl MastersTab {
+    /// Whether a form is open.
+    #[must_use]
+    pub(super) fn is_editing(&self) -> bool {
+        !matches!(self.mode.0, Mode::List | Mode::Asking { .. })
+    }
+
     /// The kind on show.
     #[must_use]
     pub fn kind(&self) -> PayMasterKind {
@@ -1169,6 +1189,7 @@ impl MastersTab {
     /// Opens the payroll settings form: the alter form of `config`, or the empty form when no
     /// settings are recorded.
     pub(super) fn open_settings(&mut self, config: Option<&PayrollConfig>) {
+        self.opened = Some(Opened::settings(config));
         self.kind = KindSlot(PayMasterKind::Settings);
         self.mode = ModeSlot(Mode::Settings(SettingsForm {
             draft: config.map_or_else(SettingsDraft::blank, SettingsDraft::of),
@@ -1383,6 +1404,7 @@ impl MastersTab {
         let row = rows(m, &self.books, self.kind.0, tr)
             .into_iter()
             .nth(self.row());
+        self.opened = row.as_ref().map(|r| Opened::of(r.id, m, &self.books));
         match row.map(|r| r.id) {
             Some(RowId::Employee(id)) => {
                 if let Some(e) = m.employees.get(&id) {
@@ -1491,8 +1513,11 @@ impl MastersTab {
             }
         };
         let tr = tr.clone();
-        self.action
-            .start(worker, move |api| match save(api, built, create) {
+        let opened = self.opened.clone().filter(|_| !create);
+        self.action.start(worker, move |api| {
+            let name = built.name().to_owned();
+            let saved = save_over(api, &name, opened.as_ref(), |api| save(api, built, create))?;
+            match saved {
                 Ok(Ok((name, owner))) => {
                     crate::shell::submit::note_changed();
                     Ok(Saved {
@@ -1511,7 +1536,8 @@ impl MastersTab {
                     &[("what", &what), ("reason", &reason)],
                 )),
                 Err(error) => Err(tr.tf("payroll.masters.failed", &[("error", &error)])),
-            });
+            }
+        });
         None
     }
 
@@ -1536,8 +1562,12 @@ impl MastersTab {
             }
         };
         let tr = tr.clone();
-        self.action
-            .start(worker, move |api| match api.set_payroll_config(&config) {
+        let opened = self.opened.clone();
+        self.action.start(worker, move |api| {
+            let saved = save_over(api, &what, opened.as_ref(), |api| {
+                api.set_payroll_config(&config)
+            })?;
+            match saved {
                 Ok(Outcome::Value(())) => {
                     crate::shell::submit::note_changed();
                     Ok(tr.tf("payroll.masters.saved", &[("name", &what)]).into())
@@ -1547,7 +1577,8 @@ impl MastersTab {
                     &[("what", &u.what), ("reason", &u.reason)],
                 )),
                 Err(e) => Err(tr.tf("payroll.masters.failed", &[("error", &e.to_string())])),
-            });
+            }
+        });
         None
     }
 
@@ -1575,8 +1606,13 @@ impl MastersTab {
         let create = draft.id.is_none();
         let define = draft.define_salary;
         let tr = tr.clone();
+        let opened = self.opened.clone().filter(|_| !create);
         self.action.start(worker, move |api| {
-            match employee_form::save(api, employee, create) {
+            let name = employee.name.clone();
+            let saved = save_over(api, &name, opened.as_ref(), |api| {
+                employee_form::save(api, employee, create)
+            })?;
+            match saved {
                 Ok(Ok((name, id))) => {
                     crate::shell::submit::note_changed();
                     Ok(Saved {
@@ -1620,8 +1656,12 @@ impl MastersTab {
         };
         let create = draft.id.is_none();
         let tr = tr.clone();
+        let opened = self.opened.clone().filter(|_| !create);
         self.action.start(worker, move |api| {
-            match pay_head_form::save(api, &ledger, &head, create) {
+            let saved = save_over(api, &ledger.name, opened.as_ref(), |api| {
+                pay_head_form::save(api, &ledger, &head, create)
+            })?;
+            match saved {
                 Ok(Ok(name)) => {
                     crate::shell::submit::note_changed();
                     Ok(tr.tf("payroll.masters.saved", &[("name", &name)]).into())
@@ -1673,8 +1713,18 @@ impl MastersTab {
             Some(_) | None => tr.tf("payroll.salary.saved", &[("name", &name), ("from", &from)]),
         };
         let tr = tr.clone();
-        self.action
-            .start(worker, move |api| match salary_form::save(api, &details) {
+        // Saved over the revision of its date: the one the form opened, or the one listed.
+        let id = RowId::Salary(details.owner, details.from);
+        let opened = self
+            .opened
+            .clone()
+            .filter(|o| o.id == id && draft.alters.is_some())
+            .unwrap_or_else(|| Opened::of(id, m, &self.books));
+        self.action.start(worker, move |api| {
+            let saved = save_over(api, &name, Some(&opened), |api| {
+                salary_form::save(api, &details)
+            })?;
+            match saved {
                 Ok(Ok(())) => {
                     crate::shell::submit::note_changed();
                     Ok(text.into())
@@ -1684,7 +1734,8 @@ impl MastersTab {
                     &[("what", &what), ("reason", &reason)],
                 )),
                 Err(error) => Err(tr.tf("payroll.masters.failed", &[("error", &error)])),
-            });
+            }
+        });
         None
     }
 

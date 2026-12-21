@@ -30,10 +30,10 @@ use ledgerly_model::{
     VoucherStatus,
 };
 use ledgerly_tds::{
-    DeducteeType, DeductionStatus, EarlierCredit, LowerCertificate, NonResidentAnswers,
-    NonResidentInput, RateBasis, ReceiptTcsInput, TcsAbroadInput, TcsInput, TcsNature, TcsStatus,
-    TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs, collect_tcs_abroad,
-    collect_tcs_on_receipt, deduct_non_resident,
+    DeducteeType, DeductionStatus, EarlierCredit, LATER_BILLS, LowerCertificate,
+    NonResidentAnswers, NonResidentInput, RateBasis, ReceiptTcsInput, TCS_BY_HAND, TDS_BY_HAND,
+    TcsAbroadInput, TcsInput, TcsNature, TcsStatus, TcsWorking, TdsInput, TdsNature, TdsWorking,
+    collect_tcs, collect_tcs_abroad, collect_tcs_on_receipt, deduct_non_resident,
 };
 
 mod advance;
@@ -331,6 +331,19 @@ fn foreign_raised_line_moved(
     })
 }
 
+/// A bill returned after its TDS was deducted leaves the tax to be paid. "Every person responsible
+/// for deduction ... shall pay the amount so deducted ... to the credit of the Central Government"
+/// (2025 s.397(3)(a), Gazette copy at
+/// <https://resource.cdn.icai.org/87647dtc-aps2139-inceome-tax-act-2025.pdf>; 1961 s.200(1) alike,
+/// as ICAI gives it at <https://resource.cdn.icai.org/88894bos-aps2299-m3-ch13.pdf>, 13.6.3), with nothing said of a bill reversed before the deposit. For goods returned for money the tax
+/// "may be adjusted against the next purchase from the same seller" (CBDT Circular 13/2021, as ICAI
+/// sets it out at <https://resource.cdn.icai.org/94601bos-aps5939-ch13.pdf>, 13.67; both read
+/// 2026-12-21): a later deduction falls, and this one stands. That adjustment is not built.
+pub(super) const RETURNED: &str = "Tax already deducted is still to be paid when the bill is \
+     returned (1961 s.200(1); 2025 s.397(3)(a)), so it is not taken back here. For goods, it may \
+     be adjusted against the next purchase from the same seller (CBDT Circular 13/2021), which is \
+     not worked out.";
+
 /// TDS facts read off a voucher.
 #[derive(Clone)]
 struct TdsShape {
@@ -405,7 +418,10 @@ fn tds_shape(
     if parts.iter().any(|(_, b)| b.is_zero() || b.is_negative()) {
         return unsupported(
             "TDS on a credit to a nature-of-payment ledger",
-            "A return or reversal of an expense is not handled; adjust the deduction by hand.",
+            format!(
+                "{RETURNED} Enter the return on a ledger with no nature of payment: it is then \
+                 saved as typed."
+            ),
         );
     }
     let [party_index] = parties[..] else {
@@ -538,9 +554,11 @@ fn specified_buyer_abroad<T>(
         Residence::India => None,
         Residence::Outside | Residence::Unlisted(_) => Some(Outcome::unsupported(
             "TCS at the s.206CCA rate on a buyer outside India",
-            "The buyer's address is not in India, and a party outside India is a specified \
-             person under s.206CCA only if it has a permanent establishment in India, which is \
-             not recorded. Collect by hand, or correct the address if the buyer is in India.",
+            format!(
+                "The buyer's address is not in India, and a party outside India is a specified \
+                 person under s.206CCA only if it has a permanent establishment in India, which \
+                 is not recorded. If the buyer is in India, correct the address. {TCS_BY_HAND}"
+            ),
         )),
     }
 }
@@ -1089,7 +1107,9 @@ impl Api {
             if !shift_party(party, working.tax)? {
                 return unsupported(
                     "TCS on a buyer line with several bills",
-                    "Split the bill allocation by hand.",
+                    "The tax is added to the buyer's debit and to its bill, and with several bills \
+                     which one takes it is not known. Leave one bill reference on the buyer's \
+                     line.",
                 );
             }
             voucher.push_ledger_line(LedgerLine {
@@ -1162,7 +1182,7 @@ fn caught_up_under_certificate(
                 reason: format!(
                     "The earlier bill of {} was within the limit and is taxed now, and the \
                      certificate {} at {}% covered its date but not this bill's. Which rate it \
-                     takes is not settled; work its deduction out by hand.",
+                     takes is not settled. {TDS_BY_HAND} {LATER_BILLS}",
                     earlier.date, c.certificate.number, c.certificate.rate.0
                 ),
             })
@@ -1428,7 +1448,8 @@ fn tcs_receipt_abroad() -> Outcome<Option<TcsWorking>> {
     Outcome::unsupported(
         "TCS on a receipt for goods from a buyer outside India",
         "Whether s.206C(1H) collects on goods sold to a buyer outside India is not worked out; \
-         collect by hand.",
+         save the receipt on another ledger for the buyer, one with no TCS at receipt, with the \
+         tax you worked out typed on the TCS ledger.",
     )
 }
 

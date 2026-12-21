@@ -50,8 +50,8 @@ use ledgerly_api::tds::masters::{DeductorDetails, StatementContact};
 use ledgerly_api::tds::rules::{NonResidentAnswers, NonResidentIncome};
 use ledgerly_api::tds::statement::{ChallanSplit, StatementOptions};
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{Clock, LedgerId, Outcome, Pan, StateCode, VoucherId};
-use ledgerly_model::{Address, Company};
+use ledgerly_core::{Clock, LedgerId, Outcome, Pan, SignedAmount, StateCode, VoucherId};
+use ledgerly_model::{Address, BaseVoucherKind, Company, ReservedGroup};
 use s25_tds_fixture::*;
 use time::macros::{date, datetime};
 
@@ -306,4 +306,68 @@ fn a_shared_challan_counts_only_each_returns_rows() {
         (home.challans[0].deductions, home.challans[0].amount),
         (1, home.deductees[0].tax)
     );
+}
+
+#[test]
+fn a_treaty_rate_is_saved_as_the_refusal_says_paid_and_named_in_the_non_resident_return() {
+    // derived: 1,00,000.00 to a payee in the United Arab Emirates that claims a treaty rate, taken
+    // here as 10%: 10,000.00, so the party is credited with 90,000.00. The rate is the user's: the
+    // engine works no treaty rate out. On a ledger with a nature of payment it is refused, with or without a typed
+    // tax line; on one with none it is saved as typed. It is a sum to a non-resident, so Form 144
+    // names it, and Form 140, for residents, does not.
+    const FEES: LedgerId = LedgerId(90);
+    let on = date!(2026 - 07 - 01);
+    let (_dir, mut api) = tds_file_with(&full_company(), &full_details());
+    living_in(&mut api, BUILDER, "United Arab Emirates");
+    let answers = NonResidentAnswers {
+        income: Some(NonResidentIncome::OtherIncome),
+        treaty_claimed: Some(true),
+        within_surcharge_threshold: Some(true),
+        past_threshold: None,
+    };
+    assert_eq!(
+        api.set_tds_non_resident(BUILDER, answers).unwrap(),
+        Outcome::Value(())
+    );
+    let fees = ledger(FEES, "Fees abroad", ReservedGroup::IndirectExpenses);
+    assert!(matches!(
+        api.execute(Command::CreateLedger(fees)).unwrap(),
+        Outcome::Value(_)
+    ));
+    let typed = |expense: LedgerId| {
+        voucher(
+            1,
+            BaseVoucherKind::Journal,
+            on,
+            vec![
+                line(expense, SignedAmount::dr(rs(100_000))),
+                line(BUILDER, SignedAmount::cr(rs(90_000))),
+                line(TDS_ANY, SignedAmount::cr(rs(10_000))),
+            ],
+        )
+    };
+    match api.apply_tax_at_source(typed(CONTRACT)).unwrap() {
+        Outcome::Unsupported(u) => {
+            assert!(u.reason.contains("no nature of payment"), "{u:?}");
+            assert!(u.reason.contains("statement file"), "{u:?}");
+        }
+        Outcome::Value(v) => panic!("worked: {v:?}"),
+    }
+    let saved = applied(&api, typed(FEES));
+    assert_eq!(saved, typed(FEES));
+    post(&mut api, saved);
+    let Outcome::Value(pending) = api.pending_deductions(TaxKind::Tds).unwrap() else {
+        panic!("no pending list")
+    };
+    let sums: Vec<_> = pending.iter().map(|p| p.pending).collect();
+    assert_eq!(sums, [rs(10_000)]);
+    let told = |data| match data {
+        Outcome::Value(ledgerly_api::tds::reports::ReturnData { uncertain, .. }) => uncertain,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let abroad: Vec<String> = told(api.non_resident_return(2026, 2).unwrap());
+    assert_eq!(abroad.len(), 1, "{abroad:?}");
+    assert!(abroad[0].contains("without the engine's working"));
+    let resident: Vec<String> = told(api.quarterly_return(TaxKind::Tds, 2026, 2).unwrap());
+    assert_eq!(resident, [] as [String; 0]);
 }

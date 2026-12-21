@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::TdsError;
 use crate::nature::{DeducteeType, DeductorStatus, TdsNature};
 use crate::pack::{PayerRule, TaxBase, WithinLimit, tds_rule};
-use crate::regime::Regime;
+use crate::regime::{LATER_BILLS, Regime, TDS_BY_HAND};
 
 /// A certificate for deduction at a lower rate or none (1961 s.197; 2025 s.395).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -565,7 +565,7 @@ fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWork
     if let (Some(reason), true) = (refused_above, aggregate_crossed) {
         return Ok(Outcome::unsupported(
             format!("{} paid by an individual or HUF", rule.section),
-            reason,
+            format!("{reason} {TDS_BY_HAND}"),
         ));
     }
     let no_threshold = rule.single_limit.is_none() && aggregate_limit.is_none();
@@ -586,7 +586,7 @@ fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWork
                 format!(
                     "The {}'s {} and {} together exceed the threshold, and the Act's table \
                      gives the items one threshold; whether they are added is not settled by \
-                     its text. Work this deduction out by hand.",
+                     its text. {TDS_BY_HAND} {LATER_BILLS}",
                     if monthly { "month" } else { "year" },
                     input.nature.label(),
                     other.label()
@@ -616,7 +616,7 @@ fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWork
                     format!("Catch-up on {} across a rule change", e.id),
                     format!(
                         "The earlier bill of {} falls under a different version of {} than this \
-                         one; work its deduction out by hand.",
+                         one, so its deduction is not worked out. {TDS_BY_HAND} {LATER_BILLS}",
                         e.date, rule.section
                     ),
                 ));
@@ -627,8 +627,8 @@ fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWork
                 return Ok(Outcome::unsupported(
                     format!("Catch-up on {} outside the certificate", e.id),
                     format!(
-                        "The certificate {} does not cover the earlier bill of {}; work its \
-                         deduction out by hand.",
+                        "The certificate {} does not cover the earlier bill of {}, so the \
+                         tax on that one is not worked out. {TDS_BY_HAND} {LATER_BILLS}",
                         c.number, e.date
                     ),
                 ));

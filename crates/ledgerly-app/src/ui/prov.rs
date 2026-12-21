@@ -85,12 +85,12 @@ pub fn prov(ui: &mut Ui, kind_of: ProvKind) -> Response {
         .inner_margin(Margin::symmetric(PAD_X, 0))
         .show(ui, |ui| {
             ui.label(
-                RichText::new(label(kind_of))
+                RichText::new(crate::i18n::lit(label(kind_of)))
                     .size(TEXT_CAP)
                     .strong()
                     .color(fg),
             );
         })
         .response
-        .on_hover_text(description(kind_of))
+        .on_hover_text(crate::i18n::lit(description(kind_of)))
 }

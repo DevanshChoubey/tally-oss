@@ -613,7 +613,7 @@ fn supplier_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Supplier>, GstE
     let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "reverse charge on a purchase from a ledger without party details",
-            "the supplier's registration is not on the party ledger; add it",
+            crate::stray_outward::supplier_unknown(masters, party),
         );
     };
     let registered = match details.registration {

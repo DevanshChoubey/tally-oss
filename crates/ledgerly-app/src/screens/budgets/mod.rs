@@ -25,13 +25,14 @@
 //! Esc closes a form. The screen is read again after each change.
 
 use egui::{Key, Modifiers, Ui};
-use ledgerly_api::{AnalysisKind, Api, ReportKind};
+use ledgerly_api::{AnalysisKind, Api, Budget, ReportKind};
 use ledgerly_core::{Period, SignedAmount};
 
 use crate::i18n::{t, tf};
 use crate::screen::{AppCtx, KeyHint, Screen, ScreenAction};
 use crate::screens::home::draw::split;
 use crate::screens::wire::{Done, Latest};
+use crate::shell::submit::save_opened;
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::card;
 use crate::ui::mock_table::Width;
@@ -163,8 +164,14 @@ enum Changed {
 /// The budgets screen.
 #[derive(Debug)]
 pub struct BudgetsScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     state: BudgetsState,
-    load: Latest<Result<Vec<BudgetRow>, String>>,
+    load: Latest<Result<Vec<(BudgetRow, Budget)>, String>>,
+    /// The budgets as they are listed.
+    read: Vec<Budget>,
+    /// The budgets as they were listed when the form opened.
+    opened: Vec<Budget>,
     started: bool,
     selected: usize,
     form: Option<Form>,
@@ -185,8 +192,11 @@ impl BudgetsScreen {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             state: BudgetsState::Loading,
             load: Latest::default(),
+            read: Vec::new(),
+            opened: Vec::new(),
             started: false,
             selected: 0,
             form: None,
@@ -248,7 +258,11 @@ impl BudgetsScreen {
         }
         if let Some(done) = self.load.poll() {
             self.state = match done {
-                Done::Ready(Ok(rows)) => BudgetsState::Ready(rows),
+                Done::Ready(Ok(read)) => {
+                    let (rows, budgets) = read.into_iter().unzip();
+                    self.read = budgets;
+                    BudgetsState::Ready(rows)
+                }
                 Done::Ready(Err(why)) => BudgetsState::Failed(why),
                 Done::Lost => BudgetsState::Failed(t("budgets.worker_stopped")),
             };
@@ -269,6 +283,7 @@ impl BudgetsScreen {
 
     fn open(&mut self, form: Form) {
         self.form = Some(form);
+        self.opened.clone_from(&self.read);
         self.form_error = None;
         self.focus_first = true;
     }
@@ -312,8 +327,9 @@ impl BudgetsScreen {
             }
             Form::Line(f) => {
                 self.form_error = None;
+                let opened = self.opened.clone();
                 self.job.start(worker, move |api: &mut Api| {
-                    let result = set_line(api, &f);
+                    let result = set_line(api, &opened, &f);
                     Changed::Line {
                         budget: f.budget.trim().to_owned(),
                         master: f.master.trim().to_owned(),
@@ -325,11 +341,22 @@ impl BudgetsScreen {
     }
 
     fn remove(&mut self, worker: &ApiWorker) {
-        let Some(name) = self.budgets().get(self.selected).map(|b| b.name.clone()) else {
+        let Some(shown) = self.read.get(self.selected).cloned() else {
             return;
         };
         self.job.start(worker, move |api: &mut Api| {
-            let result = refusal(api.remove_budget(&name).map_err(|e| e.to_string()));
+            let name = shown.name.clone();
+            let now = |api: &Api| {
+                let budgets = api.budgets()?;
+                Ok(budgets.into_iter().find(|b| b.name == shown.name))
+            };
+            let result = refusal(save_opened(
+                api,
+                "budgets.title",
+                &Some(shown.clone()),
+                now,
+                |api| api.remove_budget(&shown.name),
+            ));
             Changed::Removed { name, result }
         });
     }
@@ -401,6 +428,7 @@ impl BudgetsScreen {
 
     /// Reads this frame's keys; returns the report Enter or T asked for.
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> Option<Open> {
+        self.typed.guard(ui, self.form.is_some());
         if self.form.is_some() {
             let (save, close) = ui.input_mut(|i| {
                 (

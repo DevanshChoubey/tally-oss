@@ -154,7 +154,11 @@ impl ApiWorker {
         F: FnOnce(&mut Api) -> R + Send + 'static,
     {
         let (tx, rx) = mpsc::channel::<R>();
+        // The language is kept per thread, and a job's answer can hold words for the screen (why a
+        // save was refused): they are in the language on show when it was asked (round s110).
+        let tr = crate::i18n::current();
         let boxed: Job = Box::new(move |api: &mut Api| {
+            crate::i18n::set_current(&tr);
             // The screen may have dropped its ticket; then the result is not wanted.
             let _unwanted = tx.send(job(api));
         });

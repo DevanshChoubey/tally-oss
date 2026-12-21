@@ -17,9 +17,10 @@
 
 use ledgerly_api::{Api, Cmp08Amounts, Command, CompositionCategory};
 use ledgerly_core::{
-    Clock, CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Rate,
+    Clock, CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period, Rate,
     SignedAmount, StateCode, VoucherId, VoucherTypeId,
 };
+use ledgerly_gst::registration_type::invoice_across_change;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
@@ -340,4 +341,96 @@ fn a_change_is_refused_while_a_sale_after_it_was_entered_under_the_old_type() {
             .unwrap(),
     );
     assert!(why.contains("2026-08-20"), "{why}");
+}
+
+#[test]
+fn a_filed_regular_return_is_not_turned_to_composition_even_a_nil_one() {
+    // provenance: derived — CGST Act s.39(1): the monthly return is of a registered person "other
+    // than" one paying tax under s.10. Nothing was sold or bought, so each return is a nil one.
+    // March 2027 ends before the change of 1 April 2027; April 2027 does not.
+    let (_dir, mut api) = company_file(false);
+    let (g, next_year) = (gstin(), date!(2027 - 04 - 01));
+    let month = |from, to| Period::new(from, to).unwrap();
+    let march = month(date!(2027 - 03 - 01), date!(2027 - 03 - 31));
+    let april = month(next_year, date!(2027 - 04 - 30));
+    let filed = |api: &mut Api, period, on| {
+        assert_eq!(
+            api.mark_gstr3b_filed(&gstin(), period, on).unwrap(),
+            Outcome::Value(())
+        );
+    };
+    filed(&mut api, march, date!(2027 - 04 - 20));
+    assert_eq!(
+        api.record_registration_change(&g, next_year, true).unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.remove_registration_change(&g, next_year).unwrap(),
+        Outcome::Value(())
+    );
+    filed(&mut api, april, date!(2027 - 05 - 20));
+    let why = refused(api.record_registration_change(&g, next_year, true).unwrap());
+    assert!(why.contains("GSTR-3B of 2027-04-01"), "{why}");
+    // Nor by the company's details, for all periods.
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("no books")
+    };
+    let mut company = books.company;
+    company.registrations[0].composition = true;
+    let why = refused(api.alter_company(&company).unwrap());
+    assert!(why.contains("GSTR-3B of 2027-03-01"), "{why}");
+}
+
+#[test]
+fn a_withdrawal_stays_once_a_return_after_it_is_filed() {
+    // provenance: derived — regular from 16 August 2026, and September's GSTR-3B filed nil. Without
+    // the withdrawal September would be under composition, which files none.
+    let (_dir, mut api) = company_file(true);
+    let on = date!(2026 - 08 - 16);
+    assert_eq!(
+        api.record_registration_change(&gstin(), on, false).unwrap(),
+        Outcome::Value(())
+    );
+    let september = Period::new(date!(2026 - 09 - 01), date!(2026 - 09 - 30)).unwrap();
+    assert_eq!(
+        api.mark_gstr3b_filed(&gstin(), september, date!(2026 - 10 - 20))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    let why = refused(api.remove_registration_change(&gstin(), on).unwrap());
+    assert!(why.contains("GSTR-3B of 2026-09-01"), "{why}");
+}
+
+#[test]
+fn an_invoice_across_a_change_of_type_is_not_printed_as_a_tax_invoice() {
+    // provenance: derived — Rule 6(2): a tax invoice "for every taxable supply made thereafter", so
+    // a supply of 10 August billed on 20 August, regular from the 16th, is no tax invoice. The other
+    // way round, s.31(3)(c) and s.31(1) do not settle the document.
+    let (_dir, mut api) = company_file(true);
+    let (g, on) = (gstin(), date!(2026 - 08 - 16));
+    assert_eq!(
+        api.record_registration_change(&g, on, false).unwrap(),
+        Outcome::Value(())
+    );
+    let mut late = sale(1, date!(2026 - 08 - 20), 5_000_000);
+    late.rare.supply_date = Some(date!(2026 - 08 - 10));
+    post(&mut api, late);
+    let Outcome::Unsupported(u) = api.print_voucher_document(VoucherId(1)).unwrap() else {
+        panic!("printed")
+    };
+    assert!(u.reason.contains("rule 6(2)"), "{}", u.reason);
+
+    assert_eq!(
+        api.record_registration_change(&g, date!(2027 - 04 - 01), true)
+            .unwrap(),
+        Outcome::Value(())
+    );
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("no books")
+    };
+    let mut v = sale(2, date!(2027 - 04 - 05), 5_000_000);
+    assert_eq!(invoice_across_change(&books, &v), None);
+    v.rare.supply_date = Some(date!(2027 - 03 - 30));
+    let why = invoice_across_change(&books, &v).unwrap();
+    assert!(why.contains("s.31(3)(c)"), "{why}");
 }

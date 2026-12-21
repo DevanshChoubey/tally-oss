@@ -243,7 +243,7 @@ impl StartScreen {
         match spawn_file_job(move || recent::open_and_name(&path, Some(dir.as_path()))) {
             Ok(rx) => {
                 self.job = Some(rx);
-                self.notice = Some("Opening the company file...".to_owned());
+                self.notice = Some(crate::i18n::lit("Opening the company file..."));
             }
             Err(reason) => self.notice = Some(reason),
         }

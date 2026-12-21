@@ -18,8 +18,12 @@ mod s23_fixture;
 
 use std::fmt::Debug;
 
-use ledgerly_api::{Api, ApiError, Command, GstFiling, RegistrationCancellation};
-use ledgerly_core::{Clock, Date, GodownId, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
+use ledgerly_api::{
+    Api, ApiError, Command, GstFiling, RegistrationCancellation, parse_ewb_response,
+};
+use ledgerly_core::{
+    Clock, Date, Decimal, GodownId, Gstin, LedgerId, Outcome, Paise, Period, Rate, VoucherId,
+};
 use ledgerly_model::{BaseVoucherKind, Godown, JournalSide, ReservedGroup, Voucher, VoucherMode};
 use s23_fixture::{COMPANY, KA_BUYER, SALES, gstin_of, invoice, items, ok, party, vtype};
 use time::macros::{date, datetime};
@@ -355,6 +359,40 @@ fn a_restored_registration_gives_time_to_its_own_purchases_only() {
     }
 }
 
+// derived: both GSTINs have an invoice 1 (Rule 46(b)), and only the first GSTIN's has an e-invoice
+// here (Rule 46(a): one address is kept). So the IRP's row for invoice 1 is of the first's.
+#[test]
+fn a_document_number_of_both_gstins_is_the_one_that_has_an_e_invoice() {
+    let (_dir, mut api) = two();
+    let first = post(&mut api, sale(1, Some(ka()), 1_000_000));
+    let other = post(&mut api, sale(2, Some(mh()), 2_000_000));
+    assert_eq!(number(&api, first), number(&api, other));
+    assert_eq!(ok(api.einvoice_voucher("INV", "1")), first);
+    // A number only Maharashtra has is still found, and its document is refused in words.
+    let third = post(&mut api, sale(3, Some(mh()), 100_000));
+    assert_eq!(ok(api.einvoice_voucher("INV", "2")), third);
+}
+
+// derived: Rule 46(b) lets each GSTIN have an invoice 1, here to one buyer: Karnataka's of 1 Widget
+// on 5 October and Maharashtra's of 3 on 20 October. A note of Karnataka on invoice 1 is about 1
+// Widget of 5 October, not the later invoice.
+#[test]
+fn the_invoice_shown_beside_a_note_is_of_the_notes_gstin() {
+    let (_dir, mut api) = two();
+    post(&mut api, sale(1, Some(ka()), 1_000_000));
+    let mut later = sale(2, Some(mh()), 2_000_000);
+    later.inventory_lines = items(3, 2_000_000, SALES).into();
+    later.date = date!(2026 - 10 - 20);
+    post(&mut api, later);
+    let shown = |own: Gstin| {
+        let found =
+            ok(api.invoiced_against_of(BaseVoucherKind::CreditNote, KA_BUYER, "1", Some(&own)));
+        (found.date, found.lines[0].qty.0)
+    };
+    assert_eq!(shown(ka()), (SALE_DAY, Decimal::from(1)));
+    assert_eq!(shown(mh()), (date!(2026 - 10 - 20), Decimal::from(3)));
+}
+
 /// A transfer of one Widget worth 100.00 from Main Location to the Pune store.
 fn transfer(id: u64, on: Date) -> Voucher {
     const PUNE: GodownId = GodownId(2);
@@ -424,4 +462,188 @@ fn a_transfer_between_godowns_is_named_as_not_checked() {
     assert!(!said.contains("2026-11-10"), "{said}");
     let december = Period::new(date!(2026 - 12 - 01), date!(2026 - 12 - 31)).unwrap();
     assert_eq!(ok(api.unchecked_stock_journals(december)), None);
+}
+
+// derived: a sale of 10,000.00 entered while Karnataka was the only GSTIN, supplied in Karnataka,
+// has CGST 900.00 and SGST 900.00 (IGST Act s.8). Under Maharashtra it would be inter-State (s.7),
+// IGST 1,800.00 and no CGST, and Karnataka's tax fits it: recording it as Maharashtra's is refused
+// by name, and nothing is recorded.
+#[test]
+fn a_sale_with_the_tax_of_one_gstin_is_not_recorded_under_another() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let reason = refusal(api.record_registration_between(&mh(), from, to));
+    for part in [
+        "voucher 1 of",
+        "CGST of Rs 900",
+        "gives Rs 0",
+        ka().as_str(),
+    ] {
+        assert!(reason.contains(part), "{part}: {reason}");
+    }
+    assert_eq!(ok(api.vouchers_without_registration(from, to)), 1);
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+    let none = Vec::<String>::new();
+    assert_eq!(ok(api.vouchers_taxed_otherwise(&ka(), from, to)), none);
+}
+
+// derived: Maharashtra's GSTIN takes effect on 1 November 2026 and Karnataka's was in force on 5
+// October, so a sale of 5 October was not made under Maharashtra's. A purchase is taxed by the
+// supplier's State and the place of supply, so its tax alone would not show it.
+#[test]
+fn a_voucher_from_before_a_gstin_took_effect_is_not_recorded_under_it() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 11 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let reason = refusal(api.record_registration_between(&mh(), from, to));
+    assert!(reason.contains("takes effect on 2026-11-01"), "{reason}");
+    assert!(reason.contains("voucher 1 of"), "{reason}");
+    assert_eq!(ok(api.vouchers_without_registration(from, to)), 1);
+}
+
+// derived: the e-way bill of the sale was made for the company's one GSTIN of the day, Karnataka's,
+// and the portal holds that as the supplier. The two GSTINs are of one State here, so the tax is
+// the same under both and only the bill tells them apart.
+#[test]
+fn a_sale_with_an_eway_bill_stays_with_the_gstin_the_bill_names() {
+    const ANSWER: &str = r#"{"ewayBillNo":191008688443,"ewayBillDate":"05/10/2026 03:18:00 PM","validUpto":"06/10/2026 11:59:00 PM","alert":""}"#;
+    let (_dir, mut api) = s23_fixture::company_file();
+    let id = post(&mut api, sale(1, None, 1_000_000));
+    ok(api.record_ewb(id, &parse_ewb_response(ANSWER).unwrap()));
+    let second = gstin_of("29ABCDE1234F2Z");
+    ok(api.add_gst_registration(&second, date!(2026 - 04 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let mut altered = ok(api.books()).vouchers.get(&id).unwrap().clone();
+    altered.rare.gst_registration = Some(second.clone());
+    for reason in [
+        refusal(api.record_registration_between(&second, from, to)),
+        refusal(api.execute(Command::AlterVoucher(altered))),
+    ] {
+        assert!(reason.contains("e-way bill 191008688443"), "{reason}");
+        assert!(reason.contains(ka().as_str()), "{reason}");
+    }
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+}
+
+// derived: the sale holds CGST 900.00 and SGST 900.00, 18 per cent of 10,000.00. With the item
+// since changed to 5 per cent, Karnataka's State gives CGST 250.00 and Maharashtra's IGST 500.00:
+// the tax is neither's, so the sale is recorded as the user says and named with both amounts.
+#[test]
+fn a_sale_whose_tax_is_no_gstins_is_recorded_and_named() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), false));
+    let mut item = s23_fixture::widget();
+    item.gst_history[0].rate_percent = Some(Rate(Decimal::from(5)));
+    ok(api.execute(Command::AlterStockItem(item)));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+    let named = ok(api.vouchers_taxed_otherwise(&ka(), from, to));
+    assert_eq!(named.len(), 1, "{named:?}");
+    for part in ["voucher 1 of", "CGST of Rs 900.00", "Rs 250.00"] {
+        assert!(named[0].contains(part), "{part}: {named:?}");
+    }
+    assert_eq!(
+        ok(api.vouchers_taxed_otherwise(&ka(), to, to)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_change_to_composition_reads_the_filing_frequency_of_its_own_gstin() {
+    // derived: the company filed quarterly while it had one GSTIN; that GSTIN now files monthly.
+    // Its March 2027 return ends on 31 March, before composition begins on 1 April 2027, so
+    // nothing filed turns to composition. Read as a quarter it would run to 31 May.
+    let (_dir, mut api) = s23_fixture::company_file();
+    ok(api.set_gst_filing(GstFiling::Quarterly));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 11 - 01), false));
+    ok(api.set_gst_filing_of(&ka(), GstFiling::Monthly));
+    let march = Period::new(date!(2027 - 03 - 01), date!(2027 - 03 - 31)).unwrap();
+    ok(api.mark_gstr3b_filed(&ka(), march, date!(2027 - 04 - 20)));
+    ok(api.record_registration_change(&ka(), date!(2027 - 04 - 01), true));
+}
+
+// derived: the October GSTR-1 of the one GSTIN holds the sale of 5 October (s.37(1)), so it is
+// that GSTIN's. A second GSTIN of the same State gives the same tax, and its return would report
+// the sale again.
+#[test]
+fn a_sale_filed_by_one_gstin_is_not_recorded_under_another() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    api.set_clock(Clock::Fixed(datetime!(2026-11-10 12:00 UTC)));
+    ok(api.record_gstr1_filed(&ka(), october(), date!(2026 - 11 - 10), None));
+    let second = gstin_of("29ABCDE1234F2Z");
+    ok(api.add_gst_registration(&second, date!(2026 - 04 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let reason = refusal(api.record_registration_between(&second, from, to));
+    assert!(reason.contains("filed in GSTR-1 of"), "{reason}");
+    assert!(reason.contains(ka().as_str()), "{reason}");
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+}
+
+// derived: a GSTIN added by mistake that nothing names is no registered person's (s.25(4)), so it
+// can go: the company holds one again, and the old sale, which records none, is that one's: 900.00
+// CGST on 10,000.00 as before. The frequency last chosen for the GSTIN left is still in force.
+#[test]
+fn a_gstin_added_by_mistake_is_removed_and_the_first_is_as_before() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.set_gst_filing(GstFiling::Monthly));
+    let alone = ok(api.gstr1(&ka(), october()));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), false));
+    ok(api.set_gst_filing_of(&ka(), GstFiling::Quarterly));
+    ok(api.set_gst_filing_of(&mh(), GstFiling::Monthly));
+    ok(api.remove_gst_registration(&mh()));
+    assert_eq!(ok(api.books()).company.registrations.len(), 1);
+    assert_eq!(ok(api.gstr1(&ka(), october())), alone);
+    let filing = |api: &Api| api.gst_filing_of(&ka()).unwrap();
+    assert_eq!(filing(&api), Some(GstFiling::Quarterly));
+    ok(api.set_gst_filing_of(&ka(), GstFiling::Monthly));
+    assert_eq!(filing(&api), Some(GstFiling::Monthly));
+}
+
+// derived: what names a GSTIN would be left with no registration behind it, so each stops the
+// removal in words; the first GSTIN is the one whose State and address the company has.
+#[test]
+fn a_gstin_that_something_names_is_not_removed() {
+    let refused = |name_it: &dyn Fn(&mut Api), gstin: &Gstin, why: &str| {
+        let (_dir, mut api) = two();
+        name_it(&mut api);
+        let reason = refusal(api.remove_gst_registration(gstin));
+        assert!(reason.contains(why), "{why}: {reason}");
+        assert_eq!(ok(api.books()).company.registrations.len(), 2);
+    };
+    refused(&|_| {}, &ka(), "the company's first GSTIN");
+    let other = gstin_of("33ABCDE1234F1Z");
+    refused(&|_| {}, &other, "not a registration of the company");
+    let sold = |api: &mut Api| {
+        post(api, sale(1, Some(mh()), 1_000_000));
+    };
+    refused(&sold, &mh(), "records it");
+    let filed = |api: &mut Api| {
+        ok(api.mark_gstr3b_filed(&mh(), october(), date!(2026 - 11 - 20)));
+    };
+    refused(&filed, &mh(), "GSTR-3B from 2026-10-01 is marked filed");
+    let turned = |api: &mut Api| {
+        ok(api.record_registration_change(&mh(), date!(2027 - 04 - 01), true));
+    };
+    refused(&turned, &mh(), "registration type is recorded");
+    let cancelled = |api: &mut Api| {
+        let history = [RegistrationCancellation {
+            ordered_on: date!(2026 - 11 - 15),
+            effective_from: date!(2026 - 11 - 01),
+            revoked_on: None,
+        }];
+        ok(api.set_registration_cancellations(&mh(), &history));
+    };
+    refused(&cancelled, &mh(), "a cancellation is recorded");
+    // The other GSTIN's return does not stop it, nor a cancellation taken back.
+    let (_dir, mut api) = two();
+    cancelled(&mut api);
+    ok(api.set_registration_cancellations(&mh(), &[]));
+    ok(api.mark_gstr3b_filed(&ka(), october(), date!(2026 - 11 - 20)));
+    ok(api.remove_gst_registration(&mh()));
 }

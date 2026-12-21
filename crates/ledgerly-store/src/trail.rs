@@ -63,6 +63,18 @@ impl Trail {
     pub fn deleted_ledger(&self, ledger: LedgerId) -> Option<&str> {
         self.deleted_ledgers.get(&ledger).map(String::as_str)
     }
+
+    /// The highest id of a ledger the log records as deleted.
+    #[must_use]
+    pub fn highest_deleted_ledger(&self) -> Option<LedgerId> {
+        self.deleted_ledgers.keys().next_back().copied()
+    }
+
+    /// The highest id of a voucher the log has a record of, in the books or deleted.
+    #[must_use]
+    pub fn highest_voucher(&self) -> Option<VoucherId> {
+        self.records.last().map(|&(id, _)| id)
+    }
 }
 
 /// Collects a [`Trail`] while the log is read in sequence order, sorting once at the end.

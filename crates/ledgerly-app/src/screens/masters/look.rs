@@ -23,6 +23,8 @@ const FILTER_LINE: f32 = 30.0;
 pub(super) const FILTER_GAP: f32 = 12.0;
 /// The least width of a column that takes what is left.
 const FILL_MIN: f32 = 160.0;
+/// The least share of its width a fixed text column keeps on a narrow page.
+const TEXT_KEPT: f32 = 0.4;
 /// The gap between a name and its alias in a name cell (the space before `.meta`).
 const ALIAS_GAP: f32 = 4.0;
 /// The gap between a heading and its provenance tag.
@@ -177,10 +179,27 @@ fn column_rects(cols: &[Col], rect: Rect) -> Vec<Rect> {
         let n = fills as f32;
         ((rect.width() - fixed) / n).max(FILL_MIN)
     };
+    // Where the fixed columns leave no room, the text ones give it up, never the figures
+    // (round s110: on a 1024 point window the balance was off the page).
+    let given: f32 = cols
+        .iter()
+        .filter(|c| !c.numeric)
+        .filter_map(|c| c.width)
+        .sum();
+    let used: f32 = cols.iter().map(|c| c.width.unwrap_or(share)).sum();
+    let kept = if given > 0.0 {
+        (1.0 - (used - rect.width()).max(0.0) / given).max(TEXT_KEPT)
+    } else {
+        1.0
+    };
     let mut x = rect.left();
     cols.iter()
         .map(|c| {
-            let w = c.width.unwrap_or(share);
+            let w = match c.width {
+                Some(w) if !c.numeric => w * kept,
+                Some(w) => w,
+                None => share,
+            };
             let r = Rect::from_min_max(pos2(x, rect.top()), pos2(x + w, rect.bottom()));
             x += w;
             r
@@ -435,4 +454,47 @@ fn draw_badge(ui: &mut Ui, r: Rect, kind_of: BadgeKind, glyph: Option<Icon>, tex
             .layout(Layout::left_to_right(Align::Center)),
     );
     badge_with_icon(&mut child, kind_of, text, glyph);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Col, FILL_MIN, column_rects};
+
+    fn col(width: Option<f32>, numeric: bool) -> Col {
+        Col {
+            label: String::new(),
+            width,
+            numeric,
+            hint: None,
+            tag: None,
+        }
+    }
+
+    // derived: the ledger list's 276 + 200 + 197 fixed and a name of at least 160 need 833. On a
+    // page of 768 the 65 missing come off the two text columns (476 wide, so 411/476 of each) and
+    // the balance keeps its 197 and ends at the page's edge.
+    #[test]
+    fn a_narrow_list_takes_the_room_from_its_text_and_not_from_its_figures() {
+        let cols = [
+            col(None, false),
+            col(Some(276.0), false),
+            col(Some(200.0), false),
+            col(Some(197.0), true),
+        ];
+        let page = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(768.0, 34.0));
+        let widths: Vec<f32> = column_rects(&cols, page)
+            .iter()
+            .map(egui::Rect::width)
+            .collect();
+        let wanted = [
+            FILL_MIN,
+            276.0 * 411.0 / 476.0,
+            200.0 * 411.0 / 476.0,
+            197.0,
+        ];
+        assert!(
+            widths.iter().zip(wanted).all(|(w, x)| (w - x).abs() < 0.1),
+            "{widths:?} not {wanted:?}"
+        );
+    }
 }

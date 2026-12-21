@@ -2296,10 +2296,18 @@ impl Api {
             commands.push((at, Command::PostVoucher(v)));
         }
         let total = plan.groups.len().saturating_add(commands.len());
+        let first_voucher = commands
+            .iter()
+            .find(|(_, c)| matches!(c, Command::PostVoucher(_)))
+            .map(|(at, _)| *at);
+        let before = self.without_gstin()?;
         self.import_begins(total);
         if let Err(why) = self.run_rows(plan.groups, commands, &mut summary) {
             // Only what stopped it is an error; the rows before it are saved (round s110).
             return Err(stopped(why, summary.created, total, AGAIN));
+        }
+        if let (Some(row), Some(reason)) = (first_voucher, self.note_without_gstin(before)?) {
+            summary.notes.push(SheetException { row, reason });
         }
         summary.exceptions.sort_by_key(|e| e.row);
         Ok(Outcome::Value(summary))
@@ -2341,26 +2349,9 @@ impl Api {
             };
             self.run_one(at, Command::CreateGroup(group), summary)?;
         }
-        for (at, mut cmd) in commands {
+        // A voucher has no id yet: the command gives it one ([`crate::taken_ids`]).
+        for (at, cmd) in commands {
             self.import_steps();
-            if let Command::PostVoucher(v) = &mut cmd {
-                let books = match self.books()? {
-                    Outcome::Value(b) => b,
-                    Outcome::Unsupported(u) => {
-                        summary.exceptions.push(unreadable(at, &u));
-                        continue;
-                    }
-                };
-                let last = books.vouchers.keys().next_back().map_or(0, |k| k.0);
-                let Some(next) = last.checked_add(1) else {
-                    summary.exceptions.push(SheetException {
-                        row: at,
-                        reason: "the books hold no free voucher number".to_owned(),
-                    });
-                    continue;
-                };
-                v.id = VoucherId(next);
-            }
             self.run_one(at, cmd, summary)?;
         }
         Ok(())

@@ -31,6 +31,7 @@ use ledgerly_core::{Date, Outcome, UserId, VoucherTypeId};
 use crate::i18n::{self, Tr};
 use crate::screen::SignedIn;
 use crate::shell::KeyHint;
+use crate::shell::submit::save_opened_as;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button_icon};
 use crate::ui::card::{card, card_flush};
@@ -139,6 +140,8 @@ impl Shown {
 /// The fields of the user forms.
 #[derive(Default)]
 struct UserFields {
+    /// The level and status of the user being altered, as they were when the form opened.
+    opened: Option<(String, bool)>,
     name: String,
     level: String,
     active: bool,
@@ -159,6 +162,8 @@ impl UserFields {
 /// The fields of the security level form.
 #[derive(Clone)]
 struct LevelFields {
+    /// The level as it was when the form opened on it.
+    opened: Option<SecurityLevel>,
     /// The level being altered, or `None` for a new one.
     editing: Option<String>,
     name: String,
@@ -177,6 +182,7 @@ struct LevelFields {
 impl Default for LevelFields {
     fn default() -> Self {
         Self {
+            opened: None,
             editing: None,
             name: String::new(),
             base: OWNER.to_owned(),
@@ -196,6 +202,7 @@ impl LevelFields {
     /// The form holding `level`.
     fn of(level: &SecurityLevel) -> Self {
         Self {
+            opened: Some(level.clone()),
             editing: Some(level.name.clone()),
             name: level.name.clone(),
             base: level.base.clone().unwrap_or_default(),
@@ -406,6 +413,7 @@ impl SecurityScreen {
                     self.user.name.clone_from(&u.name);
                     self.user.level.clone_from(&u.level);
                     self.user.active = u.active;
+                    self.user.opened = Some((u.level.clone(), u.active));
                 }
             }
             SecurityForm::Level(Some(name)) => {
@@ -752,11 +760,22 @@ impl SecurityScreen {
                 };
                 let (name, level, active) =
                     (name.clone(), self.user.level.clone(), self.user.active);
+                let opened = self.user.opened.clone();
                 self.run(ctx, move |api| {
-                    Done::Changed(
+                    let now = |api: &ledgerly_api::Api| {
+                        let users = api.users();
+                        Ok(users
+                            .into_iter()
+                            .find(|u| u.id == id)
+                            .map(|u| (u.level, u.active)))
+                    };
+                    let saved = save_opened_as(api, &name, &opened, now, |api| {
                         api.alter_user(id, &level, active)
+                    });
+                    Done::Changed(
+                        saved
                             .map(|()| i18n::tf("s23.sec.altered", &[("name", &name)]))
-                            .map_err(|e| sentence(&e.to_string())),
+                            .map_err(|e| sentence(&e)),
                     )
                 });
             }
@@ -826,12 +845,28 @@ impl SecurityScreen {
                 return;
             }
         };
+        // A name typed over that of another level is saved over that one, as the list shows it.
+        let opened = self
+            .level
+            .opened
+            .clone()
+            .filter(|l| l.name == level.name)
+            .or_else(|| {
+                let listed = &self.snapshot.as_ref()?.levels;
+                listed.iter().find(|l| l.name == level.name).cloned()
+            });
         self.run(ctx, move |api| {
             let name = level.name.clone();
-            Done::Changed(
+            let now = |api: &ledgerly_api::Api| {
+                Ok(api.security_levels().into_iter().find(|l| l.name == name))
+            };
+            let saved = save_opened_as(api, &name, &opened, now, |api| {
                 api.save_security_level(&level)
+            });
+            Done::Changed(
+                saved
                     .map(|()| i18n::tf("s23.sec.level_saved", &[("name", &name)]))
-                    .map_err(|e| sentence(&e.to_string())),
+                    .map_err(|e| sentence(&e)),
             )
         });
     }

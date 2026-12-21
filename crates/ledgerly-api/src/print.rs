@@ -92,6 +92,11 @@ impl Api {
         };
         let rendered = match voucher_layout(kind) {
             Layout::TaxDocument => {
+                if let Some(reason) =
+                    ledgerly_gst::registration_type::invoice_across_change(books, voucher)
+                {
+                    return Ok(Outcome::unsupported(what, reason));
+                }
                 let Some(gst) = voucher.gst.as_ref() else {
                     return Ok(Outcome::unsupported(
                         what.clone(),

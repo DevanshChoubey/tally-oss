@@ -216,7 +216,8 @@ fn answers(v: &Voucher) -> Option<Outcome<AdvanceTds>> {
         return Some(Outcome::unsupported(
             format!("TDS on an advance that includes GST ({name})"),
             "Whether tax is deducted on an advance with the GST in it, or without, is not \
-             settled, so no tax is worked out. Pay the advance without the GST, or deduct by hand.",
+             settled, so no tax is worked out. Pay the advance without the GST, or enter the party's \
+             bill first and pay against it.",
         ));
     }
     if !nature_supported(details.nature) {
@@ -329,7 +330,7 @@ pub(super) fn advance_shape(
             return unsupported(
                 &format!("TDS on an advance to a party outside India ({name})"),
                 "Tax on an advance is worked for a party in India only. Check the party's \
-                 address, or deduct by hand.",
+                 address, or enter the party's bill first and pay against it.",
             );
         }
     }

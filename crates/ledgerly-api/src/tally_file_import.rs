@@ -593,6 +593,7 @@ impl Api {
             Outcome::Value(b) if look_for_repeats => Repeats::of(&b, |v| v.tally.is_none()),
             Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
         };
+        let before = self.without_gstin()?;
         self.import_begins(vouchers.len());
         let mut gstins = OwnGstins::default();
         for v in vouchers {
@@ -603,6 +604,9 @@ impl Api {
         summary
             .warnings
             .extend(notes.map(|w| ImportNote::new(w.place, w.message)));
+        let unsaid = self.note_without_gstin(before)?;
+        let unsaid = unsaid.map(|note| ImportNote::new("GSTIN".to_owned(), note));
+        summary.warnings.extend(unsaid);
         Ok(())
     }
 
@@ -632,8 +636,10 @@ impl Api {
             summary.ignored_notes.push(note);
             return Ok(());
         }
-        let next = books.vouchers.keys().next_back();
-        let next = next.map_or(Some(1), |id| id.0.checked_add(1));
+        // Above a deleted voucher's id that something still names, too ([`crate::taken_ids`]).
+        let last = books.vouchers.keys().next_back().map(|id| id.0);
+        let last = last.max(self.taken_voucher(&books)?);
+        let next = last.map_or(Some(1), |id| id.checked_add(1));
         let Some(id) = held.map(|b| b.id).or(next.map(VoucherId)) else {
             summary.exception(object, "too many vouchers to number".to_owned());
             return Ok(());
@@ -725,17 +731,18 @@ impl Api {
         dropped: Vec<String>,
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
-        let item = match command::assign_ids(Command::CreateStockItem(plan.item.clone()), books) {
-            Ok(Command::CreateStockItem(item)) => item,
-            Ok(other) => {
-                summary.exception(object, format!("the item was numbered as {other:?}"));
-                return Ok(());
-            }
-            Err(e) => {
-                summary.exception(object, e.to_string());
-                return Ok(());
-            }
-        };
+        let item =
+            match command::assign_ids(Command::CreateStockItem(plan.item.clone()), books, None) {
+                Ok(Command::CreateStockItem(item)) => item,
+                Ok(other) => {
+                    summary.exception(object, format!("the item was numbered as {other:?}"));
+                    return Ok(());
+                }
+                Err(e) => {
+                    summary.exception(object, e.to_string());
+                    return Ok(());
+                }
+            };
         let mut steps = vec![(Staged::CreateStockItem(item.clone()), Applied::Created)];
         if plan.has_batch_openings() {
             let first = books

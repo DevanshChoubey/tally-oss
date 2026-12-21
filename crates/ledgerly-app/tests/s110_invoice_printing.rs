@@ -101,3 +101,65 @@ fn choosing_a_logo_keeps_what_is_typed_and_not_saved() {
     s.set_logo(&app, None);
     until(&mut s, &mut app, |s| s.logo().is_none());
 }
+
+/// One frame with `event`; whether Esc is still there for the shell, which would leave the screen.
+fn esc_left(
+    ctx: &egui::Context,
+    s: &mut InvoicePrintingScreen,
+    app: &mut AppCtx,
+    event: egui::Event,
+) -> bool {
+    let input = RawInput {
+        events: vec![event],
+        ..RawInput::default()
+    };
+    let mut left = false;
+    ctx.run_ui(input, |ui| {
+        let action = s.ui(ui, app);
+        let kept = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        left |= kept || matches!(action, ScreenAction::Pop);
+    })
+    .drop_without_applying_deltas();
+    left
+}
+
+fn press(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+#[test]
+fn one_paste_is_not_lost_to_one_esc() {
+    // provenance: derived. The rule of `ledgerly_app::ui::leave`: typed text is left by the second
+    // Esc. The paste is the form's first and only edit.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("esc.ledgerly");
+    let api = ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let mut app = AppCtx {
+        books: Some(api.books().unwrap().value().unwrap().clone()),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut s = InvoicePrintingScreen::default();
+    until(&mut s, &mut app, |s| s.draft_mut().is_some());
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut s, &mut app);
+    for _ in 0..20 {
+        if ctx.text_edit_focused() {
+            break;
+        }
+        let _moved = esc_left(&ctx, &mut s, &mut app, press(egui::Key::Tab));
+        frame(&ctx, &mut s, &mut app);
+    }
+    assert!(ctx.text_edit_focused(), "no field took the keyboard");
+    let word = egui::Event::Paste("Partner".to_owned());
+    let _pasted = esc_left(&ctx, &mut s, &mut app, word);
+    assert_ne!(*s.draft_mut().unwrap(), InvoiceSettings::default());
+    assert!(!esc_left(&ctx, &mut s, &mut app, press(egui::Key::Escape)));
+    assert!(esc_left(&ctx, &mut s, &mut app, press(egui::Key::Escape)));
+}

@@ -78,7 +78,8 @@ enum Op {
     MarkFiled(Date),
     /// Save the payment answers of this registration and month (round s70). They are named here,
     /// not taken from the screen, so a change of month cannot move the answers to another one.
-    SaveAnswers(Gstin, Period, Gstr3bPaymentAnswers),
+    /// The answers for a registration and month: as the form opened them, and as typed.
+    SaveAnswers(Gstin, Period, Box<[Gstr3bPaymentAnswers; 2]>),
 }
 
 /// What an [`Op`] came to.
@@ -290,7 +291,9 @@ impl GstScreen {
     /// dialog does nothing. The file is read here; the engine reads and checks it on the worker.
     pub(super) fn request_import(&mut self) {
         if self.run.scope.is_none() {
-            self.notice = Some("No company is open, so no 2B file can be imported.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so no 2B file can be imported.",
+            ));
             return;
         }
         if let Some(filed) = self.filed_on {
@@ -317,7 +320,9 @@ impl GstScreen {
     /// Marks GSTR-3B for the period filed today. Final: the period's actions lock.
     pub(super) fn request_mark_filed(&mut self) {
         if self.run.scope.is_none() {
-            self.notice = Some("No company is open, so nothing can be marked filed.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so nothing can be marked filed.",
+            ));
             return;
         }
         self.run
@@ -330,8 +335,9 @@ impl GstScreen {
         match self.run.op.poll() {
             Some(Done::Ready(done)) => self.apply_done(done),
             Some(Done::Lost) => {
-                self.notice =
-                    Some("The background worker stopped before the change was saved.".to_owned());
+                self.notice = Some(crate::i18n::lit(
+                    "The background worker stopped before the change was saved.",
+                ));
             }
             None => {}
         }
@@ -346,7 +352,9 @@ impl GstScreen {
             return;
         };
         let (Some(handle), Some((gstin, period))) = (worker, self.run.scope.clone()) else {
-            self.notice = Some("No company is open, so nothing was saved.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so nothing was saved.",
+            ));
             return;
         };
         self.run.op.start(handle, move |api| match op {
@@ -375,9 +383,14 @@ impl GstScreen {
                     .map_err(|e| e.to_string()),
             ),
             Op::SaveAnswers(of, month, answers) => {
-                let saved = api
-                    .set_gstr3b_payment_answers(&of, month, &answers)
-                    .map_err(|e| e.to_string());
+                let [opened, typed] = *answers;
+                let saved = crate::shell::submit::save_opened(
+                    api,
+                    "gst.answers.name",
+                    &opened,
+                    |api| api.gstr3b_payment_answers(&of, month),
+                    |api| api.set_gstr3b_payment_answers(&of, month, &typed),
+                );
                 OpDone::SaveAnswers((of, month), saved)
             }
         });
@@ -424,13 +437,14 @@ impl GstScreen {
     /// Queues the payment answers of the form for saving. The form stays open until the engine
     /// has answered, so a refusal can be read next to the typed values.
     pub(super) fn queue_answers(&mut self, answers: Gstr3bPaymentAnswers) {
+        let opened = self.answers_opened;
         let Some((gstin, period)) = self.run.scope.clone() else {
             self.notice = Some(self.tr.t("gst.answers.no_return"));
             return;
         };
         self.run
             .queue
-            .push_back(Op::SaveAnswers(gstin, period, answers));
+            .push_back(Op::SaveAnswers(gstin, period, Box::new([opened, answers])));
     }
 
     /// Shows what saving the answers came to: on success the form closes and the working is
@@ -505,11 +519,15 @@ impl GstScreen {
         }
         self.run.export_want = false;
         let Some((gstin, period)) = self.run.scope.clone() else {
-            self.notice = Some("No return is loaded, so there is no JSON to export.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No return is loaded, so there is no JSON to export.",
+            ));
             return;
         };
         let Some(handle) = worker else {
-            self.notice = Some("No company is open, so no JSON can be built.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so no JSON can be built.",
+            ));
             return;
         };
         let from = period.from();

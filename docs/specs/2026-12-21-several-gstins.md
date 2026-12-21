@@ -114,7 +114,10 @@ several GSTINs is refused by name, as before.
 | Reader | What it does |
 | --- | --- |
 | `gst.rs`, `gstr1_table13.rs`, `gstr9.rs`, `unpaid_bills.rs`, `recon.rs` | Scoped through the GST crate |
-| `registration.rs` | New: adds a registration, counts and records old vouchers over a date range, and refuses at entry a supply between own registrations or a GSTIN not yet in force |
+| `registration.rs` | New: adds a registration, counts and records old vouchers over a date range, and refuses at entry a supply between own registrations or a GSTIN not yet in force while another is. Recording refuses, by name, vouchers with the tax of another GSTIN, from before the GSTIN took effect, or filed or given an IRN or e-way bill under another; those whose tax is no GSTIN's are recorded and named |
+| `return_against.rs`, `stock/src/over_return.rs` | A note is set against the invoice of its own GSTIN |
+| `bank_voucher.rs` | A payment or receipt on a GST ledger is refused, as a bank line cannot say whose it is |
+| `sheet_import.rs`, `tally_file_import.rs`, `tally_import.rs` | Say how many vouchers they left with no GSTIN |
 | `gst_filing.rs` | The monthly or quarterly choice is made for each GSTIN; for several GSTINs it is not assumed from the company's |
 | `gstr3b_payment.rs`, `gstr3b_answers.rs` | Already keyed by GSTIN |
 | `rcm_journal.rs`, `rcm_issued.rs`, `rule42.rs` | Refuse, or show nothing, for several |
@@ -131,14 +134,14 @@ several GSTINs is refused by name, as before.
 | `print/src/pdf.rs` `registration` | As `einvoice.rs`: the first registration's documents only |
 | `assist/src/validate.rs` | Unchanged: a drafted voucher records none, so a check that needs the company's State refuses when the registrations' States differ |
 | `print/src/pdf/stock_doc.rs` | A challan of any GSTIN but the first refuses; an order shows the GSTIN recorded, or none |
-| `tally-bridge` | A voucher's `CMPGSTIN` (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21) is recorded when it is one of several the company holds. Another GSTIN is kept as a tag and counted in a warning. A repeated import keeps what the user recorded. A voucher without the tag records none |
+| `tally-bridge` | A voucher's `CMPGSTIN` (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21) is recorded when it is one of several the company holds. Another GSTIN is kept as a tag and counted in a warning. A repeated import keeps what the user recorded, and a tag kept from before the company held its one GSTIN. A voucher without the tag records none |
 | application: `item_invoice`, `voucher_entry`, `stock_note` | Offer the choice when there are several, with none filled in (`screens/gstin_choice.rs`) |
 | application: `shell/submit.rs`, `save_gate.rs` | A GST voucher with no GSTIN is not saved from any screen |
 | application: `navigate.rs`, `gst.rs`, `unpaid_bills.rs` | The GST screen lists the GSTINs and shows one at a time; refuses when one of several is composition |
 | application: `cmp08.rs`, `stat_card.rs`, `recent.rs` | Refuse, or show nothing, for several |
 | application: `setup/details.rs` | Edits the first registration; it cannot be cleared while there are others, and saving keeps one added meanwhile |
-| application: `setup/registrations.rs` | GSTINs of the company, opened from the company details (F11) or the palette: lists them, adds one, and counts then records the vouchers with none |
-| CLI | `gstin list`, `add`, `unrecorded` and `record`; `--gstin` on `stock note` |
+| application: `setup/registrations.rs` | GSTINs of the company, opened from the company details (F11) or the palette: lists them, adds one, removes one added by mistake that nothing names (after a question), and counts then records the vouchers with none |
+| CLI | `gstin list`, `add`, `remove`, `unrecorded` and `record`; `--gstin` on `stock note` |
 
 What a round leaves unbuilt of these tables stays refused; the report of the round and
 `design/PARITY-GAPS.md` say which.

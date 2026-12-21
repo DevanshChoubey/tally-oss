@@ -40,16 +40,38 @@ struct Counted {
     count: usize,
 }
 
+/// The vouchers recorded as one GSTIN's.
+struct Recorded {
+    /// How many.
+    count: usize,
+    /// Those of the dates whose tax is not what the GSTIN's State gives, each with the difference,
+    /// or why that could not be read.
+    taxed_otherwise: Vec<String>,
+}
+
+/// Records `gstin` on the vouchers of `c` that have none, then reads which of them have another
+/// tax than its State gives.
+fn record_all(api: &mut Api, gstin: &Gstin, c: Counted) -> Result<Recorded, String> {
+    let count = plain(api.record_registration_between(gstin, c.from, c.to))?;
+    let read = plain(api.vouchers_taxed_otherwise(gstin, c.from, c.to));
+    Ok(Recorded {
+        count,
+        taxed_otherwise: read.unwrap_or_else(|why| vec![why]),
+    })
+}
+
 /// What the engine answered; an error is why nothing was done.
 enum Answer {
     /// How many vouchers of any date record no GSTIN.
     Left(Result<usize, String>),
     /// The GSTIN was added.
     Added(Gstin, Result<(), String>),
+    /// The GSTIN was removed.
+    Removed(Gstin, Result<(), String>),
     /// The vouchers of the dates typed were counted.
     Counted(Result<Counted, String>),
-    /// That many vouchers were recorded.
-    Recorded(Gstin, Result<usize, String>),
+    /// What was recorded.
+    Recorded(Gstin, Result<Recorded, String>),
 }
 
 /// The fields of a GSTIN to add.
@@ -82,15 +104,20 @@ pub struct GstRegistrationsScreen {
     /// The vouchers of any date that record no GSTIN, once the engine has answered.
     left: Option<usize>,
     counted: Option<Counted>,
+    /// The GSTIN the user is asked whether to remove.
+    removing: Option<Gstin>,
     call: Latest<Answer>,
     asked: bool,
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     notice: Option<(NoteKind, String)>,
 }
 
 /// What was clicked.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Ask {
     Add,
+    Remove(Gstin),
     Count,
     Record,
 }
@@ -191,6 +218,54 @@ impl GstRegistrationsScreen {
         });
     }
 
+    /// Asks whether to remove `gstin`; [`Self::answer_removal`] takes the answer.
+    pub fn ask_removal(&mut self, gstin: &Gstin) {
+        if !self.call.is_pending() {
+            self.removing = Some(gstin.clone());
+        }
+    }
+
+    /// The GSTIN the user is asked whether to remove, while the question is on screen.
+    #[must_use]
+    pub fn removing(&self) -> Option<&Gstin> {
+        self.removing.as_ref()
+    }
+
+    /// Closes the question; `yes` removes the GSTIN, unless the engine refuses it.
+    pub fn answer_removal(&mut self, ctx: &AppCtx, yes: bool) {
+        let (Some(gstin), true, Some(worker)) = (self.removing.take(), yes, &ctx.api) else {
+            return;
+        };
+        self.call.start(worker, move |api| {
+            let done = plain(api.remove_gst_registration(&gstin));
+            if done.is_ok() {
+                submit::note_changed();
+            }
+            Answer::Removed(gstin, done)
+        });
+    }
+
+    /// Draws the question and reads its keys.
+    fn draw_removal(&mut self, ui: &egui::Ui, ctx: &AppCtx) {
+        let Some(gstin) = &self.removing else {
+            return;
+        };
+        let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+        let (y, n, esc) = (pressed(Key::Y), pressed(Key::N), pressed(Key::Escape));
+        let answer = crate::ui::ask::ask(
+            ui,
+            &crate::i18n::tf("gstins.remove_ask", &[("gstin", &gstin_label(gstin))]),
+            &crate::i18n::t("gstins.remove_body"),
+            Some((&crate::i18n::t("gstins.remove"), "Y")),
+            Some((&crate::i18n::t("gstins.keep"), "N")),
+        );
+        if n || esc || answer.no {
+            self.answer_removal(ctx, false);
+        } else if y || answer.yes {
+            self.answer_removal(ctx, true);
+        }
+    }
+
     /// Counts the vouchers of the dates typed that record no GSTIN.
     pub fn count(&mut self, ctx: &AppCtx) {
         let (Some(worker), false) = (&ctx.api, self.call.is_pending()) else {
@@ -222,7 +297,7 @@ impl GstRegistrationsScreen {
             return;
         };
         self.call.start(worker, move |api| {
-            let done = plain(api.record_registration_between(&gstin, c.from, c.to));
+            let done = record_all(api, &gstin, c);
             if done.is_ok() {
                 submit::note_changed();
             }
@@ -243,6 +318,17 @@ impl GstRegistrationsScreen {
                     crate::i18n::tf("gstins.added", &[("gstin", &gstin_label(&gstin))]),
                 ));
                 self.new = NewGstin::default();
+                self.typed.saved();
+                self.counted = None;
+                again = true;
+            }
+            Some(Done::Ready(Answer::Removed(gstin, Ok(())))) => {
+                self.notice = Some((
+                    NoteKind::Ok,
+                    crate::i18n::tf("gstins.removed", &[("gstin", &gstin_label(&gstin))]),
+                ));
+                // The places in the list have moved.
+                self.old.gstin = None;
                 self.counted = None;
                 again = true;
             }
@@ -250,17 +336,16 @@ impl GstRegistrationsScreen {
                 self.counted = Some(counted);
                 self.notice = None;
             }
-            Some(Done::Ready(Answer::Recorded(gstin, Ok(count)))) => {
-                let words = [("count", count.to_string()), ("gstin", gstin_label(&gstin))];
-                let words: Vec<(&str, &str)> =
-                    words.iter().map(|(k, v)| (*k, v.as_str())).collect();
-                self.notice = Some((NoteKind::Ok, crate::i18n::tf("gstins.recorded", &words)));
+            Some(Done::Ready(Answer::Recorded(gstin, Ok(done)))) => {
+                self.notice = Some(recorded_notice(&gstin, &done));
+                self.typed.saved();
                 self.counted = None;
                 again = true;
             }
             Some(Done::Ready(
                 Answer::Left(Err(why))
                 | Answer::Added(_, Err(why))
+                | Answer::Removed(_, Err(why))
                 | Answer::Counted(Err(why))
                 | Answer::Recorded(_, Err(why)),
             )) => self.notice = Some((NoteKind::Bad, why)),
@@ -277,10 +362,32 @@ impl GstRegistrationsScreen {
     fn act(&mut self, ctx: &AppCtx, ask: Ask) {
         match ask {
             Ask::Add => self.add(ctx),
+            Ask::Remove(gstin) => self.ask_removal(&gstin),
             Ask::Count => self.count(ctx),
             Ask::Record => self.record(ctx),
         }
     }
+}
+
+/// What is said after vouchers were recorded: how many, and the first few whose tax is wrong.
+fn recorded_notice(gstin: &Gstin, done: &Recorded) -> (NoteKind, String) {
+    const LISTED: usize = 5;
+    let count = done.count.to_string();
+    let words = [("count", count.as_str()), ("gstin", &gstin_label(gstin))];
+    let said = crate::i18n::tf("gstins.recorded", &words);
+    if done.taxed_otherwise.is_empty() {
+        return (NoteKind::Ok, said);
+    }
+    let all = done.taxed_otherwise.len().to_string();
+    let shown: Vec<&str> = done
+        .taxed_otherwise
+        .iter()
+        .take(LISTED)
+        .map(String::as_str)
+        .collect();
+    let words = [("count", all.as_str()), ("list", &shown.join("; "))];
+    let wrong = crate::i18n::tf("gstins.taxed_otherwise", &words);
+    (NoteKind::Warn, format!("{said} {wrong}"))
 }
 
 /// The type of a registration, with the day a recorded change gives it.
@@ -299,8 +406,8 @@ fn type_text(r: &GstRegistration) -> String {
     )
 }
 
-/// The company's GSTINs.
-fn draw_held(ui: &mut egui::Ui, company: &Company) {
+/// The company's GSTINs, and a button to remove each but the first.
+fn draw_held(ui: &mut egui::Ui, company: &Company, busy: bool) -> Option<Ask> {
     let heads = [
         "GSTIN".to_owned(),
         crate::i18n::t("masters.field.state"),
@@ -322,6 +429,24 @@ fn draw_held(ui: &mut egui::Ui, company: &Company) {
         .collect();
     let widths = [Width::Fixed(200.0), Width::Rest, Width::Rest, Width::Rest];
     mock_table::table(ui, &widths, Some(&heads), rows);
+    let mut ask = None;
+    if company.registrations.len() > 1 {
+        ui.add_space(FIELD_GAP_Y);
+        ui.horizontal_wrapped(|ui| {
+            for r in company.registrations.iter().skip(1) {
+                let words = [("gstin", r.gstin.as_str())];
+                let label = crate::i18n::tf("gstins.remove_one", &words);
+                ui.add_enabled_ui(!busy, |ui| {
+                    if button(ui, &label, None, ButtonKind::Secondary).clicked() {
+                        // The question's keys must not be typed into a field.
+                        ui.memory_mut(egui::Memory::stop_text_input);
+                        ask = Some(Ask::Remove(r.gstin.clone()));
+                    }
+                });
+            }
+        });
+    }
+    ask
 }
 
 /// A one-line field of the form.
@@ -433,14 +558,14 @@ fn draw_old(
     ui.horizontal(|ui| {
         ui.add_enabled_ui(!busy, |ui| {
             let label = crate::i18n::t("gstins.count");
-            if button(ui, &label, None, ButtonKind::Secondary).clicked() {
+            if button(ui, &label, Some("Alt+N"), ButtonKind::Secondary).clicked() {
                 ask = Some(Ask::Count);
             }
         });
         let ready = !busy && old.gstin.is_some() && counted.is_some_and(|count| count > 0);
         ui.add_enabled_ui(ready, |ui| {
             let label = crate::i18n::t("gstins.record");
-            if button(ui, &label, None, ButtonKind::Primary).clicked() {
+            if button(ui, &label, Some("Alt+R"), ButtonKind::Primary).clicked() {
                 ask = Some(Ask::Record);
             }
         });
@@ -454,15 +579,34 @@ impl Screen for GstRegistrationsScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
-        vec![
+        let mut hints = vec![
             KeyHint::new("Tab", tr.t("setup.key.next_field")),
             KeyHint::new("Ctrl+A", tr.t("gstins.add")),
-        ]
+        ];
+        if matches!(self.left, Some(1..)) {
+            hints.push(KeyHint::new("Alt+N", tr.t("gstins.count")));
+            hints.push(KeyHint::new("Alt+R", tr.t("gstins.record")));
+        }
+        hints
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx);
-        let press = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A));
+        // The question about a removal has Esc for itself. The guard is not told whether the fields
+        // differ: they do not yet in the frame of the first edit, which would go uncounted.
+        let asking = self.removing.is_some();
+        if !asking {
+            self.typed.guard(ui, true);
+        }
+        self.draw_removal(ui, ctx);
+        let old = !asking && matches!(self.left, Some(1..));
+        let (press, count, record) = ui.input_mut(|i| {
+            (
+                !asking && i.consume_key(Modifiers::COMMAND, Key::A),
+                old && i.consume_key(Modifiers::ALT, Key::N),
+                old && i.consume_key(Modifiers::ALT, Key::R),
+            )
+        });
         // Enter past the last field stays there: a button acts.
         let _last = crate::ui::form::keys(ui, company_form());
         page_head(
@@ -485,22 +629,29 @@ impl Screen for GstRegistrationsScreen {
         }
         let busy = self.call.is_pending();
         let counted = self.counted();
-        let mut ask = (press && !self.new.gstin.trim().is_empty()).then_some(Ask::Add);
+        let mut ask = if press && !self.new.gstin.trim().is_empty() {
+            Some(Ask::Add)
+        } else if count {
+            Some(Ask::Count)
+        } else {
+            record.then_some(Ask::Record)
+        };
         egui::ScrollArea::vertical().show(ui, |ui| {
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                draw_held(ui, company);
+                ask = draw_held(ui, company, busy).or(ask.take());
             });
             ui.add_space(FIELD_GAP_Y);
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ask = draw_new(ui, &mut self.new, busy).or(ask);
+                ask = draw_new(ui, &mut self.new, busy).or(ask.take());
             });
             if let Some(left @ 1..) = self.left {
                 ui.add_space(FIELD_GAP_Y);
                 card(ui, |ui| {
                     ui.set_min_width(ui.available_width());
-                    ask = draw_old(ui, &mut self.old, company, (left, counted), busy).or(ask);
+                    ask =
+                        draw_old(ui, &mut self.old, company, (left, counted), busy).or(ask.take());
                 });
             }
         });

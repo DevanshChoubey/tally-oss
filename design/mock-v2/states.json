@@ -2373,6 +2373,13 @@
    "description": "Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."
   },
   {
+   "id": "bank.in-books",
+   "kind": "happy",
+   "hash": "screen=bank&state=in-books",
+   "title": "Bank, a line that may be in the books already",
+   "description": "Alt+C on a line of an overlapping statement that may already have a voucher: the dialog names that voucher and asks. Saving needs \"This is another transaction\" ticked; then it posts a second voucher and matches it to the line. Esc goes back and nothing is saved."
+  },
+  {
    "id": "bank.rule-voucher",
    "kind": "happy",
    "hash": "screen=bank&state=rule-voucher",

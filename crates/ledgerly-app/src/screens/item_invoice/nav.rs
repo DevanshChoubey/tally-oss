@@ -592,7 +592,7 @@ impl ItemInvoiceScreen {
         }
         if row.is_blank() && !self.list_open {
             if i == 0 {
-                return self.refuse("Enter at least one item.".to_owned());
+                return self.refuse(crate::i18n::lit("Enter at least one item."));
             }
             // On a sales invoice or purchase bill the empty entry row stays at the end of the
             // list (the mock always draws one); `build_voucher` skips it, so what is saved does
@@ -715,7 +715,7 @@ impl ItemInvoiceScreen {
         }
         if row.is_blank() {
             if i == 0 {
-                return self.refuse("Enter at least one ledger.".to_owned());
+                return self.refuse(crate::i18n::lit("Enter at least one ledger."));
             }
             if i.saturating_add(1) == self.draft.particulars.len() {
                 self.draft.particulars.pop();
@@ -749,7 +749,7 @@ impl ItemInvoiceScreen {
         }
         match typed_amount(&row.amount_text) {
             Ok(amount) if amount.is_zero() || amount.is_negative() => {
-                self.refuse("The amount must be more than zero.".to_owned())
+                self.refuse(crate::i18n::lit("The amount must be more than zero."))
             }
             Ok(_) => Step::Next,
             Err(e) => self.refuse(format!("Amount: {e}")),

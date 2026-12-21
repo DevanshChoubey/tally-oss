@@ -89,8 +89,45 @@ pub fn table_rows(
     rows: Vec<Vec<Cell<'_>>>,
     selected: Option<usize>,
 ) -> (Rect, Vec<Rect>) {
+    let need = least_width(widths);
+    let room = ui.available_width();
+    if need <= room + 0.5 {
+        return lay_out(ui, widths, head, rows, selected, room);
+    }
+    let salt = ("mock-table", ui.next_auto_id());
+    egui::ScrollArea::horizontal()
+        .id_salt(salt)
+        .show(ui, |ui| lay_out(ui, widths, head, rows, selected, need))
+        .inner
+}
+
+/// The narrowest a [`Width::Rest`] column is drawn: a name of a few words wraps in it by words, not
+/// by letters.
+const REST_MIN: f32 = 90.0;
+
+/// The width a table needs: its fixed columns, and [`REST_MIN`] for each of the others. A table
+/// with less room than this scrolls sideways (round s110: before, its flexible columns shrank to
+/// one letter and the fixed ones ran over them).
+fn least_width(widths: &[Width]) -> f32 {
+    widths
+        .iter()
+        .map(|w| match w {
+            Width::Fixed(x) => *x,
+            Width::Rest => REST_MIN,
+        })
+        .sum()
+}
+
+/// [`table_rows`] in `total` points of width.
+fn lay_out(
+    ui: &mut Ui,
+    widths: &[Width],
+    head: Option<&[&str]>,
+    rows: Vec<Vec<Cell<'_>>>,
+    selected: Option<usize>,
+    total: f32,
+) -> (Rect, Vec<Rect>) {
     let t = tokens(ui);
-    let total = ui.available_width();
     let fixed: f32 = widths
         .iter()
         .map(|w| if let Width::Fixed(x) = w { *x } else { 0.0 })
@@ -180,4 +217,33 @@ pub fn panel_title(ui: &mut Ui, glyph: Option<super::icon::Icon>, title: &str) {
         );
     });
     ui.add_space(6.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cell, Width, least_width, table_rows, text};
+
+    // derived: 90 + 110 fixed and one flexible column of at least 90 need 290 points. In 200
+    // points the table keeps 290 and scrolls, so the name has a column to wrap in; in 500 it
+    // fills the 500.
+    #[test]
+    fn a_table_with_too_little_room_scrolls_and_never_squeezes_a_name() {
+        let widths = [Width::Fixed(90.0), Width::Rest, Width::Fixed(110.0)];
+        assert!((least_width(&widths) - 290.0).abs() < 0.01);
+        for (room, expected) in [(200.0, 290.0), (500.0, 500.0)] {
+            let ctx = egui::Context::default();
+            let mut drawn = 0.0;
+            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.set_max_width(room);
+                let row: Vec<Cell<'_>> = vec![
+                    text("JV/0001"),
+                    text("Deccan Civil Contractors"),
+                    text("900.00"),
+                ];
+                drawn = table_rows(ui, &widths, None, vec![row], None).0.width();
+            });
+            out.drop_without_applying_deltas();
+            assert!((drawn - expected).abs() < 0.5, "{drawn} for {room}");
+        }
+    }
 }

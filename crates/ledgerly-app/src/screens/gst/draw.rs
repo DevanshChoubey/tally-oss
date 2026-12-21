@@ -175,13 +175,23 @@ impl GstScreen {
         if self.registrations.is_empty() {
             return;
         }
+        if crate::screens::gstin_choice::next_pressed(ui) {
+            let at = self
+                .own_gstin
+                .as_ref()
+                .and_then(|own| self.registrations.iter().position(|g| g == own))
+                .map_or(0, |at| at.saturating_add(1));
+            let next = if at < self.registrations.len() { at } else { 0 };
+            events.push(UiEvent::ChooseGstin(next));
+        }
         let label = self.tr.t("gstin_choice.label");
         let shown = self
             .own_gstin
             .as_ref()
             .map_or_else(String::new, crate::screens::gstin_choice::gstin_label);
         ui.horizontal(|ui| {
-            para(ui, &label, TEXT_META, tokens(ui).text_3);
+            ui.label(crate::ui::para_text(&label, TEXT_META, tokens(ui).text_3));
+            crate::ui::keycap::keycap(ui, crate::screens::gstin_choice::NEXT_KEY);
             let combo = egui::ComboBox::from_id_salt("gst-gstin")
                 .selected_text(shown)
                 .width(260.0)
@@ -234,7 +244,7 @@ impl GstScreen {
     /// A feed that is not loaded, or is unsupported, is one card: the heading and the reason.
     fn draw_feed_card<T>(&self, ui: &mut Ui, name: &str, feed: &Feed<T>) {
         crate::ui::card::card(ui, |ui| {
-            title(ui, &format!("{name}, {}", self.period_label));
+            title(ui, &format!("{}, {}", self.tr.lit(name), self.period_label));
             draw_not_ready(ui, feed, &self.tr);
         });
     }
@@ -1482,13 +1492,18 @@ fn paint_3b_sub_sourced(ui: &mut Ui, width: f32, label: &str, source: &str) {
 /// source chip after the label, or under it when the two do not fit on one line.
 fn paint_3b_line(ui: &mut Ui, width: f32, line: &Line3b, tr: &Tr) {
     match line {
-        Line3b::Sub(label) => paint_3b_sub(ui, width, label),
-        Line3b::SubSourced { label, source } => paint_3b_sub_sourced(ui, width, label, source),
+        Line3b::Sub(label) => paint_3b_sub(ui, width, &look::text_in(label, tr)),
+        Line3b::SubSourced { label, source } => paint_3b_sub_sourced(
+            ui,
+            width,
+            &look::text_in(label, tr),
+            &look::text_in(source, tr),
+        ),
         Line3b::Total {
             label,
             taxable,
             tax,
-        } => paint_3b_total(ui, width, label, *taxable, tax),
+        } => paint_3b_total(ui, width, &look::text_in(label, tr), *taxable, tax),
         Line3b::Row {
             label,
             source,

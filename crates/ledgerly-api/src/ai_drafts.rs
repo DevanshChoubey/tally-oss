@@ -343,7 +343,11 @@ impl Api {
             return Err(ApiError::BooksChanged(BooksChange::Figures));
         }
         let voucher = match shown {
-            Outcome::Value(DraftCheck::Ok(voucher)) => voucher,
+            // The check numbers the draft past the books; saving gives it its id.
+            Outcome::Value(DraftCheck::Ok(voucher)) => Voucher {
+                id: VoucherId(0),
+                ..voucher
+            },
             Outcome::Value(DraftCheck::Blocked { field, reason }) => {
                 return Ok(Outcome::Value(Accepted::Blocked { field, reason }));
             }

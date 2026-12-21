@@ -24,6 +24,7 @@ use time::Month;
 
 use crate::screens::wire::unsupported_text;
 use crate::shell::stand::draft_on_newest;
+use crate::shell::submit::{save_opened, save_opened_as};
 
 /// The first list of the role form: what the ledger is for the tax.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +143,13 @@ pub(super) fn year_label(year: i32) -> String {
 }
 
 impl RolePick {
+    fn without_certificates(self) -> Self {
+        Self {
+            certificates: 0,
+            ..self
+        }
+    }
+
     fn none() -> Self {
         Self {
             kind: RoleKind::None,
@@ -402,18 +410,15 @@ fn tcs_role(role: &TcsLedgerRole) -> (&'static str, String, RolePick) {
     }
 }
 
-/// Every ledger by name, with its role for `tax`.
-fn roles(
-    api: &Api,
-    tax: TaxKind,
-    names: &BTreeMap<LedgerId, String>,
-    year: i32,
-) -> Result<Vec<RoleRow>, String> {
-    let mut found: BTreeMap<LedgerId, (&'static str, String, RolePick)> = match tax {
+/// The role of each ledger that has one: its name, its words and what the form shows.
+type FoundRoles = BTreeMap<LedgerId, (&'static str, String, RolePick)>;
+
+/// Every role of `tax`, with the answers for the financial year starting in `year`.
+fn found_roles(api: &Api, tax: TaxKind, year: i32) -> Result<FoundRoles, ApiError> {
+    Ok(match tax {
         TaxKind::Tds => {
-            let transporters = api.tds_transporters().map_err(|e| e.to_string())?;
-            api.tds_ledger_roles()
-                .map_err(|e| e.to_string())?
+            let transporters = api.tds_transporters()?;
+            api.tds_ledger_roles()?
                 .iter()
                 .map(|(id, r)| {
                     let (role, kind, mut pick) = tds_role(r);
@@ -425,12 +430,9 @@ fn roles(
                 .collect()
         }
         TaxKind::Tcs => {
-            let surcharge = api.tcs_surcharge_answers().map_err(|e| e.to_string())?;
-            let establishments = api
-                .tcs_permanent_establishments()
-                .map_err(|e| e.to_string())?;
-            api.tcs_ledger_roles()
-                .map_err(|e| e.to_string())?
+            let surcharge = api.tcs_surcharge_answers()?;
+            let establishments = api.tcs_permanent_establishments()?;
+            api.tcs_ledger_roles()?
                 .iter()
                 .map(|(id, r)| {
                     let (role, kind, mut pick) = tcs_role(r);
@@ -443,7 +445,25 @@ fn roles(
                 })
                 .collect()
         }
-    };
+    })
+}
+
+/// What the role form shows for `ledger` now. The certificates are not the form's to change, so
+/// they are left out.
+fn pick_now(api: &Api, tax: TaxKind, ledger: LedgerId, year: i32) -> Result<RolePick, ApiError> {
+    Ok(found_roles(api, tax, year)?
+        .remove(&ledger)
+        .map_or_else(RolePick::none, |(_, _, pick)| pick.without_certificates()))
+}
+
+/// Every ledger by name, with its role for `tax`.
+fn roles(
+    api: &Api,
+    tax: TaxKind,
+    names: &BTreeMap<LedgerId, String>,
+    year: i32,
+) -> Result<Vec<RoleRow>, String> {
+    let mut found = found_roles(api, tax, year).map_err(|e| e.to_string())?;
     let mut rows: Vec<RoleRow> = names
         .iter()
         .map(|(id, name)| match found.remove(id) {
@@ -617,26 +637,16 @@ fn gather(
     })))
 }
 
-/// The stat payment for `request`, with the next free voucher id.
+/// The stat payment for `request`. Its id is 0, so the engine numbers it when it is posted: only
+/// the engine knows which deleted voucher's id is still taken (round s110).
 fn drafted(api: &Api, tax: TaxKind, request: &PayRequest) -> Result<Voucher, String> {
-    let books = match api.books().map_err(|e| e.to_string())? {
-        Outcome::Value(b) => b,
-        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
-    };
-    // The engine keeps the id a voucher is posted with, so the payment takes the next free one.
-    let next = books
-        .vouchers
-        .keys()
-        .next_back()
-        .map_or(Some(1), |id| id.0.checked_add(1))
-        .ok_or_else(|| "no free voucher id is left".to_owned())?;
     match api
         .stat_payment_draft_with(
             tax,
             (request.from, request.to),
             &request.paid_from(),
             request.date,
-            VoucherId(next),
+            VoucherId(0),
             request.deposit.clone(),
         )
         .map_err(|e| e.to_string())?
@@ -679,7 +689,7 @@ pub(super) fn post_payment(
     let number = posted
         .number
         .as_deref()
-        .map_or_else(|| posted.id.0.to_string(), str::to_owned);
+        .map_or_else(crate::ui::format::no_number, str::to_owned);
     let paid = posted
         .ledger_lines
         .iter()
@@ -715,12 +725,16 @@ pub(super) fn statement(
 pub(super) fn save_details(
     api: &mut Api,
     tax: TaxKind,
+    opened: Option<&DeductorDetails>,
     details: &DeductorDetails,
 ) -> Result<(), String> {
-    match api
-        .set_deductor_details(tax, Some(details))
-        .map_err(|e| e.to_string())?
-    {
+    match save_opened(
+        api,
+        "tds.tab.details",
+        &opened.cloned(),
+        |api| api.deductor_details(tax),
+        |api| api.set_deductor_details(tax, Some(details)),
+    )? {
         Outcome::Value(()) => {
             crate::shell::submit::note_changed();
             Ok(())
@@ -760,11 +774,22 @@ fn tcs_choice(pick: RolePick) -> Option<TcsRoleChoice> {
 pub(super) struct SaveFailure {
     /// The engine's reason, as it gave it.
     pub reason: String,
-    /// The ledger's role is already changed: only the answers after it were refused.
-    pub kept: bool,
+    /// The role as it is stored when it is already changed and only the answers after it were
+    /// refused: the next save from the form is over this one.
+    pub kept: Option<RolePick>,
 }
 
-/// Saves a ledger's role as the role form chose it; the engine keeps its certificates. `age`,
+/// The ledger the role form is on and the financial year of its yearly answers, by its first
+/// calendar year.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RoleOf {
+    pub tax: TaxKind,
+    pub ledger: LedgerId,
+    pub year: i32,
+}
+
+/// Saves a ledger's role as the role form chose it, only while it is still the one the form
+/// `opened`; the engine keeps its certificates. `age`,
 /// for a TDS deductee, is recorded after the role. `year` is the financial year a TCS buyer's
 /// surcharge answer is for.
 ///
@@ -773,37 +798,50 @@ pub(super) struct SaveFailure {
 /// `kept` so the screen can say the role is saved and the answer is not.
 pub(super) fn save_role(
     api: &mut Api,
-    tax: TaxKind,
-    ledger: LedgerId,
+    of: RoleOf,
+    name: &str,
+    opened: RolePick,
     pick: RolePick,
     age: Option<PayeeAge>,
-    year: i32,
 ) -> Result<(), SaveFailure> {
-    let nothing = |reason: String| SaveFailure {
-        reason,
-        kept: false,
-    };
-    let first = match tax {
-        TaxKind::Tds => {
-            let choice = tds_choice(pick).ok_or_else(|| nothing("no such nature".to_owned()))?;
-            api.alter_tds_ledger_role(ledger, choice)
-        }
-        TaxKind::Tcs => {
-            let choice = tcs_choice(pick).ok_or_else(|| nothing("no such nature".to_owned()))?;
-            api.alter_tcs_ledger_role(ledger, choice)
-        }
-    }
-    .map_err(|e| nothing(e.to_string()))?;
+    let RoleOf { tax, ledger, year } = of;
+    let nothing = |reason: String| SaveFailure { reason, kept: None };
+    let no_nature = || nothing("no such nature".to_owned());
+    let tds = tds_choice(pick);
+    let tcs = tcs_choice(pick);
+    let first = save_opened_as(
+        api,
+        name,
+        &opened.without_certificates(),
+        |api| pick_now(api, tax, ledger, year),
+        |api| {
+            Ok(match tax {
+                TaxKind::Tds => match tds {
+                    Some(choice) => Some(api.alter_tds_ledger_role(ledger, choice)?),
+                    None => None,
+                },
+                TaxKind::Tcs => match tcs {
+                    Some(choice) => Some(api.alter_tcs_ledger_role(ledger, choice)?),
+                    None => None,
+                },
+            })
+        },
+    )
+    .map_err(nothing)?
+    .ok_or_else(no_nature)?;
     if let Outcome::Unsupported(u) = first {
         return Err(nothing(unsupported_text(&u)));
     }
     crate::shell::submit::note_changed();
-    let kept = |reason: String| SaveFailure { reason, kept: true };
-    match save_answers(api, tax, ledger, pick, age, year) {
-        Ok(Outcome::Value(())) => Ok(()),
-        Ok(Outcome::Unsupported(u)) => Err(kept(unsupported_text(&u))),
-        Err(e) => Err(kept(e.to_string())),
-    }
+    let reason = match save_answers(api, tax, ledger, pick, age, year) {
+        Ok(Outcome::Value(())) => return Ok(()),
+        Ok(Outcome::Unsupported(u)) => unsupported_text(&u),
+        Err(e) => e.to_string(),
+    };
+    Err(SaveFailure {
+        reason,
+        kept: Some(pick_now(api, tax, ledger, year).unwrap_or(pick)),
+    })
 }
 
 /// The answers the role form keeps beside the role, saved one after another; the first refusal

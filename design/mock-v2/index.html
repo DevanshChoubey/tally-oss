@@ -747,6 +747,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"bank.import-error","kind":"error","hash":"screen=bank&state=import-error","title":"Bank, balance check failed","description":"Opening plus lines does not equal the closing balance in the file; the import is refused."},
  {"id":"bank.offline-ai","kind":"offline-ai","hash":"screen=bank&state=offline-ai","title":"Bank, AI off","description":"Only exact and rule matches; leftover lines wait for manual matching."},
  {"id":"bank.create-voucher","kind":"happy","hash":"screen=bank&state=create-voucher","title":"Bank, voucher from a statement line","description":"Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."},
+ {"id":"bank.in-books","kind":"happy","hash":"screen=bank&state=in-books","title":"Bank, a line that may be in the books already","description":"Alt+C on a line of an overlapping statement that may already have a voucher: the dialog names that voucher and asks. Saving needs \"This is another transaction\" ticked; then it posts a second voucher and matches it to the line. Esc goes back and nothing is saved."},
  {"id":"bank.rule-voucher","kind":"happy","hash":"screen=bank&state=rule-voucher","title":"Bank, voucher from a saved rule","description":"Alt+C on a line a saved rule fits: the voucher from a bank line, with the ledger filled from the rule. Saving with that ledger posts it and matches it to the line; the day book shows it as from a bank rule."},
  {"id":"bank.marked-lines","kind":"happy","hash":"screen=bank&state=marked-lines","title":"Bank, lines marked for vouchers","description":"Space marks a waiting line with no suggestion and marks it again to take the mark off; marked lines say Marked in the Action column. Alt+C then makes a voucher for each marked line at once."},
  {"id":"bank.multi-voucher","kind":"happy","hash":"screen=bank&state=multi-voucher","title":"Bank, vouchers from several lines","description":"Alt+C with lines marked: one voucher for each, a payment for a withdrawal and a receipt for a deposit, each dated its own line. A common ledger fills each line that has none of its own. Ctrl+A saves them all in one change, each matched to its line; Esc goes back and nothing is saved."},
@@ -2457,9 +2458,9 @@ function plainInvoiceSheet(kind){
     <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" value="Asha Stores" autocomplete="off"></div>
     <div class="fld"><label>Sales ledger</label><div class="ro">Sales</div></div>
     <div class="fld"><label for="v-ref">Buyer's order no.</label><input id="v-ref" class="flow" value=""></div></div>`
-   :vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Mehta Wholesale</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">MW/2211</div></div>
+   :vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">MW/2211</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Mehta Wholesale</div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchase</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`);
   const cols=`<th class="n">#</th><th>Item</th><th style="width:90px" class="num">Qty</th>${sale?'<th style="width:60px">Unit</th>':''}<th style="width:120px" class="num">Rate</th><th style="width:140px" class="num">Amount</th>`;
@@ -3021,7 +3022,7 @@ function billNeedsReview(){
     <div class="taxbox"><div class="taxrow" data-f="total"><span class="lab">Printed total ${tag('total')}</span><span class="num">80,240.00</span></div><div class="taxrow"><span class="lab">Printed tax</span><span class="meta">Not read</span></div><div class="taxrow"><span class="lab">Engine total</span><span class="t2">Shown when the engine makes the voucher</span></div></div></div>`;
   const checks=[['bad','9 values read from the bill need review: confirm each against the photo.'],['ok','17 Nov 2026 is after the lock date.']];
   return proposal({kind:'Draft purchase voucher',by:'the bill reader',src:[srcChip('camera','IMG_2041.png, page 1'),srcChip('cpu','OCR on this computer')],conf:1,body,checks,blocked:'Confirm each value read from the bill.',why:'Fix the red items first.',editKey:'Enter',status:'open',after:''}); }
-function manualPurchase(){return `<div class="card vsheet"><div class="vhead"><div class="fld span2"><label>Supplier</label><input placeholder="Type a supplier name or GSTIN"></div><div class="fld"><label>Supplier bill no.</label><input></div><div class="fld"><label>Bill date</label><input></div></div>
+function manualPurchase(){return `<div class="card vsheet"><div class="vhead"><div class="fld"><label>Supplier bill no.</label><input></div><div class="fld"><label>Bill date</label><input></div><div class="fld span2"><label>Supplier</label><input placeholder="Type a supplier name or GSTIN"></div></div>
   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody><tr class="active"><td class="n">1</td><td><input placeholder="Item"></td><td><input class="num"></td><td><input class="num"></td><td></td></tr></tbody></table>
   <div class="vfoot"><div class="meta">Tax and totals appear as you type, computed by the engine.</div><div class="taxbox"><div class="taxrow"><span class="lab">Invoice total</span><span class="t2">No lines yet</span></div></div></div></div>`}
 
@@ -4816,11 +4817,11 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   const kindOf=l=>{const m=BANK_MATCH[l.id];if(acc[l.id])return 'Manual';if(m.kind==='AiSuggested'&&off)return 'Unmatched';return m.kind};
   const matched=STMT.lines.filter(l=>['Exact','Rule','Manual'].includes(kindOf(l))).length;
   const marks=['marked-lines','multi-voucher','multi-refused'].includes(st)?['L05','L06','L11']:[];
-  const selId=st==='create-voucher'?'L05':st==='rule-voucher'?'L07':st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
+  const selId=st==='create-voucher'||st==='in-books'?'L05':st==='rule-voucher'?'L07':st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
   const strip=`<div class="grid g4" style="margin-bottom:12px"><div class="kpi"><div class="lbl">Statement closing ${prov('doc','file')}</div><div class="fig"><small>₹</small>${inr(STMT.close)}</div><div class="foot">${STMT.file}</div></div><div class="kpi"><div class="lbl">Books balance ${prov('books','books')}</div><div class="fig"><small>₹</small>${inr(balances().saptagiri)}</div><div class="foot">21 Nov 2026</div></div><div class="kpi"><div class="lbl">Matched</div><div class="fig">${matched} <small>of ${STMT.lines.length}</small></div><div class="foot">Exact and Rule run first</div></div><div class="kpi"><div class="lbl">${off?'Waiting for you':'Suggestions to review'}</div><div class="fig">${STMT.lines.filter(l=>['AiSuggested','Unmatched'].includes(kindOf(l))).length}</div><div class="foot">${off?'AI is off: match by hand':'Y accepts, N rejects'}</div></div></div>`;
   const tabs=`<div class="tabs"><button aria-selected="${st==='default'||off}" data-go="${hashFor('bank','default',p.accepted?{accepted:p.accepted}:{})}">All lines</button><button aria-selected="${st==='ai-suggestions'}" data-go="${hashFor('bank','ai-suggestions')}">${ic('spark')}AI suggestions</button><button aria-selected="${st==='suggested-ledger'}" data-go="${hashFor('bank','suggested-ledger')}">Needs a new ledger</button></div>`;
   const table=`<div class="card"><table class="t" id="bk"><thead><tr><th>Date</th><th>Narration (as imported)</th><th class="num">Withdrawal</th><th class="num">Deposit</th><th>Match</th><th>Action</th></tr></thead><tbody>
-   ${lines.map(l=>{const m=BANK_MATCH[l.id];const kd=kindOf(l);const kb2=KIND_B[kd];return `<tr data-row="${l.id}" class="${l.id===selId?'sel':''}"><td style="white-space:nowrap">${fmtDate(l.date).slice(0,-5)}</td><td style="font-family:ui-monospace,monospace;font-size:12px">${esc(l.narr)}</td><td class="num">${l.wd?inr(l.wd):''}</td><td class="num">${l.dep?inr(l.dep):''}</td><td>${badge(kb2[0],kb2[1],kb2[2])}${kd==='AiSuggested'?' '+conf(m.conf):''}</td><td class="t2">${marks.includes(l.id)?'Marked':kd==='Unmatched'?'Match by hand':kd==='Manual'?`Matched ${m.v||'(new voucher)'}, by you`:esc(bankAction(m))}</td></tr>`}).join('')}</tbody></table></div>`;
+   ${lines.map(l=>{const m=BANK_MATCH[l.id];const kd=kindOf(l);const kb2=KIND_B[kd];return `<tr data-row="${l.id}" class="${l.id===selId?'sel':''}"><td style="white-space:nowrap">${fmtDate(l.date).slice(0,-5)}</td><td style="font-family:ui-monospace,monospace;font-size:12px">${esc(l.narr)}</td><td class="num">${l.wd?inr(l.wd):''}</td><td class="num">${l.dep?inr(l.dep):''}</td><td>${badge(kb2[0],kb2[1],kb2[2])}${kd==='AiSuggested'?' '+conf(m.conf):''}</td><td class="t2">${marks.includes(l.id)?'Marked':st==='in-books'&&l.id==='L05'?'Maybe in the books: Payment PY/0319 of 16 Nov 2026':kd==='Unmatched'?'Match by hand':kd==='Manual'?`Matched ${m.v||'(new voucher)'}, by you`:esc(bankAction(m))}</td></tr>`}).join('')}</tbody></table></div>`;
   let side='';
   if(off)side=`<div class="note">${ic('off')}<span><b>AI is off for this company.</b> Exact and Rule matching still run: they are deterministic engine code. Leftover lines wait for you. <button class="btn ghost" data-go="${hashFor('ai-settings','off')}">AI and privacy</button></span></div>`;
   else if(st==='suggested-ledger')side=proposal({kind:'New ledger',by:'bank matching',src:[srcChip('bank','2 statement lines'),srcChip('cpu','Local model')],conf:2,acceptLabel:'Create ledger',
@@ -4838,11 +4839,13 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
  settle(){const s=$('#bk tr.sel');if(s)s.scrollIntoView({block:'center'})},
  mount(st,p){const t=$('#bk');if(t)t.addEventListener('click',e=>{const r=e.target.closest('tr[data-row]');if(!r)return;$$('#bk tr.sel').forEach(x=>x.classList.remove('sel'));r.classList.add('sel')});
   if(st==='create-voucher'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L05'))}</div>`}
+  if(st==='in-books'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L05'),null,'Payment PY/0319 of 16 Nov 2026')}</div>`}
   if(st==='rule-voucher'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L07'),BANK_RULES[0])}</div>`}
   if(st==='multi-voucher'||st==='multi-refused'){$('#overlay').innerHTML=`<div class="scrim">${bankMultiDialog(st==='multi-refused')}</div>`}
   if(st==='rules'){$('#overlay').innerHTML=`<div class="scrim">${bankRulesDialog()}</div>`}},
  key(k,e,st,p){
   if(st==='create-voucher'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){go(hashFor('bank','default',{accepted:'L05'}),'bank-match-accept');toast('Payment PY/0319 saved and matched to the 16 Nov line.');return true}return false}
+  if(st==='in-books'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){if(!$('#bk-another').checked){toast('Tick "This is another transaction" to save a second voucher, or go back.');return true}go(hashFor('bank','default',{accepted:'L05'}),'bank-match-accept');toast('Payment PY/0320 saved and matched to the 16 Nov line.');return true}return false}
   if(st==='rule-voucher'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){go(hashFor('bank','default',{accepted:'L07'}),'bank-match-accept');toast('Payment PY/0319 saved from rule 1 and matched to the 18 Nov line.');return true}return false}
   if(st==='multi-voucher'||st==='multi-refused'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'&&st==='multi-voucher'){go(hashFor('bank','default',{accepted:'L05,L06,L11'}),'bank-match-accept');toast('Saved 3 vouchers, Payment PY/0319 to PY/0321, and matched each to its line.');return true}return false}
   if(st==='rules'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){toast('Rule 3 saved. It is tried after rules 1 and 2.');return true}if(k==='Alt+D'){toast('Rule 1 removed. Vouchers it filled keep their ledger.');return true}return false}
@@ -4861,23 +4864,25 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   if(k==='Alt+R'){go(hashFor('bank','rules'));return true}
   return false},
  cmd(c){if(c==='import')toast('Ctrl+O imports CSV, XLSX or MT940. A bank profile maps the columns once.')},
- back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error','create-voucher','rule-voucher','rules','marked-lines','multi-voucher','multi-refused'].includes(st)?hashFor('bank'):hashFor('home')},
- keys(st){return st==='rules'?[['','Bank rules'],['Tab','Next field'],['Ctrl+A','Add rule'],['Alt+D','Remove rule'],['Esc','Back']]:st==='create-voucher'||st==='rule-voucher'||st==='multi-voucher'||st==='multi-refused'?[['',st.startsWith('multi')?'Vouchers from bank lines':'Voucher from bank line'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['Space','Mark line'],['Alt+C','Create voucher'],['Alt+R','Rules'],['Esc','Back']]}
+ back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error','create-voucher','in-books','rule-voucher','rules','marked-lines','multi-voucher','multi-refused'].includes(st)?hashFor('bank'):hashFor('home')},
+ keys(st){return st==='rules'?[['','Bank rules'],['Tab','Next field'],['Ctrl+A','Add rule'],['Alt+D','Remove rule'],['Esc','Back']]:st==='create-voucher'||st==='in-books'||st==='rule-voucher'||st==='multi-voucher'||st==='multi-refused'?[['',st.startsWith('multi')?'Vouchers from bank lines':'Voucher from bank line'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['Space','Mark line'],['Alt+C','Create voucher'],['Alt+R','Rules'],['Esc','Back']]}
 };
 
 /* S32: a voucher from a statement line the books do not have. The product's reconciliation screen has
    "C: Create Voucher" for an amount not reflected in the books, and after saving the line leaves that
    section (help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, read
    2026-12-06). Our key is Alt+C, the create key of every list in this app, since C changes account
-   here. What is filled in is our own design: the page names no fields. */
-function bankVoucherDialog(l,rule){
+   here. What is filled in is our own design: the page names no fields.
+   S110: `inBooks` is the voucher another statement's same line may already stand for (bank.in-books). */
+function bankVoucherDialog(l,rule,inBooks){
   const out=l.wd>0, amt=out?l.wd:l.dep, type=out?'Payment':'Receipt';
   return `<div class="dialog" style="width:560px" role="dialog" aria-label="Voucher from bank line"><div class="card pad"><h2>${ic('plus')} Voucher from bank line</h2>
-   <p class="t2" style="margin:4px 0 12px">The books have nothing for this line. Saving posts the voucher and matches it to the line, with the line's date as the bank date.</p>
+   <p class="t2" style="margin:4px 0 12px">${inBooks?"Make a voucher only if the bank charged or paid this amount a second time. Saving posts the voucher and matches it to the line, with the line's date as the bank date.":"The books have nothing for this line. Saving posts the voucher and matches it to the line, with the line's date as the bank date."}</p>
    <table class="t" style="margin-bottom:12px"><tbody>
     <tr><td class="t2">Statement line</td><td>${fmtDate(l.date)} · <span style="font-family:ui-monospace,monospace;font-size:12px">${esc(l.narr)}</span></td></tr>
     <tr><td class="t2">${out?'Withdrawal':'Deposit'}</td><td class="num">${inr(amt)}</td></tr>
     <tr><td class="t2">Voucher</td><td>${type}, dated ${fmtDate(l.date)}, ${out?'from':'into'} ${esc(LED[STMT.acct].name)}</td></tr></tbody></table>
+   ${inBooks?`<div class="note warn" style="margin-bottom:6px">${ic('alert')}<span>This line may be in the books already, as ${inBooks}. The statements do not tell the two apart. Compare them before you make a voucher.</span></div><label style="display:block;margin-bottom:12px"><input type="checkbox" id="bk-another"> This is another transaction</label>`:''}
    <div style="display:flex;flex-direction:column;gap:10px">
     <div class="fld"><label>${out?'Paid to':'Received from'} (ledger)</label><input value="${rule?esc(LED[rule.led].name):'Staff welfare'}" aria-label="Ledger" style="width:100%"><div class="meta">${rule?`Filled from rule ${rule.n}: "${esc(rule.pat)}" on a ${rule.dir==='Deposits'?'deposit':'withdrawal'}. Saved with this ledger, the day book shows the voucher as from a bank rule; with another ledger it is an ordinary voucher from the line.`:'Not a cash or bank ledger: a transfer between accounts is a contra voucher.'}</div></div>
     <div class="fld"><label>Narration</label><input value="${esc(l.narr)}" aria-label="Narration" style="width:100%"></div></div>
@@ -5228,7 +5233,7 @@ function updatesPane(st){
    Alters the open company, as the product's Company menu does (Alt+K). The financial year never changes; the date
    the books begin, the state and a feature in use change only while the books allow it, and the engine says why not. */
 SCREENS.company={title:'Company details',default:'details',
- render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn" data-go="${hashFor('gst-registrations')}">${ic('file')}GSTINs of the company</button><button class="btn" data-go="${hashFor('invoice-printing')}">${ic('file')}Invoice printing</button><button class="btn" data-go="${hashFor('lan')}">${ic('link')}Several computers</button><button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+ render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn" data-go="${hashFor('gst-registrations')}">${ic('file')}GSTINs of the company ${kb('Alt+N')}</button><button class="btn" data-go="${hashFor('invoice-printing')}">${ic('file')}Invoice printing ${kb('Alt+I')}</button><button class="btn" data-go="${hashFor('lan')}">${ic('link')}Several computers ${kb('Alt+S')}</button><button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
   if(st==='loading')return head+`<div class="card pad">${skelGroup('Loading the company details',`<div class="skel-form">${[1,2,3,4,5,6].map(()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`)}</div>`;
   const bad=st==='refused';const off=bad;
   const note=bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>Inventory cannot be switched off: the books hold stock items.</span></div>`:'';
@@ -5283,7 +5288,7 @@ SCREENS['gst-registrations']={title:'GSTINs of the company',default:'one',
    +(left?`<div class="card pad" style="margin-top:14px"><h2>Vouchers that record no GSTIN</h2>${hint('Vouchers that carry GST and record no GSTIN, of any date: 214. No return can be made until each one does. Type the dates of those that belong to one GSTIN, count them, then record it.')}
    <div class="vhead" style="padding:8px 0;border:0"><div class="fld"><label>From</label><input value="${counted?'1 Apr 2026':''}" placeholder="1 Apr 2026"></div><div class="fld"><label>To</label><input value="${counted?'31 Oct 2026':''}" placeholder="31 Mar 2027"></div><div class="fld span2"><label>GSTIN</label><input value="${counted?first:''}" placeholder="Choose a GSTIN"></div></div>
    ${counted?`<div class="note" role="status" style="margin-bottom:8px">${ic('info')}<span>Vouchers of these dates that record no GSTIN: 214. Recording changes each of them and is kept in the audit trail; one recorded wrongly is then altered on its own.</span></div>`:''}
-   <div class="actions"><button class="btn" data-go="${hashFor('gst-registrations','counted')}">Count</button><button class="btn primary" ${counted?'':'disabled'} data-go="${hashFor('gst-registrations','recorded')}">Record the GSTIN</button></div></div>`:'')},
+   <div class="actions"><button class="btn" data-go="${hashFor('gst-registrations','counted')}">Count ${kb('Alt+N')}</button><button class="btn primary" ${counted?'':'disabled'} data-go="${hashFor('gst-registrations','recorded')}">Record the GSTIN ${kb('Alt+R')}</button></div></div>`:'')},
  key(){return false},
  back(){return hashFor('company')},
  keys(){return [['','GSTINs of the company'],['Tab','Next field'],['Ctrl+A','Add GSTIN'],['Esc','Back']]}
@@ -5365,7 +5370,7 @@ SCREENS.setup={title:'Company setup',default:'welcome',
   if(st==='ai')pane=`<h1>AI and privacy</h1><p class="t2" style="margin:6px 0 18px">AI only drafts. You accept every draft, and the engine computes every amount. Pick per company; change any time.</p><div class="grid g3">
    ${AI_IN_RELEASE?`${optCard(false,'off','Off','No AI anywhere. Exact and rule matching still work.')}${optCard(true,'cpu','On this computer','A small local model. Nothing leaves this computer. Slower on old machines.')}${optCard(false,'cloud','Cloud, with your own key','Better reading of poor photos. You confirm each document before it is sent; bank numbers, PAN and phone numbers are removed first.')}`:`${optCard(true,'off','Off','No AI anywhere. Exact and rule matching still work.')}<button class="opt-card" role="radio" aria-checked="false" aria-disabled="true" disabled>${ic('cpu')}<div><b>On this computer<span class="tag">Not in this release</span></b><p>A small local model. Nothing leaves this computer. Slower on old machines.</p></div></button><button class="opt-card" role="radio" aria-checked="false" aria-disabled="true" disabled>${ic('cloud')}<div><b>Cloud, with your own key<span class="tag">Not in this release</span></b><p>Better reading of poor photos. You confirm each document before it is sent; bank numbers, PAN and phone numbers are removed first.</p></div></button>`}</div>
    <p class="meta" style="margin-top:12px">${AI_IN_RELEASE?'You can see every AI event later in AI and privacy: what was read, by which model, and what you decided.':'AI arrives in a later version. This company stays Off.'}</p>${nav('backup')}`;
-  if(st==='backup')pane=`<h1>Backups</h1><p class="t2" style="margin:6px 0 18px">Ledgerly saves as you type. A backup is a separate, checked copy, taken when you open the company and one is due.</p><div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Backup folder</label><input value="" placeholder="Backups, beside the company file"></div><div class="fld"><label>Restorable versions</label><input value="7"></div><div class="fld"><label>When</label><input value="Daily"></div></div>
+  if(st==='backup')pane=`<h1>Backups</h1><p class="t2" style="margin:6px 0 18px">Each entry is saved on this computer when you accept it (Ctrl+A). A backup is a separate, checked copy, taken when you open the company and one is due.</p><div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Backup folder</label><input value="" placeholder="Backups, beside the company file"></div><div class="fld"><label>Restorable versions</label><input value="7"></div><div class="fld"><label>When</label><input value="Daily"></div></div>
    <div class="note" style="margin-top:14px">${ic('info')}<span>Companies that keep books electronically must keep a daily backup on a server located in India. This firm is a partnership, but the habit is good. Ledgerly makes the file; where you copy it is your choice.</span></div>${nav('done','Finish')}`;
   if(st==='done')pane=`<h1>${ic('check')} Godavari Drip & Pump Works is ready</h1><p class="t2" style="margin:6px 0 18px">Three good first steps. Each has a key.</p><div class="launch" style="grid-template-columns:repeat(3,1fr)">
    <button data-go="${hashFor('masters','ledgers')}">${ic('users')}<b>Enter opening balances</b><span>Masters ${kb('M')}</span></button><button data-go="${hashFor('sales-invoice')}">${ic('sale')}<b>Make your first invoice</b><span>${kb('F8')}</span></button><button data-go="${hashFor('bank','empty')}">${ic('bank')}<b>Import a bank statement</b><span>${kb('B')}</span></button></div>
@@ -5489,9 +5494,9 @@ function rcmPurchase(dated,f12){
     :'time of supply under reverse charge (set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date)';
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn primary" data-cmd="save" ${dated||!marked?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0457</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0457</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
     <div class="fld"><label>Applicable for Reverse Charge ${kb('F12')}</label><div class="ro">${rc} <span class="t2">${from}</span></div></div>
@@ -5518,9 +5523,9 @@ function rcmItemPurchase(){
   const it=ITEM.hdpe32, nc='—';
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
@@ -5546,9 +5551,9 @@ function noTaxPurchase(){
   const taxable=R(10000);
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0460</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0460</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
@@ -5574,9 +5579,9 @@ function inputCreditPurchase(reason){
   const words={blocked:'Input credit: not allowed on this line (blocked credit)',time:'Input credit: not allowed on this line (time limit passed)',place:'Input credit: not allowed on this line (supply received in another State)'};
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Patil Services</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">PS/0231</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">PS/0231</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Patil Services</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
@@ -5600,9 +5605,9 @@ function inputCreditItemPurchase(){
   const it=ITEM.hdpe32, iv=ITEM.bv50;
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
@@ -5639,9 +5644,9 @@ SCREENS.purchase = {title:'Purchase',default:'default',
      <td class="num">${qty?qty:`<span style="color:var(--bad)">blank</span>`}</td><td class="num">${inr(rate)}</td><td class="num">${it?it.gst+'%':''}</td><td class="num">${amt?inr(amt):''}</td></tr>`}).join('');
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `${AI_IN_RELEASE?`<button class="btn" data-cmd="more">Bill photo ${kb('Ctrl+Alt+O')}</button>`:''}<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">NST/1150</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">NST/1150</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
@@ -7891,7 +7896,7 @@ SCREENS.currencies={title:'Currencies',default:'default',
      master", broken up "into multiple bills"). The opening balance becomes the bills' total. */
   else if(st==='bills')right=`<div class="card pad"><h2>Opening bills of a ledger</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Ledger','','A bill-wise party ledger, by name')}
-     <div class="fld"><label>Bills</label><textarea aria-label="Bills" rows="4"></textarea><span class="hint">One bill a line: name, date, amount, Dr or Cr; for example EXP/101, 10-02-2026, $1000 @ 74.16, Dr. Each bill may have its own rate; the opening balance becomes the bills' total.</span></div></div>${actions()}</div>`;
+     <div class="fld"><label>Bills</label><textarea aria-label="Bills" rows="4"></textarea><span class="hint">One bill a line: name, date, amount, Dr or Cr; for example EXP/101, 10-02-2026, $1000 @ 74.16, Dr. After it you may add the due date or credit days, for example 30 days; leave it out to keep the one already saved, or type - for none. Each bill may have its own rate; the opening balance becomes the bills' total.</span></div></div>${actions()}</div>`;
   else if(st==='new')right=`<div class="card pad"><h2>New currency</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Symbol','','Used in amounts, for example $')}${fld('Formal name','','The name the world knows it by; no two alike')}${fld('ISO currency code','','Three letters, for example USD')}
      ${fld('Number of decimal places','','From the currency\'s fractional unit')}

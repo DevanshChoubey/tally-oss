@@ -76,6 +76,23 @@ pub(crate) fn is_money_ledger(masters: &Masters, ledger: &Ledger) -> bool {
         )
 }
 
+/// What to do about a purchase whose party is `ledger`, which says nothing of a registration: a
+/// cash or bank ledger is no supplier and has none to set.
+pub(crate) fn supplier_unknown(masters: &Masters, ledger: &Ledger) -> String {
+    if is_money_ledger(masters, ledger) {
+        format!(
+            "its party is `{}`, which is no supplier; make the supplier's own ledger the party, \
+             with its registration, and enter what was paid as a payment to it",
+            ledger.name
+        )
+    } else {
+        format!(
+            "the registration and State of the supplier are not on the party ledger `{}`; add them",
+            ledger.name
+        )
+    }
+}
+
 /// What the lines of a voucher post to, by group.
 #[derive(Default)]
 struct Posts<'a> {

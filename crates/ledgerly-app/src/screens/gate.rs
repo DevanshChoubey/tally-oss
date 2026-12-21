@@ -18,6 +18,7 @@ use egui::{Key, Modifiers, RichText};
 use ledgerly_api::{Api, ApiError, Password, StoreError, VaultSecret};
 
 use crate::i18n::Tr;
+use crate::open_company::{take_pending, upgrade_noted};
 use crate::screen::SignedIn;
 use crate::shell::{GatewayScreen, KeyHint, hand_over};
 use crate::theme::{TEXT_BODY, TEXT_H1, TEXT_META};
@@ -435,7 +436,9 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str, secret: 
 /// Opens the vault at `path`; with `new_password`, sets it when no sign-in is needed first.
 fn unlock(path: &Path, secret: VaultSecret<'_>, new_password: Option<&str>) -> Answer {
     match ledgerly_api::open_vault(path, secret) {
-        Ok(api) => {
+        Ok(mut api) => {
+            // A note of a company opened before this one is not about this one.
+            let _other = take_pending();
             if let Some(new) = new_password
                 && !api.security_enabled()
                 && let Err(e) = api.change_vault_password(new)
@@ -444,6 +447,9 @@ fn unlock(path: &Path, secret: VaultSecret<'_>, new_password: Option<&str>) -> A
                     crate::i18n::tf("s23.gate.password_not_set", &[("error", &e.to_string())]),
                     None,
                 );
+            }
+            if !api.security_enabled() {
+                upgrade_noted(&mut api);
             }
             Answer::Unlocked(Box::new(api))
         }
@@ -464,6 +470,7 @@ fn sign_in(mut api: Box<Api>, name: &str, password: &str, new_password: Option<&
                     Some(api),
                 );
             }
+            upgrade_noted(&mut api);
             let signed = SignedIn {
                 name: user.name,
                 level: user.level,

@@ -43,6 +43,7 @@ use crate::screens::home::draw::{split, title};
 use crate::screens::report_view::VoucherViewScreen;
 use crate::screens::report_view::parse_period_date;
 use crate::screens::wire::{Done, Latest, unsupported_text};
+use crate::shell::submit::save_opened;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button, button_icon};
 use crate::ui::card::{card, card_flush};
@@ -148,6 +149,8 @@ pub struct EInvoiceScreen {
     started: bool,
     selected: usize,
     form: Option<SettingsForm>,
+    /// The date and the UPI address the form opened with.
+    opened: (Option<Date>, Option<String>),
     focus_first: bool,
     form_error: Option<String>,
     save_job: Latest<Saved>,
@@ -176,6 +179,7 @@ impl EInvoiceScreen {
             started: false,
             selected: 0,
             form: None,
+            opened: (None, None),
             focus_first: false,
             form_error: None,
             save_job: Latest::default(),
@@ -478,6 +482,7 @@ impl EInvoiceScreen {
             } => (*applicable_from, upi.clone()),
             EInvoiceState::Loading | EInvoiceState::Failed(_) => (None, None),
         };
+        self.opened = (from, upi.clone());
         self.form = Some(SettingsForm {
             applicable_from: from.map_or_else(String::new, dmy),
             upi: upi.unwrap_or_default(),
@@ -501,7 +506,26 @@ impl EInvoiceScreen {
         };
         let upi = form.upi.trim().to_owned();
         self.form_error = None;
+        let opened = self.opened.clone();
         self.save_job.start(worker, move |api: &mut Api| {
+            let new = (date, (!upi.is_empty()).then(|| upi.clone()));
+            // One of the two may be stored already: a save whose UPI address was refused keeps the
+            // form open, to be saved again.
+            let now = |api: &Api| {
+                let now = (api.einvoice_applicable_from()?, api.upi_address()?);
+                Ok((
+                    if now.0 == new.0 { opened.0 } else { now.0 },
+                    if now.1 == new.1 {
+                        opened.1.clone()
+                    } else {
+                        now.1
+                    },
+                ))
+            };
+            if let Err(why) = save_opened(api, "einvoice.settings.title", &opened, now, |_| Ok(()))
+            {
+                return (Err(why), Ok(Outcome::Value(())));
+            }
             let from = api
                 .set_einvoice_applicable_from(date)
                 .map_err(|e| e.to_string());

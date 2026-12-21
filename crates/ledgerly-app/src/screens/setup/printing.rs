@@ -13,6 +13,7 @@ use super::{FIELD_GAP_X, FIELD_GAP_Y, company_form, field, field_column, input, 
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest};
 use crate::shell::KeyHint;
+use crate::shell::submit::save_opened;
 use crate::theme::{TEXT_INPUT, TEXT_META};
 use crate::ui::button::{ButtonKind, button, button_icon};
 use crate::ui::card::card;
@@ -51,6 +52,10 @@ pub struct InvoicePrintingScreen {
     stored: Option<Stored>,
     /// The settings as the fields hold them.
     draft: InvoiceSettings,
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
+    /// The settings the fields were filled from.
+    opened: InvoiceSettings,
     call: Latest<Answer>,
     asked: bool,
     notice: Option<(NoteKind, String)>,
@@ -115,10 +120,16 @@ impl InvoicePrintingScreen {
         let (Some(worker), false) = (&ctx.api, self.call.is_pending()) else {
             return;
         };
-        let new = self.draft.clone();
+        let (opened, new) = (self.opened.clone(), self.draft.clone());
         self.call.start(worker, move |api| {
-            let done = api.set_invoice_settings(&new);
-            Answer::Saved(after(api, done))
+            let done = save_opened(
+                api,
+                "invoice_print.title",
+                &opened,
+                Api::invoice_settings,
+                |api| api.set_invoice_settings(&new),
+            );
+            Answer::Saved(done.and_then(|done| after(api, Ok(done))))
         });
     }
 
@@ -166,11 +177,14 @@ impl InvoicePrintingScreen {
             None => {}
             Some(Done::Ready(Answer::Read(Ok(s)))) => {
                 self.draft = s.settings.clone();
+                self.opened = s.settings.clone();
                 self.stored = Some(s);
             }
             Some(Done::Ready(Answer::Saved(Ok(s)))) => {
                 self.draft = s.settings.clone();
+                self.opened = s.settings.clone();
                 self.stored = Some(s);
+                self.typed.saved();
                 self.notice = ok("invoice_print.saved");
             }
             Some(Done::Ready(Answer::Logo(Ok(s)))) => {
@@ -332,6 +346,8 @@ impl Screen for InvoicePrintingScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx);
+        // Not `changed()`: it is false in the frame of the first edit, which would go uncounted.
+        self.typed.guard(ui, self.stored.is_some());
         let title = crate::i18n::t("invoice_print.title");
         let press = ui.input_mut(|i| {
             i.consume_key(Modifiers::COMMAND, Key::A) || i.consume_key(Modifiers::COMMAND, Key::S)

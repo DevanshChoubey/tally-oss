@@ -423,3 +423,36 @@ fn the_preview_lists_every_row_with_the_row_that_decides_it() {
         [8]
     );
 }
+
+// derived (round s110): the user said that the payment of 12 May does not repeat the one of 10 May,
+// then deleted it. A payment of 14 May from a sheet is a new one nobody has answered for: it does
+// not take the deleted one's id, so rule D-02 (same ledger, amount and words within 30 days) asks.
+#[test]
+fn a_payment_from_a_sheet_does_not_take_the_answer_of_a_deleted_one() {
+    let (dir, _path, mut api) = setup();
+    add_parties(&mut api);
+    let today = date!(2026 - 05 - 20);
+    let row = |day: &str| format!("{day},Payment,,,Sales,600,Dr,shop rent,,\n,,,,Cash,600,Cr,,,\n");
+    let sheet = |rows: &str| {
+        format!("Date,Type,No,Party,Ledger,Amount,Dr/Cr,Narration,Ref type,Ref\n{rows}")
+    };
+    let flagged = |api: &Api| match api.home_nudges(today).unwrap().duplicates {
+        Outcome::Value(pairs) => pairs,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let both = sheet(&format!("{}{}", row("2026-05-10"), row("2026-05-12")));
+    let file = write(dir.path(), "two.csv", &both);
+    let s = ok(api.import_sheet(&vouchers_template(by_header()), &file));
+    assert_eq!(s.created, 2, "{:?}", s.exceptions);
+    let pair = flagged(&api).remove(0);
+    ok(api.mark_not_duplicate(pair.first.id, pair.second.id, today));
+    assert_eq!(flagged(&api), Vec::new());
+    ok(api.execute(Command::DeleteVoucher(pair.second.id)));
+
+    let file = write(dir.path(), "third.csv", &sheet(&row("2026-05-14")));
+    let s = ok(api.import_sheet(&vouchers_template(by_header()), &file));
+    assert_eq!(s.created, 1, "{:?}", s.exceptions);
+    let asked = flagged(&api);
+    assert_eq!(asked.len(), 1);
+    assert_ne!(asked[0].second.id, pair.second.id);
+}

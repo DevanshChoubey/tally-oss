@@ -252,6 +252,8 @@ impl LanScreen {
         narrow(ui, 720.0, |ui| {
             title(ui, &t("lan.off.title"));
             meta(ui, &t("lan.off.text"));
+            ui.add_space(12.0);
+            said(ui, NoteKind::Info, Icon::Info, &t("lan.off.copy"));
             if self.secured == Some(false) {
                 ui.add_space(12.0);
                 said(ui, NoteKind::Warn, Icon::Users, &t("lan.off.unsecured"));

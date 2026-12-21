@@ -150,6 +150,8 @@ pub struct Read {
     pub kept: Vec<KeptRow>,
     /// The company's first financial year, for dates typed without a year.
     pub fy: FinancialYear,
+    /// The ledgers with opening bills, by name, each with its bills as the form's lines.
+    pub opening_bills: Vec<(String, String)>,
 }
 
 /// Where the screen stands.
@@ -307,6 +309,8 @@ enum Changed {
 /// The currencies screen.
 #[derive(Debug)]
 pub struct CurrenciesScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     state: CurrenciesState,
     load: Latest<Result<Read, String>>,
     started: bool,
@@ -329,6 +333,7 @@ impl CurrenciesScreen {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             state: CurrenciesState::Loading,
             load: Latest::default(),
             started: false,
@@ -755,6 +760,7 @@ impl CurrenciesScreen {
 
     /// Reads this frame's keys; the screen never leaves on a key of its own.
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
+        self.typed.guard(ui, self.form.is_some());
         if self.form.is_some() {
             let altering = matches!(self.form, Some(Form::Alter(_)));
             let (save, close, delete) = ui.input_mut(|i| {
@@ -972,6 +978,7 @@ fn read_all(api: &mut Api) -> Result<Read, String> {
         currencies,
         kept,
         fy,
+        opening_bills: bills::held_lines(&books),
     })
 }
 
@@ -1652,6 +1659,11 @@ impl Screen for CurrenciesScreen {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.handle_keys(ui, worker);
+        if let (CurrenciesState::Ready(read), Some(Form::Bills(form))) =
+            (&self.state, &mut self.form)
+        {
+            form.fill(&read.opening_bills);
+        }
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
