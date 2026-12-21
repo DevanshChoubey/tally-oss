@@ -19,6 +19,7 @@ mod bank;
 mod bank_ai;
 mod bank_rules;
 mod bank_voucher;
+mod books_changed;
 mod brs_statement;
 mod budgets;
 mod certificate;
@@ -121,6 +122,8 @@ pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
+pub use books_changed::BooksChange;
+// Where the books stand, for a screen that keeps what it worked out on them (round s110).
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
 pub use delete_voucher::DeletionPreview;
@@ -205,6 +208,7 @@ pub use ledgerly_stock::orders::PrecloseRequest;
 pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
+pub use ledgerly_store::shared::Head as BooksHead;
 pub use password::Password;
 pub use rcm_issued::{
     RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus, RcmWithdrawn,

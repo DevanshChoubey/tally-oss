@@ -42,6 +42,10 @@ pub enum ApiError {
         /// The number the voucher gets now.
         given: String,
     },
+    /// Somebody else changed what this voucher's figures rest on after they were worked out. Nothing
+    /// was saved, and the books held are the newest.
+    #[error("{0}")]
+    BooksChanged(crate::books_changed::BooksChange),
     /// A company kept by another computer: that computer refused or did not answer, or it is the
     /// one to do this on. The text says which.
     #[error("{0}")]
