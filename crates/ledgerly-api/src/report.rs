@@ -371,7 +371,11 @@ fn value_one(
 /// note, so it is given as it is.
 fn refusal_words(e: &StockError) -> String {
     match e {
-        StockError::Invalid { field, reason } if field == "stock return" => reason.clone(),
+        StockError::Invalid { field, reason }
+            if field == ledgerly_stock::returns::REFUSED_FIELD =>
+        {
+            reason.clone()
+        }
         StockError::Invalid { .. }
         | StockError::Money(_)
         | StockError::Unit { .. }

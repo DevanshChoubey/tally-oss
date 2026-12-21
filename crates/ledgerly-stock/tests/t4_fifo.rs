@@ -57,6 +57,7 @@ fn buy(v: u64, d: Date, qty: i64, value_paise: i64) -> StockMove {
         qty_out: Qty::ZERO,
         value: Paise::new(value_paise),
         status: ledgerly_model::VoucherStatus::Regular,
+        customer_return: false,
     }
 }
 
@@ -71,6 +72,7 @@ fn sell(v: u64, d: Date, qty: i64, value_paise: i64) -> StockMove {
         qty_out: q(qty),
         value: Paise::new(value_paise),
         status: ledgerly_model::VoucherStatus::Regular,
+        customer_return: false,
     }
 }
 

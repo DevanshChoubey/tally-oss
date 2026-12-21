@@ -28,8 +28,11 @@
 //! (`docs/research/03-inventory.md`, valuation worked examples, item 8: 40 x 15 = 600). The latest
 //! receipt is the one with the greatest `(date, voucher)`.
 //!
-//! A [`StockMove`] carries no voucher kind, so every receipt counts as a purchase, including a
-//! sales return. Stock journal transfers are left out before valuation, and a stock journal that
+//! Goods a customer returns ([`StockMove::customer_return`]) are no purchase: they add to the closing
+//! quantity and never set the rate, which stays that of the latest true purchase ("the rate at
+//! which you made the last purchase",
+//! <https://help.tallysolutions.com/costing-methods/>, read 2026-12-21; [`crate::avg`] has the
+//! sources on returns). Stock journal transfers are left out before valuation, and a stock journal that
 //! produces an item valued this way is refused (round s25, [`crate::journal`]). Opening stock never supplies a rate: an item with
 //! stock left but no receipt on or before the date is refused with [`StockError::Invalid`], and a
 //! zero closing quantity is worth nothing without needing a rate.
@@ -42,6 +45,16 @@
 //! when the closing quantity is zero, and never the last purchase rate. Two standard costs
 //! with the same `from` and different rates are ambiguous and refused with
 //! [`StockError::Invalid`]; a negative standard rate is refused too.
+//!
+//! # Returned goods with no cost
+//!
+//! Goods a customer returns when the books hold no cost for them (sold before the books began, with
+//! no purchase and no opening stock) are valued at the item's standard cost under every method, or
+//! refused when it has none ([`returned_goods_rate`]). The Stock Summary FAQ
+//! (<https://help.tallysolutions.com/stock-summary-faq-tally/>, read 2026-12-21) says of a credit
+//! note in a company whose items have no opening balance that "this value will not affect the
+//! closing balance", and gives the standard cost as the remedy: "the value are reflected" once it
+//! is entered. This app refuses in place of showing the goods at nothing.
 //!
 //! # Dispatch
 //!
@@ -140,7 +153,12 @@ pub fn last_purchase_cost(
     }
     let last = moves
         .iter()
-        .filter(|m| m.item == item.id && m.date <= as_of && m.qty_in.0 > Decimal::ZERO)
+        .filter(|m| {
+            m.item == item.id
+                && m.date <= as_of
+                && m.qty_in.0 > Decimal::ZERO
+                && !m.customer_return
+        })
         .max_by_key(|m| (m.date, m.voucher))
         .ok_or_else(|| {
             invalid(
@@ -200,6 +218,25 @@ fn standard_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
         item: item.id,
         date: as_of,
     })
+}
+
+/// The rate for goods a customer returned that the books hold no cost for (module docs): the
+/// standard cost in force on `as_of`.
+///
+/// # Errors
+/// [`StockError::Invalid`] naming the item and what to enter when it has no standard cost;
+/// whatever else [`standard_cost`] refuses about the rate.
+pub(crate) fn returned_goods_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
+    match standard_rate(item, as_of) {
+        Err(StockError::NoStandardCost { .. }) => Err(invalid(
+            crate::returns::REFUSED_FIELD,
+            format!(
+                "goods of '{}' came back from a customer and the books hold no cost for them on {as_of}, so their value is not shown; enter the opening stock or the purchase they came from, or a standard cost on the item",
+                item.name
+            ),
+        )),
+        other => other,
+    }
 }
 
 /// Closing stock of `item` at `period.to()` at its dated standard cost (module docs). There is no

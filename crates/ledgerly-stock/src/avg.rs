@@ -16,6 +16,33 @@
 //! other items and moves dated after `period.to()` are ignored. This is **not** a claim about
 //! TallyPrime's output until observed.
 //!
+//! # Goods returned by customers
+//!
+//! A return ([`StockMove::customer_return`]: a credit note with items, a rejection in) comes back at
+//! cost, whatever the note's amount: it is a **negative outward**. The pool keeps its value and
+//! quantity, what was issued shrinks, and the closing quantity is worth the pool rate. Sources,
+//! read 2026-12-21:
+//!
+//! - the costing methods page (<https://help.tallysolutions.com/costing-methods/>): the rate is "the
+//!   average cost of purchasing", and what is left is "the average cost with the quantity of the
+//!   remaining stock"; a customer's return is no purchase;
+//! - the average cost page (te9rel63 "Average Cost Valuation",
+//!   <https://help.tallysolutions.com/docs/te9rel63/Reports/Display_Inventory_Reports/costing_method_avg_cost.htm>):
+//!   goods sent back to a supplier are a negative inward, so goods a customer sends back are
+//!   taken as its mirror, a negative outward;
+//! - the sales return page (<https://help.tallysolutions.com/tally-prime/sales-process/sales-return-tally/>):
+//!   "A sales return increases the stock by the returned quantity";
+//! - the Stock Summary FAQ (<https://help.tallysolutions.com/stock-summary-faq-tally/>): where an
+//!   item has no opening balance, a credit note's value "will not affect the closing balance", so
+//!   the note's amount is not a cost.
+//!
+//! No page states the value of a customer return in words, and it is NOT VERIFIED against a
+//! release. A return of more than the pool ever issued is worth the pool rate too, as any
+//! remaining stock is. With no quantity in the pool there is no rate: the item's standard cost is
+//! used, or the item is refused ([`crate::other_methods`]).
+//!
+//! # Refused
+//!
 //! Refused with [`StockError::Invalid`] (no provenance for a number, so no number): moves dated
 //! before `period.from()`, a negative closing quantity, a move that is both in and out, negative
 //! quantities or values, and an item's moves not sorted by `(date, voucher)`.
@@ -37,6 +64,7 @@
 use ledgerly_core::{Date, Decimal, Paise, Period, Qty, Rate, RoundingRule, round_rupees_to_paise};
 use ledgerly_model::{StockItem, StockMove};
 
+use crate::other_methods::returned_goods_rate;
 use crate::{ProvisionalReason, StockError, StockValuation, ValuationStatus};
 
 /// The pool and running totals for one item over one period.
@@ -198,8 +226,12 @@ fn apply(pool: &mut Pool, running: &mut Decimal, m: &StockMove) -> Result<(), St
         if m.value.is_negative() {
             return Err(invalid("moves", "negative inward value"));
         }
-        pool.in_qty = checked(pool.in_qty.checked_add(q_in), "inward quantity")?;
-        pool.in_value = pool.in_value.checked_add(m.value)?;
+        if m.customer_return {
+            pool.out_qty = checked(pool.out_qty.checked_sub(q_in), "outward quantity")?;
+        } else {
+            pool.in_qty = checked(pool.in_qty.checked_add(q_in), "inward quantity")?;
+            pool.in_value = pool.in_value.checked_add(m.value)?;
+        }
         *running = checked(running.checked_add(q_in), "running quantity")?;
     }
     if !q_out.is_zero() {
@@ -247,8 +279,16 @@ pub fn average_cost_adjusted(
         ));
     }
     let pool_qty = pool.pool_qty()?;
-    let (value, rate) = if pool_qty.is_zero() {
+    let (value, rate) = if pool_qty.is_zero() && closing_qty.is_zero() {
         (Paise::new(0), None)
+    } else if pool_qty.is_zero() {
+        // Only goods customers returned: nothing bought gives them a cost.
+        let rate = returned_goods_rate(item, period.to())?;
+        let rupees = checked(rate.checked_mul(closing_qty), "closing value")?;
+        (
+            round_rupees_to_paise(rupees, RoundingRule::HalfUpToPaise)?,
+            Some(Rate(rate)),
+        )
     } else {
         let pool_rupees = pool.pool_value()?.to_rupees();
         let rate = checked(pool_rupees.checked_div(pool_qty), "average rate")?;

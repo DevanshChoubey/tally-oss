@@ -29,6 +29,12 @@
 //!   definition of consumption under periodic average cost and annual FIFO (R3 dataset: 1,776.32
 //!   and 1,650.00). Last purchase and standard cost have no verified consumption rule, so it is
 //!   `Unsupported`. The value on an issuing voucher is a selling price and is never used.
+//! * **Goods returned by customers** (`StockMove::customer_return`: a credit note with items, a
+//!   rejection in) come back at cost, as a negative outward (`ledgerly_stock::avg` gives the
+//!   sources): their quantity comes off the outwards quantity, which is below zero when more came
+//!   back than went out in the period, and the note's amount, a selling price, is in no column.
+//!   The outwards value is then the cost of what went out less what came back. A note under the
+//!   report says so.
 //! * A stock journal transfer (round s25: one item on both sides with equal quantities and
 //!   amounts, `ledgerly_stock::journal`) is in the godown rows' inwards and outwards but not the
 //!   item's: it moves the item between godowns. A godown that received such a transfer has no
@@ -104,6 +110,9 @@ const COLUMN_LABELS: [&str; 9] = [
 
 /// Note shown under every stock summary.
 const BASIS_NOTE: &str = "Stock is valued per item across godowns. Inwards values are at voucher rates; outwards values are the cost of stock consumed (opening + inwards - closing).";
+
+/// Note shown when goods customers returned are in the period's figures.
+const RETURNS_NOTE: &str = "Goods returned by customers come back at cost and are taken off the outwards, not added to the inwards.";
 
 /// Builds the stock summary for `params.period` (module docs).
 ///
@@ -235,6 +244,7 @@ fn collect(
     let wanted = wanted_items(books, params)?;
     let mut items = Vec::new();
     let mut notes = vec![BASIS_NOTE.to_owned()];
+    let mut returned = false;
     for item in books.masters.stock_items.values() {
         if wanted.as_ref().is_some_and(|w| !w.contains(&item.id)) {
             continue;
@@ -248,7 +258,11 @@ fn collect(
             continue;
         }
         notes.extend(built.vals.provisional_notes(&item.name));
+        returned |= flow.is_some_and(|f| f.returned);
         items.push(built);
+    }
+    if returned {
+        notes.insert(1, RETURNS_NOTE.to_owned());
     }
     Ok(Outcome::Value(Collected { items, notes }))
 }
@@ -484,6 +498,8 @@ struct ItemFlow {
     /// Receipt note tracking numbers change the item's inward cost inside the period (round
     /// s25): a bill at another rate than its note, or a rejection out against one.
     revalued: bool,
+    /// Customers returned goods inside the period.
+    returned: bool,
 }
 
 impl ItemFlow {
@@ -610,8 +626,10 @@ fn collect_flows(
                 .directions
                 .entry(m.voucher)
                 .or_insert((false, false));
-            seen.0 |= !m.qty_in.0.is_zero();
-            seen.1 |= !m.qty_out.0.is_zero();
+            // A customer's return is a negative outward, not a receipt.
+            seen.0 |= !m.qty_in.0.is_zero() && !m.customer_return;
+            seen.1 |= !m.qty_out.0.is_zero() || m.customer_return;
+            item_flow.returned |= m.customer_return;
         }
     }
     for item in books.masters.stock_items.values() {
@@ -623,12 +641,18 @@ fn collect_flows(
 }
 
 /// Adds one movement to a godown's or a batch's quantities: to the opening when it is dated
-/// `before` the period, else to the inwards or outwards (and the inwards value).
+/// `before` the period, else to the inwards or outwards (and the inwards value). Goods a customer
+/// returned come off the outwards.
 fn add_move(flow: &mut Flow, m: &StockMove, before: bool) -> Result<(), ReportError> {
     if before {
         flow.open = dec_add(flow.open, m.qty_in.0, "opening quantity")?
             .checked_sub(m.qty_out.0)
             .ok_or_else(|| overflow("opening quantity"))?;
+    } else if m.customer_return {
+        flow.outwards = flow
+            .outwards
+            .checked_sub(m.qty_in.0)
+            .ok_or_else(|| overflow("outward quantity"))?;
     } else {
         flow.inwards = dec_add(flow.inwards, m.qty_in.0, "inward quantity")?;
         flow.outwards = dec_add(flow.outwards, m.qty_out.0, "outward quantity")?;
@@ -766,7 +790,7 @@ fn build_item(
             REVALUED,
         )
     } else {
-        outwards_value(item, &opening, sum.in_value, &closing, qty_close, transfer)?
+        outwards_value(item, &opening, &sum, &closing, transfer)?
     };
     let rate = closing_rate(item, &closing, qty_close, table)?;
     let vals = Vals {
