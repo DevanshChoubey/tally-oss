@@ -349,6 +349,7 @@ pub fn income_tax(
         salary_to_date: to_date.salary,
         salary_this_month: earnings,
         fixed_this_month: fixed,
+        leaving: e.resigned,
         previous_salary,
         professional_tax: to_date.professional_tax.checked_add(pt_this_month)?,
         tax_to_date: to_date.tax_deducted,

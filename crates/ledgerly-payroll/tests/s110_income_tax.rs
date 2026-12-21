@@ -38,6 +38,7 @@ fn year(regime: TaxRegime, salary: i64) -> TaxInput {
         salary_to_date: rs(salary),
         salary_this_month: Paise::ZERO,
         fixed_this_month: Paise::ZERO,
+        leaving: None,
         previous_salary: Paise::ZERO,
         professional_tax: Paise::ZERO,
         tax_to_date: Paise::ZERO,

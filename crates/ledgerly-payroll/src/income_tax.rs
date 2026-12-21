@@ -64,6 +64,18 @@ pub const TAX_YEAR: (Date, Date) = (
     time::macros::date!(2027 - 03 - 31),
 );
 
+/// Months left in the tax year after the month of `on`, up to the month of `leaving`.
+pub fn months_left_until(on: Date, leaving: Option<Date>) -> u8 {
+    let to_march = months_left(on);
+    let Some(leaving) = leaving else {
+        return to_march;
+    };
+    let index = |d: Date| i64::from(d.year()) * 12 + i64::from(u8::from(d.month()));
+    let to_leaving = index(leaving) - index(on);
+    // Not negative after `max`, and past `to_march` only for a leaving date beyond the year.
+    u8::try_from(to_leaving.max(0)).map_or(to_march, |m| m.min(to_march))
+}
+
 /// The tax year of `on`, by the calendar year it starts in (2026 for 2026-27).
 pub fn tax_year(on: Date) -> i32 {
     if u8::from(on.month()) >= 4 {
@@ -92,6 +104,8 @@ pub struct TaxInput {
     pub salary_this_month: Paise,
     /// This month's fixed taxable pay, projected for each month left.
     pub fixed_this_month: Paise,
+    /// The date the employee leaves, when that is on record.
+    pub leaving: Option<Date>,
     /// Salary from other employers this tax year.
     pub previous_salary: Paise,
     /// Professional tax deducted this tax year, this month included.
@@ -281,7 +295,7 @@ pub fn monthly_tds(input: &TaxInput) -> Result<Outcome<TaxWorking>, PayrollError
             "the tax of a non-resident employee is not built: it turns on where the work is done and the pay received, and on any treaty claimed, which the books do not hold",
         ));
     }
-    let months_left = months_left(input.month);
+    let months_left = months_left_until(input.month, input.leaving);
     let projected = months_of(input.fixed_this_month, months_left)?;
     let pay = add(
         add(

@@ -1051,6 +1051,7 @@ impl Api {
             salary_to_date: salary,
             salary_this_month: Paise::ZERO,
             fixed_this_month: Paise::ZERO,
+            leaving: e.resigned,
             previous_salary,
             professional_tax: pt,
             tax_to_date: tax,
