@@ -628,16 +628,18 @@ impl Api {
             applied.push(counted);
         }
         let actor = self.actor().clone();
-        let reason = match self.credit_gate(&events, &actor) {
+        let reason = match self.save_gates(&events, &actor) {
             Ok(reason) => reason,
             Err(e @ ApiError::CreditLimit(_)) => {
+                // The stock was gone through first; what it noted is of a voucher not taken.
+                drop(self.take_stock_notes());
                 summary.exception(object.to_owned(), e.to_string());
                 return Ok(false);
             }
             Err(e) => return Err(e),
         };
         self.commit_as_with(&events, &actor, reason)?;
-        self.note_credit(object, summary);
+        self.note_passed(object, summary);
         summary.warnings.extend(
             gst_warnings
                 .into_iter()
@@ -665,7 +667,7 @@ impl Api {
     ) -> Result<bool, ApiError> {
         match self.execute(command) {
             Ok(Outcome::Value(_)) => {
-                self.note_credit(&object, summary);
+                self.note_passed(&object, summary);
                 let counter = match applied {
                     Applied::Created => &mut summary.created,
                     Applied::Altered => &mut summary.altered,
@@ -679,6 +681,7 @@ impl Api {
                 Ok(false)
             }
             Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+                drop(self.take_stock_notes());
                 summary.exception(object, e.to_string());
                 Ok(false)
             }
@@ -686,11 +689,12 @@ impl Api {
         }
     }
 
-    /// Lists what importing `object` did to its party's credit limit.
-    fn note_credit(&mut self, object: &str, summary: &mut FileImportSummary) {
+    /// Lists what importing `object` did to its party's credit limit and to the stock.
+    fn note_passed(&mut self, object: &str, summary: &mut FileImportSummary) {
         summary.warnings.extend(
             self.take_credit_notes()
                 .into_iter()
+                .chain(self.take_stock_notes())
                 .map(|note| ImportNote::new(object.to_owned(), note)),
         );
     }

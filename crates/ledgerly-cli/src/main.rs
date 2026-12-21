@@ -627,6 +627,8 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
     // Nobody answers a question here. Under the company's warn choice a voucher past a credit
     // limit goes in and this line says so; under refuse the command fails with the figures.
     api.save_credit_unattended(|passed| eprintln!("warning: {passed}"));
+    // The same for a voucher that takes stock below zero (`ledgerly stock policy`).
+    api.save_stock_unattended(|short| eprintln!("warning: {short}"));
     Ok(api)
 }
 

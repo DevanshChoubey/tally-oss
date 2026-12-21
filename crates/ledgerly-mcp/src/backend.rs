@@ -37,7 +37,7 @@ impl ToolBackend for Api {
             ToolError::InvalidArguments(format!("the voucher draft is not valid: {e}"))
         })?;
         match Api::check_voucher(self, voucher) {
-            Ok(Outcome::Value(check)) => Ok(check_json(check)),
+            Ok(Outcome::Value(check)) => Ok(check_json(&check)),
             Ok(Outcome::Unsupported(u)) => {
                 Err(ToolError::Unsupported(format!("{}: {}", u.what, u.reason)))
             }
@@ -49,12 +49,16 @@ impl ToolBackend for Api {
 }
 
 /// The verdict of a checked draft. The count is the engine's, and nothing is posted.
-fn check_json(check: VoucherCheck) -> Value {
-    json!({
+fn check_json(check: &VoucherCheck) -> Value {
+    let mut out = json!({
         "posted": false,
         "status": "checked by the engine; nothing was posted and a person must review and confirm it",
         "events_that_would_be_written": check.events_that_would_be_written,
-    })
+    });
+    if let (false, Some(fields)) = (check.warnings.is_empty(), out.as_object_mut()) {
+        fields.insert("warnings".to_owned(), json!(check.warnings));
+    }
+    out
 }
 
 /// A report as JSON. The engine's report is serialised as it is.

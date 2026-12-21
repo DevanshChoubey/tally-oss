@@ -10,6 +10,12 @@
 //! same company go on working. When the figures changed in between, the question comes back with
 //! the new ones. A company that refuses such vouchers never asks: the screen shows why.
 //!
+//! A save that takes stock below zero is asked about the same way, first
+//! ([`ledgerly_api::Api::take_stock_question`]; the vendor's warning on negative stock,
+//! <https://help.tallysolutions.com/f12-configurations-in-txns/>, read 2026-12-21). One save may
+//! raise both questions, one after the other, so the answers given are kept until it is written.
+//! Where no shell can draw the question the voucher is saved and the audit record says so.
+//!
 //! The vendor's window shows the amount and the limit and takes the voucher with the user's
 //! acceptance or not (<https://help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/Credit_Limits.htm>,
 //! read 2026-12-21); the words here are ours.
@@ -17,7 +23,7 @@
 use std::sync::mpsc::Sender;
 
 use egui::{Key, Modifiers, Ui};
-use ledgerly_api::{Api, CreditExcess, OverdueBill};
+use ledgerly_api::{Api, CreditExcess, OverdueBill, StockBelowZero};
 use ledgerly_core::{DrCr, Outcome, SignedAmount};
 
 use super::Shell;
@@ -32,21 +38,69 @@ use crate::worker::{ApiWorker, Ticket, ticket_pair};
 /// screen gets the refusal.
 type Decide = Box<dyn FnOnce(Option<&mut Api>) + Send>;
 
+/// What the user is asked.
+#[derive(Debug)]
+enum Question {
+    /// Parties past their credit terms.
+    Credit(Vec<CreditExcess>),
+    /// Stock that would fall below zero.
+    Stock(Vec<StockBelowZero>),
+}
+
+impl Question {
+    fn title(&self) -> &'static str {
+        match self {
+            Question::Credit(_) => "credit.ask.title",
+            Question::Stock(_) => "stock.ask.title",
+        }
+    }
+
+    fn words(&self, tr: &Tr) -> String {
+        match self {
+            Question::Credit(parties) => question_words(parties, tr),
+            Question::Stock(short) => stock_words(short, tr),
+        }
+    }
+}
+
+/// What the user has said yes to so far for one save.
+#[derive(Debug, Clone, Default)]
+struct Answers {
+    credit: Option<Vec<CreditExcess>>,
+    stock: Option<Vec<StockBelowZero>>,
+}
+
+impl Answers {
+    /// Runs `job` with these answers.
+    fn run<R>(&self, api: &mut Api, job: impl FnOnce(&mut Api) -> R) -> R {
+        let with_credit = |api: &mut Api| match self.credit.clone() {
+            Some(seen) => api.with_credit_accepted(seen, job),
+            None => job(api),
+        };
+        if submit::has_shell() {
+            api.with_stock_asked(self.stock.clone(), with_credit)
+        } else {
+            with_credit(api)
+        }
+    }
+}
+
 /// A save held back until the user answers.
 pub(super) struct CreditAsked {
-    parties: Vec<CreditExcess>,
+    question: Question,
     decide: Decide,
 }
 
 impl std::fmt::Debug for CreditAsked {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CreditAsked")
-            .field("parties", &self.parties)
+            .field("question", &self.question)
             .finish_non_exhaustive()
     }
 }
 
-/// Queues a job that may save a voucher. When the API asks about a party's credit, the ticket
+/// Queues a job that may save a voucher. When the API asks about a party's credit or the stock
+/// left, the ticket
 /// stays pending until the user answers in the shell. The job then runs a second time, so what it
 /// saved before the held voucher (an invoice's new batches) must not be sent again by it.
 pub fn run_asking<R, F>(worker: &ApiWorker, job: F) -> Ticket<R>
@@ -56,32 +110,38 @@ where
 {
     let (reply, ticket) = ticket_pair();
     // A stopped worker drops the job and with it the sender: the ticket reports `Lost`.
-    drop(worker.run(move |api| attempt(api, job, reply)));
+    drop(worker.run(move |api| attempt(api, job, reply, Answers::default())));
     ticket
 }
 
-/// Runs `job` once, and hands its reply over or raises the question.
-fn attempt<R, F>(api: &mut Api, mut job: F, reply: Sender<R>)
+/// Runs `job` once with the answers given so far, and hands its reply over or raises the question.
+fn attempt<R, F>(api: &mut Api, mut job: F, reply: Sender<R>, mut answers: Answers)
 where
     R: Send + 'static,
     F: FnMut(&mut Api) -> R + Send + 'static,
 {
     // A question left by a job that asked nobody is not this job's.
     drop(api.take_credit_question());
-    let answer = job(api);
-    let Some(parties) = api.take_credit_question() else {
+    drop(api.take_stock_question());
+    let answer = answers.run(api, &mut job);
+    let question = if let Some(short) = api.take_stock_question() {
+        answers.stock = Some(short.clone());
+        Question::Stock(short)
+    } else if let Some(parties) = api.take_credit_question() {
+        answers.credit = Some(parties.clone());
+        Question::Credit(parties)
+    } else {
         // The screen may have dropped its ticket; then the answer is not wanted.
         let _unwanted = reply.send(answer);
         return;
     };
-    let seen = parties.clone();
     let decide: Decide = Box::new(move |api| match api {
-        Some(api) => api.with_credit_accepted(seen, |api| attempt(api, job, reply)),
+        Some(api) => attempt(api, job, reply, answers),
         None => {
             let _unwanted = reply.send(answer);
         }
     });
-    if let Err(unasked) = submit::raise_credit_question(CreditAsked { parties, decide }) {
+    if let Err(unasked) = submit::raise_credit_question(CreditAsked { question, decide }) {
         (unasked.decide)(None);
     }
 }
@@ -148,6 +208,46 @@ pub fn question_words(parties: &[CreditExcess], tr: &Tr) -> String {
     out.join("\n\n")
 }
 
+/// What falls short, one sentence each: the item and its place, by how much and when, and what is
+/// there without the change.
+pub(super) fn short_words(short: &[StockBelowZero], tr: &Tr) -> String {
+    let qty = |q: ledgerly_core::Decimal, unit: &str| {
+        format!("{} {unit}", q.normalize()).trim_end().to_owned()
+    };
+    let lines: Vec<String> = short
+        .iter()
+        .map(|s| {
+            let place = match (&s.godown, &s.batch) {
+                (Some(godown), Some(batch)) => {
+                    format!("{} \u{b7} {godown} \u{b7} {batch}", s.item)
+                }
+                (Some(place), None) | (None, Some(place)) => format!("{} \u{b7} {place}", s.item),
+                (None, None) => s.item.clone(),
+            };
+            tr.tf(
+                "stock.ask.short",
+                &[
+                    ("item", &place),
+                    ("short", &qty(s.after.abs(), &s.unit)),
+                    ("date", &date_in(s.date, tr)),
+                    ("before", &qty(s.before, &s.unit)),
+                ],
+            )
+        })
+        .collect();
+    lines.join("\n")
+}
+
+/// The words of the question about stock.
+fn stock_words(short: &[StockBelowZero], tr: &Tr) -> String {
+    [
+        short_words(short, tr),
+        tr.t("stock.ask.recorded"),
+        tr.t("stock.ask.setting"),
+    ]
+    .join("\n\n")
+}
+
 /// The question's keys, in the words of its buttons.
 pub(super) fn keys(tr: &Tr) -> Vec<KeyHint> {
     vec![
@@ -169,8 +269,8 @@ impl Shell {
         };
         let mut answer = ask(
             ui,
-            &self.tr.t("credit.ask.title"),
-            &question_words(&asked.parties, &self.tr),
+            &self.tr.t(asked.question.title()),
+            &asked.question.words(&self.tr),
             Some((&self.tr.t("credit.ask.yes"), "Y")),
             Some((&self.tr.t("credit.ask.no"), "N")),
         );
@@ -194,18 +294,18 @@ impl Shell {
             }
         } else {
             self.credit_question = Some(CreditAsked {
-                parties: asked.parties,
+                question: asked.question,
                 decide,
             });
         }
         crate::ui::skeleton::poll_repaint(ui.ctx());
     }
 
-    /// The open credit question's words, for tests and the capture tool.
+    /// The words of the open question about credit or stock, for tests and the capture tool.
     #[must_use]
     pub fn credit_question_text(&self) -> Option<String> {
         self.credit_question
             .as_ref()
-            .map(|asked| question_words(&asked.parties, &self.tr))
+            .map(|asked| asked.question.words(&self.tr))
     }
 }

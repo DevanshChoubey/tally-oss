@@ -15,7 +15,7 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
     CompanyId, Date, Decimal, GodownId, Paise, Qty, Rate, StateCode, StockItemId, UnitId,
@@ -29,8 +29,8 @@ use ledgerly_model::{
 };
 use ledgerly_stock::StockError;
 use ledgerly_stock::negative::{
-    NegativeEpisode, NegativeRecovery, StockWarning, check_policy, first_negative,
-    first_negative_with_opening, negative_episode,
+    NegativeEpisode, NegativeRecovery, Shortage, StockWarning, check_policy, first_negative,
+    first_negative_with_opening, negative_episode, shortages,
 };
 use time::macros::date;
 
@@ -749,4 +749,67 @@ fn valuation_leaves_transfers_out_and_refuses_what_it_cannot_value() {
     b.stock_moves = vec![mv(7, on, ITEM, 1, 0)].into();
     let out = valuation_moves(&b, on);
     assert!(out.refused.get(&ITEM).unwrap().contains("voucher 7"));
+}
+
+// ---- round s110: what a save checks ------------------------------------------------------------
+
+fn at(mut m: StockMove, godown: u64) -> StockMove {
+    m.godown = GodownId(godown);
+    m
+}
+
+fn short(before: &[StockMove], after: &[StockMove]) -> Vec<Shortage> {
+    let b = books(vec![]);
+    shortages(&BTreeSet::from([ITEM]), &b.masters, before, after).unwrap()
+}
+
+#[test]
+fn a_change_answers_for_the_first_date_it_makes_worse() {
+    // derived: opening 10; 8 out on 20-Apr leave 2. A back-dated 5 out on 10-Apr: 5 left on
+    // 10-Apr, then 5 - 8 = -3 on 20-Apr, where 2 were left.
+    let before = vec![mv(1, date!(2026 - 04 - 20), ITEM, 0, 8)];
+    let mut after = before.clone();
+    after.push(mv(2, date!(2026 - 04 - 10), ITEM, 0, 5));
+    let want = Shortage {
+        item: ITEM,
+        place: None,
+        date: date!(2026 - 04 - 20),
+        before: d(2),
+        after: d(-3),
+    };
+    assert_eq!(short(&before, &after), vec![want]);
+    // Taking it back makes nothing worse, and neither does leaving it.
+    assert_eq!(short(&after, &before), vec![]);
+    assert_eq!(short(&after, &after), vec![]);
+}
+
+#[test]
+fn a_godown_below_zero_counts_while_the_item_has_enough() {
+    // derived: opening 10 in godown 1. 4 out of godown 2, which holds none: the item has 6, and
+    // godown 2 has -4.
+    let after = vec![at(mv(1, date!(2026 - 04 - 10), ITEM, 0, 4), 2)];
+    let want = Shortage {
+        item: ITEM,
+        place: Some((GodownId(2), None)),
+        date: date!(2026 - 04 - 10),
+        before: d(0),
+        after: d(-4),
+    };
+    assert_eq!(short(&[], &after), vec![want]);
+    // derived: 14 out of godown 2 leave the item at -4 as a whole: said once, for the item.
+    let after = vec![at(mv(1, date!(2026 - 04 - 10), ITEM, 0, 14), 2)];
+    let found = short(&[], &after);
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].place, found[0].after), (None, d(-4)));
+}
+
+#[test]
+fn a_transfer_between_godowns_is_one_movement() {
+    // derived: opening 10 in godown 1; 10 moved to godown 2 by one voucher: 0 and 10.
+    let day = date!(2026 - 04 - 10);
+    let after = vec![
+        at(mv(1, day, ITEM, 0, 10), 1),
+        at(mv(1, day, ITEM, 10, 0), 2),
+    ];
+    assert_eq!(short(&[], &after), vec![]);
 }

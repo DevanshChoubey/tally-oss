@@ -115,13 +115,8 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let altered =
-            ledgerly_stock::orders::preclose_vouchers(books, side, picks, on).map_err(|e| {
-                ledgerly_engine::EngineError::Invalid {
-                    field: "inventory_lines".to_owned(),
-                    reason: e.to_string(),
-                }
-            })?;
+        let altered = ledgerly_stock::orders::preclose_vouchers(books, side, picks, on)
+            .map_err(|e| crate::manufacture::stock_invalid("order", e))?;
         let mut done = Vec::with_capacity(altered.len());
         for v in altered {
             match self.execute(crate::Command::AlterVoucher(v))? {
@@ -153,10 +148,7 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let (side, picks) = ledgerly_stock::orders::complete_preclose(books, id, reason, on)
-            .map_err(|e| ledgerly_engine::EngineError::Invalid {
-                field: "inventory_lines".to_owned(),
-                reason: e.to_string(),
-            })?;
+            .map_err(|e| crate::manufacture::stock_invalid("order", e))?;
         self.preclose_orders(side, &picks, on)
     }
 }

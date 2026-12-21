@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ledgerly_api::{Api, Books, Command, CommandResult, SavedVoucher};
@@ -61,6 +61,8 @@ pub struct ChangeDomain {
     notes: Arc<Mutex<VecDeque<VoucherNote>>>,
     /// Saves held back until the user answers about a party's credit, oldest first.
     credit: Arc<Mutex<VecDeque<CreditAsked>>>,
+    /// Whether a shell looks for held saves here, so that a question about stock is seen.
+    asks: Arc<AtomicBool>,
 }
 
 /// What the shell's notice says about a voucher (UX review F-08): the same notice whichever
@@ -91,6 +93,7 @@ impl ChangeDomain {
             count: Arc::new(AtomicU64::new(base)),
             notes: Arc::default(),
             credit: Arc::default(),
+            asks: Arc::default(),
         }
     }
 
@@ -162,6 +165,16 @@ pub(crate) fn take_voucher_note() -> Option<VoucherNote> {
     })
 }
 
+/// Whether a shell draws the questions of the calling thread's domain. A screen drawn by itself
+/// has none, and a save held for its answer would wait for nobody.
+pub(super) fn has_shell() -> bool {
+    DOMAIN.with(|d| {
+        d.borrow()
+            .as_ref()
+            .is_some_and(|domain| domain.asks.load(Ordering::SeqCst))
+    })
+}
+
 /// Hands a held save to the shell of the calling thread's domain; back when there is none, so the
 /// save is refused rather than left waiting for nobody.
 pub(super) fn raise_credit_question(asked: CreditAsked) -> Result<(), CreditAsked> {
@@ -178,11 +191,14 @@ pub(super) fn raise_credit_question(asked: CreditAsked) -> Result<(), CreditAske
     })
 }
 
-/// The oldest save of the calling thread's domain that waits for the user.
+/// The oldest save of the calling thread's domain that waits for the user. The shell calls it
+/// every frame, which is how [`has_shell`] knows there is one.
 pub(super) fn take_credit_question() -> Option<CreditAsked> {
     DOMAIN.with(|d| {
-        d.borrow()
-            .as_ref()?
+        let held = d.borrow();
+        let domain = held.as_ref()?;
+        domain.asks.store(true, Ordering::SeqCst);
+        domain
             .credit
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -315,7 +331,7 @@ pub fn send_voucher_from(
 }
 
 /// The job [`send_voucher_from`] runs on the worker, and runs again after the user's answer about a
-/// party's credit ([`run_asking`]). `Err` is the reply of a save that stopped.
+/// party's credit or the stock ([`run_asking`]). `Err` is the reply of a save that stopped.
 fn voucher_job(
     api: &mut Api,
     before: &mut VecDeque<Command>,

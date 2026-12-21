@@ -13,7 +13,7 @@ use ledgerly_model::{BaseVoucherKind, Books, StockMove, Voucher};
 
 use crate::commit::COMPANY_RECORD_KEY;
 use crate::load::{Replay, postings_of};
-use crate::stock_load::plain_moves;
+use crate::stock_load::{moves_from_vouchers, plain_moves};
 use crate::{Event, StoreError};
 
 /// What [`follow`] did.
@@ -60,6 +60,42 @@ pub fn follow(books: &mut Books, events: &[Event]) -> Result<Followed, StoreErro
         }
     }
     Ok(Followed::Current)
+}
+
+/// The books as `events` would leave them, when the events change a voucher with stock lines (one
+/// that has them before or after); `None` when they change none. Nothing is written, and `books`
+/// stay as they are: the copy shares what the events do not touch.
+///
+/// # Errors
+/// [`StoreError::Encoding`] when an event does not fit the books; [`StoreError::Unsupported`] when
+/// the stock of the books cannot be projected after the events.
+pub fn books_after(books: &Books, events: &[Event]) -> Result<Option<Books>, StoreError> {
+    let has_lines = |v: &Voucher| !v.inventory_lines.is_empty();
+    let stock = events.iter().any(|event| {
+        if let Event::VoucherAltered { before, after } = event {
+            return has_lines(before) || has_lines(after);
+        }
+        if let Event::VoucherPosted(v)
+        | Event::VoucherCancelled { before: v }
+        | Event::VoucherDeleted { before: v } = event
+        {
+            return has_lines(v);
+        }
+        false
+    });
+    if !stock {
+        return Ok(None);
+    }
+    let mut copy = books.clone();
+    match follow(&mut copy, events)? {
+        Followed::Current => {}
+        Followed::Reload => {
+            let mut moves = moves_from_vouchers(&copy.masters, &copy.vouchers)?;
+            moves.retain(|m| crate::stock_load::counts_in_books(m.status));
+            copy.stock_moves = moves.into();
+        }
+    }
+    Ok(Some(copy))
 }
 
 /// The vouchers whose postings or stock movements the events change.

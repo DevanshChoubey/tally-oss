@@ -173,8 +173,8 @@ fn validate(item: &StockItem, m: &StockMove) -> Result<bool, StockError> {
         return Err(invalid(
             "moves",
             format!(
-                "movement of item {:?} passed for item {:?}",
-                m.item, item.id
+                "a movement of stock item no. {} was given for {}",
+                m.item.0, item.name
             ),
         ));
     }

@@ -823,3 +823,50 @@ fn a_bill_difference_finer_than_a_paisa_is_refused() {
     ));
     assert!(reason.contains("RN/1"), "{reason}");
 }
+
+/// Round s110: the two sides number their notes apart. Both help pages give a note its own number
+/// as the tracking number by default, and each voucher type starts at 1.
+#[test]
+fn a_receipt_note_and_a_delivery_note_may_have_the_same_number() {
+    let (_dir, mut api) = stocked();
+    let day = date!(2026 - 06 - 01);
+    for (id, base, n) in [
+        (2, BaseVoucherKind::ReceiptNote, 20),
+        (3, BaseVoucherKind::DeliveryNote, 10),
+    ] {
+        ok(api.execute(Command::PostVoucher(note(
+            id,
+            base,
+            day,
+            n,
+            n * 100,
+            Some("1"),
+        ))));
+    }
+    // provenance: derived. 20 received and 10 delivered, neither billed.
+    assert_eq!(
+        pending(&api, TrackingSide::Purchase),
+        [("1".to_owned(), SUPPLIER, Decimal::from(20))]
+    );
+    assert_eq!(
+        pending(&api, TrackingSide::Sales),
+        [("1".to_owned(), KA_BUYER, Decimal::from(10))]
+    );
+    // Each side's invoice takes its own: 20 billed leaves the purchase side with nothing.
+    let bought = date!(2026 - 06 - 02);
+    ok(bill(
+        &mut api,
+        4,
+        BaseVoucherKind::Purchase,
+        bought,
+        20,
+        2_000,
+        Some("1"),
+    ));
+    assert_eq!(pending(&api, TrackingSide::Purchase), []);
+    // Another customer still cannot take the number on the sales side.
+    let mut other = note(5, BaseVoucherKind::DeliveryNote, day, 1, 100, Some("1"));
+    other.party = Some(SUPPLIER);
+    let reason = refusal(api.execute(Command::PostVoucher(other)));
+    assert!(reason.contains("another party"), "{reason}");
+}

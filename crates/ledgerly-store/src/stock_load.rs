@@ -233,14 +233,13 @@ fn project(masters: &Masters, voucher: &Voucher) -> Result<Plan, Reject> {
     if voucher.inventory_lines.is_empty() {
         return Ok(Plan::Nothing);
     }
-    let id = voucher.id;
     let kind = masters
         .voucher_types
         .get(&voucher.type_id)
         .ok_or_else(|| {
             Reject::Invalid(format!(
-                "voucher {id:?} has inventory lines but its voucher type {:?} does not exist",
-                voucher.type_id
+                "the voucher with id {} has stock lines but its voucher type no. {} does not exist",
+                voucher.id.0, voucher.type_id.0
             ))
         })?
         .base;
@@ -376,8 +375,12 @@ fn count_of(masters: &Masters, voucher: &Voucher) -> Result<PhysicalCount, Rejec
 
 fn line_error(voucher: &Voucher, index: usize, message: &str) -> Reject {
     Reject::Invalid(format!(
-        "voucher {:?} inventory line {}: {message}",
-        voucher.id,
+        "{} on {}, inventory line {}: {message}",
+        voucher.number.as_deref().map_or_else(
+            || format!("the voucher with id {}", voucher.id.0),
+            |n| format!("voucher {n}"),
+        ),
+        voucher.date,
         index.saturating_add(1)
     ))
 }
@@ -538,7 +541,7 @@ fn allocations(masters: &Masters, line: &InventoryLine) -> Result<Vec<Alloc>, St
     let item = masters
         .stock_items
         .get(&line.item)
-        .ok_or_else(|| format!("stock item {:?} does not exist", line.item))?;
+        .ok_or_else(|| format!("stock item no. {} does not exist", line.item.0))?;
     let factor = base_factor(masters, item, line.unit)?;
     if line.godowns.is_empty() {
         return Err("no godown allocation, so the stock location is unknown".to_owned());
@@ -551,18 +554,20 @@ fn allocations(masters: &Masters, line: &InventoryLine) -> Result<Vec<Alloc>, St
             return Err("an allocation has a negative quantity or amount".to_owned());
         }
         if !masters.godowns.contains_key(&allocation.godown) {
-            return Err(format!("godown {:?} does not exist", allocation.godown));
+            return Err(format!("godown no. {} does not exist", allocation.godown.0));
         }
         if let Some(batch) = allocation.batch {
             let owner = masters
                 .batches
                 .get(&batch)
-                .ok_or_else(|| format!("batch {batch:?} does not exist"))?
+                .ok_or_else(|| format!("batch no. {} does not exist", batch.0))?
                 .item;
             if owner != line.item {
                 return Err(format!(
-                    "batch {batch:?} belongs to stock item {owner:?}, not to {:?}",
-                    line.item
+                    "batch {} belongs to {}, not to {}",
+                    masters.batch_name(batch),
+                    masters.item_name(owner),
+                    item.name
                 ));
             }
         }
@@ -611,7 +616,7 @@ fn base_factor(masters: &Masters, item: &StockItem, unit: UnitId) -> Result<Deci
         let master = masters
             .units
             .get(&unit)
-            .ok_or_else(|| format!("unit {unit:?} does not exist"))?;
+            .ok_or_else(|| format!("unit no. {} does not exist", unit.0))?;
         match &master.kind {
             UnitKind::Compound {
                 first,
@@ -620,16 +625,19 @@ fn base_factor(masters: &Masters, item: &StockItem, unit: UnitId) -> Result<Deci
             } if *first == unit && *second == item.unit => *factor,
             UnitKind::Compound { .. } | UnitKind::Simple => {
                 return Err(format!(
-                    "unit {unit:?} is neither the base unit {:?} of item {:?}, its alternate unit, \
+                    "unit {} is neither the base unit {} of {}, its alternate unit, \
                      nor a compound unit of the base unit, so the quantity cannot be converted",
-                    item.unit, item.id
+                    masters.unit_name(unit),
+                    masters.unit_name(item.unit),
+                    item.name
                 ));
             }
         }
     };
     if factor <= Decimal::ZERO {
         return Err(format!(
-            "unit {unit:?} has a conversion factor that is not positive"
+            "unit {} has a conversion factor that is not positive",
+            masters.unit_name(unit)
         ));
     }
     Ok(factor)

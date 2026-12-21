@@ -354,8 +354,9 @@ impl Api {
         out.pulled_again = pulled_again;
         out.from_file = from_file;
         // The pull copies the books as they are, so nothing in it is held back; what it leaves
-        // past a party's credit terms is said.
+        // past a party's credit terms, or below zero in stock, is said.
         out.warnings.extend(self.credit_standing_notes()?);
+        out.warnings.extend(self.stock_standing_notes()?);
         Ok(Outcome::Value(out))
     }
 

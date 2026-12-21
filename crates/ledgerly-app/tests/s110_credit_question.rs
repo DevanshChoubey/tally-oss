@@ -193,6 +193,46 @@ fn a_company_that_refuses_asks_nothing() {
     assert!(!books(&mut shell).vouchers.contains_key(&v.id));
 }
 
+/// Round s110: the same question for stock. provenance: derived. The sample buys 212 rolls of
+/// drip lateral once (PB/0125) and SI/0412 sells 25 of them, so 187 are left; 1,000 more leave 187 - 1,000 = -813.
+#[test]
+fn stock_below_zero_is_asked_about_the_same_way() {
+    let (ctx, mut shell) = open("stock");
+    let mut v = sale_again(&books(&mut shell));
+    // Only the stock matters here: the goods leave with a delivery note of the same party.
+    let note = books(&mut shell)
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == ledgerly_model::BaseVoucherKind::DeliveryNote)
+        .unwrap()
+        .id;
+    let thousand = ledgerly_core::Qty(ledgerly_core::Decimal::from(1_000));
+    v.type_id = note;
+    v.gst = None;
+    v.ledger_lines = Vec::new().into();
+    v.place_of_supply = None;
+    let mut line = v.inventory_lines[0].clone();
+    line.qty = thousand;
+    line.ledger = None;
+    line.amount = Paise::new(1_000 * 385_000);
+    line.godowns[0].qty = thousand;
+    line.godowns[0].amount = line.amount;
+    v.inventory_lines = vec![line].into();
+    let ticket = submit::send_voucher(worker(&mut shell), Vec::new(), v.clone());
+    until(&ctx, &mut shell, "the stock question is asked", |s| {
+        s.credit_question_text().is_some()
+    });
+    let text = shell.credit_question_text().unwrap();
+    assert!(text.contains("813") && text.contains("187"), "{text}");
+    assert!(text.contains("Company details"), "{text}");
+    assert!(!books(&mut shell).vouchers.contains_key(&v.id));
+    frame(&ctx, &mut shell, press(Key::Y, Modifiers::NONE));
+    let reply = wait(ticket);
+    assert!(matches!(reply, CommandReply::Booked(_)), "{reply:?}");
+    assert!(books(&mut shell).vouchers.contains_key(&v.id));
+}
+
 /// The Credit limits screen over the sample, its list read.
 fn screen() -> (tempfile::TempDir, egui::Context, CreditLimitsScreen, AppCtx) {
     let dir = tempfile::tempdir().unwrap();
