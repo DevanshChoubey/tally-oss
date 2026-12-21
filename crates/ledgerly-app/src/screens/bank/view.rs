@@ -93,8 +93,10 @@ enum KeyCmd {
     Import,
     ChangeAccount,
     Export,
-    /// Alt+C: a voucher from the focused line (round s32).
+    /// Alt+C: a voucher from the focused line (round s32), or from each marked line (round s104).
     CreateVoucher,
+    /// Space: mark the focused line for a voucher, or take its mark off (round s104).
+    Mark,
     /// Alt+R: the saved bank rules (round s48).
     Rules,
     /// A: the AI suggestions tab, or back to all lines.
@@ -125,6 +127,9 @@ fn read_keys(ui: &Ui, manual_open: bool, statement_tab: bool, ai: AiKeys) -> Vec
         }
         if !manual_open && i.consume_key(egui::Modifiers::ALT, egui::Key::C) {
             out.push(KeyCmd::CreateVoucher);
+        }
+        if !manual_open && i.consume_key(none, egui::Key::Space) {
+            out.push(KeyCmd::Mark);
         }
         if ai.tab && i.consume_key(none, egui::Key::A) {
             out.push(KeyCmd::AiTab);
@@ -261,14 +266,17 @@ fn text_cell(ui: &mut Ui, text: &str, muted: bool, place: CellPlace) {
 impl BankScreen {
     /// Draws the whole screen for one frame, and applies the keys and clicks it produced.
     pub(super) fn draw(&mut self, ui: &mut Ui) {
-        let dialog_open = self.voucher.is_some() || self.rules.is_some();
+        let dialog_open = self.voucher.is_some() || self.rules.is_some() || self.multi.is_some();
         if self.rules.is_some() {
             self.rules_keys(ui);
+        } else if self.multi.is_some() {
+            self.multi_keys(ui);
         } else if self.voucher.is_some() {
             self.voucher_keys(ui);
         }
         self.draw_screen(ui, dialog_open);
         self.draw_voucher(ui);
+        self.draw_multi(ui);
         self.draw_rules(ui);
         self.draw_said(ui.ctx());
     }
@@ -286,6 +294,35 @@ impl BankScreen {
             self.save_voucher();
         } else if back {
             self.close_voucher_dialog();
+        }
+    }
+
+    /// The keys of the dialog for several lines: Ctrl+A saves, Esc goes back. Every other key is
+    /// left to the dialog's fields.
+    fn multi_keys(&mut self, ui: &Ui) {
+        let (save, back) = ui.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::A),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+            )
+        });
+        if save {
+            self.save_multi();
+        } else if back {
+            self.close_multi_dialog();
+        }
+    }
+
+    /// Draws the dialog for several lines when it is open, and applies its buttons.
+    fn draw_multi(&mut self, ui: &Ui) {
+        let tr = self.tr.clone();
+        let Some(dialog) = self.multi.as_mut() else {
+            return;
+        };
+        match super::multi::draw(ui, dialog, &tr) {
+            super::make::DialogChoice::None => {}
+            super::make::DialogChoice::Save => self.save_multi(),
+            super::make::DialogChoice::Back => self.close_multi_dialog(),
         }
     }
 
@@ -438,11 +475,25 @@ impl BankScreen {
             KeyCmd::ChangeAccount => self.switch_requested = true,
             KeyCmd::CreateVoucher => {
                 if self.lists_lines() {
-                    let _ = self.open_voucher_dialog();
+                    self.open_for_vouchers();
+                }
+            }
+            KeyCmd::Mark => {
+                if self.lists_lines() {
+                    let _ = self.toggle_mark();
                 }
             }
             KeyCmd::Rules => self.open_rules(),
         }
+    }
+
+    /// Alt+C: the dialog for the marked lines, or for the focused line when none is marked.
+    fn open_for_vouchers(&mut self) {
+        let _ = if self.marked.is_empty() {
+            self.open_voucher_dialog()
+        } else {
+            self.open_multi_dialog()
+        };
     }
 
     /// Applies one event from this frame.
@@ -752,7 +803,12 @@ impl BankScreen {
         };
         let (kind, text) = match_badge(line, suggestion, rule, &self.tr);
         let date = format_line_date(line.view.date);
-        let action = action_text(line, suggestion, rule, &self.tr);
+        let action =
+            if line.status == LineStatus::Pending && self.marked.contains(&line.view.line_no) {
+                self.tr.t("bank.multi.marked")
+            } else {
+                action_text(line, suggestion, rule, &self.tr)
+            };
         let pad = CellPlace::Left(table::CELL_PAD_X);
         let gap = crate::theme::SPACE_1;
         row.col(|ui| {

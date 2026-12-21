@@ -135,6 +135,10 @@ pub(super) struct Run {
     pub(super) make: Latest<super::make::MakeAnswer>,
     /// A voucher from a statement line waiting to be sent to the worker.
     pub(super) make_pending: Option<super::make::MakeRequest>,
+    /// The vouchers from several statement lines the worker is saving (round s104).
+    pub(super) multi: Latest<super::multi::MultiAnswer>,
+    /// A save of vouchers from several lines waiting to be sent to the worker.
+    pub(super) multi_pending: Option<super::multi::MultiRequest>,
     /// The saved rules' read or change the worker is running (round s48).
     pub(super) rules_job: Latest<super::rules::RulesAnswer>,
     /// A read or change of the saved rules waiting to be sent to the worker.
@@ -199,6 +203,8 @@ impl BankScreen {
                 matched: BTreeSet::new(),
                 make: Latest::default(),
                 make_pending: None,
+                multi: Latest::default(),
+                multi_pending: None,
                 rules_job: Latest::default(),
                 rules_pending: None,
             }),
@@ -212,6 +218,8 @@ impl BankScreen {
             rejected: Vec::new(),
             ai_facts: std::collections::BTreeMap::new(),
             voucher: None,
+            marked: BTreeSet::new(),
+            multi: None,
             rule_hints: std::collections::BTreeMap::new(),
             rules: None,
             said: None,
@@ -247,6 +255,8 @@ impl BankScreen {
                 || run.export_pending.is_some()
                 || run.make.is_pending()
                 || run.make_pending.is_some()
+                || run.multi.is_pending()
+                || run.multi_pending.is_some()
                 || run.rules_job.is_pending()
                 || run.rules_pending.is_some()
                 || !run.queue.is_empty()
@@ -268,6 +278,7 @@ impl BankScreen {
         };
         self.send_confirm(handle);
         self.send_make(handle);
+        self.send_multi(handle);
         self.send_rules(handle);
         self.send_import(handle);
         self.send_export(handle);
@@ -316,6 +327,14 @@ impl BankScreen {
             d.saving = false;
             d.error = Some("No company is open, so the voucher cannot be saved.".to_owned());
         }
+        let had_multi = self
+            .run
+            .as_mut()
+            .is_some_and(|run| run.multi_pending.take().is_some());
+        if had_multi && let Some(d) = self.multi.as_mut() {
+            d.saving = false;
+            d.error = Some("No company is open, so the vouchers cannot be saved.".to_owned());
+        }
     }
 
     fn apply_answers(&mut self) {
@@ -345,6 +364,10 @@ impl BankScreen {
         let finished = self.run.as_mut().and_then(|run| run.make.poll());
         if let Some(done) = finished {
             self.apply_make(done);
+        }
+        let finished = self.run.as_mut().and_then(|run| run.multi.poll());
+        if let Some(done) = finished {
+            self.apply_multi(done);
         }
         let finished = self.run.as_mut().and_then(|run| run.rules_job.poll());
         if let Some(done) = finished {

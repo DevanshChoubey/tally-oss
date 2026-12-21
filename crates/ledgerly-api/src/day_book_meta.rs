@@ -207,7 +207,8 @@ pub(crate) fn accepted_drafts(records: &[AuditRecord]) -> BTreeMap<VoucherId, Ai
 }
 
 /// The vouchers a live rule match names: each was saved from a statement line with the ledger a
-/// saved bank rule suggested (`Api::voucher_from_bank_line`), the only way a rule match is made.
+/// saved bank rule suggested (`Api::voucher_from_bank_line`, or one of the lines of
+/// `Api::vouchers_from_bank_lines`), the only ways a rule match is made.
 pub(crate) fn rule_vouchers(records: &[AuditRecord]) -> BTreeSet<VoucherId> {
     crate::bank_ai::live_matches(records.iter().map(|r| &r.event))
         .into_iter()

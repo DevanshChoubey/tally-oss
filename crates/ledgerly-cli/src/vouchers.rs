@@ -29,8 +29,16 @@ pub(crate) enum VoucherCmd {
     Show(Which),
     /// Cancel the voucher: it keeps its number and loses its amounts.
     Cancel(Which),
-    /// Delete the voucher. Sales-side vouchers are never deleted; cancel them.
-    Delete(Which),
+    /// Delete the voucher. Sales-side vouchers are never deleted; cancel them. When a later
+    /// voucher cannot change number, the deletion is refused unless `--keep-numbers` is given.
+    Delete {
+        /// The voucher.
+        #[command(flatten)]
+        which: Which,
+        /// Leave the later vouchers' numbers as they are; the deleted number stays unused.
+        #[arg(long)]
+        keep_numbers: bool,
+    },
     /// Total a voucher written as JSON and say whether it could be saved now. Nothing is written.
     Check {
         /// The company file.
@@ -66,7 +74,14 @@ pub(crate) fn run(cmd: &VoucherCmd) -> anyhow::Result<ExitCode> {
             show(&api, id)
         }
         VoucherCmd::Cancel(which) => change(which, Command::CancelVoucher, "cancelled"),
-        VoucherCmd::Delete(which) => change(which, Command::DeleteVoucher, "deleted"),
+        VoucherCmd::Delete {
+            which,
+            keep_numbers: true,
+        } => change(which, Command::DeleteVoucherKeepingNumbers, "deleted"),
+        VoucherCmd::Delete {
+            which,
+            keep_numbers: false,
+        } => change(which, Command::DeleteVoucher, "deleted"),
         VoucherCmd::Check { file, json } => {
             let api = open_company(file)?;
             let text = std::fs::read_to_string(json)

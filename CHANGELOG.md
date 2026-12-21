@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Deleting a voucher that renumbers asks what holds the later numbers** (round s104, not built
+  or tested locally): a deletion that would change the number of a voucher with an e-invoice or
+  e-way bill record, in a month marked filed, or named by its number on another voucher is no
+  longer taken silently. Alt+D says how many vouchers change number, with the first and last
+  change, and when one is held it says so and asks to delete the voucher and leave the later
+  numbers as they are (the deleted number stays unused), or to go back; `voucher delete
+  --keep-numbers` does the same from the command line. Files that already hold a deletion read as
+  they did. Mock states `day-book.delete-question` and `day-book.delete-held`.
+- **Several vouchers from bank lines** (round s104, not built or tested locally): on the bank
+  screen Space marks waiting lines, and Alt+C then makes a voucher for each in one save, with a
+  common ledger or a ledger per line. Each is a payment (withdrawal) or receipt (deposit) dated
+  its own line and matched to it in the same change; if any one is refused none is saved and the
+  message names the line. Saving them as optional vouchers and the consolidated voucher are not
+  built. Mock states `bank.marked-lines`, `bank.multi-voucher` and `bank.multi-refused`.
 - **A voucher's place in its day, and Add and Duplicate that renumber** (round s103, not built or
   tested locally): the Day Book, the registers and the ledger vouchers list the vouchers of one
   date by their number inside a type, so an inserted voucher is shown where its number puts it

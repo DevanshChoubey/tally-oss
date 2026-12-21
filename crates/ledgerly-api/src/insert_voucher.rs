@@ -24,9 +24,9 @@
 //!
 //! Bill names, advances, bank matches, reverse-charge documents and e-invoice records name a
 //! voucher by its id or by a name stored with the bill, never by the number text, so a renumbered
-//! voucher is still the one they mean. Deleting a voucher under Renumber Vouchers
-//! ([`ledgerly_engine::vouchers::delete_voucher_with_lock`]) checks the period lock and the
-//! number's form only: it does not look at the three things above.
+//! voucher is still the one they mean. A deletion that closes the gap asks the same questions
+//! (round s104, `Api::deletion_preview`) and gives the user the choice of keeping the later
+//! numbers.
 
 use std::collections::BTreeSet;
 

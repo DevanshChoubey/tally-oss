@@ -102,8 +102,13 @@ pub enum Command {
     AlterVoucher(Voucher),
     /// Cancel a voucher: it keeps its number and loses its amounts.
     CancelVoucher(VoucherId),
-    /// Delete a voucher.
+    /// Delete a voucher. When its type renumbers and a voucher that would change number is held
+    /// (an e-invoice record, a filed return, a reference that names it), it is refused through
+    /// [`crate::Api`] and the user is offered [`Command::DeleteVoucherKeepingNumbers`].
     DeleteVoucher(VoucherId),
+    /// Delete a voucher and leave every other number as it is (round s104): the deleted number
+    /// stays unused, as for a type set to Retain Original Voucher No.
+    DeleteVoucherKeepingNumbers(VoucherId),
     /// Insert a new voucher before a stored one (round s102): the new voucher takes the number
     /// of the one it stands before and the later ones of its type, series and numbering period
     /// move up by one when the type renumbers; otherwise it takes the next free number. One
@@ -304,6 +309,10 @@ pub(crate) fn run(
             check_delete(id, books)?;
             vouchers::delete_voucher_with_lock(id, books, lock)
         }
+        Command::DeleteVoucherKeepingNumbers(id) => {
+            check_delete(id, books)?;
+            vouchers::delete_voucher_keeping_numbers(id, books, lock)
+        }
         Command::InsertVoucher { .. } => Err(EngineError::Invalid {
             field: "command".to_owned(),
             reason: "an insertion is checked against the audit log, which only the facade reads"
@@ -330,6 +339,22 @@ pub(crate) fn run_insert(
     check_post(&v, books)?;
     let v = voucher_gst::with_gst(v, books)?;
     vouchers::insert_voucher_indexed(v, before, books, lock, hold, numbers)
+}
+
+/// Deletes the stored voucher `id`, `hold` saying why a voucher that would be renumbered cannot be
+/// (round s104).
+///
+/// # Errors
+/// [`EngineError`] as for [`ledgerly_engine::vouchers::delete_voucher_with_lock`]; a held voucher
+/// is `Unsupported`, naming it.
+pub(crate) fn run_delete(
+    id: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    check_delete(id, books)?;
+    vouchers::delete_voucher_held(id, books, lock, hold)
 }
 
 /// Posts `v`, its number read from `numbers` when given.
@@ -962,6 +987,7 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
         | Command::AlterVoucher(_)
         | Command::CancelVoucher(_)
         | Command::DeleteVoucher(_)
+        | Command::DeleteVoucherKeepingNumbers(_)
         | Command::LockPeriod(_)
         | Command::ConfirmBankMatch(_)) => other,
     })

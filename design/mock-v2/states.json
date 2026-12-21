@@ -1995,6 +1995,20 @@
    "description": "An add that would move voucher JV/0032, which has an e-invoice or e-way bill record: the screen says so and offers the next free number. Enter saves with it, Esc goes back; no other voucher changes number."
   },
   {
+   "id": "day-book.delete-question",
+   "kind": "happy",
+   "hash": "screen=day-book&state=delete-question",
+   "title": "Day book, delete a voucher that renumbers",
+   "description": "Alt+D on journal JV/0031 whose type renumbers: the question says one voucher after it changes number, JV/0032 to JV/0031, before anything is written. Enter deletes, Esc keeps it."
+  },
+  {
+   "id": "day-book.delete-held",
+   "kind": "error",
+   "hash": "screen=day-book&state=delete-held",
+   "title": "Day book, a number that cannot move on delete",
+   "description": "Alt+D on journal JV/0031 where voucher JV/0032 has an e-invoice or e-way bill record: the screen says so and offers to delete it and leave the later numbers as they are (JV/0031 stays unused). Enter does it, Esc goes back; no other voucher changes number."
+  },
+  {
    "id": "day-book.type-list",
    "kind": "happy",
    "hash": "screen=day-book&state=type-list",
@@ -2315,6 +2329,27 @@
    "hash": "screen=bank&state=rule-voucher",
    "title": "Bank, voucher from a saved rule",
    "description": "Alt+C on a line a saved rule fits: the voucher from a bank line, with the ledger filled from the rule. Saving with that ledger posts it and matches it to the line; the day book shows it as from a bank rule."
+  },
+  {
+   "id": "bank.marked-lines",
+   "kind": "happy",
+   "hash": "screen=bank&state=marked-lines",
+   "title": "Bank, lines marked for vouchers",
+   "description": "Space marks a waiting line with no suggestion and marks it again to take the mark off; marked lines say Marked in the Action column. Alt+C then makes a voucher for each marked line at once."
+  },
+  {
+   "id": "bank.multi-voucher",
+   "kind": "happy",
+   "hash": "screen=bank&state=multi-voucher",
+   "title": "Bank, vouchers from several lines",
+   "description": "Alt+C with lines marked: one voucher for each, a payment for a withdrawal and a receipt for a deposit, each dated its own line. A common ledger fills each line that has none of its own. Ctrl+A saves them all in one change, each matched to its line; Esc goes back and nothing is saved."
+  },
+  {
+   "id": "bank.multi-refused",
+   "kind": "error",
+   "hash": "screen=bank&state=multi-refused",
+   "title": "Bank, one of the lines is refused",
+   "description": "A line whose ledger is a cash or bank ledger is refused with the line named; none of the vouchers is saved, and the dialog stays open to correct it."
   },
   {
    "id": "bank.rules",

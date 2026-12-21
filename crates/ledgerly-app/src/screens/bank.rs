@@ -60,6 +60,7 @@ use crate::{AppCtx, Screen, ScreenAction};
 mod chooser;
 mod import;
 mod make;
+mod multi;
 mod rules;
 mod view;
 mod worker;
@@ -414,6 +415,10 @@ pub struct BankScreen {
     ai_facts: std::collections::BTreeMap<u32, AiFacts>,
     /// The dialog for a voucher from a statement line (Alt+C), while open.
     voucher: Option<make::VoucherDialog>,
+    /// The statement lines marked for a voucher each (Space; round s104).
+    marked: BTreeSet<u32>,
+    /// The dialog for the marked lines (Alt+C with lines marked), while open.
+    multi: Option<multi::MultiDialog>,
     /// The saved rules' suggestions, by statement line (round s48).
     rule_hints: std::collections::BTreeMap<u32, rules::RuleHint>,
     /// The saved rules (Alt+R), while open.
@@ -543,6 +548,8 @@ impl BankScreen {
             rejected: Vec::new(),
             ai_facts: std::collections::BTreeMap::new(),
             voucher: None,
+            marked: BTreeSet::new(),
+            multi: None,
             rule_hints: std::collections::BTreeMap::new(),
             rules: None,
             said: None,
@@ -1106,7 +1113,7 @@ impl Screen for BankScreen {
                 KeyHint::new("Esc", tr.t("bank.voucher.back")),
             ];
         }
-        if self.voucher.is_some() {
+        if self.voucher.is_some() || self.multi.is_some() {
             return vec![
                 KeyHint::new("Tab", tr.t("bank.voucher.key.next")),
                 KeyHint::new("Ctrl+A", tr.t("bank.voucher.save")),
@@ -1119,6 +1126,7 @@ impl Screen for BankScreen {
                 KeyHint::new("S", crate::i18n::lit("Skip")),
                 KeyHint::new("J / K", crate::i18n::lit("Move")),
                 KeyHint::new("M", crate::i18n::lit("Match by hand")),
+                KeyHint::new("Space", tr.t("bank.multi.key.mark")),
                 KeyHint::new("Alt+C", tr.t("bank.key.create_voucher")),
                 KeyHint::new("Alt+R", tr.t("bank.rules.key")),
                 KeyHint::new("B", crate::i18n::lit("Reconciliation statement")),

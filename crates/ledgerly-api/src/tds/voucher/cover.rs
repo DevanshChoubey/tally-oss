@@ -886,7 +886,7 @@ pub(super) fn advance_in_use_reason(advance: &Voucher, users: &[String]) -> Stri
 pub(crate) fn advance_in_use_guard(cmd: &Command, books: &Books) -> Option<Unsupported> {
     let (id, what) = if let Command::CancelVoucher(id) = cmd {
         (*id, "cancelling an advance that a bill is set against")
-    } else if let Command::DeleteVoucher(id) = cmd {
+    } else if let Command::DeleteVoucher(id) | Command::DeleteVoucherKeepingNumbers(id) = cmd {
         (*id, "deleting an advance that a bill is set against")
     } else if let Command::AlterVoucher(v) = cmd {
         (v.id, "altering an advance that a bill is set against")

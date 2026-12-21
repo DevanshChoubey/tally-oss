@@ -1082,6 +1082,12 @@ impl Shell {
         let opening_file = top.as_ref().is_some_and(|screen| screen.opening_company());
         let keys = if opening_file {
             Vec::new()
+        } else if let Some(asked) = self
+            .voucher_question
+            .as_ref()
+            .and_then(|question| question.keys(&self.tr))
+        {
+            asked
         } else {
             top.map_or_default(|screen| screen.keys(&self.tr))
         };
