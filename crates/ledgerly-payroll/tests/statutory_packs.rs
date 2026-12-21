@@ -30,7 +30,7 @@ mod common;
 
 use common::*;
 use ledgerly_core::{Date, Outcome, Paise, StateCode};
-use ledgerly_payroll::esi::{EsiInput, EsiShares, esi_shares};
+use ledgerly_payroll::esi::{EsiInput, EsiPay, EsiShares, esi_shares};
 use ledgerly_payroll::masters::Gender;
 use ledgerly_payroll::pf::{PfInput, PfShares, establishment_total, pf_shares, wage_ceiling};
 use ledgerly_payroll::pt::{PtInput, professional_tax};
@@ -42,6 +42,10 @@ fn pf(wages: Paise, from: Date, eps_member: bool) -> Outcome<PfShares> {
         from,
         rate: pct(12, 0),
         eps_member,
+        eps_joined: Some(date!(2026 - 04 - 01)),
+        outside_eps_confirmed: false,
+        employed_from: date!(2026 - 04 - 01),
+        employed_to: None,
         joined: Some(date!(2026 - 04 - 01)),
         relieved: None,
         date_of_birth: Some(date!(1990 - 06 - 15)),
@@ -133,6 +137,10 @@ fn pf_cases_without_a_source_are_refused() {
         from: date!(2026 - 10 - 01),
         rate: pct(12, 0),
         eps_member: true,
+        eps_joined: Some(date!(2026 - 04 - 01)),
+        outside_eps_confirmed: false,
+        employed_from: date!(2026 - 04 - 01),
+        employed_to: None,
         joined: Some(date!(2026 - 04 - 01)),
         relieved: None,
         date_of_birth: None,
@@ -171,10 +179,14 @@ fn edli_and_admin_are_rounded_for_the_establishment_with_the_admin_minimum() {
 fn esi(wages: Paise, from: Date, registered: bool) -> Outcome<EsiShares> {
     esi_shares(&EsiInput {
         wages,
+        full_wages: wages,
         from,
         days: from.month().length(from.year()),
         disabled: false,
         registered,
+        pay: EsiPay::Other,
+        rates_since: from,
+        covered_earlier: None,
     })
     .unwrap()
 }
@@ -206,7 +218,8 @@ fn esi_above_the_ceiling_is_nil_for_an_employee_not_covered() {
         }
         Outcome::Unsupported(u) => panic!("{u:?}"),
     }
-    // Registered above the ceiling, a low daily wage and a month before June 2026 are refused.
+    // Registered above the ceiling with nothing recorded earlier in the contribution period, low
+    // wages of an unknown daily rate, and a month before June 2026 are refused.
     assert!(esi(rs(22_000), date!(2026 - 11 - 01), true).is_unsupported());
     assert!(esi(rs(5_000), date!(2026 - 11 - 01), true).is_unsupported());
     assert!(esi(rs(18_000), date!(2026 - 05 - 01), true).is_unsupported());

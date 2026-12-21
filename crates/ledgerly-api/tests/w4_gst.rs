@@ -197,6 +197,7 @@ fn company() -> Company {
             state: state(29),
             effective_from: date!(2026 - 04 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -661,7 +662,14 @@ fn gstr1_json_is_refused_while_a_voucher_needs_correction() {
     assert!(!ret.is_complete());
 
     let u = unsupported(api.gstr1_json_with_pack(&gstin_of(COMPANY), nov(), &slabs_only));
-    assert!(u.reason.contains("voucher 5"), "reason was: {}", u.reason);
+    // By its number (the first sale of the file is numbered 1), type and date, never its internal
+    // id 5 (round s110).
+    assert!(
+        u.reason.contains("Sales voucher 1 dated 2026-11-"),
+        "reason was: {}",
+        u.reason
+    );
+    assert!(!u.reason.contains("voucher 5"), "reason was: {}", u.reason);
 }
 
 /// Derivation: with the bundled packs (slabs plus `gstr-rules.toml`) the threshold is read. V5 is

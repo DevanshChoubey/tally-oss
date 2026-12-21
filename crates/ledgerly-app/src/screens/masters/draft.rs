@@ -828,7 +828,7 @@ fn plain_rupees(amount: Paise) -> String {
     format!("{}.{:02}", abs / 100, abs % 100)
 }
 
-/// The form of an existing stock item.
+/// The item form filled with an existing item.
 fn stock_item_draft(i: &StockItem) -> StockItemDraft {
     StockItemDraft {
         name: i.name.clone(),

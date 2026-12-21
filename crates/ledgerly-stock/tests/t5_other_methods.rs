@@ -77,6 +77,7 @@ fn mv(v: u64, on: Date, item: StockItemId, qty_in: i64, qty_out: i64, paise: i64
         qty_out: Qty(d(qty_out)),
         value: Paise::new(paise),
         status: ledgerly_model::VoucherStatus::Regular,
+        customer_return: false,
     }
 }
 
@@ -161,12 +162,17 @@ fn last_purchase_unsorted_moves_pick_the_latest_by_date() {
 }
 
 #[test]
-fn last_purchase_with_only_opening_stock_is_an_error_not_the_opening_rate() {
-    // derived: 10 units in stock, no purchase at all. R3 item 8 defines the rate as that of the
-    // latest purchase; there is none, so there is no number (opening rate is not substituted).
+fn last_purchase_with_only_opening_stock_takes_the_opening_rate() {
+    // derived: 10 units in stock at 10.00, no purchase at all. The Stock Items FAQ
+    // (https://help.tallysolutions.com/stock-items-faq/, read 2026-12-21): "Closing stock valuation
+    // considers the opening balance of stock item as on date"; the opening is the only cost the
+    // books hold: 10 x 10.00 = 100.00. Until round s110 this was refused, which stopped the profit
+    // and loss of every company with such an item.
     let it = item(ValuationMethod::LastPurchaseCost, &[(10, 10)], &[]);
-    let err = last_purchase_cost(&it, &[], period()).unwrap_err();
-    assert!(matches!(err, StockError::Invalid { .. }), "{err:?}");
+    let v = last_purchase_cost(&it, &[], period()).unwrap();
+    assert_eq!(v.value, Paise::new(10_000));
+    assert_eq!(v.rate, Some(Rate(d(10))));
+    assert_eq!(v.status, ValuationStatus::Final);
 }
 
 #[test]
@@ -298,24 +304,30 @@ fn negative_running_quantity_makes_both_methods_provisional() {
 }
 
 #[test]
-fn negative_closing_quantity_is_refused() {
-    // derived: opening 10, sale 15: closing -5. No rule for valuing negative closing stock has
-    // been verified, so there is no number.
+fn negative_closing_quantity_has_a_negative_provisional_value() {
+    // derived: opening 10 at 10.00, sale 15: closing -5. The Stock Summary FAQ
+    // (https://help.tallysolutions.com/stock-summary-faq-tally/, read 2026-12-21) has closing value
+    // and quantity both "show negative"; the value is the rate times the quantity (costing methods
+    // page): last purchase cost, with no purchase the opening's rate, -5 x 10.00 = -50.00;
+    // standard cost -5 x 11.00 = -55.00. Provisional from 10 April. Until round s110 both were
+    // refused, which stopped the profit and loss and the balance sheet for one item.
     let moves = vec![mv(1, date!(2026 - 04 - 10), ITEM, 0, 15, 15_000)];
     let lp = item(ValuationMethod::LastPurchaseCost, &[(10, 10)], &[]);
-    assert!(matches!(
-        last_purchase_cost(&lp, &moves, period()).unwrap_err(),
-        StockError::Invalid { .. }
-    ));
+    let below = ValuationStatus::Provisional(ProvisionalReason::NegativeStock {
+        item: ITEM,
+        date: date!(2026 - 04 - 10),
+    });
+    let v = last_purchase_cost(&lp, &moves, period()).unwrap();
+    assert_eq!((v.qty, v.value), (Qty(d(-5)), Paise::new(-5_000)));
+    assert_eq!(v.status, below);
     let sc = item(
         ValuationMethod::StandardCost,
         &[(10, 10)],
         &[(date!(2026 - 04 - 01), 11)],
     );
-    assert!(matches!(
-        standard_cost(&sc, &moves, period()).unwrap_err(),
-        StockError::Invalid { .. }
-    ));
+    let v = standard_cost(&sc, &moves, period()).unwrap();
+    assert_eq!((v.qty, v.value), (Qty(d(-5)), Paise::new(-5_500)));
+    assert_eq!(v.status, below);
 }
 
 #[test]

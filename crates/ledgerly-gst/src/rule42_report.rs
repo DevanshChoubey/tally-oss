@@ -57,8 +57,8 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period};
-use ledgerly_model::Books;
+use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, Unsupported};
+use ledgerly_model::{Books, TypeOver};
 
 use crate::GstError;
 use crate::gstr3b::{
@@ -71,6 +71,7 @@ use crate::itc_conditions::{
     tax_period_containing,
 };
 use crate::pack::RulePack;
+use crate::registration_type::change_reason;
 use crate::return_facts::ReturnFacts;
 
 /// Returns the value of an `Outcome`, or leaves the function with the `Unsupported`.
@@ -595,6 +596,28 @@ fn periods_of(fy: FinancialYear, cycle: ReturnCycle) -> Option<Vec<Period>> {
     Some(out)
 }
 
+/// The refusal of a year in which the registration changes type: Rule 42(2) sums the turnover and
+/// the credit of the year, and no text read says whether the composition months count.
+fn change_in_year(
+    books: &Books,
+    gstin: &Gstin,
+    fy: FinancialYear,
+) -> Result<Option<Unsupported>, GstError> {
+    let year = Period::new(fy.start, fy.end()?)?;
+    let registration = books
+        .company
+        .registrations
+        .iter()
+        .find(|r| r.gstin == *gstin);
+    Ok(match registration.map(|r| (r, r.type_over(year))) {
+        Some((r, TypeOver::Changes { on })) => Some(Unsupported {
+            what: WHAT.to_owned(),
+            reason: change_reason(r, year, on),
+        }),
+        Some((_, TypeOver::Regular | TypeOver::Composition)) | None => None,
+    })
+}
+
 /// Whether the registration takes effect, or the books begin, after `period` has ended.
 fn before_start(books: &Books, gstin: &Gstin, period: Period) -> bool {
     let registered_after = books
@@ -709,6 +732,9 @@ pub fn rule42_year_with_facts(
     let Some(cycle) = facts.cycle else {
         return Ok(no_cycle());
     };
+    if let Some(u) = change_in_year(books, gstin, fy)? {
+        return Ok(Outcome::Unsupported(u));
+    }
     let Some(periods) = periods_of(fy, cycle) else {
         return Ok(Outcome::unsupported(
             WHAT,

@@ -56,6 +56,7 @@ fn enter_then_digits(screen: &mut dyn Screen, books: &Books) {
         recent_dir: None,
         reset_to_home: false,
         books_serial: 0,
+        books_at: None,
         opening: None,
         shared: None,
         joined: None,

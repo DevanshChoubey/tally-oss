@@ -181,6 +181,13 @@ pub fn cmp08_text(w: &Cmp08Working) -> String {
             ));
         }
     }
+    if w.covers != w.quarter {
+        skipped.push(format!(
+            "# the figures are for {} to {}, the part of the quarter under composition (CGST Rule 62(5))",
+            w.covers.from(),
+            w.covers.to()
+        ));
+    }
     skipped.push(
         "# rows 4 (interest) and 5 (tax and interest paid) are entered by hand on the portal: the books record neither".to_owned(),
     );

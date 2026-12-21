@@ -19,6 +19,7 @@ use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, Voucher};
 use ledgerly_store::{AuditRecord, Event};
 use time::OffsetDateTime;
 
+use crate::books_changed::BooksChange;
 use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -332,7 +333,13 @@ impl Api {
         edits: &DraftEdits,
     ) -> Result<Outcome<Accepted>, ApiError> {
         let draft = self.ai_draft(id)?;
-        let voucher = match self.check_ai_draft(id, edits)? {
+        // What the person saw was checked on the books held here; what another program saved since
+        // is read first, and a draft that comes out differently is shown again (round s110).
+        let shown = self.check_ai_draft(id, edits)?;
+        if self.catch_up()? && self.check_ai_draft(id, edits)? != shown {
+            return Err(ApiError::BooksChanged(BooksChange::Figures));
+        }
+        let voucher = match shown {
             Outcome::Value(DraftCheck::Ok(voucher)) => voucher,
             Outcome::Value(DraftCheck::Blocked { field, reason }) => {
                 return Ok(Outcome::Value(Accepted::Blocked { field, reason }));

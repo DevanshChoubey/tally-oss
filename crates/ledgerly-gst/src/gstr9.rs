@@ -60,7 +60,7 @@ use ledgerly_core::{
 use ledgerly_gst_formats::gstr1::{
     B2bInvoiceType, CdnurType, Gstr1, HsnRow, ItemTax, LineItem, NoteKind,
 };
-use ledgerly_model::{Books, EcommerceSection};
+use ledgerly_model::{Books, EcommerceSection, TypeOver};
 use time::Month;
 
 use crate::GstError;
@@ -69,6 +69,7 @@ use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tabl
 use crate::gstr3b::{Gstr3bWorking, build_gstr3b_with_facts};
 use crate::pack::RulePack;
 use crate::return_facts::ReturnFacts;
+use crate::voucher_label::voucher_name;
 
 /// The taxable value and tax of a table 4 row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -408,6 +409,10 @@ pub fn build_gstr9_with_facts(
     let mut from = year.start;
     while from <= end {
         let period = month_of(from)?;
+        if left_to_gstr4(books, gstin, year, period)? {
+            from = next_month(from)?;
+            continue;
+        }
         let gstr1 = match build_gstr1_with_documents(books, gstin, period, pack, &[])? {
             Outcome::Value((gstr1, buckets)) => {
                 if let Some(stop) = buckets.iter().find(|b| {
@@ -416,11 +421,11 @@ pub fn build_gstr9_with_facts(
                     return Ok(Outcome::unsupported(
                         format!("GSTR-9 for {}", year.label()),
                         format!(
-                            "GSTR-1 of {} {} is not complete: voucher {} {}",
+                            "GSTR-1 of {} {} is not complete: {}: {}",
                             from.month(),
                             from.year(),
-                            stop.voucher.0,
-                            stop.reason.as_deref().unwrap_or("is not placed")
+                            voucher_name(books, stop.voucher),
+                            stop.reason.as_deref().unwrap_or("it is not placed")
                         ),
                     ));
                 }
@@ -453,6 +458,24 @@ pub fn build_gstr9_with_facts(
         from = next_month(from)?;
     }
     Ok(Outcome::Value(assemble(gstin, year, sums, facts)?))
+}
+
+/// Whether `period` is a composition month of a year that is not wholly composition: a taxpayer who
+/// opted out in the year files GSTR-9 for the period taxed at normal rates (GST portal FAQ, see
+/// [`crate::registration_type`]). A year wholly under composition is refused by its first month.
+fn left_to_gstr4(
+    books: &Books,
+    gstin: &Gstin,
+    year: FinancialYear,
+    period: Period,
+) -> Result<bool, GstError> {
+    let whole = Period::new(year.start, year.end()?)?;
+    let registrations = &books.company.registrations;
+    Ok(registrations.iter().any(|r| {
+        r.gstin == *gstin
+            && r.type_over(period) == TypeOver::Composition
+            && r.type_over(whole) != TypeOver::Composition
+    }))
 }
 
 fn month_of(first: Date) -> Result<Period, GstError> {

@@ -2412,6 +2412,9 @@ impl ItemInvoiceScreen {
                 },
             );
             self.lock_note(left);
+            if let Some(text) = crate::screens::entry_status::meaning(tr, self.draft.status) {
+                note(left, NoteKind::Info, &text);
+            }
             match &self.notice {
                 Some(Notice::Error(s)) => error_box(left, &format::sentence(s)),
                 Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
@@ -2977,6 +2980,32 @@ impl ItemInvoiceScreen {
     }
 }
 
+impl ItemInvoiceScreen {
+    /// The key bar of a purchase being entered (index.html:2013 and :2041).
+    fn purchase_keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let mut hints = vec![
+            KeyHint::new("Enter", tr.lit("Next field")),
+            KeyHint::new("Alt+C", tr.lit("Create master")),
+        ];
+        // Reverse charge is a GST rule: a company without GST is not offered it (s27).
+        if self.draft.gst_enabled {
+            hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
+        }
+        // Input credit of a line or of the purchase ledger (round s92): only where the
+        // engine reads the choice.
+        if self.draft.takes_itc_choice() {
+            hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
+        }
+        if crate::release::ai_enabled() {
+            hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
+        }
+        hints.extend(self.mark_hints(tr));
+        hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
+        hints.push(KeyHint::new("Esc", tr.lit("Back")));
+        hints
+    }
+}
+
 impl Screen for ItemInvoiceScreen {
     fn enters_vouchers(&self) -> bool {
         true
@@ -3106,9 +3135,14 @@ impl Screen for ItemInvoiceScreen {
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
                 KeyHint::new("Ctrl+D", tr.t("voucher.key.delete_line")),
+            ]
+            .into_iter()
+            .chain(self.mark_hints(tr))
+            .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
-            ],
+            ])
+            .collect(),
             InvoiceKind::Sales => vec![
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
@@ -3122,33 +3156,13 @@ impl Screen for ItemInvoiceScreen {
                     .enabled()
                     .then(|| KeyHint::new("Alt+T", self.tax_card.key_label(tr))),
             )
+            .chain(self.mark_hints(tr))
             .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
             ])
             .collect(),
-            // index.html:2013 and :2041.
-            InvoiceKind::Purchase => {
-                let mut hints = vec![
-                    KeyHint::new("Enter", tr.lit("Next field")),
-                    KeyHint::new("Alt+C", tr.lit("Create master")),
-                ];
-                // Reverse charge is a GST rule: a company without GST is not offered it (s27).
-                if self.draft.gst_enabled {
-                    hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
-                }
-                // Input credit of a line or of the purchase ledger (round s92): only where the
-                // engine reads the choice.
-                if self.draft.takes_itc_choice() {
-                    hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
-                }
-                if crate::release::ai_enabled() {
-                    hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
-                }
-                hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
-                hints.push(KeyHint::new("Esc", tr.lit("Back")));
-                hints
-            }
+            InvoiceKind::Purchase => self.purchase_keys(tr),
             InvoiceKind::CreditNote | InvoiceKind::DebitNote => self.note_keys(tr),
         }
     }
@@ -3253,6 +3267,10 @@ impl ItemInvoiceScreen {
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };
+        if self.extras.follow_books(ctx) {
+            // The tax was worked out on the books as they were.
+            self.forget_answers();
+        }
         if let Some((voucher, mut ticket)) = self.computing.take() {
             match compute::settle(&mut ticket) {
                 Some(reply) => {
@@ -3294,6 +3312,19 @@ impl ItemInvoiceScreen {
             .drive(worker, self.computed_voucher(&books.masters))
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+    }
+
+    /// The books changed: the tax is asked for again, and an alteration is checked again to give
+    /// the stored invoice back. What was typed stays.
+    fn forget_answers(&mut self) {
+        self.computing = None;
+        self.requested = None;
+        self.answer = None;
+        self.tax_questions.clear();
+        if let Some(a) = self.alteration.as_mut() {
+            a.checking = None;
+            a.faithful = None;
         }
     }
 
@@ -3454,12 +3485,23 @@ impl ItemInvoiceScreen {
                 .map(Command::CreateBatch)
                 .collect();
             if self.alteration.is_some() {
-                self.posting = Some(submit::send_alteration_with(worker, batches, voucher));
+                self.posting = Some(submit::send_alteration_from(
+                    worker,
+                    batches,
+                    voucher,
+                    self.extras.gate.stand(),
+                ));
                 self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
                 return;
             }
             let shown = self.extras.number_shown(&voucher);
-            self.posting = Some(submit::send_shown_voucher(worker, batches, voucher, shown));
+            self.posting = Some(submit::send_voucher_from(
+                worker,
+                batches,
+                voucher,
+                shown,
+                self.extras.gate.stand(),
+            ));
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
         }
     }

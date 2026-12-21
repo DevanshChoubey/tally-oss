@@ -52,6 +52,7 @@ pub mod navigate;
 mod region;
 pub mod sidebar;
 mod stack;
+pub mod stand;
 pub mod submit;
 pub mod topbar;
 mod voucher_list_keys;
@@ -175,6 +176,8 @@ pub struct Shell {
     books_seen: u64,
     /// Asks the computer that keeps the open company, when that is another one.
     keeper: keeper::Watch,
+    /// Looks for what another program saved in the open company's file.
+    look: stand::Look,
     /// The books fetch in progress, if any.
     books_ticket: Option<Ticket<BooksReply>>,
     /// Why the books could not be read, when the last fetch failed.
@@ -310,6 +313,7 @@ impl Shell {
             rail: false,
             books_seen: submit::change_count(),
             keeper: keeper::Watch::default(),
+            look: stand::Look::default(),
             books_ticket: None,
             books_problem: None,
             pending_motion: None,
@@ -690,6 +694,8 @@ impl Shell {
         self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
         self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
         if self.app_ctx.opening.is_some() {
+            // The books of the company before say nothing about this one's file.
+            self.app_ctx.books_at = None;
             self.ai_reading = self.ai_ticket.is_some();
         }
     }
@@ -764,7 +770,8 @@ impl Shell {
         // read; the name the opener gave is not needed any more.
         self.app_ctx.opening = None;
         match reply {
-            BooksReply::Loaded(books) => {
+            BooksReply::Loaded(books, at) => {
+                self.app_ctx.books_at = Some(at);
                 self.app_ctx.books = Some(*books);
                 self.app_ctx.books_serial = self.app_ctx.books_serial.wrapping_add(1);
                 self.books_problem = None;
@@ -1082,6 +1089,8 @@ impl Shell {
             .tabs
             .active_stack()
             .map_or_default(|stack| stack.breadcrumbs(&self.tr));
+        let tab = self.tabs.active_index();
+        self.look.tick(ui.ctx(), &self.app_ctx, (tab, &trail));
         let can_go_back = trail.len() > 1;
         let top = self.tabs.active_stack_mut().and_then(ScreenStack::top_mut);
         // While the top screen opens a company file, its own keys do not work (UX review F-28).

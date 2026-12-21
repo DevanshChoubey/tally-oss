@@ -64,6 +64,7 @@ fn company(gst: bool) -> Company {
                 state: StateCode::new(29).unwrap(),
                 effective_from: date!(2026 - 04 - 01),
                 composition: false,
+                type_changes: Vec::new(),
             }]
         } else {
             Vec::new()

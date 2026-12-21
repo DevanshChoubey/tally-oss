@@ -27,11 +27,16 @@ pub enum TdsNature {
     /// Interest other than interest on securities (1961 s.194A; 2025 s.393(1) Table Sl. 5(ii)
     /// and 5(iii)).
     Interest,
+    /// Rent of machinery, plant or equipment (2025 s.393(1) Table Sl. 2(ii) D(a); round s110).
+    RentMachinery,
+    /// Rent of land, a building, land appurtenant to one, furniture or fittings (2025 Sl. 2(ii)
+    /// D(b); round s110).
+    RentLandBuilding,
 }
 
 impl TdsNature {
     /// Every nature collected on a sale (a goods ledger's nature), in the order lists show them.
-    pub const ALL: [TdsNature; 9] = [
+    pub const ALL: [TdsNature; 11] = [
         TdsNature::Contractor,
         TdsNature::Commission,
         TdsNature::ProfessionalFees,
@@ -41,6 +46,8 @@ impl TdsNature {
         TdsNature::VirtualDigitalAsset,
         TdsNature::PurchaseOfGoods,
         TdsNature::Interest,
+        TdsNature::RentMachinery,
+        TdsNature::RentLandBuilding,
     ];
 
     /// Stable code stored with masters and vouchers.
@@ -55,6 +62,8 @@ impl TdsNature {
             TdsNature::VirtualDigitalAsset => "virtual_digital_asset",
             TdsNature::PurchaseOfGoods => "purchase_of_goods",
             TdsNature::Interest => "interest",
+            TdsNature::RentMachinery => "rent_machinery",
+            TdsNature::RentLandBuilding => "rent_land_building",
         }
     }
 
@@ -75,6 +84,25 @@ impl TdsNature {
             TdsNature::VirtualDigitalAsset => "Transfer of a virtual digital asset",
             TdsNature::PurchaseOfGoods => "Purchase of goods",
             TdsNature::Interest => "Interest other than interest on securities",
+            TdsNature::RentMachinery => "Rent of machinery, plant or equipment",
+            TdsNature::RentLandBuilding => "Rent of land, building, furniture or fittings",
+        }
+    }
+
+    /// Whether the limit is on the sums of a month rather than the year's: rent, "for a month or
+    /// part of a month" (2025 Act s.393(1) Table Sl. 2(ii)).
+    pub fn limited_by_month(self) -> bool {
+        match self {
+            TdsNature::RentMachinery | TdsNature::RentLandBuilding => true,
+            TdsNature::Contractor
+            | TdsNature::Commission
+            | TdsNature::ProfessionalFees
+            | TdsNature::TechnicalFees
+            | TdsNature::DirectorRemuneration
+            | TdsNature::Perquisite
+            | TdsNature::VirtualDigitalAsset
+            | TdsNature::PurchaseOfGoods
+            | TdsNature::Interest => false,
         }
     }
 }

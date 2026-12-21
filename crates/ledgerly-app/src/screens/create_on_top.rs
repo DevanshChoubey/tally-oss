@@ -7,7 +7,7 @@
 
 use egui::Ui;
 use ledgerly_api::CreatedId;
-use ledgerly_core::{LedgerId, StockItemId};
+use ledgerly_core::{GodownId, LedgerId, StockItemId};
 use ledgerly_model::Books;
 
 use super::masters::{MasterKind, MastersScreen};
@@ -31,6 +31,8 @@ pub(crate) enum OnTop {
     Ledger(LedgerId, String),
     /// This stock item was created.
     Item(StockItemId, String),
+    /// This godown was created.
+    Godown(GodownId, String),
     /// It was closed without creating anything; the reason when it could not be opened.
     Closed(Option<String>),
 }
@@ -44,6 +46,11 @@ impl CreateOnTop {
     /// A new stock item called `name`.
     pub(crate) fn item(name: &str) -> Self {
         Self::of(MasterKind::StockItem, name)
+    }
+
+    /// A new godown called `name` (round s110).
+    pub(crate) fn godown(name: &str) -> Self {
+        Self::of(MasterKind::Godown, name)
     }
 
     fn of(kind: MasterKind, name: &str) -> Self {
@@ -97,10 +104,14 @@ fn found(books: &Books, made: CreatedId) -> Option<OnTop> {
             .stock_items
             .get(&id)
             .map(|i| OnTop::Item(id, i.name.clone())),
+        CreatedId::Godown(id) => books
+            .masters
+            .godowns
+            .get(&id)
+            .map(|g| OnTop::Godown(id, g.name.clone())),
         CreatedId::Group(_)
         | CreatedId::Unit(_)
         | CreatedId::StockGroup(_)
-        | CreatedId::Godown(_)
         | CreatedId::Batch(_)
         | CreatedId::CostCategory(_)
         | CreatedId::CostCentre(_)

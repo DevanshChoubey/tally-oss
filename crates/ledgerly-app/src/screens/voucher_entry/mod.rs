@@ -89,6 +89,27 @@ use crate::screens::entry_print::PrintKey;
 use crate::{AppCtx, Screen, ScreenAction};
 use state::Notice;
 
+impl VoucherEntryScreen {
+    /// The keys of the TDS, reverse charge and advance cards this voucher takes.
+    fn push_card_keys(&self, tr: &Tr, hints: &mut Vec<KeyHint>) {
+        if self.tds_card.enabled() {
+            hints.push(KeyHint::new("Alt+T", self.tds_card.key_label(tr)));
+        }
+        if self.draft.kind == EntryKind::Journal && self.alteration.is_none() {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.rcm.key")));
+        }
+        if self.pay_card_allowed() {
+            hints.push(KeyHint::new("Ctrl+F", tr.t("voucher.rcm.pay_key")));
+        }
+        if self.draft.kind == EntryKind::Receipt {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.advance.key")));
+        }
+        if self.advance_tds_applies() {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.advtds.key")));
+        }
+    }
+}
+
 impl Screen for VoucherEntryScreen {
     fn enters_vouchers(&self) -> bool {
         true
@@ -211,21 +232,7 @@ impl Screen for VoucherEntryScreen {
             ];
         }
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
-        if self.tds_card.enabled() {
-            hints.push(KeyHint::new("Alt+T", self.tds_card.key_label(tr)));
-        }
-        if self.draft.kind == EntryKind::Journal && self.alteration.is_none() {
-            hints.push(KeyHint::new("Alt+J", tr.t("voucher.rcm.key")));
-        }
-        if self.pay_card_allowed() {
-            hints.push(KeyHint::new("Ctrl+F", tr.t("voucher.rcm.pay_key")));
-        }
-        if self.draft.kind == EntryKind::Receipt {
-            hints.push(KeyHint::new("Alt+J", tr.t("voucher.advance.key")));
-        }
-        if self.advance_tds_applies() {
-            hints.push(KeyHint::new("Alt+J", tr.t("voucher.advtds.key")));
-        }
+        self.push_card_keys(tr, &mut hints);
         if self.draft.kind.is_single_entry() && self.alteration.is_none() {
             let key = if self.draft.double_entry {
                 "voucher.key.single_entry"
@@ -234,6 +241,11 @@ impl Screen for VoucherEntryScreen {
             };
             hints.push(KeyHint::new("Ctrl+H", tr.t(key)));
         }
+        hints.extend(crate::screens::entry_status::hints(
+            tr,
+            self.draft.status,
+            self.draft.kind.marks(),
+        ));
         let bound = [
             (Action::CreateMaster, tr.t("voucher.key.create_ledger")),
             (Action::DeleteLine, tr.t("voucher.key.delete_line")),
@@ -463,6 +475,9 @@ impl VoucherEntryScreen {
     /// Asks the engine for the number the voucher will get and, for a single-entry voucher, the
     /// account's balance now and after it. The screen shows the answers and adds nothing to them.
     fn drive_extras(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if self.extras.follow_books(ctx) {
+            self.forex_class.books_changed();
+        }
         if let Some(books) = ctx.books.as_ref() {
             let draft = match self.build_for_gate(&books.masters) {
                 Ok(ledgerly_core::Outcome::Value(v)) => Ok(v),

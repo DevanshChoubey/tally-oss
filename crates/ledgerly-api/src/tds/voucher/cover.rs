@@ -34,8 +34,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, RoundingRule, Unsupported, VoucherId,
-    money_ops::percent_of,
+    Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, RoundingRule, SignedAmount, Unsupported,
+    VoucherId, money_ops::percent_of,
 };
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, LedgerLine, Voucher};
 use ledgerly_tds::{
@@ -44,7 +44,8 @@ use ledgerly_tds::{
 };
 
 use super::advance::{ADVANCE_TDS_KEY, advance_amount, stored_advance_tds, voucher_name};
-use super::{TdsShape, counts, earlier_credits, shift_party, stored_tds_working, voucher_ref};
+use super::several::{caught_up, deducted_on};
+use super::{TdsShape, counts, earlier_credits, shift_party, voucher_ref};
 use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -243,29 +244,19 @@ fn taxed_advances(
     advances: &[Advance],
     current: &Voucher,
 ) -> BTreeMap<VoucherId, bool> {
-    let mut caught_up: BTreeSet<String> = BTreeSet::new();
-    for v in books
-        .vouchers
-        .values()
-        .filter(|v| counts(v) && v.id != current.id)
-    {
-        if let Some(Ok(w)) = stored_tds_working(v) {
-            caught_up.extend(w.catch_up.into_iter().map(|c| c.id));
-        }
-    }
+    let caught_up = caught_up(
+        books
+            .vouchers
+            .values()
+            .filter(|v| counts(v) && v.id != current.id),
+    );
     let mut out = BTreeMap::new();
     for a in advances {
         let Some(v) = books.vouchers.get(&a.voucher) else {
             continue;
         };
-        let duty = v
-            .ledger_lines
-            .iter()
-            .any(|l| matches!(roles.get(&l.ledger), Some(TdsLedgerRole::Duty { .. })));
-        let stored = stored_tds_working(v).and_then(Result::ok);
-        let deducted = duty
-            || caught_up.contains(&voucher_ref(a.voucher))
-            || stored.is_some_and(|w| w.status == DeductionStatus::Deducted);
+        let deducted = caught_up.contains(&(voucher_ref(a.voucher), a.nature))
+            || deducted_on(v, roles, a.nature, false);
         out.insert(a.voucher, deducted);
     }
     out
@@ -326,12 +317,28 @@ impl Ctx<'_> {
         })
     }
 
-    /// The current voucher's own uses.
+    /// The current voucher's own uses. On a bill of several natures (round s110) an advance paid
+    /// the part of its own nature, so a use of an advance given for another nature of the bill is
+    /// that part's, not this one's.
     fn mine(&self) -> Vec<&Use> {
         self.uses
             .iter()
-            .filter(|u| u.voucher == self.current.id)
+            .filter(|u| u.voucher == self.current.id && !self.of_another_part(&u.name))
             .collect()
+    }
+
+    /// Whether every advance with reference `name` is for one other nature of this bill.
+    fn of_another_part(&self, name: &str) -> bool {
+        let natures: BTreeSet<TdsNature> = self
+            .advances
+            .iter()
+            .filter(|a| a.name == name)
+            .map(|a| a.nature)
+            .collect();
+        natures.len() == 1
+            && natures.iter().all(|n| {
+                *n != self.shape.nature && self.shape.parts.iter().any(|(part, _)| part == n)
+            })
     }
 
     fn bill(&self) -> String {
@@ -518,7 +525,12 @@ impl Ctx<'_> {
             .iter()
             .filter(|u| u.voucher != self.current.id && u.date <= self.current.date)
         {
-            let Some(rec) = self.advances.iter().find(|a| a.name == u.name) else {
+            // An advance pays the part of its own nature of a bill.
+            let Some(rec) = self
+                .advances
+                .iter()
+                .find(|a| a.name == u.name && a.nature == self.shape.nature)
+            else {
                 continue;
             };
             let prior = !same_year(rec.date, u.date)?;
@@ -740,6 +752,48 @@ pub(super) fn shift_credit(line: &mut LedgerLine, delta: Paise) -> Result<bool, 
     }
     bill.amount.amount = new_bill;
     line.amount.amount = new_line;
+    Ok(true)
+}
+
+/// As [`shift_credit`] on a bill's party line, and past nil where the tax is more than the bill:
+/// the party is then debited with the rest, or a line so debited is credited again when the tax
+/// is taken back out.
+///
+/// The Acts put the tax "on the entire amount of such income or sum, where the ... aggregate of
+/// amounts exceeds the threshold limit" at the credit that crosses it (2025 s.393(1)(a) and (c),
+/// Gazette print read 2026-12-21 on ICAI's site), so a small bill can carry more tax than its
+/// own amount. The deductor pays it for the party, who owes what the bill did not cover.
+/// `false`, with the line as it was, when a line that would change sides has bill references
+/// other than one `New` for the whole line.
+pub(super) fn move_credit(line: &mut LedgerLine, delta: Paise) -> Result<bool, ApiError> {
+    let was = match line.amount.side {
+        DrCr::Cr => line.amount.amount,
+        DrCr::Dr => sub(Paise::ZERO, line.amount.amount)?,
+    };
+    let now = add(was, delta)?;
+    if line.amount.side == DrCr::Cr && !now.is_negative() {
+        return shift_credit(line, delta);
+    }
+    let amount = if now.is_negative() {
+        SignedAmount::dr(sub(Paise::ZERO, now)?)
+    } else {
+        SignedAmount::cr(now)
+    };
+    match line.bills.len() {
+        0 => {}
+        1 => {
+            let before = line.amount;
+            let Some(bill) = line.bills.first_mut() else {
+                return Ok(false);
+            };
+            if bill.kind != BillRefKind::New || bill.amount != before {
+                return Ok(false);
+            }
+            bill.amount = amount;
+        }
+        _ => return Ok(false),
+    }
+    line.amount = amount;
     Ok(true)
 }
 

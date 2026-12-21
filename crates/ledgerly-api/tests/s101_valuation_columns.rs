@@ -34,7 +34,8 @@ use ledgerly_core::{
     Decimal, Outcome, Paise, Period, Qty, Rate, SignedAmount, StockItemId, VoucherId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, OpeningStock, Scenario, StockItem, ValuationMethod, Voucher, VoucherMode,
+    BaseVoucherKind, InventoryLine, JournalSide, LineRefs, OpeningStock, Scenario, StockItem,
+    ValuationMethod, Voucher, VoucherMode,
 };
 use ledgerly_reports::{Cell, ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
 use s23_fixture::{
@@ -112,6 +113,35 @@ fn books(own: ValuationMethod) -> (tempfile::TempDir, Api) {
         (15, 300_000),
     );
     (dir, api)
+}
+
+/// Posts a stock journal that produces 5 Gadgets for 200.00 on 1 August 2026. No page says whether
+/// production sets the last purchase cost, so that method refuses the item (round s25); average
+/// cost and FIFO take it in at its amount (5 x 40.00 = 200.00).
+fn make_gadgets(api: &mut Api) {
+    let line = InventoryLine {
+        item: StockItemId(2),
+        ledger: None,
+        refs: LineRefs {
+            side: Some(JournalSide::Destination),
+            ..LineRefs::default()
+        },
+        ..items(5, 20_000, PURCHASE).remove(0)
+    };
+    ok(api.execute(Command::PostVoucher(Voucher {
+        id: VoucherId(9),
+        number: Some("SJ/0001".into()),
+        date: date!(2026 - 08 - 01),
+        party: None,
+        inventory_lines: vec![line].into(),
+        ..invoice(
+            BaseVoucherKind::StockJournal,
+            VoucherMode::ItemInvoice,
+            SUPPLIER,
+            None,
+            Vec::new(),
+        )
+    })));
 }
 
 fn shown(api: &Api, p: &ReportParams) -> Report {
@@ -284,10 +314,33 @@ fn the_current_balance_sheet_column_is_the_single_report() {
 
 #[test]
 fn a_method_that_cannot_value_an_item_refuses_the_report_naming_item_and_method() {
-    // derived: Gadget has 5 in stock from its opening balance and no purchase. Last purchase cost
-    // never takes a rate from an opening stock, so it cannot value Gadget; average cost and FIFO
-    // can (5 x 40.00 = 200.00). The whole report is refused, naming the item and the method, and
-    // no column shows a blank or a zero for it.
+    // derived: 5 Gadgets come from a stock journal (`make_gadgets`), which last purchase cost
+    // cannot value and average cost and FIFO can (200.00). The whole report is refused, naming the
+    // item and the method, and no column shows a blank or a zero for it. (Until round s110 the
+    // case was an item with opening stock alone, which last purchase cost now values.)
+    let (_dir, mut api) = books(ValuationMethod::AverageCost);
+    ok(api.execute(Command::CreateStockItem(StockItem {
+        id: StockItemId(2),
+        name: "Gadget".to_owned(),
+        ..widget()
+    })));
+    make_gadgets(&mut api);
+    let words = refused(
+        &api,
+        &params(ReportKind::ProfitAndLoss, ColumnSpec::ValuationMethods),
+    );
+    assert!(words.contains("Gadget"), "{words}");
+    assert!(words.contains("Last Purchase Cost"), "{words}");
+}
+
+#[test]
+fn opening_stock_alone_is_valued_in_every_column() {
+    // derived: Gadget has 5 in stock from its opening balance at 40.00 and no purchase: 200.00 at
+    // the start and at the end under every method. The opening stock is 200.00, the closing stock
+    // Widget's 1,850.00, 2,100.00, 1,850.00 and 2,250.00 with 200.00 more, and the gross profits
+    // are as without it. On the balance sheet the 200.00 has no other opening balance against it,
+    // so every column has a difference of 200.00 and both sides are 200.00 more than Widget's
+    // 5,390.00, 5,640.00, 5,390.00 and 5,790.00.
     let (_dir, mut api) = books(ValuationMethod::AverageCost);
     ok(api.execute(Command::CreateStockItem(StockItem {
         id: StockItemId(2),
@@ -300,12 +353,44 @@ fn a_method_that_cannot_value_an_item_refuses_the_report_naming_item_and_method(
         }],
         ..widget()
     })));
-    let words = refused(
+    let profit = shown(
         &api,
         &params(ReportKind::ProfitAndLoss, ColumnSpec::ValuationMethods),
     );
-    assert!(words.contains("Gadget"), "{words}");
-    assert!(words.contains("Last Purchase Cost"), "{words}");
+    assert_eq!(
+        row_cells(&profit, "Opening stock"),
+        vec![Cell::Amount(SignedAmount::dr(rs(200))); 4]
+    );
+    assert_eq!(
+        row_cells(&profit, "Closing stock"),
+        [2_050, 2_300, 2_050, 2_450].map(|n| Cell::Amount(SignedAmount::cr(rs(n))))
+    );
+    assert_eq!(
+        row_cells(&profit, "Gross profit"),
+        [1_150, 1_400, 1_150, 1_550].map(|n| Cell::Signed(rs(n)))
+    );
+    let sheet = shown(
+        &api,
+        &params(ReportKind::BalanceSheet, ColumnSpec::ValuationMethods),
+    );
+    let sides: Vec<Cell> = [5_590, 5_840, 5_590, 5_990]
+        .into_iter()
+        .flat_map(|n| {
+            [
+                Cell::Amount(SignedAmount::cr(rs(n))),
+                Cell::Amount(SignedAmount::dr(rs(n))),
+            ]
+        })
+        .collect();
+    assert_eq!(sheet.totals, sides);
+    let difference = row_cells(&sheet, "Difference in opening balances");
+    for column in 0..4 {
+        assert_eq!(
+            difference[column * 2],
+            Cell::Amount(SignedAmount::cr(rs(200))),
+            "column {column}"
+        );
+    }
 }
 
 #[test]

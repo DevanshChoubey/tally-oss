@@ -231,6 +231,7 @@ fn the_account_amount_is_the_total_of_the_particulars() {
     // derived: 1000.00 + 250.50 = 1250.50 rupees = 125050 paise. The account line holds no
     // amount of its own; its amount is the particulars total.
     let d = VoucherDraft {
+        status: ledgerly_model::VoucherStatus::Regular,
         type_id: T_PAYMENT,
         kind: EntryKind::Payment,
         date_text: "15-4".to_owned(),
@@ -315,6 +316,7 @@ fn a_bill_wise_particular_needs_its_bill_details_in_single_entry_and_on_a_journa
     // such details, so the same ledger there is still Unsupported.
     let b = books();
     let mut d = VoucherDraft {
+        status: ledgerly_model::VoucherStatus::Regular,
         type_id: T_PAYMENT,
         kind: EntryKind::Payment,
         date_text: "15-4".to_owned(),

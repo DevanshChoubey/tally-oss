@@ -573,3 +573,30 @@ fn pay_from_a_bank_without_a_mode_is_refused() {
     assert!(err.contains("transaction type"), "{err}");
     assert_eq!(out.stdout, b"");
 }
+
+#[test]
+fn an_unknown_nature_code_lists_the_codes() {
+    // Round s110: the refusal named no code, so rent's could not be found.
+    let (_dir, file) = two_deductions();
+    for (tax, role, code) in [
+        ("tds", "expense", "rent_land_building"),
+        ("tcs", "goods", "scrap"),
+    ] {
+        let out = ledgerly(&[
+            "tds",
+            "ledger",
+            &file,
+            "--tax",
+            tax,
+            "--role",
+            role,
+            "--ledger",
+            "Contract Charges",
+            "--nature",
+            "rent",
+        ]);
+        let text = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(2), "{text}");
+        assert!(text.contains(code), "{text}");
+    }
+}

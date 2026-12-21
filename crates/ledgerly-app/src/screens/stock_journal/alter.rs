@@ -151,7 +151,11 @@ pub(super) fn save_worked(
     stored: &Voucher,
     inputs: &Voucher,
     before: &mut std::collections::VecDeque<ledgerly_api::Command>,
+    saving: &crate::shell::stand::Saving,
 ) -> CommandReply {
+    if let Err(held) = saving.look_again(api, inputs) {
+        return held;
+    }
     let refuse = |reason: String| {
         CommandReply::Unsupported(ledgerly_core::Unsupported {
             what: WHAT.to_owned(),
@@ -177,5 +181,5 @@ pub(super) fn save_worked(
         }
         Err(e) => return CommandReply::Failed(e.to_string()),
     };
-    submit::alteration_job(api, before, worked)
+    submit::alteration_job(api, before, worked, saving)
 }

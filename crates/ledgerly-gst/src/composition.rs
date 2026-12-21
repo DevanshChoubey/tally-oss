@@ -66,8 +66,13 @@
 use crate::GstError;
 use crate::compute::bill_of_supply_value;
 use crate::pack::RulePack;
+use crate::registration_type::{
+    composition_part, note_across_change, sale_against_regular_advance,
+};
+use crate::stray_outward::stray_outward;
+use crate::voucher_label::voucher_label;
 use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, StateCode, VoucherId};
-use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Masters, Voucher, VoucherStatus};
 use time::Month;
 use time::macros::date;
 
@@ -475,6 +480,9 @@ pub struct Cmp08Working {
     pub gstin: Gstin,
     /// The quarter.
     pub quarter: Period,
+    /// The days the figures are for: the quarter, or its part under composition when the company
+    /// withdrew inside it (Rule 62(5)).
+    pub covers: Period,
     /// The Rule 7 category the central tax is worked out for.
     pub category: CompositionCategory,
     /// Which table 3 the statement has.
@@ -534,12 +542,10 @@ pub fn build_cmp08(
             "vouchers are not tied to one GSTIN, so the figures of one registration cannot be told apart",
         ));
     }
-    if !registration.composition {
-        return Ok(Outcome::unsupported(
-            what,
-            "the registration is not a composition one; CMP-08 is furnished under section 10",
-        ));
-    }
+    let covers = match composition_part(registration, quarter) {
+        Ok(part) => part,
+        Err(reason) => return Ok(Outcome::unsupported(what, reason)),
+    };
     if registration.effective_from > quarter.from() {
         return Ok(Outcome::unsupported(
             what,
@@ -551,7 +557,7 @@ pub fn build_cmp08(
         ));
     }
     let layout = Cmp08Layout::for_quarter(quarter.from());
-    let (outward, services) = outward_rows(books, quarter, category, registration.state, layout)?;
+    let (outward, services) = outward_rows(books, covers, category, registration.state, layout)?;
     let services_eco = match layout {
         Cmp08Layout::Original => None,
         Cmp08Layout::ServicesSplit => Some(services.clone().map_or_else(
@@ -563,7 +569,7 @@ pub fn build_cmp08(
         )),
     };
     let inward_reverse_charge =
-        match crate::gstr3b::composition_reverse_charge_nil(books, quarter, pack)? {
+        match crate::gstr3b::composition_reverse_charge_nil(books, covers, pack)? {
             Outcome::Value(()) => Outcome::Value(Cmp08Amounts::default()),
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
         };
@@ -571,6 +577,7 @@ pub fn build_cmp08(
     Ok(Outcome::Value(Cmp08Working {
         gstin: gstin.clone(),
         quarter,
+        covers,
         category,
         layout,
         outward,
@@ -671,7 +678,7 @@ fn outward_row(
                 what: format!("voucher type {}", v.type_id.0),
             })?
             .base;
-        let sign = match outward_sign(v, base, quarter) {
+        let sign = match outward_sign(v, base, quarter, masters)? {
             Outcome::Value(Some(sign)) => sign,
             Outcome::Value(None) => continue,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -689,14 +696,8 @@ fn outward_row(
         if !quarter.contains(bill.time_of_supply) {
             continue;
         }
-        if v.status == VoucherStatus::PostDated {
-            return Ok(Outcome::unsupported(
-                "CMP-08 row 1",
-                format!(
-                    "voucher id {} dated {} is post-dated, so it is not yet in the books' figures",
-                    v.id.0, v.date
-                ),
-            ));
+        if let Some(reason) = held_back(books, v) {
+            return Ok(Outcome::unsupported("CMP-08 row 1", reason));
         }
         services = match split_services(v, &bill, layout, services, sign)? {
             Outcome::Value(total) => total,
@@ -736,6 +737,20 @@ fn outward_row(
     )))
 }
 
+/// Why a voucher of the quarter cannot be counted yet: it is post-dated, or it rests on a supply or
+/// an advance of the time the registration was regular.
+fn held_back(books: &Books, v: &Voucher) -> Option<String> {
+    let name = voucher_label(v);
+    if v.status == VoucherStatus::PostDated {
+        return Some(format!(
+            "{name} is post-dated, so it is not yet in the books' figures"
+        ));
+    }
+    note_across_change(books, v)
+        .or_else(|| sale_against_regular_advance(books, v))
+        .map(|reason| format!("{name}: {reason}"))
+}
+
 /// The running total of services in the November 2026 layout, with this bill's added; the
 /// original layout counts none. `Unsupported` for a line with no HSN or SAC code there.
 fn split_services(
@@ -752,9 +767,9 @@ fn split_services(
                 return Ok(Outcome::unsupported(
                     "CMP-08 row 1",
                     format!(
-                        "voucher id {} dated {} has a line with no HSN or SAC code; from \
+                        "{} has a line with no HSN or SAC code; from \
                          October 2026 row 1 is goods and row 1(a) services",
-                        v.id.0, v.date
+                        voucher_label(v)
                     ),
                 ));
             }
@@ -769,8 +784,22 @@ fn split_services(
 
 /// How a voucher of `base` counts in row 1: +1 for a sale, -1 for a credit note, `None` for a
 /// voucher that is not in it, `Unsupported` for a receipt in the quarter carrying an advance.
-fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<Option<i64>> {
-    match base {
+fn outward_sign(
+    v: &Voucher,
+    base: BaseVoucherKind,
+    quarter: Period,
+    masters: &Masters,
+) -> Result<Outcome<Option<i64>>, GstError> {
+    // A voucher of another kind that posts a sale would leave row 1 short (round s110).
+    if quarter.contains(v.date)
+        && let Some(reason) = stray_outward(v, base, masters)?
+    {
+        return Ok(Outcome::unsupported(
+            "CMP-08 row 1",
+            format!("{}: {reason}", voucher_label(v)),
+        ));
+    }
+    Ok(match base {
         BaseVoucherKind::Sales => Outcome::Value(Some(1)),
         BaseVoucherKind::CreditNote => Outcome::Value(Some(-1)),
         // A debit note raised on a customer would add to row 1; no source read says how, so a
@@ -779,8 +808,8 @@ fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<
             Outcome::unsupported(
                 "CMP-08 row 1",
                 format!(
-                    "voucher id {} dated {} is a debit note raised on a customer; how it adds to the outward supplies of a composition taxpayer is not decided",
-                    v.id.0, v.date
+                    "{} is a debit note raised on a customer; how it adds to the outward supplies of a composition taxpayer is not decided",
+                    voucher_label(v)
                 ),
             )
         }
@@ -791,13 +820,13 @@ fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<
                 .flat_map(|l| l.bills.iter())
                 .any(|b| b.kind == BillRefKind::Advance);
             if advance && quarter.contains(v.date) {
-                return Outcome::unsupported(
+                return Ok(Outcome::unsupported(
                     "CMP-08 row 1",
                     format!(
-                        "voucher id {} dated {} carries an advance; instruction 2 reports advances against the liability, and tax on advances is not worked out",
-                        v.id.0, v.date
+                        "{} carries an advance; instruction 2 reports advances against the liability, and tax on advances is not worked out",
+                        voucher_label(v)
                     ),
-                );
+                ));
             }
             Outcome::Value(None)
         }
@@ -816,7 +845,7 @@ fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Outcome::Value(None),
-    }
+    })
 }
 
 fn signed_add(total: i64, amount: i64, sign: i64) -> Result<i64, GstError> {

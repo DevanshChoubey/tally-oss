@@ -21,8 +21,10 @@
 //!   2026-11-29). Each allocation's amount is the move's value.
 //! - Otherwise direction follows the voucher kind. Purchase, receipt note and rejection-in bring goods in;
 //!   sales, delivery note and rejection-out send them out. A credit note with items is a sales
-//!   return, which increases stock by the returned quantity (sales-return page). Orders never move
-//!   stock.
+//!   return, which increases stock by the returned quantity (sales-return page). The moves of a
+//!   credit note and a rejection-in are marked `customer_return`: the goods come back at cost, so
+//!   their value, the selling price, is no cost (`ledgerly_stock::avg`). A credit note line with
+//!   no quantity changes the price only and moves no goods. Orders never move stock.
 //! - Actual stock is the `Regular` movements only. An `Optional` voucher is carried with status
 //!   `Optional` when its direction is known, and never counts as actual stock (the optional-voucher
 //!   page says it does not affect the books; it is silent on stock). Memorandum and reversing
@@ -312,13 +314,21 @@ fn moves_of(
 ) -> Result<Vec<StockMove>, Reject> {
     let mut out = Vec::new();
     let kind = masters.voucher_types.get(&voucher.type_id).map(|t| t.base);
+    let customer_return = matches!(
+        kind,
+        Some(BaseVoucherKind::CreditNote | BaseVoucherKind::RejectionIn)
+    );
     for (index, line) in voucher.inventory_lines.iter().enumerate() {
         // An invoice line against a tracking number: its goods move with the note (round s25).
         if kind.is_some_and(|k| !line.moves_stock(k)) {
             continue;
         }
-        // A debit note line with no quantity is a price cut: it moves no goods.
-        if matches!(kind, Some(BaseVoucherKind::DebitNote)) && line.qty.0.is_zero() {
+        // A debit or credit note line with no quantity changes the price only: it moves no goods.
+        if matches!(
+            kind,
+            Some(BaseVoucherKind::DebitNote | BaseVoucherKind::CreditNote)
+        ) && line.qty.0.is_zero()
+        {
             continue;
         }
         let direction = direction_of(line)?;
@@ -337,6 +347,7 @@ fn moves_of(
                 qty_out,
                 value: alloc.amount,
                 status: voucher.status,
+                customer_return,
             });
         }
     }
@@ -476,6 +487,7 @@ fn apply_counts(
                     qty_out: Qty(shortage),
                     value: Paise::ZERO,
                     status: VoucherStatus::Regular,
+                    customer_return: false,
                 });
                 book.insert(key, line.count);
             }
