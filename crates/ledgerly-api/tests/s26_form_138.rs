@@ -495,3 +495,33 @@ fn one_month_drafted_twice_is_posted_once() {
     let why = refusal(api.execute(Command::PostVoucher(two.voucher)));
     assert!(why.contains("already processed"), "{why}");
 }
+
+/// Round s110: the TDS outstandings said nothing of salary's tax. Provenance: `derived`: tax of
+/// 13,867 in April and in May; April's is due on 7 May and May's on 7 June (Rules 2026 r.218), so
+/// on 20 May the 13,867 deducted by then is pending and late, and on 7 June 27,734 is pending with
+/// April's late. Nothing is left once it is paid.
+#[test]
+fn the_tds_outstandings_name_the_tax_pending_on_salary() {
+    let (_dir, mut api) = form_138_books();
+    salary_month(&mut api, 2026, 4, date!(2026 - 04 - 30), 9101);
+    salary_month(&mut api, 2026, 5, date!(2026 - 05 - 31), 9102);
+    for (on, pending, late) in [
+        (date!(2026 - 05 - 07), 13_867, 0),
+        (date!(2026 - 05 - 20), 13_867, 13_867),
+        (date!(2026 - 06 - 07), 27_734, 13_867),
+    ] {
+        let o = value(api.tds_outstandings(TaxKind::Tds, on));
+        assert_eq!(o.total_pending, rs(0));
+        let Outcome::Value(Some(s)) = o.salary else {
+            panic!("{:?}", o.salary)
+        };
+        assert_eq!(
+            (s.pending, s.overdue),
+            (rs(pending), Some(rs(late))),
+            "{on}"
+        );
+    }
+    let (_dir, api) = paid_books();
+    let o = value(api.tds_outstandings(TaxKind::Tds, date!(2026 - 06 - 30)));
+    assert_eq!(o.salary, Outcome::Value(None));
+}

@@ -7,7 +7,7 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::deposit::LateDeposit;
 use ledgerly_api::tds::masters::ReceiptCollection;
 use ledgerly_api::tds::payment::PendingDeduction;
-use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
+use ledgerly_api::tds::reports::{OutstandingRow, ReturnData, SalaryOutstanding};
 use ledgerly_api::tds::rules::statement::GovernmentCategory;
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, Regime,
@@ -495,6 +495,11 @@ impl TdsScreen {
                                 );
                             });
                     }
+                    if let Some(text) = self.salary_line(&o.salary) {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::symmetric(16, 10))
+                            .show(ui, |ui| para(ui, &text, TEXT_META, tokens(ui).text_2));
+                    }
                     ui.add_space(8.0);
                 });
             },
@@ -535,6 +540,22 @@ impl TdsScreen {
                 });
             },
         );
+    }
+
+    /// What the outstandings say of the tax on salary, which they do not list.
+    fn salary_line(&self, salary: &Outcome<Option<SalaryOutstanding>>) -> Option<String> {
+        let tr = &self.tr;
+        match salary {
+            Outcome::Value(None) => None,
+            Outcome::Value(Some(s)) => Some(match s.overdue {
+                Some(late) if !late.is_zero() => tr.tf(
+                    "tds.salary_overdue",
+                    &[("amount", &amount(s.pending)), ("late", &amount(late))],
+                ),
+                Some(_) | None => tr.tf("tds.salary_pending", &[("amount", &amount(s.pending))]),
+            }),
+            Outcome::Unsupported(u) => Some(unsupported_text(u)),
+        }
     }
 
     fn outstanding_row<'a>(&self, ui: &Ui, r: &'a OutstandingRow) -> Vec<Cell<'a>> {
