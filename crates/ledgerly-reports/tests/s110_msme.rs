@@ -244,17 +244,27 @@ fn the_last_day_to_pay_is_the_agreed_day_capped_or_the_day_before_the_appointed_
     }
 }
 
-// The amending Act of 2026, in force from 15 October 2026, has not been read.
+// Derived. The MSMED (Amendment) Act, 2026 (No. 16 of 2026, Gazette of India, Extraordinary, Part
+// II, Section 1, No. 32, 13 August 2026, read 2026-12-21) amends neither s.2(b) nor s.15, so a bill
+// accepted on or after 15 October 2026 has the same 15 and 45 days. 15 October + 15 = 30 October.
+// 60 days agreed are cut to 45: 16 to 31 October are 16, November to the 29th are 29, 45 in all.
 #[test]
-fn a_bill_accepted_after_the_text_read_has_no_last_day() {
+fn the_amending_act_of_2026_leaves_the_days_as_they_were() {
+    let accepted = date!(2026 - 10 - 15);
     assert_eq!(
-        pay_by(date!(2026 - 10 - 14), None),
-        Outcome::Value(date!(2026 - 10 - 29))
+        pay_by(accepted, None),
+        Outcome::Value(date!(2026 - 10 - 30))
     );
-    assert!(matches!(
-        pay_by(date!(2026 - 10 - 15), None),
-        Outcome::Unsupported(_)
-    ));
+    assert_eq!(
+        pay_by(accepted, Some(60)),
+        Outcome::Value(date!(2026 - 11 - 29))
+    );
+}
+
+// A day past the calendar the app keeps is refused, never cut short.
+#[test]
+fn a_last_day_outside_the_calendar_is_refused() {
+    assert!(matches!(pay_by(Date::MAX, None), Outcome::Unsupported(_)));
 }
 
 #[test]
