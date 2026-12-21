@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use time::Month;
 
 use super::masters::{Needs, PayrollMasters};
-use super::reports::{add, taxable_paid};
+use super::reports::{add, employer_nps_unsettled, holds_employer_nps, taxable_paid};
 use super::vouchers::PostedPayroll;
 use crate::command::Command;
 use crate::error::ApiError;
@@ -524,8 +524,8 @@ impl Api {
     /// it. Employees whose salary in the quarter had no tax are not in the file and are listed
     /// in [`Form138File::left_out`].
     ///
-    /// Unsupported: Q4 (its layout is not published); an earning that is not taxable, or a
-    /// reimbursement, loan or gratuity paid on a row (DD field 20, "the Amount paid to
+    /// Unsupported: Q4 (its layout is not published); an earning that is not taxable, an employer's
+    /// NPS contribution, or a reimbursement, loan or gratuity paid on a row (DD field 20, "the Amount paid to
     /// Employee", is not settled for them); tax not paid by exactly one salary challan, or a
     /// challan without its counterfoil; a government deductor; and whatever
     /// [`write_statement`] refuses.
@@ -598,6 +598,9 @@ impl Api {
                 continue;
             }
             taxed.insert(e.id);
+            if holds_employer_nps(&m, w) {
+                return Ok(refused(WHAT, employer_nps_unsettled(&e.name)));
+            }
             let mut amount = Paise::ZERO;
             for l in w.lines.iter().filter(|l| l.included && !l.amount.is_zero()) {
                 let Some(h) = m.pay_heads.get(&l.pay_head) else {

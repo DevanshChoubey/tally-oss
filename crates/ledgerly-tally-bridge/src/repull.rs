@@ -35,6 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{BatchId, Date, StockItemId, TallyRef, Unsupported, VoucherId};
+use ledgerly_model::cash_buyer::{PARTY_GSTIN_TAG, kept_gstin_note};
 use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
 use ledgerly_store::Event;
@@ -192,7 +193,7 @@ fn diff_vouchers(
                 keep_line_layout(before, &mut v);
             }
             check_forex_kept(fin, before, &v)?;
-            let after = merge::voucher(before, &v);
+            let after = with_needed_gstin(fin, before, merge::voucher(before, &v));
             if after != *before {
                 if lock.is_some_and(|until| before.date <= until)
                     && read_differently_only(before, &after)
@@ -224,12 +225,32 @@ fn diff_vouchers(
     Ok(vouchers)
 }
 
+/// `after` without the voucher's own party GSTIN when `before` holds none and no return needs it.
+///
+/// The pull asks for it since round s110. A voucher pulled before has none, and altering every
+/// such voucher would rewrite the books for a detail its party ledger gives already. A sale whose
+/// party does not have that GSTIN gets it, because GSTR-1 holds the sale back or names it by it.
+fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) -> Voucher {
+    let held = before.rare.extra.contains_key(PARTY_GSTIN_TAG);
+    let base = masters.voucher_types.get(&after.type_id).map(|t| t.base);
+    let needed = base.is_some_and(|b| kept_gstin_note(masters, b, &after).is_some());
+    if !held && !needed && after.rare.extra.contains_key(PARTY_GSTIN_TAG) {
+        after.rare.extra.remove(PARTY_GSTIN_TAG);
+        after.rare.shrink();
+    }
+    after
+}
+
 /// Whether `after` differs from `before` only in what a newer reading of the same export adds:
-/// that a debit note was raised on a customer, items of one ledger on one line, and an item's own
-/// cost centres (round s110). A lock on the period must not refuse the whole pull for that.
+/// that a debit note was raised on a customer, items of one ledger on one line, an item's own cost
+/// centres, and a buyer's GSTIN that its party does not have (round s110). A lock on the period must not refuse the whole pull for that.
 fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
     let mut same = after.clone();
     same.rare.customer_debit_note = before.rare.customer_debit_note;
+    if !before.rare.extra.contains_key(PARTY_GSTIN_TAG) {
+        same.rare.extra.remove(PARTY_GSTIN_TAG);
+    }
+    same.rare.shrink();
     keep_line_layout(before, &mut same);
     same == *before
 }
@@ -674,8 +695,6 @@ fn missing(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
 mod merge {
     use ledgerly_model::{Batch, Group, Ledger, StockGroup, StockItem, Unit, Voucher, VoucherType};
 
-    use crate::cash_buyer::PARTY_GSTIN_TAG;
-
     pub(super) fn fresh<V: Clone>(_base: &V, fresh: &V) -> V {
         fresh.clone()
     }
@@ -819,14 +838,6 @@ mod merge {
         // (`check_forex_kept`).
         if fresh.rare.forex.is_empty() {
             v.rare.forex.clone_from(&base.rare.forex);
-        }
-        // Asked for since round s110, for a warning only (`crate::cash_buyer`). A voucher pulled
-        // before holds none and stays as it is: the books read it nowhere, and altering every
-        // such voucher would be refused in a locked period.
-        if !base.rare.extra.contains_key(PARTY_GSTIN_TAG)
-            && v.rare.extra.contains_key(PARTY_GSTIN_TAG)
-        {
-            v.rare.extra.remove(PARTY_GSTIN_TAG);
         }
         v.rare.shrink();
         v

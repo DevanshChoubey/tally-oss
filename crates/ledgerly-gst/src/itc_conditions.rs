@@ -29,7 +29,7 @@
 //! * s.16(5) (inserted by s.118 of the Finance (No. 2) Act 2024): "notwithstanding" (4), for
 //!   documents of 2017-18 to 2020-21, credit in any return filed up to 30 November 2021.
 //! * s.16(6) (same insertion), the extended limit after a revoked cancellation of registration,
-//!   is not decided here: a registration's history is not an input.
+//!   is in [`crate::revoked_cancellation`], over the limit worked out here.
 //! * s.16(2) second proviso (as substituted w.e.f. 1.10.2023, Notification 28/2023-CT) and Rule
 //!   37(1) (substituted w.e.f. 01.10.2022 by Notification 19/2022-CT; "whether wholly or partly",
 //!   "or reverse" and "proportionate to the amount not paid" inserted w.e.f. the same day by
@@ -245,12 +245,15 @@ const SECTION_34_2_NOVEMBER_FROM: Date = date!(2022 - 10 - 01);
 
 /// The last day on which a credit note dated `note_date` may be declared so that it reduces the
 /// supplier's tax, for a supply made on `supply_date` (CGST Act s.34(2)): the thirtieth day of
-/// November following the end of the financial year of the supply. The alternative, the day the
-/// annual return was furnished "whichever is earlier", is not held by the books; a return
-/// furnished before that November would make the day earlier. The note's own date is taken as
-/// the day of declaration (the return of the month of issue carries it). `Unsupported` for a
+/// November following the end of the financial year of the supply, or `annual_return`, the day the
+/// annual return of that year was furnished, "whichever is earlier" (round s110). Whether the note is declared by
+/// then is [`crate::return_facts::credit_note_timing`]. `Unsupported` for a
 /// note dated before 1 October 2022, whose text said "September" and which is not decided.
-pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Date> {
+pub fn credit_note_time_limit(
+    supply_date: Date,
+    note_date: Date,
+    annual_return: Option<Date>,
+) -> Outcome<Date> {
     let what = || {
         format!(
             "the CGST Act s.34(2) time limit of a credit note of {note_date} on a supply of {supply_date}"
@@ -267,7 +270,10 @@ pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Dat
         .and_then(|fy| fy.start.year().checked_add(1))
         .and_then(|y| Date::from_calendar_date(y, Month::November, 30).ok());
     match limit {
-        Some(day) => Outcome::Value(day),
+        Some(day) => Outcome::Value(match annual_return {
+            Some(furnished) if furnished < day => furnished,
+            Some(_) | None => day,
+        }),
         None => Outcome::unsupported(what(), "the date is outside the supported calendar"),
     }
 }

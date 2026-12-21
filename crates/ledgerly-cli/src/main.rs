@@ -15,11 +15,13 @@
 
 mod analysis;
 mod budgets;
+mod cancellation;
 mod cheques;
 mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gst_facts;
 mod gst_type;
 mod gstr1_filing;
 mod paid_from;
@@ -61,7 +63,7 @@ const EXIT_PARTLY_DONE: u8 = 3;
     name = "ledgerly",
     version,
     about = "Ledgerly command line: import, verify, export, conformance.",
-    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b or export cmp08 wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error)."
+    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b, export cmp08 or export gstr9 wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error; for gstr9, only the parts this year's books hold back, not the rows no books can give)."
 )]
 struct Cli {
     /// Sign in to a company with security control as this user; the password is read from
@@ -209,6 +211,13 @@ enum Cmd {
         #[command(subcommand)]
         what: edoc::EdocCmd,
     },
+    /// What the company records about its GST returns: the day the annual return was furnished, and
+    /// whether it pays tax as an e-commerce operator.
+    GstFacts {
+        /// What to do.
+        #[command(subcommand)]
+        what: gst_facts::GstFactsCmd,
+    },
     /// The recipient's invoice and the payment vouchers of a reverse-charge purchase: show, issue
     /// and withdraw them.
     Rcm {
@@ -222,6 +231,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: gstr1_filing::FiledCmd,
+    },
+    /// The cancellations of a GST registration and the orders that revoked them, and the time
+    /// limit of input credit they give.
+    Cancellation {
+        /// What to do.
+        #[command(subcommand)]
+        what: cancellation::CancellationCmd,
     },
     /// The type of a GST registration, regular or composition, and its changes from a day.
     GstType {
@@ -364,7 +380,9 @@ struct CheckFileArgs {
 /// What `export` can write.
 #[derive(Debug, Subcommand)]
 enum ExportCmd {
-    /// GSTR-1 for one period, as JSON.
+    /// GSTR-1 for one period, as JSON. A voucher in it that should be checked before filing, such
+    /// as one whose source gave another GSTIN than the customer's ledger, is named on standard
+    /// error.
     Gstr1(Gstr1Args),
     /// The amendment tables of a GSTR-1 (9A, 9C, 10 and 11(II)), as tab-separated text: what the
     /// books now differ by from the earlier returns recorded with `gstr1-filed record`. Not a
@@ -387,6 +405,8 @@ enum ExportCmd {
     TallyXml(TallyXmlArgs),
     /// The GSTR-9 working of one financial year (tables 4, 5 and 17), as tab-separated text:
     /// row, column, amount in rupees. Not a filing format. Worked out only after the year ends.
+    /// Exits 3 when a voucher of the year holds back 4G or table 17, named on standard error; the
+    /// rows no books can give, such as the amendments, are only said in the text.
     Gstr9(Gstr9Args),
     /// The Cost Category Summary for a period, or with `--centre` one cost centre's break-up,
     /// or with `--ledger` one ledger's break-up by cost centre, as CSV or XLSX.
@@ -565,8 +585,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::RebuildCheck { file } => in_span("rebuild-check", || rebuild_check(file)),
         Cmd::Conformance(args) => in_span("conformance", || conformance(args)),
         Cmd::Edoc { what } => in_span("edoc", || edoc::run(what)),
+        Cmd::GstFacts { what } => in_span("gst-facts", || gst_facts::run(what)),
         Cmd::Rcm { what } => in_span("rcm", || rcm::run(what)),
         Cmd::Gstr1Filed { what } => in_span("gstr1-filed", || gstr1_filing::run(what)),
+        Cmd::Cancellation { what } => in_span("cancellation", || cancellation::run(what)),
         Cmd::GstType { what } => in_span("gst-type", || gst_type::run(what)),
         Cmd::Tds { what } => in_span("tds", || tds::run(what)),
         Cmd::Payroll { what } => payroll::run(what),
@@ -894,6 +916,12 @@ fn export_gstr1(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
                 Some(path) => write_atomic(path, json.as_bytes())?,
                 None => println!("{json}"),
             }
+            // The file is made; what its figures rest on and the books cannot settle is said.
+            if let Outcome::Value(ret) = api.gstr1(&gstin, period)? {
+                for line in api.gstr1_check_lines(&ret)? {
+                    eprintln!("check: {line}");
+                }
+            }
             Ok(ExitCode::SUCCESS)
         }
         Outcome::Unsupported(u) => {
@@ -989,7 +1017,7 @@ fn export_gstr9(args: &Gstr9Args) -> anyhow::Result<ExitCode> {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(finish_working(&ledgerly_api::gstr9_to_put_right(&w)))
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);

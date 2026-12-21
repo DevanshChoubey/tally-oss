@@ -508,7 +508,7 @@ impl StartScreen {
             ui.painter().text(
                 left + vec2(0.0, 20.0),
                 egui::Align2::LEFT_TOP,
-                &c.detail,
+                detail_words(&c.detail),
                 egui::FontId::proportional(TEXT_META),
                 t.text_3,
             );
@@ -522,7 +522,7 @@ impl StartScreen {
             let shown = ui.painter().text(
                 egui::pos2(rect.right() - 10.0, rect.top() + 6.0),
                 egui::Align2::RIGHT_TOP,
-                &c.last_opened,
+                crate::ui::format::stored_date_in(&c.last_opened, &crate::i18n::current()),
                 egui::FontId::proportional(TEXT_BODY),
                 t.text_2,
             );
@@ -1050,4 +1050,13 @@ fn draw_title_row(ui: &mut egui::Ui, t: &crate::theme::Tokens) {
         egui::FontId::proportional(TEXT_META),
         t.text_3,
     );
+}
+/// The line under a company's name in the language on screen. The list keeps it in English
+/// ("Partnership firm \u{b7} Maharashtra"); the kind is translated, the state's name is as the law's
+/// list has it.
+fn detail_words(detail: &str) -> String {
+    match detail.split_once(" \u{b7} ") {
+        Some((kind, state)) => format!("{} \u{b7} {state}", crate::i18n::lit(kind)),
+        None => crate::i18n::lit(detail),
+    }
 }

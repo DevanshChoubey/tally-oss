@@ -1,7 +1,6 @@
 //! Import from Tally (spec 6.7): HTTP/XML on port 9000 or exported files, staging, mapping and
 //! reconciliation.
 
-mod cash_buyer;
 mod customer_note;
 pub mod discover;
 pub mod file_export;

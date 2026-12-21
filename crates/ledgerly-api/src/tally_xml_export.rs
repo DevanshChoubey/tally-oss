@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use ledgerly_core::Outcome;
-use ledgerly_tally_bridge::file_export::{LeftOut, export_books};
+use ledgerly_tally_bridge::file_export::{LeftOut, export_books_as};
 use ledgerly_tally_xml::writer::{try_write_masters, try_write_vouchers};
 
 use crate::security::{Action, Facility};
@@ -67,7 +67,7 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let export = export_books(&books);
+        let export = export_books_as(&books, &self.voucher_identities()?);
         let masters_path = dir.join(MASTERS_FILE);
         let vouchers_path = dir.join(VOUCHERS_FILE);
         let masters = try_write_masters(&export.masters).map_err(|e| ApiError::FileExport {

@@ -32,11 +32,12 @@ use ledgerly_payroll::masters::{
     StatutoryType,
 };
 use ledgerly_payroll::pf::establishment_total;
-use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate};
-use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay, salary_details_for};
+use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate, employer_nps};
+use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay};
 use serde::{Deserialize, Serialize};
 
 use super::masters::{Needs, PayrollMasters, STATUTORY_OFF, parse, refuse, to_json};
+use super::month_checks;
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -193,7 +194,7 @@ fn covered(v: &AttendanceVoucher, uses: &[String]) -> String {
     )
 }
 
-fn employed_between(e: &Employee, from: Date, to: Date) -> bool {
+pub(super) fn employed_between(e: &Employee, from: Date, to: Date) -> bool {
     e.joined <= to && e.resigned.is_none_or(|r| r >= from)
 }
 
@@ -252,7 +253,16 @@ fn tax_to_date(
                 let slot = match h.statutory {
                     Some(StatutoryType::IncomeTax) => &mut t.tax_deducted,
                     Some(StatutoryType::ProfessionalTax) => &mut t.professional_tax,
-                    None if h.kind.is_earning() && h.taxable => &mut t.salary,
+                    Some(StatutoryType::NpsTier1) if employer_nps(h) => &mut t.employer_nps,
+                    None if h.kind.is_earning() && h.taxable => {
+                        if h.nps_salary {
+                            t.nps_salary = t
+                                .nps_salary
+                                .checked_add(l.amount)
+                                .map_err(ledgerly_payroll::PayrollError::from)?;
+                        }
+                        &mut t.salary
+                    }
                     Some(
                         StatutoryType::PfAccount
                         | StatutoryType::EpsAccount
@@ -741,9 +751,13 @@ fn work_employees(
     let mut workings = Vec::new();
     let mut without = Vec::new();
     for e in employees {
-        let Some(details) = salary_details_for(e, &m.groups, &m.salary, fill.to) else {
-            without.push(e.id);
-            continue;
+        let details = match month_checks::details_for(m, e, (fill.from, fill.to)) {
+            Outcome::Value(Some(d)) => d,
+            Outcome::Value(None) => {
+                without.push(e.id);
+                continue;
+            }
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         if let Some(p) = posted.iter().find(|p| {
             p.record.process == fill.process
@@ -760,9 +774,16 @@ fn work_employees(
                 ),
             ));
         }
+        let entered = attendance.get(&e.id).unwrap_or(&none_attendance);
+        if let Outcome::Unsupported(u) = month_checks::attendance(m, e, details, fill.from, entered)
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
+        let mut tax_so_far = tax_to_date(e.id, fill.from, posted, &m.pay_heads)?;
+        month_checks::earlier_months(api, m, posted, e, fill.from, &mut tax_so_far)?;
         let statutory = StatutoryContext {
             pf_rate,
-            tax_to_date: tax_to_date(e.id, fill.from, posted, &m.pay_heads)?,
+            tax_to_date: tax_so_far,
             esi_covered_earlier: esi_covered_earlier(e, fill.from, posted, &m.pay_heads),
         };
         let input = PayInput {
@@ -772,7 +793,7 @@ fn work_employees(
             details,
             from: fill.from,
             to: fill.to,
-            attendance: attendance.get(&e.id).unwrap_or(&none_attendance),
+            attendance: entered,
             user_values: fill.user_values.get(&e.id).unwrap_or(&none_values),
             statutory: &statutory,
             process: fill.process,
