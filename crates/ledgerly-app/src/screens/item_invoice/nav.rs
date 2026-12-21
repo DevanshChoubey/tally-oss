@@ -248,8 +248,8 @@ impl ItemInvoiceScreen {
         }
         self.marked = self.draft.is_reverse_charge(masters);
         let step = match self.focus {
-            Field::Date => self.submit_date(),
-            Field::ReferenceDate => self.submit_reference_date(),
+            Field::Date => self.submit_date(masters),
+            Field::ReferenceDate => self.submit_reference_date(masters),
             Field::SupplyDate => self.submit_supply_date(),
             Field::ReceivedIn => self.submit_received(masters),
             Field::Party => self.submit_party(masters),
@@ -349,10 +349,11 @@ impl ItemInvoiceScreen {
         Step::Stay
     }
 
-    fn submit_date(&mut self) -> Step {
+    fn submit_date(&mut self, masters: &Masters) -> Step {
         match parse_entry_date(&self.draft.date_text, self.fy) {
             Ok(date) => {
                 self.draft.date_text = format_entry_date(date);
+                self.follow_party_to_date(masters);
                 match self.draft.kind {
                     InvoiceKind::Sales => Step::Next,
                     // No Date step for these: Enter on the clicked box goes on to the head's start.
@@ -365,12 +366,13 @@ impl ItemInvoiceScreen {
         }
     }
 
-    fn submit_reference_date(&mut self) -> Step {
+    fn submit_reference_date(&mut self, masters: &Masters) -> Step {
         match self.draft.reference_date(self.fy) {
             Ok(date) => {
                 if let Some(date) = date {
                     self.draft.reference_date_text = format_entry_date(date);
                 }
+                self.follow_party_to_date(masters);
                 Step::Next
             }
             Err(e) => self.refuse(e.to_string()),
@@ -490,6 +492,16 @@ impl ItemInvoiceScreen {
             .and_then(|p| p.state);
         self.draft.place_text = state.map_or_else(String::new, place_label);
         self.filled_place = state.map(place_label);
+    }
+
+    /// Another date can be on the other side of a change of the party's registration (round s110):
+    /// the State that was filled in as the place of supply is then the one of that date. A place
+    /// the user typed stays.
+    fn follow_party_to_date(&mut self, masters: &Masters) {
+        if self.draft.party.is_some() && self.place_party == self.draft.party {
+            self.fill_place(masters);
+        }
+        self.read_zero_rated(masters);
     }
 
     /// Reads from the masters whether the party is one the zero-rated choice is asked for; the
