@@ -339,3 +339,44 @@ fn the_category_picks_the_centre_of_that_name() {
     let csv = std::fs::read_to_string(path).unwrap();
     assert!(!csv.contains("Travel"), "{csv}");
 }
+
+#[test]
+fn a_budget_on_a_centre_name_in_two_categories_needs_the_category() {
+    // derived: Pune is a centre of two categories. The first one found used to take the budget
+    // without a word.
+    let dir = company_file();
+    let file = dir.path().join("company.ledgerly");
+    let budget = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_ledgerly"))
+            .arg("budget")
+            .arg(args[0])
+            .arg(&file)
+            .args(&args[1..])
+            .output()
+            .unwrap()
+    };
+    let year = ["--from", "2026-04-01", "--to", "2027-03-31"];
+    let made = budget(&[&["add", "--name", "Plan"][..], &year[..]].concat());
+    assert!(made.status.success(), "{made:?}");
+    let set = [
+        "set",
+        "--budget",
+        "Plan",
+        "--cost-centre",
+        "Pune",
+        "--figure",
+        "expenses",
+        "--amount",
+        "500",
+        "--side",
+        "dr",
+    ];
+    let unclear = budget(&set);
+    assert!(!unclear.status.success());
+    let err = String::from_utf8(unclear.stderr).unwrap();
+    assert!(err.contains("--category"), "{err}");
+    let named = budget(&[&set[..], &["--category", "Projects"][..]].concat());
+    assert!(named.status.success(), "{named:?}");
+    let list = String::from_utf8(budget(&["list"]).stdout).unwrap();
+    assert!(list.contains("Pune (Projects)"), "{list}");
+}

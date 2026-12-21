@@ -505,7 +505,7 @@ fn supply_type_of(
         // e-invoice supply type.
         return Ok(Outcome::Value(SupplyType::B2b));
     }
-    let tos = v.rare.supply_date.unwrap_or(v.date);
+    let tos = books.masters.rate_day(v);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

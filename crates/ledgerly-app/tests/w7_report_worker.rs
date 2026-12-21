@@ -583,29 +583,37 @@ fn a_recent_balance_sheet_says_the_date_it_opens_at() {
 
 #[test]
 fn a_recent_ledger_the_engine_cannot_compute_shows_why_and_no_figure() {
-    // provenance: derived. The ledger report is Unsupported for the reserved Profit and Loss
-    // ledger (ledgerly-reports `ledger.rs`, "folds in prior-year profit at query time"), so the
-    // row says the balance was not computed and why; it never shows 0.00.
+    // provenance: derived. The books began on 1 April 2026 and the year shown is 2027-28. A
+    // Stock-in-Hand ledger states the stock of the day the books began and none for 31 March 2027
+    // (ledgerly-reports `hand_stock.rs`), so its report is Unsupported: the row says the balance
+    // was not computed and why, and never shows a figure. (Until 2026-12-21 the case here was the
+    // Profit & Loss A/c ledger, whose report is now worked out.)
     use ledgerly_app::palette::{PaletteEntry, PaletteTarget};
     use ledgerly_app::shell::navigate::ledger_key;
-    const PL: LedgerId = LedgerId(9);
-    let mut api = setup("w7_recent_pl.ledgerly");
-    let mut pl = plain(PL, "Profit & Loss A/c", ReservedGroup::CapitalAccount);
-    pl.reserved = Some(ledgerly_model::ReservedLedger::ProfitAndLoss);
-    value(api.execute(Command::CreateLedger(pl)));
+    const STOCK: LedgerId = LedgerId(9);
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("w7_recent_stock.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    let later = Company {
+        fy_start: date!(2027 - 04 - 01),
+        ..company()
+    };
+    let mut api = Api::create(&path, &later, clock()).unwrap();
+    let mut stock = plain(STOCK, "Godown Stock", ReservedGroup::StockInHand);
+    stock.opening = SignedAmount::dr(rs(4_000));
+    value(api.execute(Command::CreateLedger(stock)));
     let worker = ApiWorker::spawn(api).unwrap();
     let palette = recent_rows(
         vec![PaletteEntry::new(
-            PaletteTarget::Master(ledger_key(PL)),
-            "Profit & Loss A/c",
+            PaletteTarget::Master(ledger_key(STOCK)),
+            "Godown Stock",
         )],
         &worker,
     );
-    let detail = detail_of(&palette, "Profit & Loss A/c");
+    let detail = detail_of(&palette, "Godown Stock");
     assert!(
-        detail.starts_with("Ledger \u{00B7} Capital Account \u{00B7} not computed: "),
+        detail.starts_with("Ledger \u{00B7} Stock-in-Hand \u{00B7} not computed: "),
         "{detail}"
     );
-    assert!(detail.contains("prior-year profit"), "{detail}");
+    assert!(detail.contains("closing stock value"), "{detail}");
     assert!(!detail.contains("0.00"), "{detail}");
 }

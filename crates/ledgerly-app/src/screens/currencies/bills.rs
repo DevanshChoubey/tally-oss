@@ -148,8 +148,13 @@ pub(super) fn set_opening_bills(
             ));
         }
     };
+    let held = books.masters.opening_bills.get(&ledger);
     let mut bills = Vec::with_capacity(typed.len());
     for bill in typed {
+        // The form has no due date, so a bill that has one (from an import) keeps it.
+        let due_date = held
+            .and_then(|h| h.bills.iter().find(|b| b.name == bill.name))
+            .and_then(|b| b.due_date);
         let (paise, forex) = match &bill.amount {
             TypedAmount::Rupees(paise) => (*paise, None),
             TypedAmount::Forex(text) => {
@@ -166,7 +171,7 @@ pub(super) fn set_opening_bills(
         bills.push(OpeningBill {
             name: bill.name.clone(),
             date: bill.date,
-            due_date: None,
+            due_date,
             amount: match bill.side {
                 DrCr::Dr => SignedAmount::dr(paise),
                 DrCr::Cr => SignedAmount::cr(paise),
@@ -256,5 +261,51 @@ mod tests {
     fn a_rupee_amount_with_three_decimals_is_refused_not_rounded() {
         let error = parse_bills("OB/1, 15-03-2026, 10.005, Dr", fy()).unwrap_err();
         assert!(error.starts_with("line 1 "), "{error}");
+    }
+
+    #[test]
+    fn a_bill_saved_again_keeps_the_due_date_the_form_does_not_show() {
+        // derived: OB/1 came with a due date of 30 April 2026 (an import gives one). Saving it
+        // again with another amount, beside a new bill, must not lose the date its ageing needs.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("forex.ledgerly");
+        let clock = ledgerly_core::Clock::Fixed(time::OffsetDateTime::UNIX_EPOCH);
+        let mut api = ledgerly_sample::forex::create_with_forex(&path, clock).unwrap();
+        let bills_of = |api: &Api| {
+            let Ok(Outcome::Value(b)) = api.books() else {
+                panic!("no books");
+            };
+            let party = b
+                .masters
+                .ledgers
+                .values()
+                .find(|l| l.name == "Gulf Agro Imports")
+                .map(|l| l.id)
+                .unwrap();
+            let bills = b.masters.opening_bills.get(&party).cloned();
+            (party, bills.map_or_else(Vec::new, |b| b.bills))
+        };
+        let (party, _) = bills_of(&api);
+        let due = date!(2026 - 04 - 30);
+        let imported = OpeningBill {
+            name: "OB/1".to_owned(),
+            date: date!(2026 - 03 - 15),
+            due_date: Some(due),
+            amount: SignedAmount::dr(Paise::new(100_000)),
+            forex: None,
+        };
+        refusal(
+            api.execute(Command::Currency(CurrencyCommand::SetOpeningBills {
+                ledger: party,
+                bills: vec![imported],
+            })),
+        )
+        .unwrap();
+        let year = FinancialYear::containing(date!(2026 - 04 - 01)).unwrap();
+        let text = "OB/1, 15-03-2026, 900, Dr\nOB/2, 16-03-2026, 50, Dr";
+        let typed = parse_bills(text, year).unwrap();
+        set_opening_bills(&mut api, "Gulf Agro Imports", &typed).unwrap();
+        let dates: Vec<_> = bills_of(&api).1.iter().map(|b| b.due_date).collect();
+        assert_eq!(dates, [Some(due), None]);
     }
 }
