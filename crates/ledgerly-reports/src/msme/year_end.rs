@@ -21,6 +21,27 @@
 //! last day under s.15 either (paragraph 42.26), and only so far as it was claimed as a deduction:
 //! not the dues for capital goods (paragraph 42.25), and not GST taken as input credit.
 //!
+//! # Tax deducted at source
+//!
+//! A bill entered with tax deducted owes the supplier the bill less the tax, and only that sum is
+//! "payable by the assessee to a micro or small enterprise"; the tax is not disallowed under this
+//! rule. The Acts say the tax is no longer owed to the supplier:
+//!
+//! * 1961 Act, s.198: sums deducted are, "for the purpose of computing the income of an assessee",
+//!   "deemed to be income received"; s.205: the supplier "shall not be called upon to pay the tax
+//!   himself to the extent to which tax has been deducted from that income". Read in ICAI's study
+//!   material, paragraphs 13.6.1 and 13.6.9
+//!   (<https://resource.cdn.icai.org/88894bos-aps2299-m3-ch13.pdf>, read 2026-12-21; a
+//!   reproduction).
+//! * 2025 Act, ss.396(a) and 401, the same two rules, in the Gazette copy above.
+//!
+//! The tax is deducted from the supplier's income, not from the GST charged beside it (Circular
+//! No. 23/2017 of 19 July 2017, as the same study material sets it out), so what a wholly unpaid
+//! bill claimed and still owes is the expense less the tax deducted. Tax that is deducted but not
+//! paid over, or not deducted, has limits of its own (1961 Act s.40(a)(ia)), not worked out here.
+//! Only tax credited in the bill's own voucher is read this way: a later journal that moves tax
+//! out of the supplier's account is refused, and the reason names the tax.
+//!
 //! # Refused, naming the bill
 //!
 //! Every other case: see [`disallowed`]. The total is refused while any bill is, and while a
@@ -38,7 +59,9 @@ use ledgerly_model::{
 };
 use time::macros::date;
 
-use super::bills::{Account, Bill, How, accounts, counted, credited, label, without_facts};
+use super::bills::{
+    Account, Bill, How, Settlement, accounts, counted, credited, label, without_facts,
+};
 use super::law::{Cover, cover};
 use super::{Figure, SupplierFacts, add, cell, check, columns, refused};
 use crate::analysis::AnalysisKind;
@@ -379,7 +402,7 @@ fn disallowed(
         .iter()
         .find(|s| s.how == How::Unclear && s.date <= year_end)
     {
-        return Ok(Err(unclear(s.date)));
+        return Ok(Err(unclear(books, s)));
     }
     let at_end = match bill.unpaid_on(year_end)? {
         Ok(left) => left,
@@ -412,7 +435,7 @@ fn disallowed(
                 s.date
             )
         } else {
-            unclear(s.date)
+            unclear(books, s)
         }));
     }
     let left = match bill.unpaid_on(counts_to)? {
@@ -437,7 +460,25 @@ fn disallowed(
         .map(|part| (!part.is_zero()).then_some((left, part))))
 }
 
-fn unclear(day: Date) -> String {
+/// Why `s`, neither a payment nor a debit note, does not settle its bill for certain.
+fn unclear(books: &Books, s: &Settlement) -> String {
+    let day = s.date;
+    let takes_tax = books.vouchers.get(&s.voucher).is_some_and(|v| {
+        v.ledger_lines.iter().any(|line| {
+            line.amount.side == DrCr::Cr
+                && books
+                    .masters
+                    .ledgers
+                    .get(&line.ledger)
+                    .is_some_and(|l| matches!(sort_of(books, l), Sort::Tds))
+        })
+    });
+    if takes_tax {
+        return format!(
+            "TDS on it is entered by a separate voucher of {day}, not in the bill's own; enter the \
+             tax deducted at source in the bill's voucher"
+        );
+    }
     format!(
         "a voucher of {day} that is neither a payment nor a debit note settles it, and whether \
          that is payment is not settled by the books"
@@ -467,9 +508,10 @@ fn changes(history: &MsmeHistory, bill: &Bill<'_>, until: Date) -> Option<String
 /// voucher does not say.
 ///
 /// The voucher's other lines are sorted by what they are: expense (purchases, direct and indirect
-/// expenses, the invoice round-off), GST, or a fixed asset. With no GST and only expense the whole
+/// expenses, the invoice round-off), GST, tax deducted at source, or a fixed asset. The tax deducted
+/// is not owed to the supplier, so it is in neither `left` nor the answer. With no GST and only expense the whole
 /// of `left` was claimed. With GST, all of it taken as input credit, the claimed part of a bill
-/// not paid at all is the bill less the GST; a part-payment does not say which part it paid. A
+/// not paid at all is what it owes less the GST; a part-payment does not say which part it paid. A
 /// bill for fixed assets alone claimed nothing.
 fn claimed(
     books: &Books,
@@ -486,6 +528,7 @@ fn claimed(
     }
     let mut credited = Paise::ZERO;
     let (mut expense, mut tax, mut asset) = (Paise::ZERO, Paise::ZERO, Paise::ZERO);
+    let mut deducted = Paise::ZERO;
     for line in &v.ledger_lines {
         let amount = line.amount.to_signed()?;
         if line.ledger == supplier {
@@ -504,10 +547,14 @@ fn claimed(
             Sort::Expense => expense = expense.checked_add(amount)?,
             Sort::Gst => tax = tax.checked_add(amount)?,
             Sort::Asset if line.amount.side == DrCr::Dr => asset = asset.checked_add(amount)?,
-            Sort::Asset | Sort::Other => {
+            // Kept back from the supplier, so `left` holds none of it.
+            Sort::Tds if line.amount.side == DrCr::Cr => {
+                deducted = deducted.checked_sub(amount)?;
+            }
+            Sort::Tds | Sort::Asset | Sort::Other => {
                 return Ok(Err(format!(
-                    "its voucher also posts to {}, which is not an expense, GST or a fixed asset \
-                     bought",
+                    "its voucher also posts to {}, which is not an expense, GST, tax deducted at \
+                     source or a fixed asset bought",
                     ledger.name
                 )));
             }
@@ -521,9 +568,11 @@ fn claimed(
     if expense.is_zero() && !asset.is_zero() {
         return Ok(Ok(Paise::ZERO));
     }
-    if !asset.is_zero() || expense.is_negative() {
+    if !asset.is_zero() || expense.checked_sub(deducted)?.is_negative() {
         return Ok(Err(
-            "its voucher holds both an expense and a fixed asset, or a negative expense".to_owned(),
+            "its voucher holds both an expense and a fixed asset, or a negative expense, or \
+             more tax deducted at source than expense"
+                .to_owned(),
         ));
     }
     if tax.is_zero() {
@@ -552,6 +601,8 @@ fn claimed(
 enum Sort {
     Expense,
     Gst,
+    /// Tax deducted at source.
+    Tds,
     Asset,
     Other,
 }
@@ -581,6 +632,7 @@ fn sort_of(books: &Books, ledger: &Ledger) -> Sort {
             | TaxLedgerKind::Igst
             | TaxLedgerKind::Cess,
         ) => Sort::Gst,
-        Some(TaxLedgerKind::Tds | TaxLedgerKind::Tcs | TaxLedgerKind::Other) | None => Sort::Other,
+        Some(TaxLedgerKind::Tds) => Sort::Tds,
+        Some(TaxLedgerKind::Tcs | TaxLedgerKind::Other) | None => Sort::Other,
     }
 }

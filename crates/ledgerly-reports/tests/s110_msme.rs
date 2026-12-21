@@ -38,12 +38,14 @@ use time::macros::date;
 
 const CGST: LedgerId = LedgerId(120);
 const SGST: LedgerId = LedgerId(121);
+const TDS: LedgerId = LedgerId(122);
 
 fn year_2024() -> Period {
     Period::new(date!(2024 - 04 - 01), date!(2025 - 03 - 31)).unwrap()
 }
 
-/// The fixture's masters with Supplier One kept bill by bill and two GST ledgers, and `vouchers`.
+/// The fixture's masters with Supplier One kept bill by bill, two GST ledgers and one
+/// for tax deducted at source, and `vouchers`.
 fn books(vouchers: Vec<Voucher>) -> Books {
     let mut b = s26_fixture::books();
     b.postings = Vec::new().into();
@@ -54,6 +56,7 @@ fn books(vouchers: Vec<Voucher>) -> Books {
     for (id, name, kind) in [
         (CGST, "CGST", TaxLedgerKind::Cgst),
         (SGST, "SGST", TaxLedgerKind::Sgst),
+        (TDS, "TDS Payable", TaxLedgerKind::Tds),
     ] {
         let mut l = b.masters.ledgers.get(&PURCHASES).unwrap().clone();
         l.id = id;
@@ -490,6 +493,67 @@ fn gst_taken_as_credit_is_not_disallowed_and_a_part_payment_of_a_taxed_bill_is_r
         &f,
     );
     assert!(no(&row(&r, "A").cells[5]));
+    assert!(no(&r.totals[5]));
+}
+
+/// `v`, a purchase of `rupees` in all, with Rs 200 of tax deducted at source credited in it.
+fn with_tax_deducted(mut v: Voucher, rupees: i64) -> Voucher {
+    let owed = SignedAmount::cr(rs(rupees - 200));
+    let mut lines: Vec<LedgerLine> = v.ledger_lines.to_vec();
+    lines.pop();
+    lines.push(line(TDS, SignedAmount::cr(rs(200)), Vec::new()));
+    lines.push(line(SUPPLIER, owed, reference(BillRefKind::New, "A", owed)));
+    v.ledger_lines = lines.into();
+    v
+}
+
+// Derived: 2 percent of 10,000 is 200 deducted at source, which is the supplier's income received
+// (1961 Act s.198) and cannot be asked of the supplier again (s.205), so it is not a sum payable to
+// the supplier. With GST the bill owes 11,800 - 200 = 11,600, of which 1,800 is credit: 9,800 is
+// disallowed. Without GST it owes 9,800, and 4,000 paid in time leaves 5,800.
+#[test]
+fn tax_deducted_at_source_is_not_owed_to_the_supplier() {
+    let f = facts(EnterpriseClass::Small, None);
+    let on = date!(2025 - 01 - 01);
+    let taxed = with_tax_deducted(taxed_bill(1, on, "A"), 11_800);
+    let r = year_end(&books(vec![taxed]), &f);
+    assert_eq!(r.totals[4], money(11_600));
+    assert_eq!(r.totals[5], money(9_800));
+    let plain = with_tax_deducted(bill(1, on, "A", PURCHASES, 10_000), 10_000);
+    let r = year_end(
+        &books(vec![plain, paid(2, date!(2025 - 01 - 05), "A", 4_000)]),
+        &f,
+    );
+    assert_eq!(r.totals[4], money(5_800));
+    assert_eq!(r.totals[5], money(5_800));
+}
+
+// Tax taken out of the supplier's account by a journal of its own is refused, and named.
+#[test]
+fn tax_deducted_by_a_later_journal_is_refused_as_tds() {
+    let amount = SignedAmount::dr(rs(200));
+    let journal = voucher(
+        2,
+        date!(2025 - 01 - 31),
+        JOURNAL,
+        vec![
+            line(
+                SUPPLIER,
+                amount,
+                reference(BillRefKind::Against, "A", amount),
+            ),
+            line(TDS, SignedAmount::cr(rs(200)), Vec::new()),
+        ],
+    );
+    let first = bill(1, date!(2025 - 01 - 01), "A", PURCHASES, 10_000);
+    let r = year_end(
+        &books(vec![first, journal]),
+        &facts(EnterpriseClass::Small, None),
+    );
+    let Cell::Unsupported(u) = &row(&r, "A").cells[5] else {
+        panic!("{:?}", row(&r, "A").cells);
+    };
+    assert!(u.reason.contains("TDS"), "{}", u.reason);
     assert!(no(&r.totals[5]));
 }
 
