@@ -352,8 +352,8 @@ fn debit_note_scope(
 }
 
 impl Api {
-    /// Why voucher `id` has no e-way bill, when it is a debit note raised on a customer: no goods
-    /// move with it. `None` for any other voucher.
+    /// Why voucher `id` has no e-way bill: it is a debit note raised on a customer, with which no
+    /// goods move, or it is optional. `None` for any other voucher.
     pub(crate) fn no_ewb_reason(&self, id: VoucherId) -> Result<Option<String>, ApiError> {
         let Some(books) = self.cached_books()?.value() else {
             return Ok(None);
@@ -361,6 +361,9 @@ impl Api {
         let Some(v) = books.vouchers.get(&id) else {
             return Ok(None);
         };
+        if v.status == VoucherStatus::Optional {
+            return Ok(Some(OPTIONAL.to_owned()));
+        }
         let is_note = books.masters.voucher_types.get(&v.type_id).map(|t| t.base)
             == Some(BaseVoucherKind::DebitNote)
             && v.rare.customer_debit_note;
@@ -446,6 +449,9 @@ fn parties(
         .filter(|r| r.effective_from <= v.date)
         .max_by_key(|r| r.effective_from)
         .ok_or("the company has no GST registration in force on the invoice date")?;
+    if let Some(reason) = ledgerly_gst::registration_type::invoice_across_change(books, v) {
+        return Err(reason);
+    }
     if reg.composition_on(v.date) {
         return Err("a composition taxpayer issues no tax invoice".to_owned());
     }
