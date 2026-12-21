@@ -247,7 +247,8 @@ impl StartScreen {
                 group.path.clone(),
                 self.dir.clone(),
                 self.group_folder.clone(),
-            ),
+            )
+            .opened_from_switch(self.switching),
         )))
     }
 
@@ -376,7 +377,8 @@ impl StartScreen {
 
     fn take_keys(&mut self, ui: &egui::Ui) -> Option<Want> {
         let groups_on = !self.switching && self.group_folder.is_some();
-        let on_group = self.group_selected();
+        // The switch lists the groups to open them; altering and deleting are the picker's.
+        let on_group = self.group_selected() && !self.switching;
         let asking = self.asking;
         ui.input_mut(|i| {
             if asking {
@@ -603,7 +605,7 @@ impl StartScreen {
     /// The button row; the switch has no import.
     fn draw_buttons(&self, ui: &mut egui::Ui) -> Option<Want> {
         let mut want = None;
-        let none = self.entries.is_empty();
+        let none = self.entries.is_empty() && self.groups.is_empty();
         ui.horizontal(|ui| {
             if !none
                 && button(
@@ -794,7 +796,7 @@ impl Screen for StartScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
-        if self.switching && self.entries.is_empty() {
+        if self.switching && self.entries.is_empty() && self.groups.is_empty() {
             return vec![
                 KeyHint::new("", tr.lit("Switch company")),
                 KeyHint::new("Ctrl+N", tr.lit("Create company")),

@@ -1440,8 +1440,10 @@ impl Shell {
         {
             Ok(entries) => {
                 let open = self.app_ctx.company_file.clone();
+                // The group companies of the data folder are listed under the companies.
                 let screen = crate::screens::start::StartScreen::new(dir, entries)
                     .for_switch(open.as_deref())
+                    .with_group_folder(folder.clone())
                     .with_folder(folder);
                 if let Some(stack) = self.tabs.active_stack_mut() {
                     stack.open_screen(Box::new(screen), PaletteMode::OnTop);

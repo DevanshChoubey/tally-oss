@@ -84,6 +84,7 @@ enum Act {
     OpenAuto,
     Export(ExportFormat),
     Print,
+    Switch,
     OpenPeriod,
     Period(Edit),
     Leave,
@@ -149,6 +150,8 @@ pub struct GroupReportScreen {
     file: PathBuf,
     dir: PathBuf,
     folder: Option<PathBuf>,
+    /// Opened from the company switch (F3): Esc goes back to where F3 was pressed.
+    from_switch: bool,
     kind: Kind,
     layout: MemberLayout,
     auto: Option<usize>,
@@ -314,6 +317,7 @@ impl GroupReportScreen {
             file,
             dir,
             folder,
+            from_switch: false,
             kind: Kind::TrialBalance,
             layout: MemberLayout::Total,
             auto: None,
@@ -329,6 +333,25 @@ impl GroupReportScreen {
         };
         screen.refresh();
         screen
+    }
+
+    /// The same screen, opened from the company switch (F3) when `yes`: Esc then goes back to
+    /// where F3 was pressed, not to the picker.
+    #[must_use]
+    pub fn opened_from_switch(mut self, yes: bool) -> Self {
+        self.from_switch = yes;
+        self
+    }
+
+    /// The company switch (F3) on top of this screen: the companies and the group companies of the
+    /// data folder, with `open_now` marked when a company is open.
+    fn switch_screen(&self, open_now: Option<&Path>) -> crate::screens::start::StartScreen {
+        let listed = crate::recent::load(&self.dir).unwrap_or_default();
+        let entries = crate::recent::switch_list(self.folder.as_deref(), listed);
+        crate::screens::start::StartScreen::new(self.dir.clone(), entries)
+            .for_switch(open_now)
+            .with_group_folder(self.folder.clone())
+            .with_folder(self.folder.clone())
     }
 
     /// Adds up the report again for the report and layout chosen.
@@ -571,6 +594,9 @@ impl GroupReportScreen {
             if i.consume_key(Modifiers::ALT, Key::F2) || i.consume_key(Modifiers::NONE, Key::F2) {
                 return Some(Act::OpenPeriod);
             }
+            if i.consume_key(Modifiers::NONE, Key::F3) {
+                return Some(Act::Switch);
+            }
             if i.consume_key(Modifiers::ALT, Key::N) {
                 return Some(Act::OpenAuto);
             }
@@ -792,6 +818,9 @@ impl GroupReportScreen {
     }
 
     fn back(&self) -> ScreenAction {
+        if self.from_switch {
+            return ScreenAction::Pop;
+        }
         ScreenAction::Replace(Box::new(crate::screens::start::start_again(
             &self.dir,
             self.folder.as_deref(),
@@ -845,6 +874,7 @@ impl Screen for GroupReportScreen {
             KeyHint::new("Ctrl+E", tr.lit("Export to CSV")),
             KeyHint::new("Ctrl+Shift+E", tr.lit("Export to Excel")),
             KeyHint::new("Ctrl+P", tr.lit("Print")),
+            KeyHint::new("F3", tr.lit("Switch company")),
             KeyHint::new("Esc", tr.lit("Back")),
         ]
     }
@@ -856,7 +886,7 @@ impl Screen for GroupReportScreen {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _ctx: &mut AppCtx) -> ScreenAction {
+    fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.collect();
         if self.export.is_some() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
@@ -880,6 +910,10 @@ impl Screen for GroupReportScreen {
             Some(Act::Print) => {
                 self.export(ExportFormat::Pdf);
                 ScreenAction::Stay
+            }
+            Some(Act::Switch) => {
+                let screen = self.switch_screen(ctx.company_file.as_deref());
+                ScreenAction::Push(Box::new(screen))
             }
             Some(Act::OpenPeriod) => {
                 self.open_period();
