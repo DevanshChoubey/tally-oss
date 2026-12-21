@@ -593,6 +593,7 @@ impl Api {
             Outcome::Value(b) if look_for_repeats => Repeats::of(&b, |v| v.tally.is_none()),
             Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
         };
+        let before = self.without_gstin()?;
         self.import_begins(vouchers.len());
         let mut gstins = OwnGstins::default();
         for v in vouchers {
@@ -603,6 +604,9 @@ impl Api {
         summary
             .warnings
             .extend(notes.map(|w| ImportNote::new(w.place, w.message)));
+        let unsaid = self.note_without_gstin(before)?;
+        let unsaid = unsaid.map(|note| ImportNote::new("GSTIN".to_owned(), note));
+        summary.warnings.extend(unsaid);
         Ok(())
     }
 

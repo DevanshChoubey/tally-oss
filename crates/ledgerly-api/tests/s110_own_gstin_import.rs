@@ -237,3 +237,42 @@ fn a_gstin_entered_after_the_first_pull_changes_no_voucher() {
     assert_eq!(held(&api), before);
     assert_eq!(naming(&said, KARNATAKA), Vec::<String>::new());
 }
+
+// derived: a sale carries GST (CGST Act s.7), so in a company with two GSTINs it is one of theirs
+// (s.25(4)). The source does not say whose: the import says that one voucher is without. In a
+// company with one GSTIN every sale is its own, and nothing is said.
+#[test]
+fn a_pull_says_how_many_vouchers_name_no_gstin() {
+    let sale = |dir: &tempfile::TempDir| {
+        let path = source(dir, None);
+        let xml = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("Receipt", "Sales")
+            .replace("Till", "Goods sold")
+            .replace("Cash-in-Hand", "Sales Accounts")
+            // The buyer is debited and the sales ledger credited.
+            .replace(
+                "<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00",
+                "<D><A>-500.00",
+            )
+            .replace(
+                "<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00",
+                "<C><A>500.00",
+            )
+            .replace("<D><A>", "<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>")
+            .replace("<C><A>", "<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>");
+        std::fs::write(&path, xml).unwrap();
+        path
+    };
+    for (own, said) in [(&[KARNATAKA, MAHARASHTRA][..], 1), (&[KARNATAKA][..], 0)] {
+        let (dir, mut api) = company(own);
+        let prepared = ok(api.prepare_tally_export_file(&sale(&dir)));
+        let summary = ok(api.commit_prepared_import(prepared));
+        assert_eq!(held(&api).rare.gst_registration, None);
+        assert_eq!(
+            naming(&summary, "1 voucher(s) of this import").len(),
+            said,
+            "{summary}"
+        );
+    }
+}

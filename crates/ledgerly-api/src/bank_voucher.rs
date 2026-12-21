@@ -410,6 +410,10 @@ impl Api {
                 (entry.ledger, bill_wise),
             ),
         );
+        // A line on a GST tax ledger belongs to one GSTIN of several (round s110).
+        if let Some(u) = crate::registration::unasked(&voucher, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let kind = self.bank_line_match_kind(statement, entry.row, entry.ledger)?;
         Ok(Outcome::Value(Prepared {
             row: entry.row,

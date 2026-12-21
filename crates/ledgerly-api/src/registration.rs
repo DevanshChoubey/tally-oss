@@ -189,6 +189,20 @@ pub fn registration_question(v: &Voucher, books: &Books) -> Result<bool, GstErro
         && needs_registration(v, &books.masters)?)
 }
 
+/// The refusal of a voucher made without an entry screen, which has nowhere to say which of the
+/// company's GSTINs it belongs to; `None` when it needs none.
+///
+/// # Errors
+/// [`GstError::NotFound`] when the voucher type is missing.
+pub(crate) fn unasked(v: &Voucher, books: &Books) -> Result<Option<Unsupported>, GstError> {
+    Ok(registration_question(v, books)?.then(|| Unsupported {
+        what: "a voucher with GST of a company with several GSTINs".to_owned(),
+        reason: "it cannot be said here which GSTIN it belongs to; enter it on the voucher \
+                 screen, which asks"
+            .to_owned(),
+    }))
+}
+
 /// Whether vouchers `a` and `b` are of the same registration, as far as they say. Always so in a
 /// company with one GSTIN.
 pub(crate) fn same_registration(company: &Company, a: &Voucher, b: &Voucher) -> bool {
@@ -215,7 +229,7 @@ pub(crate) fn with_documents(books: &Books, mut found: Vec<VoucherId>) -> Vec<Vo
 /// The vouchers that need a registration and record none, dated in `from..=to`.
 fn unrecorded(books: &Books, from: Date, to: Date) -> Result<Vec<VoucherId>, GstError> {
     let mut out = Vec::new();
-    if books.company.registrations.len() < 2 {
+    if books.company.registrations.len() < 2 || !books.company.features.gst {
         return Ok(out);
     }
     for v in books.vouchers.values() {
@@ -306,6 +320,29 @@ impl Api {
             Outcome::Value(books) => Ok(Outcome::Value(unrecorded(books, from, to)?.len())),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
+    }
+
+    /// How many saved vouchers of any date carry GST and record no GSTIN of the several the company
+    /// has; none when the books cannot be read. An import counts them before and after itself.
+    pub(crate) fn without_gstin(&self) -> Result<usize, ApiError> {
+        match self.cached_books() {
+            Ok(Outcome::Value(books)) => Ok(unrecorded(books, Date::MIN, Date::MAX)?.len()),
+            Ok(Outcome::Unsupported(_)) | Err(ApiError::Stale) => Ok(0),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// What an import says when it leaves more vouchers with no GSTIN recorded than the `before`
+    /// there were: the returns refuse until each has one.
+    pub(crate) fn note_without_gstin(&self, before: usize) -> Result<Option<String>, ApiError> {
+        let more = self.without_gstin()?.saturating_sub(before);
+        Ok((more > 0).then(|| {
+            format!(
+                "{more} voucher(s) of this import carry GST and do not say which of the company's \
+                 GSTINs they belong to, so no return can be made until that is recorded, on the \
+                 screen GSTINs of the company"
+            )
+        }))
     }
 
     /// The vouchers dated in `from..=to` that record `gstin` and post another tax than that
