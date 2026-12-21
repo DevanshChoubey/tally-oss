@@ -297,6 +297,52 @@ fn a_changed_byte_is_refused_as_damage() {
     ));
 }
 
+/// `derived`: the header holds, after the 8 magic bytes, the memory in KiB, the passes and the lanes
+/// as little-endian u32 (module doc of the vault). This program writes 64 MiB = 65536 KiB, 3 and 4
+/// (RFC 9106, second recommended option). A header that asks for more than four times one of them
+/// (262144 KiB, 12, 16) is refused for what it asks, with the right password too, and before the
+/// password is looked at; the largest value, u32::MAX KiB, would be 4 TiB.
+#[test]
+fn a_header_asking_for_far_more_than_we_write_is_refused_before_the_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let key = vault.convert_to_vault(PASSWORD).unwrap();
+    let path = vault.path().to_path_buf();
+    drop(vault);
+    let written = std::fs::read(&path).unwrap();
+    assert_eq!(written[8..12], 65_536_u32.to_le_bytes());
+    assert_eq!(written[12..16], 3_u32.to_le_bytes());
+    assert_eq!(written[16..20], 4_u32.to_le_bytes());
+    for (at, value) in [
+        (8, 262_145_u32),
+        (8, u32::MAX),
+        (12, 13),
+        (12, u32::MAX),
+        (16, 17),
+        (16, u32::MAX),
+    ] {
+        let mut bytes = written.clone();
+        bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        std::fs::write(&path, &bytes).unwrap();
+        for secret in [
+            VaultSecret::Password(PASSWORD),
+            VaultSecret::Password("another password"),
+            VaultSecret::RecoveryKey(key.expose()),
+        ] {
+            match SqliteStore::open_vault(&path, secret) {
+                Err(StoreError::VaultRefused(why)) => assert!(
+                    why.contains("far more memory or time"),
+                    "byte {at} = {value}: {why}"
+                ),
+                other => panic!("byte {at} = {value}: {other:?}"),
+            }
+        }
+    }
+    // The file as it was written still opens.
+    std::fs::write(&path, &written).unwrap();
+    assert!(SqliteStore::open_vault(&path, VaultSecret::Password(PASSWORD)).is_ok());
+}
+
 #[test]
 fn a_second_writer_is_refused_and_keeps_its_books_unchanged() {
     let dir = tempfile::tempdir().unwrap();

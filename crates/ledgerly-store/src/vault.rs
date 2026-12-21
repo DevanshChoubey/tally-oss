@@ -96,6 +96,14 @@ const M_KIB: u32 = 1 << 16;
 const T_COST: u32 = 3;
 const P_LANES: u32 = 4;
 
+/// The most a file may ask for: four times each cost this program has ever written (256 MiB, 12
+/// passes, 16 lanes). The costs are read from the file before the password is checked, so a
+/// changed header could otherwise ask for up to 4 TiB of memory or passes without end. Four times
+/// leaves room for a later version to raise the costs a step and still be opened by this one.
+const MAX_M_KIB: u32 = 4 * M_KIB;
+const MAX_T_COST: u32 = 4 * T_COST;
+const MAX_P_LANES: u32 = 4 * P_LANES;
+
 /// What opens a vault.
 #[derive(Clone, Copy)]
 pub enum VaultSecret<'a> {
@@ -302,6 +310,8 @@ fn unwrap_slot(
     Ok(out)
 }
 
+/// The costs in a header, refused when they are far above what this program writes: nothing is
+/// allocated for them then.
 fn read_params(params: &[u8]) -> Result<(u32, u32, u32), StoreError> {
     let word = |at: usize| -> Result<u32, StoreError> {
         params
@@ -310,7 +320,14 @@ fn read_params(params: &[u8]) -> Result<(u32, u32, u32), StoreError> {
             .map(u32::from_le_bytes)
             .ok_or_else(|| refused("the file is damaged"))
     };
-    Ok((word(8)?, word(12)?, word(16)?))
+    let (m, t, p) = (word(8)?, word(12)?, word(16)?);
+    if m > MAX_M_KIB || t > MAX_T_COST || p > MAX_P_LANES {
+        return Err(refused(
+            "the file asks for far more memory or time to unlock than this program ever sets, so \
+             it is damaged or was changed outside this program",
+        ));
+    }
+    Ok((m, t, p))
 }
 
 fn params_bytes() -> Vec<u8> {
