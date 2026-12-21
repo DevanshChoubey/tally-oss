@@ -66,6 +66,47 @@ pub struct Budget {
     pub lines: Vec<BudgetLine>,
 }
 
+impl BudgetTarget {
+    /// Whether `other` is on the same master (and, for a cost centre, the same figure): a budget
+    /// has one line on it.
+    #[must_use]
+    pub fn is_on_the_master_of(&self, other: &Self) -> bool {
+        match (self, other) {
+            (BudgetTarget::Group { group: old, .. }, BudgetTarget::Group { group, .. }) => {
+                old == group
+            }
+            (BudgetTarget::Ledger { ledger: old, .. }, BudgetTarget::Ledger { ledger, .. }) => {
+                old == ledger
+            }
+            (
+                BudgetTarget::CostCentre {
+                    centre: old_centre,
+                    figure: old_figure,
+                },
+                BudgetTarget::CostCentre { centre, figure },
+            ) => old_centre == centre && old_figure == figure,
+            (
+                BudgetTarget::Group { .. }
+                | BudgetTarget::Ledger { .. }
+                | BudgetTarget::CostCentre { .. },
+                BudgetTarget::Group { .. }
+                | BudgetTarget::Ledger { .. }
+                | BudgetTarget::CostCentre { .. },
+            ) => false,
+        }
+    }
+}
+
+impl Budget {
+    /// The line on the master of `target`, if the budget has one.
+    #[must_use]
+    pub fn line_on(&self, target: &BudgetTarget) -> Option<&BudgetLine> {
+        self.lines
+            .iter()
+            .find(|l| l.target.is_on_the_master_of(target))
+    }
+}
+
 /// One budgeted group, ledger or cost centre.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BudgetLine {

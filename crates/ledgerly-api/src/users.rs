@@ -167,6 +167,8 @@ impl Config {
 pub(crate) struct Session {
     config: Config,
     pub(crate) signed_in: Option<UserId>,
+    /// The wrong passwords sent by the computers this company is shared with.
+    pub(crate) guesses: crate::sign_in_guesses::Guesses,
 }
 
 impl Session {
@@ -806,6 +808,20 @@ impl Api {
                 user.name
             )));
         }
+        self.guard_events(events, user)
+    }
+
+    /// The active users whose level allows `events`, by name; the administrator is always one.
+    pub(crate) fn who_may(&self, events: &[Event]) -> Vec<String> {
+        self.users()
+            .into_iter()
+            .filter(|user| user.active && self.guard_events(events, user).is_ok())
+            .map(|user| user.name)
+            .collect()
+    }
+
+    /// Refuses `events` unless the level of `user` allows every one of them.
+    fn guard_events(&self, events: &[Event], user: &UserAccount) -> Result<(), ApiError> {
         if user.is_administrator() {
             return Ok(());
         }

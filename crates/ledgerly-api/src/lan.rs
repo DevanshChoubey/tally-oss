@@ -344,6 +344,10 @@ fn serve(stream: TcpStream, code: &Code, table: &Table, answer: &Answer) -> io::
     // A caller that says nothing is let go; one that proved the code may be quiet for hours.
     stream.set_read_timeout(Some(CONNECT))?;
     let handle = stream.try_clone()?;
+    let mut guest = Guest {
+        address: stream.peer_addr().ok().map(|a| a.ip()),
+        ..Guest::default()
+    };
     let mut line = Sealed::begin(stream, code, false)?;
     let mut message = line.receive()?;
     line.stream.set_read_timeout(None)?;
@@ -352,12 +356,11 @@ fn serve(stream: TcpStream, code: &Code, table: &Table, answer: &Answer) -> io::
         all.insert(
             number,
             Connected {
-                guest: Guest::default(),
+                guest: guest.clone(),
                 stream: handle,
             },
         )
     });
-    let mut guest = Guest::default();
     let ended = loop {
         if table.stopped.load(Ordering::SeqCst) {
             break Ok(());

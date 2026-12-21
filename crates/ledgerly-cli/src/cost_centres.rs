@@ -96,13 +96,7 @@ pub(crate) fn run(args: &CostCentresArgs) -> anyhow::Result<ExitCode> {
             ReportKind::CostCentreBreakup(centre_named(&books, name, args.category.as_deref())?)
         }
         (None, Some(name)) => {
-            let ledger = books
-                .masters
-                .ledgers
-                .values()
-                .find(|l| l.name.eq_ignore_ascii_case(name))
-                .ok_or_else(|| anyhow!("there is no ledger named {name}"))?;
-            ReportKind::CostLedgerBreakup(ledger.id)
+            ReportKind::CostLedgerBreakup(crate::statements::ledger_named(&books, name)?)
         }
         (None, None) => ReportKind::CostCategorySummary,
     };

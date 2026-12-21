@@ -14,7 +14,7 @@
 //! unanswered, and the reports refuse the bills that depend on it.
 
 use egui::{Id, Key, Modifiers, RichText, Ui};
-use ledgerly_api::Api;
+use ledgerly_api::{Api, ApiError};
 use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome};
 use ledgerly_model::{Books, EnterpriseClass, MsmeFact, MsmeHistory};
 
@@ -24,6 +24,7 @@ use crate::screens::currencies::refusal;
 use crate::screens::home::draw::{split, title};
 use crate::screens::voucher_entry::{format_entry_date, parse_entry_date};
 use crate::screens::wire::{Done, Latest};
+use crate::shell::submit::save_opened;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::{card, card_flush};
@@ -114,6 +115,8 @@ pub struct MsmeSuppliersScreen {
     started: bool,
     selected: usize,
     form: Option<EntryForm>,
+    /// The entry being altered as it was when the form opened.
+    opened: Option<MsmeFact>,
     form_error: Option<String>,
     job: Latest<Changed>,
     note: Option<(NoteKind, String)>,
@@ -143,6 +146,7 @@ impl MsmeSuppliersScreen {
             started: false,
             selected: 0,
             form: None,
+            opened: None,
             form_error: None,
             job: Latest::default(),
             note: None,
@@ -237,6 +241,7 @@ impl MsmeSuppliersScreen {
 
     fn open(&mut self, ctx: &egui::Context, form: EntryForm) {
         self.form = Some(form);
+        self.opened = None;
         self.form_error = None;
         form::focus_first(ctx, form_id());
     }
@@ -256,8 +261,9 @@ impl MsmeSuppliersScreen {
     /// Enter: the entry on the cursor.
     fn open_alter(&mut self, ctx: &egui::Context) {
         if let Some(row) = self.entries().get(self.selected) {
-            let form = form_of(row);
+            let (form, fact) = (form_of(row), row.fact.clone());
             self.open(ctx, form);
+            self.opened = Some(fact);
         }
     }
 
@@ -273,12 +279,12 @@ impl MsmeSuppliersScreen {
         match fact_of(&form, read.fy) {
             Ok((ledger, fact)) => {
                 let name = party_name(read, ledger);
-                let out = form.altering.map(|(_, from)| from);
+                let out = self.opened.clone();
                 self.form_error = None;
                 self.job.start(worker, move |api: &mut Api| Changed {
                     name,
                     deleted: false,
-                    result: replace(api, ledger, out, Some(fact)),
+                    result: replace(api, ledger, out.as_ref(), Some(fact)),
                 });
             }
             Err(why) => self.form_error = Some(tf("currencies.not_saved", &[("why", &why)])),
@@ -290,7 +296,7 @@ impl MsmeSuppliersScreen {
         let (Some(form), MsmeState::Ready(read)) = (&self.form, &self.state) else {
             return;
         };
-        let Some((ledger, from)) = form.altering else {
+        let (Some((ledger, _)), Some(out)) = (form.altering, self.opened.clone()) else {
             return;
         };
         let name = party_name(read, ledger);
@@ -298,7 +304,7 @@ impl MsmeSuppliersScreen {
         self.job.start(worker, move |api: &mut Api| Changed {
             name,
             deleted: true,
-            result: replace(api, ledger, Some(from), None),
+            result: replace(api, ledger, Some(&out), None),
         });
     }
 
@@ -508,21 +514,33 @@ pub fn fact_of(f: &EntryForm, fy: FinancialYear) -> Result<(LedgerId, MsmeFact),
     Ok((supplier, fact))
 }
 
-/// Takes the entry of `ledger` that starts on `out` off and puts `fact` in.
+/// Takes the entry `out` of `ledger` off and puts `fact` in: only while the supplier still has
+/// `out` as the form opened it. Its other entries stay as the books have them.
 fn replace(
     api: &mut Api,
     ledger: LedgerId,
-    out: Option<Date>,
+    out: Option<&MsmeFact>,
     fact: Option<MsmeFact>,
 ) -> Result<(), String> {
-    let stored = api.msme_suppliers().map_err(|e| e.to_string())?;
-    let mut facts: Vec<MsmeFact> = stored
-        .get(&ledger)
-        .map_or_else(Vec::new, |h| h.facts().to_vec());
-    facts.retain(|f| Some(f.from) != out);
-    facts.extend(fact);
-    let history = MsmeHistory::new(facts)?;
-    refusal(api.set_msme_supplier(ledger, &history))
+    let facts_of = |api: &Api| -> Result<Vec<MsmeFact>, ApiError> {
+        Ok(api
+            .msme_suppliers()?
+            .get(&ledger)
+            .map_or_else(Vec::new, |h| h.facts().to_vec()))
+    };
+    let still_there = |api: &Api| {
+        let facts = facts_of(api)?;
+        Ok(out.is_none_or(|out| facts.contains(out)))
+    };
+    save_opened(api, "msme.title", &true, still_there, |api| {
+        let mut facts = facts_of(api)?;
+        facts.retain(|f| Some(f) != out);
+        facts.extend(fact);
+        Ok(match MsmeHistory::new(facts) {
+            Ok(history) => refusal(api.set_msme_supplier(ledger, &history)),
+            Err(why) => Err(why),
+        })
+    })?
 }
 
 fn class_label(class: EnterpriseClass) -> String {

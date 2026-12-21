@@ -394,3 +394,40 @@ fn f10_without_a_budget_says_there_is_none() {
     assert_eq!(list.cursor_label(&AppCtx::default()), None);
     assert_eq!(list.title(&tr), "List of Budgets");
 }
+
+/// Round s110, `derived`: the form for Rent opened when the budget had no line on it. Another
+/// program sets Rs 2,00,000 = 2,00,00,000 paise there. Rs 3,00,000 typed here would replace a
+/// figure this user never saw, so it is refused and hers stays.
+#[test]
+fn a_line_another_user_set_meanwhile_is_not_replaced() {
+    use ledgerly_api::{BudgetBasis, BudgetLine, BudgetTarget};
+    let (dir, mut screen, mut app, ctx) = opened();
+    with_plan(&mut screen, &mut app, &ctx);
+    open_form(&mut screen, &mut app, &ctx, Key::L);
+    let Some(Form::Line(form)) = screen.form_mut() else {
+        panic!("no line form");
+    };
+    "Rent".clone_into(&mut form.master);
+    "Nett transactions".clone_into(&mut form.how);
+    "3,00,000".clone_into(&mut form.amount);
+    "Dr".clone_into(&mut form.side);
+
+    let mut other = Api::open(&dir.path().join("sample.ledgerly")).unwrap();
+    let books = app.books.as_ref().unwrap();
+    let mut named = books.masters.ledgers.values().filter(|l| l.name == "Rent");
+    let line = BudgetLine {
+        target: BudgetTarget::Ledger {
+            ledger: named.next().unwrap().id,
+            basis: BudgetBasis::NettTransactions,
+        },
+        amount: SignedAmount::dr(Paise::new(20_000_000)),
+    };
+    let set = other.set_budget_line("Plan 2026-27", line.clone()).unwrap();
+    assert_eq!(set, Outcome::Value(()));
+
+    save(&mut screen, &mut app, &ctx, "refused");
+    let why = screen.form_error().unwrap();
+    assert!(why.contains("changed after it was opened here"), "{why}");
+    other.catch_up().unwrap();
+    assert_eq!(other.budgets().unwrap()[0].lines, [line]);
+}

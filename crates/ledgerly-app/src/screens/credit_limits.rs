@@ -9,12 +9,13 @@
 //! company setting. The engine checks them; the screen only reads the amounts typed.
 
 use egui::Ui;
-use ledgerly_api::{Api, Command, CreditPolicy, CreditTermsRow, ReportKind};
+use ledgerly_api::{Api, CreditPolicy, CreditTermsRow, ReportKind};
 use ledgerly_core::{Outcome, Paise};
 use ledgerly_model::CreditTerms;
 
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest, unsupported_text};
+use crate::shell::submit::{changed_or, save_opened};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::note::{NoteKind, note};
@@ -44,6 +45,16 @@ struct Kept {
     rows: Vec<CreditTermsRow>,
 }
 
+/// What a save sends, with what the screen showed of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Changes {
+    /// The terms shown of the parties changed.
+    opened: Vec<CreditTerms>,
+    terms: Vec<CreditTerms>,
+    /// The company's choice as shown and as chosen, when it is another.
+    policy: Option<(CreditPolicy, CreditPolicy)>,
+}
+
 /// What a call came back with.
 #[derive(Debug)]
 enum Reply {
@@ -62,7 +73,7 @@ pub struct CreditLimitsScreen {
     filter: String,
     call: Latest<Reply>,
     asked: bool,
-    save: Option<(Vec<CreditTerms>, Option<CreditPolicy>)>,
+    save: Option<Changes>,
     notice: Option<(NoteKind, String)>,
     /// Esc was pressed with changes not saved: the question whether to drop them is open.
     leaving: bool,
@@ -78,22 +89,27 @@ fn read(api: &Api) -> Result<Kept, String> {
     Ok(Kept { policy, rows })
 }
 
-fn save(
-    api: &mut Api,
-    terms: Vec<CreditTerms>,
-    policy: Option<CreditPolicy>,
-) -> Result<Kept, String> {
-    if !terms.is_empty() {
+fn save(api: &mut Api, changes: Changes) -> Result<Kept, String> {
+    let tr = crate::i18n::current();
+    if let Some((opened, policy)) = changes.policy {
+        // It may be stored already: a save whose terms were refused leaves the changes on the
+        // screen, to be saved again.
+        let now = |api: &Api| {
+            let now = api.credit_policy()?;
+            Ok(if now == policy { opened } else { now })
+        };
+        save_opened(api, "credit.screen.title", &opened, now, |api| {
+            api.set_credit_policy(policy)
+        })?;
+    }
+    if !changes.terms.is_empty() {
         match api
-            .execute(Command::SetCreditTerms(terms))
-            .map_err(|e| e.to_string())?
+            .set_credit_terms_from(&changes.opened, changes.terms)
+            .map_err(|e| changed_or(&tr, &e))?
         {
             Outcome::Value(_) => crate::shell::submit::note_changed(),
             Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
         }
-    }
-    if let Some(policy) = policy {
-        api.set_credit_policy(policy).map_err(|e| e.to_string())?;
     }
     read(api)
 }
@@ -187,10 +203,14 @@ impl CreditLimitsScreen {
         if self.call.is_pending() || self.save.is_some() {
             return;
         }
+        let mut opened = Vec::new();
         let mut terms = Vec::new();
         for row in self.rows.iter().filter(|r| r.changed()) {
             match row.terms() {
-                Ok(t) => terms.push(t),
+                Ok(t) => {
+                    opened.push(row.stored.terms);
+                    terms.push(t);
+                }
                 Err(why) => {
                     let text = self.tr.tf(
                         "credit.screen.bad_limit",
@@ -201,12 +221,16 @@ impl CreditLimitsScreen {
                 }
             }
         }
-        let policy = (kept.policy != self.policy).then_some(self.policy);
+        let policy = (kept.policy != self.policy).then_some((kept.policy, self.policy));
         if terms.is_empty() && policy.is_none() {
             self.notice = Some((NoteKind::Info, self.tr.t("credit.screen.no_change")));
             return;
         }
-        self.save = Some((terms, policy));
+        self.save = Some(Changes {
+            opened,
+            terms,
+            policy,
+        });
     }
 
     fn take(&mut self, kept: Kept) {
@@ -236,9 +260,9 @@ impl CreditLimitsScreen {
         if self.call.is_pending() {
             return;
         }
-        if let Some((terms, policy)) = self.save.take() {
+        if let Some(changes) = self.save.take() {
             self.call
-                .start(worker, move |api| Reply::Saved(save(api, terms, policy)));
+                .start(worker, move |api| Reply::Saved(save(api, changes)));
         } else if !self.asked || (self.call.is_stale() && !self.is_changed()) {
             // Typed changes are never written over by a new reading.
             self.asked = true;

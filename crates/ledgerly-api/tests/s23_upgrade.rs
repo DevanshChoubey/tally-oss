@@ -21,10 +21,10 @@
 
 use std::path::{Path, PathBuf};
 
-use ledgerly_api::{Api, Books, PredefinedStep};
-use ledgerly_core::{EventSeq, LedgerId, Outcome};
+use ledgerly_api::{Api, ApiError, Books, Password, PredefinedStep};
+use ledgerly_core::{EventSeq, LedgerId, Outcome, UserId};
 use ledgerly_model::ReservedLedger;
-use ledgerly_store::{Event, SqliteStore, Store};
+use ledgerly_store::{Actor, Event, SqliteStore, Store};
 
 const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -170,4 +170,52 @@ fn a_new_company_needs_no_upgrade() {
     let (_api, report) = Api::open_and_upgrade(&path).unwrap();
     assert_eq!(report, None);
     assert!(!dir.path().join("Backups").exists());
+}
+
+/// Round s110, `derived`: the books of a company with security control are open to nobody before a
+/// sign-in, so the upgrade waits for one. It alters the Cash ledger and creates Profit & Loss A/c;
+/// an Auditor changes nothing, so Kavya is told who may, and no backup is left behind; for Meera,
+/// the administrator, it is made and recorded as hers.
+#[test]
+fn a_secured_company_is_upgraded_after_a_sign_in_as_that_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_fixture(dir.path());
+    let mut api = Api::open(&path).unwrap();
+    api.enable_security("Meera", &Password::new("admin-pass"))
+        .unwrap();
+    api.create_user("Kavya", "Auditor", &Password::new("kavya-pass"))
+        .unwrap();
+    drop(api);
+    let before = event_count(&path);
+    let backups = dir.path().join("Backups");
+
+    let mut api = Api::open(&path).unwrap();
+    assert!(matches!(api.upgrade(), Err(ApiError::SignInRequired)));
+    api.sign_in("Kavya", &Password::new("kavya-pass")).unwrap();
+    match api.upgrade() {
+        Err(ApiError::AccessDenied(why)) => {
+            assert!(why.starts_with("Kavya (Auditor level) may not"), "{why}");
+            assert!(why.ends_with("signs in: Meera"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(event_count(&path), before);
+    assert!(!backups.exists());
+
+    api.sign_in("Meera", &Password::new("admin-pass")).unwrap();
+    let report = api.upgrade().unwrap().unwrap();
+    assert_eq!(report.backup.parent().unwrap(), backups);
+    assert_eq!(event_count(&report.backup), before);
+    let records = SqliteStore::open(&path)
+        .unwrap()
+        .events(EventSeq(1), 10_000)
+        .unwrap();
+    let upgrade: Vec<_> = records.iter().skip(before).collect();
+    assert_eq!(upgrade.len(), 2, "{upgrade:?}");
+    assert!(
+        upgrade
+            .iter()
+            .all(|r| r.meta.actor == Actor::User(UserId(1)))
+    );
+    assert_eq!(api.upgrade().unwrap(), None);
 }

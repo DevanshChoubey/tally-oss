@@ -403,3 +403,20 @@ fn an_opening_bill_that_a_voucher_settles_cannot_be_taken_away() {
     let names: Vec<&str> = open.iter().map(|o| o.name.as_str()).collect();
     assert_eq!(names, ["EXP/200"]);
 }
+
+#[test]
+fn an_opening_bills_due_date_ages_it_and_is_not_before_the_bill() {
+    // derived: a bill of 1 March due on 31 March 2026 is an open bill with that due date.
+    let (_dir, mut api, _usd) = books();
+    let due_on = |due| OpeningBill {
+        due_date: Some(due),
+        ..bill("OB/1", date!(2026 - 03 - 01), 100_000, None)
+    };
+    let why = refusal(set(&mut api, vec![due_on(date!(2026 - 02 - 28))]));
+    assert!(why.contains("before the bill's date"), "{why}");
+    let due = date!(2026 - 03 - 31);
+    ok(set(&mut api, vec![due_on(due)]));
+    let b = the_books(&api);
+    let open = ledgerly_engine::bills::open_bills(&b, PARTY, date!(2026 - 04 - 30)).unwrap();
+    assert_eq!(open[0].due, Some(due));
+}

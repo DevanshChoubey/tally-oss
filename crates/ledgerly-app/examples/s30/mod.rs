@@ -373,6 +373,7 @@ fn keep_elsewhere(app: &mut AppCtx, lost: Option<&str>) {
 
 fn two_guests() -> Vec<Guest> {
     let guest = |computer: &str, user: &str, since| Guest {
+        address: None,
         computer: computer.to_owned(),
         since: Some(since),
         user: None,
