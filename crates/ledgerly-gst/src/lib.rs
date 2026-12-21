@@ -26,6 +26,7 @@ pub mod rule37_period;
 pub mod rule42_report;
 pub mod rule42_text;
 pub mod setoff;
+mod stray_outward;
 pub mod time_of_supply;
 pub mod unpaid_bills;
 

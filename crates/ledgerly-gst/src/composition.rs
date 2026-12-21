@@ -66,8 +66,9 @@
 use crate::GstError;
 use crate::compute::bill_of_supply_value;
 use crate::pack::RulePack;
+use crate::stray_outward::stray_outward;
 use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, StateCode, VoucherId};
-use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Masters, Voucher, VoucherStatus};
 use time::Month;
 use time::macros::date;
 
@@ -671,7 +672,7 @@ fn outward_row(
                 what: format!("voucher type {}", v.type_id.0),
             })?
             .base;
-        let sign = match outward_sign(v, base, quarter) {
+        let sign = match outward_sign(v, base, quarter, masters)? {
             Outcome::Value(Some(sign)) => sign,
             Outcome::Value(None) => continue,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -769,8 +770,22 @@ fn split_services(
 
 /// How a voucher of `base` counts in row 1: +1 for a sale, -1 for a credit note, `None` for a
 /// voucher that is not in it, `Unsupported` for a receipt in the quarter carrying an advance.
-fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<Option<i64>> {
-    match base {
+fn outward_sign(
+    v: &Voucher,
+    base: BaseVoucherKind,
+    quarter: Period,
+    masters: &Masters,
+) -> Result<Outcome<Option<i64>>, GstError> {
+    // A voucher of another kind that posts a sale would leave row 1 short (round s110).
+    if quarter.contains(v.date)
+        && let Some(reason) = stray_outward(v, base, masters)?
+    {
+        return Ok(Outcome::unsupported(
+            "CMP-08 row 1",
+            format!("voucher id {} dated {}: {reason}", v.id.0, v.date),
+        ));
+    }
+    Ok(match base {
         BaseVoucherKind::Sales => Outcome::Value(Some(1)),
         BaseVoucherKind::CreditNote => Outcome::Value(Some(-1)),
         // A debit note raised on a customer would add to row 1; no source read says how, so a
@@ -791,13 +806,13 @@ fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<
                 .flat_map(|l| l.bills.iter())
                 .any(|b| b.kind == BillRefKind::Advance);
             if advance && quarter.contains(v.date) {
-                return Outcome::unsupported(
+                return Ok(Outcome::unsupported(
                     "CMP-08 row 1",
                     format!(
                         "voucher id {} dated {} carries an advance; instruction 2 reports advances against the liability, and tax on advances is not worked out",
                         v.id.0, v.date
                     ),
-                );
+                ));
             }
             Outcome::Value(None)
         }
@@ -816,7 +831,7 @@ fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Outcome::Value(None),
-    }
+    })
 }
 
 fn signed_add(total: i64, amount: i64, sign: i64) -> Result<i64, GstError> {

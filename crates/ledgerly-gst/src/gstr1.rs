@@ -36,7 +36,9 @@
 //! * [`Bucket::NotRelevant`]: the voucher is not a GSTR-1 document: purchases and debit notes
 //!   (inward), payments, journals, orders and stock vouchers, receipts with no advance, optional
 //!   vouchers (memoranda) and cancelled vouchers (a cancelled sales voucher still counts as
-//!   cancelled in Table 13).
+//!   cancelled in Table 13). A debit note, journal, receipt, payment or contra that posts what
+//!   looks like an outward supply is `NeedsCorrection` instead, never left out in silence (round
+//!   s110, module `stray_outward`).
 //! * [`Bucket::Mismatch`]: the books disagree with themselves. Either the tax stored on the
 //!   voucher (`Voucher::gst`) differs from the tax recomputed by [`compute_voucher_tax`], or the
 //!   rate-wise rows (each rate rounded to the paisa) do not add up to the voucher's head totals.
@@ -158,6 +160,7 @@ use crate::classify::{
 };
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::pack::{RulePack, RuleSet};
+use crate::stray_outward::stray_outward;
 
 /// Pack entry id of the B2CL invoice-value threshold (parameter `invoice_value_rupees`).
 pub const B2CL_THRESHOLD_ID: &str = "gstr1.b2cl_threshold";
@@ -869,7 +872,7 @@ fn evaluate(
         BaseVoucherKind::DebitNote if v.rare.customer_debit_note => {
             judge_outward(books, v, true, pack)?
         }
-        BaseVoucherKind::Receipt => judge_receipt(v, advances),
+        BaseVoucherKind::Receipt => judge_receipt(books, v, advances)?,
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Journal
@@ -884,10 +887,7 @@ fn evaluate(
         | BaseVoucherKind::StockJournal
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => Err(stop(
-            Bucket::NotRelevant,
-            format!("a {base:?} voucher is not reported in GSTR-1"),
-        )),
+        | BaseVoucherKind::PurchaseOrder => judge_other(books, v, base)?,
     };
     Ok(match judged {
         Ok(part) => Eval {
@@ -975,21 +975,40 @@ fn status_gate(v: &Voucher) -> Result<(), Stop> {
     }
 }
 
+/// A voucher of a kind GSTR-1 does not report. One that posts what looks like an outward supply
+/// (a debit note on a customer without the mark, a journal with sales and tax) needs correction:
+/// it is in no table, and the return must say so ([`crate::stray_outward`]).
+fn judge_other(books: &Books, v: &Voucher, base: BaseVoucherKind) -> Step<Part> {
+    if let (VoucherStatus::Regular | VoucherStatus::PostDated, Some(reason)) =
+        (v.status, stray_outward(v, base, &books.masters)?)
+    {
+        return Ok(Err(needs(reason)));
+    }
+    Ok(Err(stop(
+        Bucket::NotRelevant,
+        format!("a {base:?} voucher is not reported in GSTR-1"),
+    )))
+}
+
 /// A receipt is relevant only when it carries an advance. Its tax is in Tables 11A and 11B
-/// ([`crate::advance_book`]); a receipt the tables could not take needs correction.
-fn judge_receipt(v: &Voucher, advances: &AdvanceTables) -> Result<Part, Stop> {
-    status_gate(v)?;
+/// ([`crate::advance_book`]); a receipt the tables could not take needs correction, and so does one
+/// that posts a sale ([`crate::stray_outward`]).
+fn judge_receipt(books: &Books, v: &Voucher, advances: &AdvanceTables) -> Step<Part> {
+    go!(status_gate(v));
+    if let Some(reason) = stray_outward(v, BaseVoucherKind::Receipt, &books.masters)? {
+        return Ok(Err(needs(reason)));
+    }
     let has_advance = v
         .ledger_lines
         .iter()
         .any(|l| l.bills.iter().any(|b| b.kind == BillRefKind::Advance));
     if !has_advance {
-        return Err(stop(
+        return Ok(Err(stop(
             Bucket::NotRelevant,
             "a receipt with no advance is not reported in GSTR-1",
-        ));
+        )));
     }
-    match advances.issues.iter().find(|i| i.voucher == v.id) {
+    Ok(match advances.issues.iter().find(|i| i.voucher == v.id) {
         Some(issue) => Err(needs(format!(
             "unsupported: an advance received: {}",
             issue.reason
@@ -998,7 +1017,7 @@ fn judge_receipt(v: &Voucher, advances: &AdvanceTables) -> Result<Part, Stop> {
             Bucket::NotRelevant,
             "an advance received: its tax, if any is due, is in Tables 11A and 11B",
         )),
-    }
+    })
 }
 
 fn document_number(v: &Voucher) -> Result<String, Stop> {

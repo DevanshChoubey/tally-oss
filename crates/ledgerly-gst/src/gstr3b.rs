@@ -258,6 +258,7 @@ use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
 use crate::rule37_period::rule37_in_period;
+use crate::stray_outward::stray_outward;
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1084,8 +1085,8 @@ fn add_voucher(
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Journal
-        | BaseVoucherKind::Memorandum
-        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Receipt => check_no_stray_supply(scope, v, voucher_type.base),
+        BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::DeliveryNote
@@ -1095,6 +1096,23 @@ fn add_voucher(
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Ok(Outcome::Value(())),
+    }
+}
+
+/// A journal, receipt, payment or contra adds nothing to the working. One dated in the period that
+/// posts what looks like an outward supply makes it `Unsupported`, naming the voucher, as GSTR-1
+/// does ([`crate::stray_outward`], round s110): table 3.1(a) would be short of it.
+fn check_no_stray_supply(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    base: BaseVoucherKind,
+) -> Result<Outcome<()>, GstError> {
+    if !scope.period.contains(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    match stray_outward(v, base, &scope.books.masters)? {
+        Some(reason) => unsupported("GSTR-3B", format!("{}: {reason}", label(v))),
+        None => Ok(Outcome::Value(())),
     }
 }
 
