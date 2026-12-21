@@ -909,11 +909,11 @@ impl GstScreen {
     #[must_use]
     pub fn side_card_title(&self) -> String {
         if let Some(section) = self.selected_needs_correction() {
-            return format!("{} needs correction", section.name);
+            return crate::i18n::tf("s110.say.section_needs", &[("section", section.name)]);
         }
         match self.selected_section() {
-            Some(s) if s.code == "held" => "Vouchers held back".to_owned(),
-            Some(_) | None => "What happens next".to_owned(),
+            Some(s) if s.code == "held" => crate::i18n::lit("Vouchers held back"),
+            Some(_) | None => crate::i18n::lit("What happens next"),
         }
     }
 
@@ -1074,7 +1074,9 @@ impl GstScreen {
             return;
         };
         let Some(gstin) = self.own_gstin.clone() else {
-            self.notice = Some("No GSTIN is known, so no return can be loaded.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No GSTIN is known, so no return can be loaded.",
+            ));
             return;
         };
         self.period_label = crate::shell::navigate::return_label(period);
@@ -1099,8 +1101,14 @@ impl GstScreen {
             self.fix_request = Some(FixRequest::ItemMaster);
         } else if let Some(voucher) = self.voucher_to_fix() {
             self.drill = Some(voucher);
+        } else if self.selected_needs_correction().is_some() {
+            // The engine marked the section, so Enter never says there is nothing to fix.
+            self.notice = Some(match self.side_card_reason() {
+                Some(reason) => crate::i18n::tf("s110.say.section_reason", &[("reason", reason)]),
+                None => crate::i18n::t("s110.say.section_no_reason"),
+            });
         } else if self.selected_section().is_some() {
-            self.notice = Some("Nothing to fix in this section.".to_owned());
+            self.notice = Some(crate::i18n::lit("Nothing to fix in this section."));
         }
     }
 

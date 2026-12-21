@@ -90,14 +90,15 @@ pub fn sentence(text: &str) -> String {
     })
 }
 
-/// A voucher as a sentence names it: "PY/0315", or "voucher 12" when its number is digits alone
-/// (or, with no number, for the book's own id).
+/// A voucher as a sentence names it: "PY/0315", "voucher 12" when its number is digits alone, or
+/// "a voucher with no number". The id of the company file is never a name: a voucher called by it
+/// reads as voucher number 2 (engineering rule B3, round s110).
 #[must_use]
-pub fn voucher_name(number: Option<&str>, id: u64) -> String {
-    match number {
+pub fn voucher_name(number: Option<&str>) -> String {
+    match number.map(str::trim) {
         Some(n) if n.chars().any(|c| !c.is_ascii_digit()) => n.to_owned(),
         Some(n) if !n.is_empty() => crate::i18n::tf("review.voucher", &[("number", n)]),
-        Some(_) | None => crate::i18n::tf("review.voucher", &[("number", &id.to_string())]),
+        Some(_) | None => crate::i18n::t("review.voucher_unnumbered"),
     }
 }
 

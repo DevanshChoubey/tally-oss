@@ -176,15 +176,16 @@ pub fn row_of(item: &ReviewItem) -> QueueRow {
         }
     };
     let target = match (candidate.vouchers.as_slice(), candidate.suggested_ledger) {
-        ([], Some(ledger)) => {
-            crate::i18n::tf("review.to_ledger", &[("ledger", &ledger.0.to_string())])
-        }
+        ([], Some(_)) => match &item.suggested_name {
+            Some(name) => crate::i18n::tf("review.to_ledger", &[("ledger", name)]),
+            None => crate::i18n::t("review.to_ledger_gone"),
+        },
         (vouchers, _) => vouchers
             .iter()
             .enumerate()
-            .map(|(at, v)| {
+            .map(|(at, _)| {
                 let number = item.numbers.get(at).and_then(Option::as_deref);
-                format::voucher_name(number, v.0)
+                format::voucher_name(number)
             })
             .collect::<Vec<_>>()
             .join(", "),
@@ -240,17 +241,16 @@ fn with_waiting(source: String, waiting: Option<ledgerly_api::Waiting>) -> Strin
     )
 }
 
-/// The name of a payment in the queue's words: its number, or "Voucher N" ("voucher N" inside a
-/// sentence) when it has none.
+/// The name of a payment in the queue's words ([`format::voucher_name`]), with a capital where it
+/// starts the sentence. Its date follows it, so one with no number can still be found.
 fn payment_name(p: &ledgerly_api::PaymentRef, starts_sentence: bool) -> String {
-    p.number.clone().unwrap_or_else(|| {
-        let key = if starts_sentence {
-            "review.voucher_cap"
-        } else {
-            "review.voucher"
-        };
-        crate::i18n::tf(key, &[("number", &p.id.0.to_string())])
-    })
+    let name = format::voucher_name(p.number.as_deref());
+    // A number is shown as it is written, whatever its first letter.
+    if starts_sentence && p.number.as_deref().map(str::trim) != Some(name.as_str()) {
+        format::sentence(&name)
+    } else {
+        name
+    }
 }
 
 /// The row for one possible duplicate payment (rule D-02).

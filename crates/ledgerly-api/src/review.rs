@@ -71,6 +71,9 @@ pub struct ReviewItem {
     /// The number of each of the candidate's vouchers, in the same order; `None` for a voucher
     /// without one.
     pub numbers: Vec<Option<String>>,
+    /// The name of the candidate's suggested ledger; `None` when it suggests none or the books no
+    /// longer have it.
+    pub suggested_name: Option<String>,
     /// How long the suggestion has waited: since its statement was stored, by the company's
     /// clock (round s32; the mock's "2 min ago"). `None` when the clock reads earlier than the
     /// statement's record.
@@ -241,8 +244,10 @@ impl Api {
                             .iter()
                             .map(|v| facts.get(v).and_then(|title| title.number.clone()))
                             .collect();
+                        let suggested_name = self.ledger_name(candidate.suggested_ledger)?;
                         items.push(ReviewItem {
                             numbers,
+                            suggested_name,
                             waiting,
                             ..item_of(*id, *ledger, statement.lines(), candidate)
                         });
@@ -287,6 +292,16 @@ impl Api {
             duplicates,
             drafts,
             unlisted,
+        })
+    }
+
+    /// The name of `ledger`; `None` for no ledger, or one the books no longer have.
+    fn ledger_name(&self, ledger: Option<LedgerId>) -> Result<Option<String>, ApiError> {
+        Ok(match (ledger, self.cached_books()?) {
+            (Some(id), Outcome::Value(books)) => {
+                books.masters.ledgers.get(&id).map(|l| l.name.clone())
+            }
+            (None, Outcome::Value(_)) | (_, Outcome::Unsupported(_)) => None,
         })
     }
 
@@ -377,6 +392,7 @@ fn item_of(
         amount,
         money_in,
         numbers: Vec::new(),
+        suggested_name: None,
         waiting: None,
     }
 }

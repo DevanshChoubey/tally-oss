@@ -350,3 +350,31 @@ fn enter_opens_the_voucher_the_item_master_cannot_fix() {
     s.apply(GstCmd::Open);
     assert_eq!(s.take_drill_request(), None, "a ready table has no voucher");
 }
+
+#[test]
+fn enter_on_a_section_that_needs_correction_never_says_there_is_nothing_to_fix() {
+    // provenance: derived. The section says "Needs correction"; with no one voucher to open (the
+    // reason is the whole table's), Enter gives that reason. Only a ready section has nothing to
+    // fix.
+    let reason = "Table 13 needs the first and last number of every series";
+    let mut s = selectable();
+    s.set_sections(vec![
+        with_note("13", ApiBucket::NeedsCorrection, Some(reason)),
+        with_note("9B", ApiBucket::NeedsCorrection, None),
+        section("4A", ApiBucket::Ready),
+    ]);
+    s.apply(GstCmd::Open);
+    assert_eq!(
+        s.notice(),
+        Some(format!("No single voucher is known to open for this. {reason}").as_str())
+    );
+    s.apply(GstCmd::Next);
+    s.apply(GstCmd::Open);
+    assert_eq!(
+        s.notice(),
+        Some("This section needs correction, but no voucher is known to open for it.")
+    );
+    s.apply(GstCmd::Next);
+    s.apply(GstCmd::Open);
+    assert_eq!(s.notice(), Some("Nothing to fix in this section."));
+}

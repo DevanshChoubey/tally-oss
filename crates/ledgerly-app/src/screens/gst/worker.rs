@@ -282,7 +282,9 @@ impl GstScreen {
     /// dialog does nothing. The file is read here; the engine reads and checks it on the worker.
     pub(super) fn request_import(&mut self) {
         if self.run.scope.is_none() {
-            self.notice = Some("No company is open, so no 2B file can be imported.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so no 2B file can be imported.",
+            ));
             return;
         }
         if let Some(filed) = self.filed_on {
@@ -309,7 +311,9 @@ impl GstScreen {
     /// Marks GSTR-3B for the period filed today. Final: the period's actions lock.
     pub(super) fn request_mark_filed(&mut self) {
         if self.run.scope.is_none() {
-            self.notice = Some("No company is open, so nothing can be marked filed.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so nothing can be marked filed.",
+            ));
             return;
         }
         self.run
@@ -322,8 +326,9 @@ impl GstScreen {
         match self.run.op.poll() {
             Some(Done::Ready(done)) => self.apply_done(done),
             Some(Done::Lost) => {
-                self.notice =
-                    Some("The background worker stopped before the change was saved.".to_owned());
+                self.notice = Some(crate::i18n::lit(
+                    "The background worker stopped before the change was saved.",
+                ));
             }
             None => {}
         }
@@ -338,7 +343,9 @@ impl GstScreen {
             return;
         };
         let (Some(handle), Some((gstin, period))) = (worker, self.run.scope.clone()) else {
-            self.notice = Some("No company is open, so nothing was saved.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so nothing was saved.",
+            ));
             return;
         };
         self.run.op.start(handle, move |api| match op {
@@ -497,11 +504,15 @@ impl GstScreen {
         }
         self.run.export_want = false;
         let Some((gstin, period)) = self.run.scope.clone() else {
-            self.notice = Some("No return is loaded, so there is no JSON to export.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No return is loaded, so there is no JSON to export.",
+            ));
             return;
         };
         let Some(handle) = worker else {
-            self.notice = Some("No company is open, so no JSON can be built.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so no JSON can be built.",
+            ));
             return;
         };
         let from = period.from();
