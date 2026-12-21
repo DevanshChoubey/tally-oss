@@ -32,10 +32,11 @@ use ledgerly_payroll::masters::{
 };
 use ledgerly_payroll::pf::establishment_total;
 use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate, employer_nps};
-use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay, salary_details_for};
+use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay};
 use serde::{Deserialize, Serialize};
 
 use super::masters::{Needs, PayrollMasters, STATUTORY_OFF, parse, refuse, to_json};
+use super::month_checks;
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -725,9 +726,13 @@ fn work_employees(
     let mut workings = Vec::new();
     let mut without = Vec::new();
     for e in employees {
-        let Some(details) = salary_details_for(e, &m.groups, &m.salary, fill.to) else {
-            without.push(e.id);
-            continue;
+        let details = match month_checks::details_for(m, e, (fill.from, fill.to)) {
+            Outcome::Value(Some(d)) => d,
+            Outcome::Value(None) => {
+                without.push(e.id);
+                continue;
+            }
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         if let Some(p) = posted.iter().find(|p| {
             p.record.process == fill.process
