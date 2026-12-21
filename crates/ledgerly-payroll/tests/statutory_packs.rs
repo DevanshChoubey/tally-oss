@@ -8,7 +8,7 @@
 //!   the rupee these are 1,444 and 636).
 //! * ESI: `derived` from Social Security (Central) Rules 2026 r.19 (0.75% and 3.25%, each to the
 //!   next higher rupee) and the ESIC coverage page (ceiling 21,000).
-//! * Professional tax: `derived` from the Maharashtra, Gujarat and West Bengal schedules.
+//! * Professional tax: `derived` from each state's schedule, cited in `pt.rs`.
 //!
 //! Seen failing (round s26): written after the rule packs, so checked by breaking them: PF
 //! rounded to the paisa, the 25,000 ceiling set to 15,000, the admin minimums removed and the
@@ -252,9 +252,10 @@ fn maharashtra_professional_tax_by_gender_and_february() {
 
 #[test]
 fn gujarat_and_west_bengal_professional_tax_slabs() {
-    // provenance: derived — Gujarat from 1-4-2022: up to 12,000 nil, above 200. West Bengal:
-    // up to 10,000 nil; 10,001–15,000 110; 15,001–25,000 130; 25,001–40,000 150; above 200.
+    // provenance: derived — Gujarat from 1-4-2022: up to 12,000 nil, above 200. West Bengal,
+    // 1-8-2016 to 30-9-2026: up to 10,000 nil; 10,001–15,000 110; 15,001–25,000 130; 25,001–40,000 150; above 200.
     let nov = date!(2026 - 11 - 01);
+    let sep = date!(2026 - 09 - 01);
     let m = Some(Gender::Male);
     assert_eq!(pt(24, 12_000, nov, m, true), Outcome::Value(Paise::ZERO));
     assert_eq!(pt(24, 12_001, nov, m, true), Outcome::Value(rs(200)));
@@ -268,10 +269,16 @@ fn gujarat_and_west_bengal_professional_tax_slabs() {
         (40_001, 200),
     ] {
         assert_eq!(
-            pt(19, wages, nov, m, true),
+            pt(19, wages, sep, m, true),
             Outcome::Value(rs(tax)),
             "{wages}"
         );
+    }
+    // Notification 1607-F.T. of 16-9-2026 is reported to replace these slabs from 1-10-2026 and
+    // was not read, so no amount, nil included, is given from October 2026.
+    for wages in [10_000, 18_000, 45_000, 1_20_000] {
+        assert!(pt(19, wages, date!(2026 - 10 - 01), m, true).is_unsupported());
+        assert!(pt(19, wages, nov, m, true).is_unsupported());
     }
 }
 
@@ -329,20 +336,52 @@ fn telangana_professional_tax_slabs_from_the_date_read() {
 }
 
 #[test]
+fn assam_professional_tax_up_to_march_2025() {
+    // provenance: derived — the tax department's rate page
+    // (https://tax.assam.gov.in/content/professional_tax.html, read 2026-12-01), from 15-10-2014:
+    // up to 10,000 nil; to 15,000 150; to 25,000 180; 25,000 and more 208. A revision reported
+    // from 1-4-2025 was not read, so April 2025 on is refused, as is October 2014 (part month).
+    let m = Some(Gender::Male);
+    let mar = date!(2025 - 03 - 01);
+    for (wages, tax) in [
+        (10_000, 0),
+        (10_001, 150),
+        (14_999, 150),
+        (15_001, 180),
+        (24_999, 180),
+        (25_000, 208),
+    ] {
+        assert_eq!(
+            pt(18, wages, mar, m, true),
+            Outcome::Value(rs(tax)),
+            "{wages}"
+        );
+    }
+    assert!(pt(18, 15_000, mar, m, true).is_unsupported());
+    assert!(pt(18, 30_000, date!(2014 - 10 - 01), m, true).is_unsupported());
+    assert_eq!(
+        pt(18, 30_000, date!(2014 - 11 - 01), m, true),
+        Outcome::Value(rs(208))
+    );
+    assert!(pt(18, 30_000, date!(2025 - 04 - 01), m, true).is_unsupported());
+}
+
+#[test]
 fn professional_tax_without_a_primary_source_is_refused() {
-    // Assam (18): the official rate page's latest slabs are from 15-10-2014, and secondary
-    // sources report a revision from 1-4-2025 that no official page read gives. Tamil Nadu (33):
-    // the tax is levied half-yearly by each local body. Neither is worked.
+    // No official text settles these states (the reasons are in `pt::not_built`); Rajasthan (08)
+    // has no reason of its own. Assam (18) is refused from the unread revision of April 2025.
     let nov = date!(2026 - 11 - 01);
-    assert!(pt(18, 30_000, nov, Some(Gender::Male), true).is_unsupported());
-    assert!(pt(33, 30_000, nov, Some(Gender::Male), true).is_unsupported());
-    match pt(18, 30_000, nov, Some(Gender::Male), true) {
-        Outcome::Unsupported(u) => assert!(
-            !u.reason.contains("was reached"),
-            "the refusal must not say no source was reached: {}",
-            u.reason
-        ),
-        Outcome::Value(v) => panic!("Assam worked: {v:?}"),
+    for state in [
+        3, 8, 10, 11, 13, 14, 15, 16, 17, 18, 20, 21, 23, 32, 33, 34, 37,
+    ] {
+        match pt(state, 30_000, nov, Some(Gender::Male), true) {
+            Outcome::Unsupported(u) => assert!(
+                u.reason.ends_with("work it by hand"),
+                "state {state}: {}",
+                u.reason
+            ),
+            Outcome::Value(v) => panic!("state {state} worked: {v:?}"),
+        }
     }
     let none = professional_tax(&PtInput {
         state: None,

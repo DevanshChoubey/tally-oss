@@ -12,6 +12,9 @@
 //!   Employments Act, w.e.f. 1-4-2014, with Notification 682-L making Rs 8,501 to Rs 10,000 nil
 //!   from 1-8-2016 (comtax.wb.gov.in Ptax-Schedule-New_(w.e.f._1-4-2014).pdf): up to Rs 10,000
 //!   nil; to Rs 15,000 Rs 110; to Rs 25,000 Rs 130; to Rs 40,000 Rs 150; above Rs 200.
+//!   Worked up to September 2026 only: Notification 1607-F.T. of 16-9-2026 is reported to replace
+//!   the salary slabs from 1-10-2026. Neither it nor any official page could be opened on
+//!   2026-12-21 (search summaries only), so later months are refused.
 //!
 //! Read 2026-12-01:
 //! * Karnataka: Commercial Taxes Department's Professional Tax FAQ
@@ -27,11 +30,16 @@
 //!   page gives no date from which the entry applies, so months before December 2026 (when it
 //!   was read) are refused.
 //!
-//! Not built (Unsupported): every other state, among them Assam (tax.assam.gov.in's rate page
-//! gives slabs from 15-10-2014; a revision from 1-4-2025 is reported by secondary sources only)
-//! and Tamil Nadu (levied half-yearly by each local body); Karnataka at Rs 25,000 and above
-//! before December 2026 (except February 2026) or in a later February, and before 1-4-2023; Telangana before December 2026; a Gujarat employee for part of a month;
-//! a Maharashtra employee whose gender is not recorded as male or female.
+//! * Assam: the tax department's rate page (<https://tax.assam.gov.in/content/professional_tax.html>),
+//!   slabs from 15-10-2014: up to Rs 10,000 nil; to Rs 15,000 Rs 150; to Rs 25,000 Rs 180;
+//!   Rs 25,000 and more Rs 208, each a month. The reading recorded does not say which slab holds
+//!   exactly Rs 15,000, so that wage is refused. A revision from 1-4-2025 (eCF No. 169350/124) is
+//!   reported but was not read, so April 2025 and later are refused.
+//!
+//! Not built (Unsupported): every other state (`not_built` gives each reason); Karnataka at
+//! Rs 25,000 and above before December 2026 (except February 2026) or in a later February, and
+//! before 1-4-2023; Telangana before December 2026; a Gujarat employee for part of a month; a
+//! Maharashtra employee whose gender is not recorded as male or female.
 
 use ledgerly_core::{Date, Outcome, Paise, StateCode};
 use serde::{Deserialize, Serialize};
@@ -50,6 +58,8 @@ pub const WEST_BENGAL: u8 = 19;
 pub const KARNATAKA: u8 = 29;
 /// Telangana's state code.
 pub const TELANGANA: u8 = 36;
+/// Assam's state code.
+pub const ASSAM: u8 = 18;
 
 /// One employee's professional tax for one month.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,13 +111,47 @@ pub fn professional_tax(input: &PtInput) -> Outcome<PtAmount> {
         WEST_BENGAL => west_bengal(input),
         KARNATAKA => karnataka(input),
         TELANGANA => telangana(input),
-        other => Outcome::unsupported(
-            what,
-            format!(
-                "the rule pack holds no professional tax slabs for state {other:02} (see PARITY-GAPS for the sources tried); work it by hand"
-            ),
-        ),
+        ASSAM => assam(input),
+        other => Outcome::unsupported(what, not_built(other)),
     }
+}
+
+/// Why a state's professional tax is not worked.
+fn not_built(state: u8) -> String {
+    let why = match state {
+        3 => {
+            "Punjab's tax depends on whether the year's taxable income passes the income tax limit, and its rules could not be read"
+        }
+        10 => {
+            "Bihar's tax is set by the year's income, and its schedule and deduction rule could not be read"
+        }
+        11 => "Sikkim's official schedule could not be read",
+        13 => "Nagaland's official schedule could not be read",
+        14 => "Manipur's official schedule could not be read",
+        15 => "Mizoram's official schedule could not be read",
+        16 => "Tripura's notification of the salary slabs could not be read",
+        17 => {
+            "only one Meghalaya district council's schedule of 2012 was read, and the employee records only the state"
+        }
+        20 => {
+            "Jharkhand's tax is a yearly amount on the year's salary, and the schedule read does not say how to split it over the months or estimate the salary"
+        }
+        21 => {
+            "Odisha is reported to have repealed its tax from 1-4-2026, but the repeal could not be read; for earlier months its page does not say which month is the last or how to estimate the year's income"
+        }
+        23 => "Madhya Pradesh's schedule in force could not be read",
+        32 | 33 => {
+            "the tax is levied half-yearly by each local body, and the employee records only the state"
+        }
+        34 => "Puducherry's rules could not be read",
+        37 => "Andhra Pradesh's official schedule could not be read",
+        _ => {
+            return format!(
+                "the rule pack holds no professional tax slabs for state {state:02} (see PARITY-GAPS for the sources tried); work it by hand"
+            );
+        }
+    };
+    format!("{why}; work it by hand")
 }
 
 fn maharashtra(input: &PtInput) -> Outcome<PtAmount> {
@@ -173,6 +217,12 @@ fn west_bengal(input: &PtInput) -> Outcome<PtAmount> {
     if input.from < date!(2016 - 08 - 01) {
         return Outcome::unsupported(what, "West Bengal slabs before 1-8-2016 were not read");
     }
+    if input.from >= date!(2026 - 10 - 01) {
+        return Outcome::unsupported(
+            what,
+            "West Bengal is reported to have new salary slabs from 1-10-2026 (Notification 1607-F.T. of 16-9-2026), but the notification could not be read; the old slabs are not used from October 2026; work it by hand",
+        );
+    }
     if w <= rs(10_000) {
         value(0, "up to 10,000")
     } else if w <= rs(15_000) {
@@ -231,5 +281,36 @@ fn telangana(input: &PtInput) -> Outcome<PtAmount> {
         value(150, "15,001 to 20,000")
     } else {
         value(200, "above 20,000")
+    }
+}
+
+fn assam(input: &PtInput) -> Outcome<PtAmount> {
+    let what = "Professional Tax";
+    if input.from < date!(2014 - 11 - 01) {
+        return Outcome::unsupported(
+            what,
+            "Assam's slabs were read from 15-10-2014; October 2014 and earlier months are not worked",
+        );
+    }
+    if input.from >= date!(2025 - 04 - 01) {
+        return Outcome::unsupported(
+            what,
+            "Assam is reported to have revised its slabs from 1-4-2025 (eCF No. 169350/124), but the notification could not be read; work it by hand",
+        );
+    }
+    let w = input.wages;
+    if w <= rs(10_000) {
+        value(0, "up to 10,000")
+    } else if w < rs(15_000) {
+        value(150, "above 10,000 and below 15,000")
+    } else if w == rs(15_000) {
+        Outcome::unsupported(
+            what,
+            "which of Assam's slabs holds exactly 15,000 was not recorded; work it by hand",
+        )
+    } else if w < rs(25_000) {
+        value(180, "above 15,000 and below 25,000")
+    } else {
+        value(208, "25,000 and above")
     }
 }
