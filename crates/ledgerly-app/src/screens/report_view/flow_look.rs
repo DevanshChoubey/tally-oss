@@ -21,8 +21,8 @@ pub(super) enum FlowLook {
     FundsSummary,
 }
 
-/// The mock look of an analysis report; `None` for the Budget Variance and the reports with budget
-/// columns, which the mock draws as the generic report table (`budget-variance.default`,
+/// The mock look of an analysis report; `None` for the MSME reports, the Budget Variance and the
+/// reports with budget columns, which the mock draws as the generic report table (`budget-variance.default`,
 /// `budget-columns.trial-balance`, `budget-columns.group`).
 pub(super) fn mock_of(kind: &AnalysisKind) -> Option<Mock> {
     match kind {
@@ -34,6 +34,8 @@ pub(super) fn mock_of(kind: &AnalysisKind) -> Option<Mock> {
         AnalysisKind::BudgetVariance(_)
         | AnalysisKind::TrialBalanceBudget(_)
         | AnalysisKind::GroupSummaryBudget(..)
+        | AnalysisKind::MsmeDues
+        | AnalysisKind::MsmeYearEnd
         | AnalysisKind::CreditLimits => None,
     }
 }

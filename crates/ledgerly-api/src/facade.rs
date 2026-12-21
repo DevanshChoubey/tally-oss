@@ -155,6 +155,7 @@ impl Api {
     /// a failed seed is removed.
     pub fn create(path: &Path, company: &Company, clock: Clock) -> Result<Self, ApiError> {
         let mut store = SqliteStore::create(path, company, clock)?;
+        store.keep_checkpoints();
         let actor = default_actor();
         let meta = audit_meta(&actor, clock);
         // Every file the API creates keeps its projection tables current from the first event
@@ -232,6 +233,16 @@ impl Api {
         Self::from_store(SqliteStore::open(path)?)
     }
 
+    /// Opens the company file at `path` to look at it, check it or back it up. Like [`Api::open`],
+    /// and also for a file or folder that cannot be written; there, every change fails with an
+    /// error that says so, and changes still in a `-wal` file beside the company are refused.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the file cannot be opened or read.
+    pub fn open_for_reading(path: &Path) -> Result<Self, ApiError> {
+        Self::from_store(SqliteStore::open_for_reading(path)?)
+    }
+
     /// Opens the company file at `path` for reading only (round s108, the members of a group
     /// company): the file is not migrated, not changed and not upgraded.
     ///
@@ -243,7 +254,8 @@ impl Api {
     }
 
     /// An `Api` over an opened store (plain or encrypted), with the books loaded.
-    pub(crate) fn from_store(store: SqliteStore) -> Result<Self, ApiError> {
+    pub(crate) fn from_store(mut store: SqliteStore) -> Result<Self, ApiError> {
+        store.keep_checkpoints();
         let mut api = Self {
             store,
             clock: Clock::System,
@@ -362,9 +374,10 @@ impl Api {
         shown: Option<&str>,
         extra: impl Fn(&[Event]) -> Vec<Event>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        if matches!(self.cache, Cache::Stale) {
-            self.reload()?;
-        }
+        self.reload_if_stale()?;
+        // A master is altered whole: when another writer altered it first, working the command out
+        // again would undo that change (`record_changed.rs`).
+        let before = self.held_before(&cmd)?;
         let worked = if let Command::PostVoucher(v)
         | Command::AlterVoucher(v)
         | Command::InsertVoucher { voucher: v, .. } = &cmd
@@ -373,7 +386,12 @@ impl Api {
         } else {
             Vec::new()
         };
-        let planned = move |api: &Api| api.plan(cmd.clone());
+        let planned = move |api: &Api| {
+            if let Some(before) = &before {
+                api.refuse_if_altered(before)?;
+            }
+            api.plan(cmd.clone())
+        };
         Ok(match self.commit_planned(shown, extra, &worked, planned)? {
             Outcome::Value(Committed::Nothing) => Outcome::Value(CommandResult::unchanged()),
             Outcome::Value(Committed::Saved(events, receipt)) => {
@@ -381,6 +399,14 @@ impl Api {
             }
             Outcome::Unsupported(unsupported) => Outcome::Unsupported(unsupported),
         })
+    }
+
+    /// Reads the books again when a saved change left them unread.
+    pub(crate) fn reload_if_stale(&mut self) -> Result<(), ApiError> {
+        if matches!(self.cache, Cache::Stale) {
+            self.reload()?;
+        }
+        Ok(())
     }
 
     /// Works the events out with `planned`, commits them in one transaction and, when another
@@ -528,6 +554,9 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         if let Some(u) = crate::payroll::posting_guard(&cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = crate::tds::voucher::caught_up_guard(&cmd, books) {
             return Ok(Outcome::Unsupported(u));
         }
         if let Some(u) = self.irn_kind_guard(&cmd, books)? {
@@ -1034,8 +1063,17 @@ impl Api {
     /// matches, returns, documents), oldest first.
     ///
     /// # Errors
-    /// [`ApiError::Store`] when the log has to be read and cannot be.
+    /// [`ApiError::SignInRequired`] while a company with security control waits for a user: the
+    /// settings hold salaries, tax details and the assistant's answers. [`ApiError::Store`] when
+    /// the log has to be read and cannot be.
     pub(crate) fn journal(&self) -> Result<Cow<'_, [AuditRecord]>, ApiError> {
+        self.guard_signed_in()?;
+        self.journal_before_sign_in()
+    }
+
+    /// [`Api::journal`] for what the file needs before anybody signs in: its own backups and
+    /// upgrade. Nothing read with it goes to a screen.
+    pub(crate) fn journal_before_sign_in(&self) -> Result<Cow<'_, [AuditRecord]>, ApiError> {
         match &self.cache {
             Cache::Ready(_) | Cache::Blocked(_) => Ok(Cow::Borrowed(&self.journal)),
             Cache::Stale => {

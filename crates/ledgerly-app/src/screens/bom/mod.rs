@@ -273,6 +273,7 @@ fn save_job(api: &mut Api, item: StockItemId, bom: Bom) -> Result<String, String
         .get(&item)
         .cloned()
         .ok_or_else(|| format!("there is no stock item {}", item.0))?;
+    let opened = ledgerly_model::MasterSnapshot::StockItem(it.clone());
     let key = bom.name.trim().to_lowercase();
     let name = bom.name.clone();
     match it
@@ -284,7 +285,7 @@ fn save_job(api: &mut Api, item: StockItemId, bom: Bom) -> Result<String, String
         None => it.boms.push(bom),
     }
     let item_name = it.name.clone();
-    match api.execute(Command::AlterStockItem(it)) {
+    match api.execute_alteration(&opened, &Command::AlterStockItem(it)) {
         Ok(Outcome::Value(_)) => {
             crate::shell::submit::note_changed();
             Ok(format!("Saved the BOM {name} of {item_name}."))

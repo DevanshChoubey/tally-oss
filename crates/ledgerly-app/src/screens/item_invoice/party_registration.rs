@@ -10,14 +10,16 @@
 //! (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-21). Nothing
 //! is chosen for the user, and the invoice can still be saved.
 
-use egui::{Event, Key, Modifiers, Ui};
-use ledgerly_core::LedgerId;
-use ledgerly_model::Masters;
+use std::borrow::Cow;
 
-use super::{Field, ItemInvoiceScreen};
+use egui::{Event, Key, Modifiers, Ui};
+use ledgerly_core::{Date, FinancialYear, LedgerId};
+use ledgerly_model::{Masters, PartyDetails};
+
+use super::{Field, InvoiceDraft, InvoiceKind, ItemInvoiceScreen};
 use crate::Screen;
 use crate::screens::masters::MastersScreen;
-use crate::screens::voucher_entry::is_cash_or_bank;
+use crate::screens::voucher_entry::{is_cash_or_bank, parse_entry_date};
 use crate::screens::voucher_sheet as sheet;
 use crate::ui::button::{ButtonKind, button};
 
@@ -28,6 +30,55 @@ pub(super) fn registration_unset(masters: &Masters, party: LedgerId) -> bool {
         .ledgers
         .get(&party)
         .is_some_and(|l| l.party.is_none() && !is_cash_or_bank(masters, l))
+}
+
+impl InvoiceDraft {
+    /// The party's details on the day the engine reads them for the tax
+    /// (`Masters::supply_day`): the original document's date on a purchase or a note that gives
+    /// it, else the voucher date. With no date that can be read, the latest details.
+    pub(super) fn supply_party<'a>(
+        &self,
+        masters: &'a Masters,
+        fy: FinancialYear,
+    ) -> Option<Cow<'a, PartyDetails>> {
+        let original = match self.kind {
+            InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
+                self.reference_date(fy).ok().flatten()
+            }
+            InvoiceKind::Sales => None,
+        };
+        self.party_on(masters, original.or_else(|| self.day(fy)))
+    }
+
+    /// The party's details the invoice shows: a sale and its credit note carry the number of
+    /// their own date (`Masters::party_of_document`), a supplier's document the one of its date.
+    pub(super) fn shown_party<'a>(
+        &self,
+        masters: &'a Masters,
+        fy: FinancialYear,
+    ) -> Option<Cow<'a, PartyDetails>> {
+        match self.kind {
+            InvoiceKind::Sales | InvoiceKind::CreditNote => self.party_on(masters, self.day(fy)),
+            InvoiceKind::DebitNote if self.customer_debit() => self.party_on(masters, self.day(fy)),
+            InvoiceKind::Purchase | InvoiceKind::DebitNote => self.supply_party(masters, fy),
+        }
+    }
+
+    fn day(&self, fy: FinancialYear) -> Option<Date> {
+        parse_entry_date(&self.date_text, fy).ok()
+    }
+
+    fn party_on<'a>(
+        &self,
+        masters: &'a Masters,
+        day: Option<Date>,
+    ) -> Option<Cow<'a, PartyDetails>> {
+        let ledger = masters.ledgers.get(&self.party?)?;
+        match day {
+            Some(day) => ledger.party_on(day),
+            None => ledger.party_latest(),
+        }
+    }
 }
 
 impl ItemInvoiceScreen {

@@ -16,7 +16,9 @@ JSON and bill images. We treat these as security issues:
   Ledgerly is local-only by default; the cloud AI tier and the Tally bridge only talk to the
   places the user configures.
 - A way to change posted vouchers without the change showing in the event log, or to break the
-  hash chain without `ledgerly verify` reporting it.
+  hash chain without `ledgerly verify` reporting it. (Known limit, not an issue: a person who can
+  write the file can rebuild the whole chain with its checkpoints. No hash inside a file can show
+  that; a head hash kept outside it can. See the README, Correctness.)
 - The MCP server (`ledgerly mcp`) or the AI assistant posting a voucher, or reading outside the
   company file it was given. They may only read and propose drafts.
 - A vulnerability in a release artifact or in the release process.

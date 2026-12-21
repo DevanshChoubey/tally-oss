@@ -47,6 +47,10 @@ impl Api {
         &self,
         as_of: Date,
     ) -> Result<Outcome<Vec<ledgerly_stock::positions::Position>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::StockSummary,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

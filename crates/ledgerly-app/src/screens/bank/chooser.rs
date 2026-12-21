@@ -122,6 +122,8 @@ pub struct BankChooserScreen {
     started: bool,
     load: Latest<Answer>,
     notice: Option<String>,
+    /// The bank accounts left out for want of bank details, each with what is missing.
+    details_notes: Vec<String>,
 }
 
 /// Where the columns sit in the card, as fractions of its width (`design/mock-v2` bank-chooser:
@@ -157,7 +159,21 @@ impl BankChooserScreen {
             started: false,
             load: Latest::default(),
             notice: None,
+            details_notes: Vec::new(),
         }
+    }
+
+    /// Shows `notes` under the lines: the bank accounts that cannot be chosen, and why.
+    #[must_use]
+    pub fn with_details_notes(mut self, notes: Vec<String>) -> Self {
+        self.details_notes = notes;
+        self
+    }
+
+    /// The bank accounts that cannot be chosen, each with the bank details it lacks.
+    #[must_use]
+    pub fn details_notes(&self) -> &[String] {
+        &self.details_notes
     }
 
     /// The lines, top to bottom.
@@ -537,6 +553,9 @@ impl Screen for BankChooserScreen {
         );
         if let Some(text) = self.notice.as_deref() {
             note(ui, NoteKind::Bad, text);
+        }
+        for text in &self.details_notes {
+            note(ui, NoteKind::Warn, text);
         }
         if let Some(i) = clicked {
             self.focus = i;

@@ -8,7 +8,9 @@ pub enum BankError {
     #[error(transparent)]
     Money(#[from] MoneyError),
     /// The ledger is not a bank ledger.
-    #[error("ledger {0:?} is not a bank account")]
+    #[error(
+        "the ledger is not a bank account with bank details; for a bank account, alter the ledger and enter its account number, IFSC and bank name under Bank details"
+    )]
     NotABankLedger(LedgerId),
     /// A cheque leaf is already used or outside the book.
     #[error("cheque {number}: {reason}")]

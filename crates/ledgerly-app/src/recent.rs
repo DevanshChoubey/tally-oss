@@ -198,7 +198,37 @@ pub fn switch_list(folder: Option<&Path>, recent: Vec<RecentCompany>) -> Vec<Rec
         list.push(of_file(&path));
     }
     list.sort_by_cached_key(|c| c.name.to_lowercase());
+    tell_apart(&mut list);
     list
+}
+
+/// Adds the file name to the line of every company whose name another line has too (a restored
+/// backup beside the company it came from), and the folder when the file names are the same as
+/// well. A name only one line has is left as it is.
+pub fn tell_apart(list: &mut [RecentCompany]) {
+    let name = |c: &RecentCompany| c.name.to_lowercase();
+    let file = |c: &RecentCompany| {
+        c.path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
+    let keys: Vec<(String, String)> = list.iter().map(|c| (name(c), file(c))).collect();
+    let mut names = std::collections::BTreeMap::new();
+    let mut files = std::collections::BTreeMap::new();
+    for key in &keys {
+        *names.entry(key.0.as_str()).or_insert(0_usize) += 1;
+        *files.entry(key).or_insert(0_usize) += 1;
+    }
+    for (company, key) in list.iter_mut().zip(&keys) {
+        if names.get(key.0.as_str()).is_some_and(|n| *n > 1) {
+            let shown = if files.get(key).is_some_and(|n| *n > 1) {
+                company.path.display().to_string()
+            } else {
+                key.1.clone()
+            };
+            company.detail = format!("{shown} · {}", company.detail);
+        }
+    }
 }
 
 /// One group company file in the data folder, as the company list shows it beside the companies.

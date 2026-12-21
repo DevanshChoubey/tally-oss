@@ -37,13 +37,17 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use ledgerly_api::{
-    AiBankMatch, BankAiAnswer, BrsLine, BrsStatement, Candidate, ExportFormat, VoucherFacts,
+    AiBankMatch, BankAiAnswer, BookedLine, BrsLine, BrsStatement, Candidate, ExportFormat,
+    VoucherFacts,
 };
 use ledgerly_core::{
     BankStatementId, CancelToken, Date, EventSeq, LedgerId, Outcome, Paise, VoucherId,
 };
 use ledgerly_model::{BankMatch, MatchKind};
 
+use super::balances::{ClosingBalances, closing_balances, last_day};
+use super::in_books::{in_books_of, loaded_status};
+use super::names::voucher_name;
 use super::{
     BankScreen, BrsRow, BrsRowKind, BrsView, Confidence, Flow, LineState, LineStatus,
     StatementLineView, SuggestionView, import,
@@ -59,10 +63,14 @@ pub(super) struct Loaded {
     candidates: Vec<Candidate>,
     /// The assistant's checked suggestions; empty when the assistant was not asked.
     ai: Vec<AiBankMatch>,
-    /// The number and date of each voucher a suggestion names, as the books hold them.
+    /// The type, number and date of each voucher a suggestion names, as the books hold them.
     vouchers: VoucherFacts,
     /// The statement lines the books hold as matched (`Api::bank_matches`), from any session.
     stored_matched: BTreeSet<u32>,
+    /// The lines the books have through another statement (`Api::bank_lines_in_books`).
+    in_books: Vec<BookedLine>,
+    /// The two balances of the tiles.
+    balances: ClosingBalances,
     /// The saved rules' suggestions (`Api::bank_rule_suggestions`, round s48).
     rules: Vec<ledgerly_api::BankRuleSuggestion>,
 }
@@ -110,6 +118,9 @@ pub(super) struct PendingImport {
 pub(super) struct Run {
     ledger: LedgerId,
     as_of: Date,
+    /// Whether `as_of` is the day the books' reports close on, read again with each load, so a
+    /// voucher posted since is in the statement. Otherwise it is the date the host gave.
+    follows_books: bool,
     /// The statement and suggestions, and the reconciliation statement, are to be (re)loaded.
     pub(super) want_load: bool,
     load: Latest<LoadAnswer>,
@@ -188,6 +199,7 @@ impl BankScreen {
             run: Some(Run {
                 ledger,
                 as_of,
+                follows_books: false,
                 want_load: true,
                 load: Latest::default(),
                 brs: Latest::default(),
@@ -223,7 +235,28 @@ impl BankScreen {
             rule_hints: std::collections::BTreeMap::new(),
             rules: None,
             said: None,
+            in_books: std::collections::BTreeMap::new(),
+            balances: None,
+            details_note: None,
         }
+    }
+
+    /// Keeps the reconciliation statement on the last day of the books' report period
+    /// ([`ledgerly_api::default_report_period`]) as vouchers are posted, until
+    /// [`BankScreen::set_as_of`] gives a date.
+    #[must_use]
+    pub fn following_books(mut self) -> Self {
+        if let Some(run) = self.run.as_mut() {
+            run.follows_books = true;
+        }
+        self
+    }
+
+    /// Shows `text`, which bank details of the ledger are missing, over the screen.
+    #[must_use]
+    pub fn with_details_note(mut self, text: String) -> Self {
+        self.details_note = Some(text);
+        self
     }
 
     /// Changes the date the reconciliation statement is as of and asks for it again. An answer
@@ -231,8 +264,16 @@ impl BankScreen {
     pub fn set_as_of(&mut self, as_of: Date) {
         if let Some(run) = self.run.as_mut() {
             run.as_of = as_of;
+            run.follows_books = false;
             run.want_load = true;
         }
+    }
+
+    /// The statement's closing balance and the books on the same day, as the tiles over its lines
+    /// show them; `None` until a statement is loaded.
+    #[must_use]
+    pub fn closing_balances(&self) -> Option<ClosingBalances> {
+        self.balances
     }
 
     /// The last failure the worker or the API reported, until the next success.
@@ -415,6 +456,8 @@ impl BankScreen {
                 self.suggestions.clear();
                 self.used_vouchers.clear();
                 self.rule_hints.clear();
+                self.in_books.clear();
+                self.balances = None;
                 if let Some(run) = self.run.as_mut() {
                     run.candidates.clear();
                     run.ai.clear();
@@ -437,15 +480,13 @@ impl BankScreen {
             .as_ref()
             .map_or_else(Default::default, |run| run.matched.clone());
         matched.extend(loaded.stored_matched.iter().copied());
+        self.in_books = in_books_of(&loaded.in_books, &loaded.vouchers);
+        self.balances = Some(loaded.balances);
         self.lines = loaded
             .lines
             .into_iter()
             .map(|view| LineState {
-                status: if matched.contains(&view.line_no) {
-                    LineStatus::Matched
-                } else {
-                    LineStatus::Pending
-                },
+                status: loaded_status(view.line_no, &matched, &self.in_books),
                 view,
             })
             .collect();
@@ -484,7 +525,7 @@ impl BankScreen {
             let taken = self.suggestions.iter().any(|s| s.lines.contains(&m.line));
             if waiting && !taken {
                 let number = voucher_name(m.voucher, &loaded.vouchers);
-                let voucher_date = loaded.vouchers.get(&m.voucher).map(|(_, date)| *date);
+                let voucher_date = loaded.vouchers.get(&m.voucher).map(|title| title.date);
                 self.ai_facts.insert(
                     m.line,
                     super::AiFacts {
@@ -494,8 +535,7 @@ impl BankScreen {
                         days_apart: m.days_apart,
                     },
                 );
-                let mut view = ai_view_of(&m);
-                view.voucher_label = number;
+                let view = ai_view_of(&m, number);
                 self.suggestions.push(view);
                 ai_kept.push(m);
             }
@@ -514,6 +554,9 @@ impl BankScreen {
                 self.brs_note = None;
             }
             Ok(Outcome::Value(brs)) => {
+                if let Some(run) = self.run.as_mut() {
+                    run.as_of = as_of;
+                }
                 let (view, note) = brs_view(as_of, &brs);
                 self.brs = Outcome::Value(view);
                 self.brs_note = note;
@@ -632,6 +675,7 @@ impl BankScreen {
                 vouchers: vec![m.voucher],
                 kind: MatchKind::AiSuggested,
                 bank_date: m.bank_date,
+                ledger: Some(run.ledger),
             };
             run.queue.push_back((matched, Job::RejectAi(m.draft)));
             self.suggestions
@@ -709,11 +753,16 @@ impl BankScreen {
             return;
         }
         run.want_load = false;
-        let (ledger, as_of) = (run.ledger, run.as_of);
+        let (ledger, as_of, follows) = (run.ledger, run.as_of, run.follows_books);
         let ask_ai = crate::release::ai_enabled();
         run.load
             .start(handle, move |api| load_statement(api, ledger, ask_ai));
         run.brs.start(handle, move |api| {
+            let as_of = if follows {
+                last_day(api).unwrap_or(as_of)
+            } else {
+                as_of
+            };
             let answer = api.brs_statement(ledger, as_of).map_err(|e| e.to_string());
             (as_of, answer)
         });
@@ -815,6 +864,11 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
         })
         .collect();
     let id = *id;
+    let balances = closing_balances(api, ledger, statement)?;
+    let in_books = match api.bank_lines_in_books(id).map_err(|e| e.to_string())? {
+        Outcome::Value(in_books) => in_books,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
     let candidates = match api.bank_suggestions(id, &[]).map_err(|e| e.to_string())? {
         Outcome::Value(candidates) => candidates,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -832,6 +886,7 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
     };
     let mut named: Vec<VoucherId> = ai.iter().map(|m| m.voucher).collect();
     named.extend(candidates.iter().flat_map(|c| c.vouchers.iter().copied()));
+    named.extend(in_books.iter().flat_map(|b| b.vouchers.iter().copied()));
     let vouchers = api.voucher_facts(&named).map_err(|e| e.to_string())?;
     let rules = match api.bank_rule_suggestions(id).map_err(|e| e.to_string())? {
         Outcome::Value(rules) => rules,
@@ -850,20 +905,16 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
         ai,
         vouchers,
         stored_matched,
+        in_books,
+        balances,
         rules,
     })))
-}
-
-/// A voucher as a suggestion names it: see [`crate::ui::format::voucher_name`].
-fn voucher_name(id: VoucherId, known: &VoucherFacts) -> String {
-    let number = known.get(&id).and_then(|(number, _)| number.as_deref());
-    crate::ui::format::voucher_name(number, id.0)
 }
 
 /// The view of one of the assistant's suggestions. The reason is the engine's check (the amounts
 /// are equal, the days between), never the provider's words; the confidence is the provider's
 /// stated per-mille as a label, which the screen shows and never decides with.
-fn ai_view_of(m: &AiBankMatch) -> SuggestionView {
+fn ai_view_of(m: &AiBankMatch, voucher_label: String) -> SuggestionView {
     let confidence = match m.confidence_permille {
         800..=u16::MAX => Confidence::High,
         500..=799 => Confidence::Medium,
@@ -872,7 +923,7 @@ fn ai_view_of(m: &AiBankMatch) -> SuggestionView {
     SuggestionView {
         lines: vec![m.line],
         vouchers: vec![m.voucher],
-        voucher_label: format!("voucher {}", m.voucher.0),
+        voucher_label,
         reason: crate::i18n::tf("bank.ai.reason", &[("days", &m.days_apart.to_string())]),
         confidence,
         kind: MatchKind::AiSuggested,

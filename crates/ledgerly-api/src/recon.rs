@@ -253,6 +253,10 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Gstr2bReconciliation>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let records = self.journal()?;
         let filed = filed_on(&records, gstin, period);
         let Some((file_name, json)) = last_import(&records, gstin, period) else {
@@ -427,8 +431,7 @@ fn supplier_name(books: &ledgerly_model::Books, data: &Gstr2b, ctin: &str) -> St
     let ledger = books.masters.ledgers.values().find(|l| {
         l.party
             .as_ref()
-            .and_then(|p| p.gstin.as_ref())
-            .is_some_and(|g| same_gstin(g.as_str(), ctin))
+            .is_some_and(|p| p.gstins().any(|g| same_gstin(g.as_str(), ctin)))
     });
     if let Some(l) = ledger {
         return l.name.clone();

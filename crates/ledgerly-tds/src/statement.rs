@@ -395,6 +395,8 @@ pub enum RowReason {
     /// The higher rate for a specified person under 1961 s.206AB (26Q remark U) or s.206CCA
     /// (27EQ remark I), to FY 2024-25.
     NonFiler,
+    /// No deduction from a transporter whose declaration and PAN are held (code T).
+    Transporter,
 }
 
 /// One deductee or collectee row.
@@ -667,7 +669,31 @@ pub fn write_statement(
     header: &StatementHeader,
     challans: &[StatementChallan],
 ) -> Result<Outcome<String>, TdsError> {
-    match check(header, challans) {
+    write_statement_with_nil(header, challans, &[])
+}
+
+/// As [`write_statement`], with `nil`, the quarter's rows with no tax under a certificate or a
+/// transporter's declaration, under one nil challan after the others (Forms 26Q and 140).
+///
+/// The formats (26Q v7.8, 140 v1.1): CD field 6 "NIL Challan Indicator" is "Y" where "no tax has
+/// been deposited in bank", its date the "last date of respective quarter", and no value is given
+/// for the bank challan number, BSR code, mode and minor head; general note 11, "Nil challans ...
+/// need to mandatorily have deductee records with flag 'A', ... 'T'"; DD fields 24 and 26 (27 and
+/// 28 in Form 140), no date of deduction and a rate of 0.0000 where the tax is 0.00.
+///
+/// # Errors
+///
+/// As [`write_statement`].
+pub fn write_statement_with_nil(
+    header: &StatementHeader,
+    challans: &[StatementChallan],
+    nil: &[StatementRow],
+) -> Result<Outcome<String>, TdsError> {
+    let nil_challan = match nil_challan(header, nil) {
+        Ok(c) => c,
+        Err(u) => return Ok(u),
+    };
+    match check(header, challans, nil_challan.as_ref()) {
         Ok(()) => {}
         Err(u) => return Ok(u),
     }
@@ -688,7 +714,8 @@ pub fn write_statement(
     for c in challans {
         batch_total = batch_total.checked_add(deposit(c)?)?;
     }
-    lines.push(batch_header(header, challans.len(), batch_total).line());
+    let count = challans.len() + usize::from(nil_challan.is_some());
+    lines.push(batch_header(header, count, batch_total).line());
 
     for (i, c) in challans.iter().enumerate() {
         let serial = i + 1;
@@ -697,6 +724,12 @@ pub fn write_statement(
         lines.push(challan_record(header.form, serial, c, sums, deposit(c)?, book_entry).line());
         for (j, r) in c.rows.iter().enumerate() {
             lines.push(row_record(header.form, serial, j + 1, r, c.date).line());
+        }
+    }
+    if let Some(c) = &nil_challan {
+        lines.push(nil_challan_record(header.form, count, c)?.line());
+        for (j, r) in c.rows.iter().enumerate() {
+            lines.push(row_record(header.form, count, j + 1, r, c.date).line());
         }
     }
     let mut out = String::new();
@@ -709,7 +742,98 @@ pub fn write_statement(
     Ok(Outcome::Value(out))
 }
 
-fn check(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outcome<String>> {
+/// The last day of the header's quarter.
+#[must_use]
+pub fn quarter_end(year: i32, quarter: u8) -> Option<Date> {
+    match quarter {
+        1..=3 => quarter_start(year, quarter + 1),
+        4 => quarter_start(year.checked_add(1)?, 1),
+        _ => None,
+    }?
+    .previous_day()
+}
+
+/// The nil challan `rows` go under, dated the last day of the quarter; `None` when there are no
+/// rows.
+fn nil_challan(
+    h: &StatementHeader,
+    rows: &[StatementRow],
+) -> Result<Option<StatementChallan>, Outcome<String>> {
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let refused = |why: String| Err(Outcome::unsupported("Statement file", why));
+    match h.form {
+        StatementForm::Form26Q | StatementForm::Form140 => {}
+        StatementForm::Form27Q
+        | StatementForm::Form27EQ
+        | StatementForm::Form143
+        | StatementForm::Form144
+        | StatementForm::Form138 => {
+            return refused(format!(
+                "rows with no tax are written in Forms 26Q and 140 only, not in Form {}",
+                h.form.number()
+            ));
+        }
+    }
+    for r in rows {
+        match r.reason {
+            RowReason::Certificate | RowReason::Transporter => {}
+            RowReason::None | RowReason::NoPan | RowReason::NonFiler => {
+                return refused(format!("the row of {} has no tax and no reason", r.name));
+            }
+        }
+        // Annexure 6: "Whether PAN mandatory", Yes for A and T.
+        if matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID") {
+            return refused(format!(
+                "the row of {} has no tax under a certificate or a transporter's declaration, \
+                 for which its PAN is needed",
+                r.name
+            ));
+        }
+        if !r.tax.is_zero() {
+            return refused(format!("the row of {} has tax under a nil challan", r.name));
+        }
+    }
+    let Some(date) = quarter_end(h.year, h.quarter) else {
+        return refused("a quarter is 1 to 4".to_owned());
+    };
+    Ok(Some(StatementChallan {
+        amount: Paise::ZERO,
+        interest: Paise::ZERO,
+        fee: Paise::ZERO,
+        bsr_code: String::new(),
+        challan_number: String::new(),
+        date,
+        rows: rows.to_vec(),
+        split: None,
+    }))
+}
+
+/// The record of a nil challan: a challan's, with no bank details, mode or minor head.
+fn nil_challan_record(
+    form: StatementForm,
+    serial: usize,
+    c: &StatementChallan,
+) -> Result<Record, TdsError> {
+    let mut cd = challan_record(form, serial, c, row_sums(&c.rows)?, deposit(c)?, false);
+    cd.set(6, "Y");
+    let blank: &[usize] = if form.is_act_2025() {
+        &[13, 15, 17, 23]
+    } else {
+        &[12, 14, 16, 37, 40]
+    };
+    for field in blank {
+        cd.set(*field, "");
+    }
+    Ok(cd)
+}
+
+fn check(
+    h: &StatementHeader,
+    challans: &[StatementChallan],
+    nil: Option<&StatementChallan>,
+) -> Result<(), Outcome<String>> {
     let act_2025 = h.form.is_act_2025();
     if !(1..=4).contains(&h.quarter) {
         return Err(Outcome::unsupported(
@@ -768,7 +892,15 @@ fn check(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outco
         check_government(h.form, g)?;
     }
     let book_entry = h.government.as_ref().is_some_and(|g| g.book_entry);
-    check_challans(h.form, challans, book_entry)
+    if challans.is_empty() && nil.is_none() {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            "no challan pays a deduction of the quarter; a statement needs at least one \
+             deductee row (general note 15)",
+        ));
+    }
+    check_challans(h.form, challans, book_entry)?;
+    nil.map_or(Ok(()), |c| check_rows(h.form, &c.rows))
 }
 
 /// A Government deductor's batch header fields against its category (Forms 26Q, 27Q and 27EQ
@@ -920,6 +1052,30 @@ fn check_salary(h: &StatementHeader, challans: &[StatementChallan]) -> Result<()
     Ok(())
 }
 
+/// The certificate number's length and characters, beside remark A. The 1961 Act formats ask for
+/// "10 digit alphanumeric value" (26Q v7.8 and 27EQ v6.9, DD field 34). The 2025 Act
+/// formats say "10 or 15 digit", but the validation utility takes 15 only and answers a number of
+/// 10 with `T_FV_6455` (help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, read
+/// 2026-12-20), so a file with one could not be filed.
+fn check_certificate_number(
+    form: StatementForm,
+    name: &str,
+    number: &str,
+) -> Result<(), Outcome<String>> {
+    let length = if form.is_act_2025() { 15 } else { 10 };
+    if number.chars().count() == length && number.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Ok(());
+    }
+    Err(Outcome::unsupported(
+        "Statement file",
+        format!(
+            "the certificate number {number} of {name} must be {length} letters and digits in \
+             Form {}; correct it in the party's TDS or TCS details",
+            form.number()
+        ),
+    ))
+}
+
 /// A row's remark against its form: a certificate needs its number, and the s.206CCA remark
 /// (code I) is Form 27EQ's.
 fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
@@ -927,6 +1083,7 @@ fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
     match (r.reason, &r.certificate) {
         (RowReason::Certificate, Some(n)) => {
             need("Certificate number", n, if act_2025 { 15 } else { 10 })?;
+            check_certificate_number(form, &r.name, n)?;
         }
         (RowReason::Certificate, None) => {
             return Err(Outcome::unsupported(
@@ -958,7 +1115,7 @@ fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
                 ),
             ));
         }
-        (RowReason::None | RowReason::NoPan | RowReason::NonFiler, _) => {}
+        (RowReason::None | RowReason::NoPan | RowReason::NonFiler | RowReason::Transporter, _) => {}
     }
     Ok(())
 }
@@ -1087,14 +1244,6 @@ fn check_challans(
     challans: &[StatementChallan],
     book_entry: bool,
 ) -> Result<(), Outcome<String>> {
-    let act_2025 = form.is_act_2025();
-    if challans.is_empty() {
-        return Err(Outcome::unsupported(
-            "Statement file",
-            "no challan pays a deduction of the quarter; a statement needs at least one \
-             deductee row (general note 15)",
-        ));
-    }
     for c in challans {
         whole_rupees("The challan amount", c.amount)?;
         whole_rupees("The challan interest", c.interest)?;
@@ -1128,24 +1277,31 @@ fn check_challans(
                 format!("challan {} pays no row of the quarter", c.challan_number),
             ));
         }
-        for r in &c.rows {
-            need("PAN of the party", &r.pan, 10)?;
-            need("Name of the party", &r.name, 75)?;
-            let no_pan = matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID");
-            if no_pan && !act_2025 {
-                // F26Q and F27EQ field 12: mandatory with PANAPPLIED, PANINVALID or PANNOTAVBL.
-                need(
-                    "Deductee reference number of a party without a PAN",
-                    &r.reference,
-                    10,
-                )?;
-            } else {
-                fits("Party reference", &r.reference, 10)?;
-            }
-            check_reason(form, r)?;
-            check_abroad(form, r)?;
-            check_collectee_residence(form, r)?;
+        check_rows(form, &c.rows)?;
+    }
+    Ok(())
+}
+
+/// Every row's fields against the form.
+fn check_rows(form: StatementForm, rows: &[StatementRow]) -> Result<(), Outcome<String>> {
+    let act_2025 = form.is_act_2025();
+    for r in rows {
+        need("PAN of the party", &r.pan, 10)?;
+        need("Name of the party", &r.name, 75)?;
+        let no_pan = matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID");
+        if no_pan && !act_2025 {
+            // F26Q and F27EQ field 12: mandatory with PANAPPLIED, PANINVALID or PANNOTAVBL.
+            need(
+                "Deductee reference number of a party without a PAN",
+                &r.reference,
+                10,
+            )?;
+        } else {
+            fits("Party reference", &r.reference, 10)?;
         }
+        check_reason(form, r)?;
+        check_abroad(form, r)?;
+        check_collectee_residence(form, r)?;
     }
     Ok(())
 }
@@ -1465,6 +1621,7 @@ fn reason_code(form: StatementForm, r: &StatementRow) -> &'static str {
     match (r.reason, form) {
         (RowReason::None, _) => "",
         (RowReason::Certificate, _) => "A",
+        (RowReason::Transporter, _) => "T",
         (RowReason::NoPan, _) => "C",
         (RowReason::NonFiler, StatementForm::Form26Q) => "U",
         (RowReason::NonFiler, StatementForm::Form27Q) => "J",
@@ -1476,6 +1633,15 @@ fn reason_code(form: StatementForm, r: &StatementRow) -> &'static str {
             | StatementForm::Form144
             | StatementForm::Form138,
         ) => "I",
+    }
+}
+
+/// The date of deduction: none where no tax was deducted (26Q DD field 24, 140 DD field 27).
+fn tax_date(r: &StatementRow) -> String {
+    if r.tax.is_zero() {
+        String::new()
+    } else {
+        ddmmyyyy(r.tax_date)
     }
 }
 
@@ -1530,7 +1696,9 @@ fn row_record(
 ) -> Record {
     let certificate = match r.reason {
         RowReason::Certificate => r.certificate.clone().unwrap_or_default(),
-        RowReason::None | RowReason::NoPan | RowReason::NonFiler => String::new(),
+        RowReason::None | RowReason::NoPan | RowReason::NonFiler | RowReason::Transporter => {
+            String::new()
+        }
     };
     let (income_tax, surcharge, cess) = parts(r);
     match form {
@@ -1550,7 +1718,7 @@ fn row_record(
             dd.set(20, amount(r.amount));
             dd.set(24, amount(r.tax));
             dd.set(25, amount(r.tax));
-            dd.set(27, ddmmyyyy(r.tax_date));
+            dd.set(27, tax_date(r));
             dd.set(28, rate(file_rate(r)));
             dd.set(32, reason_code(form, r));
             dd.set(33, certificate);
@@ -1589,7 +1757,7 @@ fn row_record(
             dd.set(19, amount(r.tax));
             dd.set(22, amount(r.amount));
             dd.set(23, ddmmyyyy(r.date));
-            dd.set(24, ddmmyyyy(r.tax_date));
+            dd.set(24, tax_date(r));
             dd.set(26, rate(file_rate(r)));
             dd.set(30, reason_code(form, r));
             dd.set(33, r.section_code.as_str());

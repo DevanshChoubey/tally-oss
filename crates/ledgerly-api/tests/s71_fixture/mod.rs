@@ -109,6 +109,7 @@ pub(crate) fn supplier(
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..plain(id, name, ReservedGroup::SundryCreditors)
     }

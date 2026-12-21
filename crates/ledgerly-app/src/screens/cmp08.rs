@@ -198,8 +198,10 @@ pub struct Cmp08Screen {
     quarter: Date,
     /// What the engine said.
     feed: Cmp08Feed,
+    /// Why the signed-in user may not write the working to a file, if so.
+    export_refused: Option<String>,
     /// The call in flight.
-    call: Latest<Cmp08Feed>,
+    call: Latest<(Cmp08Feed, Option<String>)>,
     /// A call is wanted: the screen just opened, or the quarter or category changed.
     wanted: Option<Call>,
     /// The category highlighted in the picker.
@@ -231,6 +233,7 @@ impl Cmp08Screen {
             latest,
             quarter: latest,
             feed: Cmp08Feed::Loading,
+            export_refused: None,
             call: Latest::default(),
             wanted: Some(Call::Read),
             pick: 0,
@@ -271,13 +274,16 @@ impl Cmp08Screen {
                 if let Call::Record(category) = record
                     && let Err(e) = api.set_composition_category(category)
                 {
-                    return Cmp08Feed::Failed(e.to_string());
+                    return (Cmp08Feed::Failed(e.to_string()), None);
                 }
-                fetch(api, &gstin, quarter)
+                (fetch(api, &gstin, quarter), super::export_refusal(api))
             });
         }
         match self.call.poll() {
-            Some(Done::Ready(feed)) => self.feed = feed,
+            Some(Done::Ready((feed, refused))) => {
+                self.feed = feed;
+                self.export_refused = refused;
+            }
             Some(Done::Lost) => self.feed = Cmp08Feed::Failed(self.tr.t("cmp08.lost")),
             None => {}
         }
@@ -336,6 +342,10 @@ impl Cmp08Screen {
             self.notice = Some(self.tr.t("cmp08.export.nothing"));
             return;
         };
+        if let Some(why) = &self.export_refused {
+            self.notice = Some(why.clone());
+            return;
+        }
         let text = ledgerly_api::cmp08_text(w);
         let name = format!("cmp08-{}-{}.txt", self.gstin.as_str(), self.quarter);
         let Some(path) = crate::ui::dialogs::save_file(

@@ -1277,13 +1277,20 @@ fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
         &rules,
         &scope.books.company
     )?);
-    // A voucher with no stored block whose posted tax differs from the computed one (imported or
-    // pulled, round s78) cannot be counted: the working names it rather than show our figure.
+    // A voucher whose posted tax (imported or pulled, round s78) or saved tax (its masters were
+    // changed afterwards, round s110) differs from the computed one cannot be counted: the working
+    // names it rather than show a figure that neither the books nor GSTR-1 hold.
     let charged = crate::posted_tax::charged_breakup(scope.books, v, &breakup)?;
     if let Some(d) = crate::posted_tax::posted_tax_difference(v, masters, &charged)? {
         return Ok(Outcome::Unsupported(Unsupported {
             what: "GSTR-3B".to_owned(),
             reason: format!("{}: {}; it is not counted", label(v), d.describe()),
+        }));
+    }
+    if let Some(d) = crate::posted_tax::stored_tax_difference(v, &charged)? {
+        return Ok(Outcome::Unsupported(Unsupported {
+            what: "GSTR-3B".to_owned(),
+            reason: format!("{}: {}", label(v), d.describe_stored()),
         }));
     }
     let positions = line_positions(v, masters)?;
@@ -1906,9 +1913,9 @@ fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
                 Unsupported {
                     what: "GSTR-3B table 3.2 net of credit notes".to_owned(),
                     reason: format!(
-                        "the credit notes of this period on supplies to {:?} in place {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
-                        key.0,
-                        key.1.get()
+                        "the credit notes of this period on supplies to {} in {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
+                        recipient_words(key.0),
+                        key.1.name()
                     ),
                 },
             );
@@ -2245,6 +2252,15 @@ fn add_zero_rated(
     Ok(())
 }
 
+/// A table 3.2 recipient kind as a message says it.
+const fn recipient_words(kind: InterStateRecipient) -> &'static str {
+    match kind {
+        InterStateRecipient::Unregistered => "unregistered persons",
+        InterStateRecipient::Composition => "composition taxpayers",
+        InterStateRecipient::Uin => "UIN holders",
+    }
+}
+
 /// The table 3.2 row (recipient kind and place of supply) an inter-State sale or credit note
 /// belongs to, or `None` when it is not in table 3.2 (CBIC Circular 170/02/2022-GST para 3.2 and
 /// 3.3): a sale to a registered person is not, and one whose party or place cannot be read makes
@@ -2277,7 +2293,8 @@ fn inter_state_key(
                 );
                 return Ok(None);
             }
-            let registration = party.party.as_ref().map(|d| d.registration);
+            // As GSTR-1 does, whose rows the portal fills table 3.2 from.
+            let registration = party.party_on(v.date).map(|d| d.registration);
             // Cash or a bank as the party is a cash sale, as with no party (round s110).
             let cash_sale = is_money_ledger(&scope.books.masters, party);
             let Some(registration) =
@@ -2428,7 +2445,7 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
             .ledgers
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-        if let Some(details) = &party.party {
+        if let Some(details) = party.party_on(masters.supply_day(v)) {
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     // Reverse charge unless the books rule it out (round s75): then the purchase
@@ -2582,8 +2599,7 @@ fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>,
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
         if party
-            .party
-            .as_ref()
+            .party_on(masters.supply_day(v))
             .is_some_and(|d| d.registration == RegistrationType::Overseas)
         {
             return unsupported(
@@ -2833,11 +2849,7 @@ fn add_reverse_charge(
 /// Whether the document of a reverse-charge purchase is the supplier's invoice: a registered
 /// supplier issues one, while the recipient invoices an unregistered one's supply (s.31(3)(f)).
 fn invoiced_by_registered_supplier(v: &Voucher, masters: &Masters) -> bool {
-    let party = v
-        .party
-        .and_then(|id| masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref());
-    match party.map(|p| p.registration) {
+    match masters.party_of_supply(v).map(|p| p.registration) {
         Some(RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez) => {
             true
         }

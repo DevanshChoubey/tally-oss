@@ -16,6 +16,8 @@ pub struct SqliteStore {
     pub(crate) path: PathBuf,
     /// The keys of an encrypted file; `None` for a plain file. See [`SqliteStore::open_vault`].
     pub(crate) vault: Option<crate::vault::VaultState>,
+    /// Whether every commit writes the day's checkpoint. See [`SqliteStore::keep_checkpoints`].
+    pub(crate) keeps_checkpoints: bool,
 }
 
 impl SqliteStore {
@@ -39,6 +41,14 @@ impl SqliteStore {
     /// [`StoreError::Encoding`] as above, [`StoreError::Sqlite`] on a write failure.
     pub fn enable_projections(&self) -> Result<bool, StoreError> {
         crate::commit::enable_projections(self)
+    }
+
+    /// From now on every commit through this store also writes the checkpoint of its day, in the
+    /// same transaction, so the newest checkpoint always names the newest event
+    /// ([`crate::verify`]), and seals the company record of a file that has no seal yet. The
+    /// program switches this on for every company it opens; nothing is written by the call.
+    pub fn keep_checkpoints(&mut self) {
+        self.keeps_checkpoints = true;
     }
 
     /// Whether `commit` maintains the projection tables of this file.

@@ -197,8 +197,7 @@ fn note_parties(books: &Books, v: &Voucher, who: &str) -> Result<(EInvParty, EIn
         .and_then(|p| books.masters.ledgers.get(&p))
         .ok_or_else(|| format!("{who} has no party; pick the branch or the job worker"))?;
     let details = party
-        .party
-        .as_ref()
+        .party_on(v.date)
         .ok_or_else(|| format!("{who}: {} is not a party ledger", party.name))?;
     let label = format!("the party {}", party.name);
     let block = match details.registration {
@@ -463,6 +462,7 @@ impl Api {
         transport: &Transport,
         movement: &NoteMovement,
     ) -> Result<Outcome<String>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

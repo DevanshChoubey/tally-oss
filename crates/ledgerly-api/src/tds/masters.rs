@@ -8,7 +8,7 @@
 //! Payment"; duty ledgers with "Type of duty/tax" TDS; and the TCS equivalents ("Buyer/Lessee
 //! Type", "Nature of Goods").
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{LedgerId, Outcome, StateCode};
 use ledgerly_model::TaxLedgerKind;
@@ -64,6 +64,10 @@ pub const TCS_PERMANENT_ESTABLISHMENT_PREFIX: &str = "tcs.permanent_establishmen
 /// Prefix of a TCS buyer's surcharge answers (`tcs.surcharge.<ledger id>`), stored as a JSON
 /// object from the financial year's first calendar year to its [`TcsSurchargeAnswer`].
 pub const TCS_SURCHARGE_PREFIX: &str = "tcs.surcharge.";
+
+/// Prefix of a deductee's transporter's declaration (`tds.transporter.<ledger id>`): the financial
+/// years it is held for. Absent in files saved before it was asked: none held.
+pub const TDS_TRANSPORTER_PREFIX: &str = "tds.transporter.";
 
 /// A buyer outside India's answer, for one financial year, to the facts the surcharge on TCS
 /// turns on and the books cannot hold: the amounts collected or likely to be collected in the
@@ -456,6 +460,71 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
+    /// The contractors whose transporter's declaration is held, with the financial years (each by
+    /// its first calendar year) it is held for.
+    ///
+    /// # Errors
+    /// As [`Api::tds_ledger_roles`].
+    pub fn tds_transporters(&self) -> Result<BTreeMap<LedgerId, BTreeSet<i32>>, ApiError> {
+        self.roles(TDS_TRANSPORTER_PREFIX)
+    }
+
+    /// Records (`held`) or clears that a deductee has declared, for the financial year starting in
+    /// `year`, that it is a contractor in the business of plying, hiring or leasing goods
+    /// carriages who owns ten or fewer of them at any time in the year (1961 s.194C(6); 2025
+    /// s.393(4) Table Sl. 8). Its sums as a contractor are then paid with no tax. Refused for a
+    /// ledger that is not a deductee, and without its PAN, which the declaration must carry.
+    ///
+    /// # Errors
+    /// As [`Api::set_tds_ledger_role`].
+    pub fn set_tds_transporter(
+        &mut self,
+        ledger: LedgerId,
+        year: i32,
+        held: bool,
+    ) -> Result<Outcome<()>, ApiError> {
+        const WHAT: &str = "Transporter's declaration";
+        let key = format!("{TDS_TRANSPORTER_PREFIX}{}", ledger.0);
+        let mut years = self.tds_transporters()?.remove(&ledger).unwrap_or_default();
+        if held {
+            if !matches!(
+                self.tds_ledger_roles()?.get(&ledger),
+                Some(TdsLedgerRole::Deductee { .. })
+            ) {
+                return Ok(Outcome::unsupported(
+                    WHAT,
+                    "The ledger is not a TDS deductee; make it one first.",
+                ));
+            }
+            let books = match self.books()? {
+                Outcome::Value(b) => b,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
+            if !super::voucher::party_has_pan(&books, ledger) {
+                return Ok(Outcome::unsupported(
+                    WHAT,
+                    "The declaration counts only with the contractor's PAN; enter it in the \
+                     party's ledger first.",
+                ));
+            }
+        }
+        let changed = if held {
+            years.insert(year)
+        } else {
+            years.remove(&year)
+        };
+        if !changed {
+            return Ok(Outcome::Value(()));
+        }
+        let value = if years.is_empty() {
+            String::new()
+        } else {
+            to_json(&key, &years)?
+        };
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
     /// Every TCS buyer's surcharge answers, by ledger and then by financial year (its first
     /// calendar year).
     ///
@@ -513,10 +582,12 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    fn roles<T: for<'de> Deserialize<'de>>(
+    /// The last stored value of every setting named `<prefix><ledger id>`, with its key, in ledger
+    /// order. A cleared setting is listed with an empty value.
+    pub(crate) fn ledger_settings(
         &self,
         prefix: &str,
-    ) -> Result<BTreeMap<LedgerId, T>, ApiError> {
+    ) -> Result<Vec<(LedgerId, String, String)>, ApiError> {
         let mut latest: BTreeMap<u64, (String, String)> = BTreeMap::new();
         for record in self.journal()?.into_owned() {
             match record.event {
@@ -546,10 +617,20 @@ impl Api {
                 | Event::EDocRecorded(_) => {}
             }
         }
+        Ok(latest
+            .into_iter()
+            .map(|(id, (key, value))| (LedgerId(id), key, value))
+            .collect())
+    }
+
+    fn roles<T: for<'de> Deserialize<'de>>(
+        &self,
+        prefix: &str,
+    ) -> Result<BTreeMap<LedgerId, T>, ApiError> {
         let mut out = BTreeMap::new();
-        for (id, (key, value)) in latest {
+        for (ledger, key, value) in self.ledger_settings(prefix)? {
             if !value.is_empty() {
-                out.insert(LedgerId(id), parse(&key, &value)?);
+                out.insert(ledger, parse(&key, &value)?);
             }
         }
         Ok(out)

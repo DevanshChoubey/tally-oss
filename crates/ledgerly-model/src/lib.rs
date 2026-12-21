@@ -16,8 +16,10 @@ mod inventory;
 mod ledger;
 pub mod line_rare;
 mod masters;
+mod msme;
 mod names;
 mod opening_bills;
+pub mod party_registration;
 mod records;
 mod voucher;
 mod voucher_class;
@@ -64,6 +66,7 @@ pub use ledger::{
 };
 pub use line_rare::{ItcMarkReason, LineRare, LineRareFields};
 pub use masters::{MasterSnapshot, Masters};
+pub use msme::{EnterpriseClass, MsmeFact, MsmeHistory};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use registration_history::RegistrationCancellation;

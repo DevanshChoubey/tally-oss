@@ -337,7 +337,8 @@ fn gather_supplier(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> Sup
         .voucher
         .party
         .and_then(|id| input.masters.ledgers.get(&id));
-    let details: Option<&PartyDetails> = ledger.and_then(|l| l.party.as_ref());
+    let details = ledger.and_then(|l| l.party_on(input.masters.supply_day(input.voucher)));
+    let details: Option<&PartyDetails> = details.as_deref();
     let name = ledger.map_or_default(|l| l.name.trim().to_owned());
     if name.is_empty() {
         missing.push("the supplier's name (the voucher has no party ledger)".to_owned());

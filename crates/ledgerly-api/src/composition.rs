@@ -89,6 +89,10 @@ impl Api {
         gstin: &Gstin,
         quarter_start: Date,
     ) -> Result<Outcome<Cmp08Working>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let category = match self.composition_category()? {
             Outcome::Value(Some(c)) => c,
             Outcome::Value(None) => {

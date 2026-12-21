@@ -1430,3 +1430,73 @@ fn every_refused_cell_starts_with_the_marker_the_screen_looks_for() {
     }
     assert!(found >= 4, "{found}");
 }
+
+/// The debit note voucher type of the price cut tests.
+fn debit_note_type() -> VoucherType {
+    VoucherType {
+        id: VoucherTypeId(9),
+        name: "Debit Note".to_owned(),
+        base: BaseVoucherKind::DebitNote,
+        abbreviation: "DN".to_owned(),
+        numbering: NumberingConfig {
+            method: NumberingMethod::Automatic,
+            prevent_renumbering: false,
+            prefix: String::new(),
+            suffix: String::new(),
+            width: 1,
+            restart: RestartPeriod::Yearly,
+            series: vec![],
+            start: 1,
+            prefill_zero: true,
+        },
+        active: true,
+        tally: None,
+        print_after_save: false,
+        renumber: ledgerly_model::Renumbering::Retain,
+    }
+}
+
+#[test]
+fn a_price_cut_is_not_goods_consumed() {
+    // provenance: derived. 10 bought at 100.00 = 1,000.00 on 10 April, none sold. A debit note of
+    // 20 April has 100.00 and no quantity: "the value will get adjusted with first purchase"
+    // (help.tallysolutions.com/stock-items-faq/, read 2026-12-20), so the 10 cost 900.00, the
+    // closing value given here. Nothing went out, so the cost consumed is 1,000.00 - 100.00 -
+    // 900.00 = 0.00; opening + inwards - closing alone would show 100.00.
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 04 - 30));
+    let mut b = books(
+        vec![item(1, "Widget", ValuationMethod::AverageCost, &[])],
+        vec![mv(1, date!(2026 - 04 - 10), 1, 1, 10, 0, rs(1000))],
+    );
+    b.masters
+        .voucher_types
+        .insert(VoucherTypeId(9), debit_note_type());
+    let mut note = voucher(2, date!(2026 - 04 - 20));
+    note.type_id = VoucherTypeId(9);
+    note.inventory_lines = vec![ledgerly_model::InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
+        item: StockItemId(1),
+        qty: Qty(d(0)),
+        unit: UnitId(1),
+        rate: Rate(d(0)),
+        discount_percent: None,
+        amount: rs(100),
+        ledger: None,
+        godowns: vec![],
+    }]
+    .into();
+    b.vouchers.insert(note.id, note);
+    let r = run(&b, &params(from, to), vec![valuation(1, to, 10, rs(900))]);
+    let cells = &r.rows[0].cells;
+    assert_eq!(
+        cells.get(2..5),
+        Some(&[qty(10), amount(rs(1000)), qty(0)][..])
+    );
+    assert_eq!(cells.get(5), Some(&amount(Paise::ZERO)));
+    assert_eq!(cells.get(7), Some(&amount(rs(900))));
+    assert!(
+        r.notes.iter().any(|n| n.contains("no quantity")),
+        "{:?}",
+        r.notes
+    );
+}

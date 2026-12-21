@@ -35,6 +35,7 @@ use crate::facade::Api;
 use crate::tds::TaxKind;
 use crate::tds::masters::TdsLedgerRole;
 use crate::tds::payment::challan_field_problem;
+use crate::tds::payment::{first_year_end, two_years};
 use crate::tds::statement::HeaderInput;
 
 /// `Voucher::extra` key of a salary tax payment's challan (JSON of [`SalaryChallan`]).
@@ -380,6 +381,9 @@ impl Api {
                 ),
             ));
         }
+        if let Some(end) = first_year_end(covered.iter().map(|p| p.date))? {
+            return Ok(two_years("salary tax", end));
+        }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         let mut total = Paise::ZERO;
         for p in &covered {
@@ -525,6 +529,10 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`]; [`ApiError::BadSetting`] for a challan this build cannot read.
     pub fn salary_tax_payments(&self) -> Result<Outcome<Vec<SalaryTaxPayment>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Display,
+        )?;
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -585,6 +593,10 @@ impl Api {
         options: &Form138Options,
     ) -> Result<Outcome<Form138File>, ApiError> {
         const WHAT: &str = "Form 138";
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Print,
+        )?;
         if let Outcome::Unsupported(u) = self.payroll_gate(WHAT, Needs::Statutory)? {
             return Ok(Outcome::Unsupported(u));
         }

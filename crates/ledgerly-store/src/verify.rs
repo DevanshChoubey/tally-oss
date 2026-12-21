@@ -23,14 +23,31 @@
 //!
 //! Then every row of `checkpoints` is compared with the event it names.
 //!
+//! [`verify_chain`] reads the log and the checkpoints only. [`crate::check::verify_store`] is the
+//! check of the whole file, and the one the program runs.
+//!
+//! # When checkpoints are written
+//!
+//! The program writes the checkpoint of the day with every commit, in the same transaction
+//! ([`SqliteStore::keep_checkpoints`]): the last checkpoint always names the newest event. Once a
+//! checkpoint does not fit the log no commit writes another, so the evidence stays as it was
+//! found. A file from before this rule has none until its first new entry;
+//! [`VerifyReport::events_after_checkpoint`] says how much of a log no checkpoint covers.
+//!
 //! # Limits
 //!
 //! A hash chain alone cannot see rows removed from its tail, nor a wholesale rewrite that
-//! recomputes every hash. Checkpoints narrow both: a checkpoint written earlier names a sequence
-//! number and hash, so [`ChainProblem::CheckpointEventMissing`] and
-//! [`ChainProblem::CheckpointMismatch`] expose a tail that was cut or rewritten after it. Copies of
-//! the checkpoints kept outside the company file (for example in a backup or an auditor's notes)
-//! make that check stronger.
+//! recomputes every hash. A checkpoint names a sequence number and hash, so
+//! [`ChainProblem::CheckpointEventMissing`] and [`ChainProblem::CheckpointMismatch`] expose a tail
+//! that was cut or rewritten by a person or a fault that left the checkpoints alone.
+//!
+//! The checkpoints are in the same file, and no hash here needs a secret. Whoever can write the
+//! file and knows how it is made can change the events, every later hash and the checkpoints so
+//! that everything fits. So a pass does not prove that nobody did that. What does is a copy of the
+//! newest event's number and hash kept where that person cannot write (a printed certificate, an
+//! auditor's notes, a backup held by somebody else): the event of that number in the file must
+//! still have that hash. An old copy of the whole file put back in its place shows only that way
+//! too.
 //!
 //! # Checkpoint days
 //!
@@ -40,13 +57,19 @@
 //! monotonically (clocks move); the prefix rule keeps the choice deterministic.
 
 use ledgerly_core::{Date, EventSeq};
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::commit::{GENESIS_HASH, record_hash};
 use crate::{AuditMeta, Event, SqliteStore, StoreError};
 
-/// One defect found by [`verify_chain`].
+/// What a pass does not prove, in one sentence, for every certificate.
+pub const LIMIT_NOTE: &str = "a person who can change this file and knows how it is made can \
+    rewrite the events, their hashes and the checkpoints together. Keep the head event's number \
+    and hash outside the file and compare them at the next check.";
+
+/// One defect found by [`verify_chain`] or [`crate::check::verify_store`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChainProblem {
     /// Records `missing_from..=missing_to` are absent from the log.
@@ -98,25 +121,45 @@ pub enum ChainProblem {
         /// Sequence number the checkpoint names.
         seq: EventSeq,
     },
+    /// Part of the file cannot be read, or SQLite's integrity check found a fault.
+    FileDamaged {
+        /// What was found.
+        detail: String,
+    },
+    /// The company record (name, address, settings) is not the one the program wrote.
+    CompanyRecordAltered {
+        /// How it differs.
+        detail: String,
+    },
+    /// The tables of masters, vouchers and postings kept beside the log are not what the log
+    /// makes them.
+    TablesDiffer {
+        /// The first differences.
+        detail: String,
+    },
 }
 
 impl ChainProblem {
     /// The sequence number the problem is anchored at. For a gap, the first missing number.
+    /// `None` for a problem that is not at one event.
     #[must_use]
-    pub fn seq(&self) -> EventSeq {
+    pub fn seq(&self) -> Option<EventSeq> {
         match self {
-            ChainProblem::Gap { missing_from, .. } => *missing_from,
+            ChainProblem::Gap { missing_from, .. } => Some(*missing_from),
             ChainProblem::PrevHashMismatch { seq }
             | ChainProblem::HashMismatch { seq }
             | ChainProblem::Undecodable { seq, .. }
             | ChainProblem::NonCanonical { seq }
             | ChainProblem::MalformedHash { seq }
             | ChainProblem::CheckpointEventMissing { seq, .. }
-            | ChainProblem::CheckpointMismatch { seq, .. } => *seq,
+            | ChainProblem::CheckpointMismatch { seq, .. } => Some(*seq),
+            ChainProblem::FileDamaged { .. }
+            | ChainProblem::CompanyRecordAltered { .. }
+            | ChainProblem::TablesDiffer { .. } => None,
         }
     }
 
-    /// Like [`ChainProblem::seq`], but `None` for problems found in the checkpoints table
+    /// Like [`ChainProblem::seq`], but `None` also for problems found in the checkpoints table
     /// rather than in the log itself.
     #[must_use]
     pub fn chain_seq(&self) -> Option<EventSeq> {
@@ -128,7 +171,10 @@ impl ChainProblem {
             | ChainProblem::NonCanonical { seq }
             | ChainProblem::MalformedHash { seq } => Some(*seq),
             ChainProblem::CheckpointEventMissing { .. }
-            | ChainProblem::CheckpointMismatch { .. } => None,
+            | ChainProblem::CheckpointMismatch { .. }
+            | ChainProblem::FileDamaged { .. }
+            | ChainProblem::CompanyRecordAltered { .. }
+            | ChainProblem::TablesDiffer { .. } => None,
         }
     }
 
@@ -169,6 +215,14 @@ impl ChainProblem {
                 "checkpoint {day} does not match the hash of event {}",
                 seq.0
             ),
+            ChainProblem::FileDamaged { detail } => format!("the file is damaged: {detail}"),
+            ChainProblem::CompanyRecordAltered { detail } => {
+                format!("the company record (name, address, settings) was altered: {detail}")
+            }
+            ChainProblem::TablesDiffer { detail } => format!(
+                "the masters, vouchers and postings kept beside the log do not agree with it: \
+                 {detail}"
+            ),
         }
     }
 }
@@ -205,10 +259,33 @@ impl VerifyReport {
         self.problems.is_empty()
     }
 
-    /// The lowest sequence number any problem is anchored at, or `None` when the log verifies.
+    /// The lowest sequence number any problem is anchored at. `None` does not mean that the file
+    /// passes (a problem may be at no event): ask [`VerifyReport::is_ok`] or
+    /// [`VerifyReport::refusal`].
     #[must_use]
     pub fn first_broken_seq(&self) -> Option<EventSeq> {
-        self.problems.iter().map(ChainProblem::seq).min()
+        self.problems.iter().filter_map(ChainProblem::seq).min()
+    }
+
+    /// The error for whoever needs a file that passes, or `None` when this one does.
+    #[must_use]
+    pub fn refusal(&self) -> Option<StoreError> {
+        if let Some(seq) = self.first_broken_seq() {
+            return Some(StoreError::ChainBroken(seq));
+        }
+        self.problems
+            .first()
+            .map(|p| StoreError::Damaged(p.describe()))
+    }
+
+    /// How many events come after the newest one a checkpoint names; all of them when there is no
+    /// checkpoint. If these were removed from the end of the log, nothing in the file would show
+    /// it.
+    #[must_use]
+    pub fn events_after_checkpoint(&self) -> u64 {
+        let covered = self.checkpoints.iter().map(|c| c.seq.0).max().unwrap_or(0);
+        let head = self.head.as_ref().map_or(0, |(seq, _)| seq.0);
+        head.saturating_sub(covered)
     }
 
     /// Ranges `(from, to)` (inclusive) of sequence numbers missing from the log.
@@ -227,7 +304,10 @@ impl VerifyReport {
                 | ChainProblem::NonCanonical { .. }
                 | ChainProblem::MalformedHash { .. }
                 | ChainProblem::CheckpointEventMissing { .. }
-                | ChainProblem::CheckpointMismatch { .. } => None,
+                | ChainProblem::CheckpointMismatch { .. }
+                | ChainProblem::FileDamaged { .. }
+                | ChainProblem::CompanyRecordAltered { .. }
+                | ChainProblem::TablesDiffer { .. } => None,
             })
             .collect()
     }
@@ -248,12 +328,17 @@ impl VerifyReport {
                 None => "Head: none (the log is empty)".to_owned(),
             },
             format!("Checkpoints: {}", self.checkpoints.len()),
+            format!(
+                "Events after the last checkpoint: {} (their removal could not be seen)",
+                self.events_after_checkpoint()
+            ),
         ];
         lines.extend(
             self.problems
                 .iter()
                 .map(|p| format!("Problem: {}", p.describe())),
         );
+        lines.push(format!("Note: {LIMIT_NOTE}"));
         let mut out = lines.join("\n");
         out.push('\n');
         out
@@ -285,42 +370,76 @@ struct ScanState {
 /// [`StoreError::Sqlite`] when the file cannot be read, [`StoreError::Encoding`] when a hash
 /// cannot be recomputed or a sequence number is negative.
 pub fn verify_chain(store: &SqliteStore) -> Result<VerifyReport, StoreError> {
-    let mut problems = Vec::new();
-    let mut state = ScanState {
-        expected_seq: 1,
-        prev_row_hash: GENESIS_HASH,
-        head: None,
-        checked: 0,
-    };
-    {
-        let mut stmt = store
-            .conn
-            .prepare("SELECT seq, prev_hash, hash, meta, event FROM events ORDER BY seq ASC")?;
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            let raw = RawRow {
-                seq: row.get(0)?,
-                prev_hash: row.get(1)?,
-                hash: row.get(2)?,
-                meta: row.get(3)?,
-                event: row.get(4)?,
-            };
-            check_row(&raw, &mut state, &mut problems)?;
-        }
-    }
-    let checkpoints = read_checkpoints(store)?;
-    check_checkpoints(store, &checkpoints, &mut problems)?;
+    let mut scan = Scan::default();
+    scan.read(store, &mut |_, _| ())?;
     tracing::debug!(
-        events = state.checked,
-        problems = problems.len(),
+        events = scan.state.checked,
+        problems = scan.problems.len(),
         "audit chain verified"
     );
-    Ok(VerifyReport {
-        events_checked: state.checked,
-        head: state.head,
-        problems,
-        checkpoints,
-    })
+    Ok(scan.report())
+}
+
+/// The log and the checkpoints as read so far.
+pub(crate) struct Scan {
+    state: ScanState,
+    /// Every defect found so far.
+    pub(crate) problems: Vec<ChainProblem>,
+    checkpoints: Vec<Checkpoint>,
+}
+
+impl Default for Scan {
+    fn default() -> Self {
+        Self {
+            state: ScanState {
+                expected_seq: 1,
+                prev_row_hash: GENESIS_HASH,
+                head: None,
+                checked: 0,
+            },
+            problems: Vec::new(),
+            checkpoints: Vec::new(),
+        }
+    }
+}
+
+impl Scan {
+    /// Reads and checks every event, showing `see` each one that can be decoded, then the
+    /// checkpoints. On an error the scan keeps what it read before it.
+    pub(crate) fn read(
+        &mut self,
+        store: &SqliteStore,
+        see: &mut dyn FnMut(EventSeq, &Event),
+    ) -> Result<(), StoreError> {
+        {
+            let mut stmt = store
+                .conn
+                .prepare("SELECT seq, prev_hash, hash, meta, event FROM events ORDER BY seq ASC")?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let raw = RawRow {
+                    seq: row.get(0)?,
+                    prev_hash: row.get(1)?,
+                    hash: row.get(2)?,
+                    meta: row.get(3)?,
+                    event: row.get(4)?,
+                };
+                check_row(&raw, &mut self.state, &mut self.problems, see)?;
+            }
+        }
+        self.checkpoints = read_checkpoints(store)?;
+        check_checkpoints(store, &self.checkpoints, &mut self.problems)
+    }
+
+    /// The report of what was read.
+    pub(crate) fn report(self) -> VerifyReport {
+        VerifyReport {
+            events_checked: self.state.checked,
+            head: self.state.head,
+            problems: self.problems,
+            checkpoints: self.checkpoints,
+        }
+    }
 }
 
 /// Checks one row against the scan state and records what is wrong with it.
@@ -328,6 +447,7 @@ fn check_row(
     raw: &RawRow,
     state: &mut ScanState,
     problems: &mut Vec<ChainProblem>,
+    see: &mut dyn FnMut(EventSeq, &Event),
 ) -> Result<(), StoreError> {
     let seq_u = u64::try_from(raw.seq)
         .map_err(|_| StoreError::Encoding(format!("negative event sequence {}", raw.seq)))?;
@@ -352,7 +472,7 @@ fn check_row(
         problems.push(ChainProblem::PrevHashMismatch { seq });
     }
     if let (Some(prev), Some(hash)) = (&prev, &hash)
-        && let Some(problem) = check_content(seq, prev, hash, raw)?
+        && let Some(problem) = check_content(seq, prev, hash, raw, see)?
     {
         problems.push(problem);
     }
@@ -369,6 +489,7 @@ fn check_content(
     prev: &[u8; 32],
     hash: &[u8; 32],
     raw: &RawRow,
+    see: &mut dyn FnMut(EventSeq, &Event),
 ) -> Result<Option<ChainProblem>, StoreError> {
     let meta: AuditMeta = match decode(&raw.meta) {
         Ok(m) => m,
@@ -388,6 +509,7 @@ fn check_content(
             }));
         }
     };
+    see(seq, &event);
     if !is_canonical(&meta, &raw.meta) || !is_canonical(&event, &raw.event) {
         return Ok(Some(ChainProblem::NonCanonical { seq }));
     }
@@ -475,29 +597,25 @@ fn check_checkpoints(
 /// Writes (or advances) the checkpoint for `day`: the chain head at the end of that day, as
 /// defined in the module documentation.
 ///
-/// The chain is verified first; a log with a broken chain gets no new checkpoint. When no record
+/// The chain is verified first; a log with a broken chain, or with a checkpoint that does not fit
+/// it, gets no new checkpoint, so none of the evidence is written over. The program does not call
+/// this: it writes checkpoints with its commits ([`SqliteStore::keep_checkpoints`]). When no record
 /// is dated on or before `day`, there is nothing to attest and no row is written. Calling again
 /// for the same day after more records dated that day were appended moves the day's checkpoint
 /// forward; it never moves it back. `meta` is accepted for interface stability (checkpoints are
 /// not audit events and carry no actor) and is not stored.
 ///
 /// # Errors
-/// [`StoreError::ChainBroken`] naming the first bad sequence number when the chain does not
-/// verify; [`StoreError::Sqlite`] or [`StoreError::Encoding`] on a read or write failure.
+/// [`StoreError::ChainBroken`] naming the first bad sequence number when the chain or a checkpoint
+/// does not verify; [`StoreError::Sqlite`] or [`StoreError::Encoding`] on a read or write failure.
 pub fn write_checkpoint(
     store: &mut SqliteStore,
     day: Date,
     _meta: &AuditMeta,
 ) -> Result<(), StoreError> {
-    store.check_vault_unchanged()?;
-    let report = verify_chain(store)?;
-    let first_chain_problem = report
-        .problems
-        .iter()
-        .filter_map(ChainProblem::chain_seq)
-        .min();
-    if let Some(seq) = first_chain_problem {
-        return Err(StoreError::ChainBroken(seq));
+    let turn = store.begin_write()?;
+    if let Some(refusal) = verify_chain(store)?.refusal() {
+        return Err(refusal);
     }
     let Some((seq, hash)) = head_at_end_of(store, day)? else {
         return Ok(());
@@ -510,8 +628,48 @@ pub fn write_checkpoint(
          WHERE excluded.seq >= checkpoints.seq",
         rusqlite::params![day_text(day), seq_sql, hash],
     )?;
-    store.persist()?;
+    store.finish_write(turn)?;
     tracing::debug!(seq = seq.0, "checkpoint written");
+    Ok(())
+}
+
+/// Writes the checkpoint of the day of a new event, the head of the log, in the caller's
+/// transaction.
+///
+/// The day is that of the event, or of the newest checkpoint when that is later (a clock set back):
+/// the event then lies before the first record dated after that day, so it is that day's head.
+/// When the newest checkpoint does not fit the log, somebody or something changed the log: nothing
+/// is written and the checkpoint stays as evidence.
+pub(crate) fn keep_checkpoint(
+    conn: &Connection,
+    day: Date,
+    seq: EventSeq,
+    hash: &[u8; 32],
+) -> Result<(), StoreError> {
+    let newest: Option<(String, bool)> = conn
+        .prepare_cached(
+            "SELECT c.day, e.hash IS c.hash FROM checkpoints c \
+             LEFT JOIN events e ON e.seq = c.seq ORDER BY c.day DESC LIMIT 1",
+        )?
+        .query_row([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    let mut day = day_text(day);
+    match newest {
+        Some((_, false)) => {
+            tracing::warn!("the last checkpoint does not fit the log; it is left as it is");
+            return Ok(());
+        }
+        Some((last, true)) => day = day.max(last),
+        None => {}
+    }
+    let seq = i64::try_from(seq.0)
+        .map_err(|_| StoreError::Encoding("event sequence number overflow".to_owned()))?;
+    conn.prepare_cached(
+        "INSERT INTO checkpoints(day, seq, hash) VALUES (?1, ?2, ?3) \
+         ON CONFLICT(day) DO UPDATE SET seq = excluded.seq, hash = excluded.hash \
+         WHERE excluded.seq >= checkpoints.seq",
+    )?
+    .execute(rusqlite::params![day, seq, hash])?;
     Ok(())
 }
 

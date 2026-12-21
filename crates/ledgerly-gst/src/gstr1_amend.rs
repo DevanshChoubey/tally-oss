@@ -526,12 +526,12 @@ fn compare_documents(
     {
         let reason = if last.base.small.contains(&d.voucher) {
             format!(
-                "{} was filed in the totals of Table 7 and is now a document of its own: it was not filed as one, so it is reported in its ordinary table, not as an amendment",
+                "{} was filed in the totals of Table 7 and is now a document of its own: it was not filed as one, so it is not an amendment. {ADD_BY_HAND}",
                 name(d)
             )
         } else {
             format!(
-                "{} was not in the return as filed: it is reported in its ordinary table, not as an amendment",
+                "{} was not in the return as filed, so it is not an amendment. {ADD_BY_HAND}",
                 name(d)
             )
         };
@@ -539,6 +539,10 @@ fn compare_documents(
     }
     moved
 }
+
+/// What to do with a document of a filed period that was not filed. GSTR-1 and GSTR-3B are worked
+/// out by the document's date, so no later return has it on its own.
+const ADD_BY_HAND: &str = "The returns worked out here go by its date, so no later one has it: add it by hand in its ordinary table of this GSTR-1, and its tax in GSTR-3B";
 
 fn name(d: &FiledDocument) -> String {
     let what = match d.note {
@@ -605,6 +609,10 @@ fn compare_places(
         let (table, place, inter) = key;
         let filed = last.places.get(&key).cloned().unwrap_or_default();
         let mut amended = current.get(&key).cloned().unwrap_or_default();
+        // Before comparing: a rate already amended to nil has nothing in the books either.
+        if table == RowTable::SmallConsumers {
+            add_nil_rates(&filed, &mut amended);
+        }
         if filed == amended {
             continue;
         }
@@ -617,9 +625,6 @@ fn compare_places(
             }
             small_told = true;
             continue;
-        }
-        if table == RowTable::SmallConsumers {
-            add_nil_rates(&filed, &mut amended);
         }
         if let Some(why) = place_refused(table, &filed, &amended) {
             found.issue(

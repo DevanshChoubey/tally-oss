@@ -18,6 +18,7 @@ use ledgerly_reports::{
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::security::{Action, ReportFacility};
 
 /// Deepest group nesting followed when looking for a reserved ancestor.
 const MAX_GROUP_DEPTH: usize = 256;
@@ -76,7 +77,8 @@ impl Api {
     /// The Home screen's figures as of `as_of`.
     ///
     /// Balances are the closing balance of one reserved group each, read from the group summary.
-    /// Late bills come from the open bills of the party ledgers, aged by due date as of `as_of`
+    /// A figure whose report the signed-in user's level may not display is `Unsupported` and says
+    /// so. Late bills come from the open bills of the party ledgers, aged by due date as of `as_of`
     /// (the Outstanding report's rule); sales by month are the net credit to Sales Accounts.
     ///
     /// # Errors
@@ -87,6 +89,10 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(all_unsupported(&u)),
         };
+        let sales = self
+            .guard_report(ReportFacility::ProfitAndLoss, Action::Display)
+            .and_then(|()| self.guard_report(ReportFacility::GroupSummary, Action::Display));
+        let bills = || self.guard_report(ReportFacility::Outstandings, Action::Display);
         let cash = self.group_balance(
             books,
             (ReservedGroup::CashInHand, "cash in hand"),
@@ -113,9 +119,13 @@ impl Api {
                 DrCr::Cr,
                 as_of,
             )?,
-            receivables_overdue: late_bills(books, as_of, true, CUSTOMER_LATE_DAYS),
-            payables_past_due: late_bills(books, as_of, false, SUPPLIER_LATE_DAYS),
-            sales_by_month: sales_by_month(books, as_of),
+            receivables_overdue: shown("customer bills overdue", bills(), || {
+                late_bills(books, as_of, true, CUSTOMER_LATE_DAYS)
+            })?,
+            payables_past_due: shown("supplier bills past due", bills(), || {
+                late_bills(books, as_of, false, SUPPLIER_LATE_DAYS)
+            })?,
+            sales_by_month: shown("sales by month", sales, || sales_by_month(books, as_of))?,
         })
     }
 
@@ -159,10 +169,30 @@ impl Api {
             filter: ReportFilter::default(),
             exceptions_only: false,
         };
-        Ok(match self.report(&params)? {
-            Outcome::Value(report) => net_balance(&report, normal, what),
-            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+        Ok(match self.report(&params) {
+            Ok(Outcome::Value(report)) => net_balance(&report, normal, what),
+            Ok(Outcome::Unsupported(u)) => Outcome::Unsupported(u),
+            Err(ApiError::AccessDenied(why)) => not_shown(what, &why),
+            Err(e) => return Err(e),
         })
+    }
+}
+
+/// A figure the signed-in user's level may not see: it says so, and is never a zero or a gap.
+pub(crate) fn not_shown<T>(what: &str, why: &str) -> Outcome<T> {
+    Outcome::unsupported(what, format!("not shown to you: {why}"))
+}
+
+/// `figure`, or that it is not shown when `allowed` says the level may not see it.
+pub(crate) fn shown<T>(
+    what: &str,
+    allowed: Result<(), ApiError>,
+    figure: impl FnOnce() -> Outcome<T>,
+) -> Result<Outcome<T>, ApiError> {
+    match allowed {
+        Ok(()) => Ok(figure()),
+        Err(ApiError::AccessDenied(why)) => Ok(not_shown(what, &why)),
+        Err(e) => Err(e),
     }
 }
 

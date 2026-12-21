@@ -550,19 +550,23 @@ fn why_store(error: &StoreError) -> MemberFault {
         StoreError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
             MemberFault::Missing
         }
-        StoreError::Io { .. } => MemberFault::Unreadable,
+        StoreError::Io { .. }
+        | StoreError::Moved
+        | StoreError::NotBuilt(_)
+        | StoreError::BackupChain(_)
+        | StoreError::NoLock { .. }
+        | StoreError::UnmergedChanges(_) => MemberFault::Unreadable,
         StoreError::Encrypted(_) | StoreError::VaultRefused(_) => MemberFault::Protected,
         StoreError::SchemaTooNew { .. } => MemberFault::Newer,
         StoreError::Sqlite(_) if error.is_in_use() => MemberFault::InUse,
         StoreError::Sqlite(_) if error.is_unreachable() => MemberFault::Unreadable,
+        StoreError::FileBusy(_) => MemberFault::InUse,
         StoreError::NotACompanyFile(_)
+        | StoreError::Damaged(_)
         | StoreError::Sqlite(_)
         | StoreError::Unsupported { .. }
         | StoreError::ChainBroken(_) => MemberFault::Damaged,
         StoreError::Encoding(text) => MemberFault::BadEncoding(text.clone()),
-        StoreError::Moved | StoreError::NotBuilt(_) | StoreError::BackupChain(_) => {
-            MemberFault::Unreadable
-        }
     }
 }
 

@@ -17,7 +17,8 @@ pub struct Letterhead {
     pub terms: String,
     /// The words under the space for a signature, below "For" and the company's name (CGST Rules
     /// rule 46(q) asks a tax invoice for the "signature or digital signature of the supplier or
-    /// his authorised representative"). Empty prints no space for one.
+    /// his authorised representative"). Empty prints "Authorised signatory" on every document a rule
+    /// asks for a signature, and no space for one on an order.
     pub signatory: String,
 }
 

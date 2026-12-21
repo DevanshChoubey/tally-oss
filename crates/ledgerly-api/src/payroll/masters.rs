@@ -173,6 +173,10 @@ pub(super) fn refuse(what: &str, reason: impl Into<String>) -> Result<Outcome<()
 impl Api {
     /// The latest value of every `payroll.` setting, empty values left out.
     pub(super) fn payroll_settings(&self) -> Result<BTreeMap<String, String>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Display,
+        )?;
         let mut latest: BTreeMap<String, String> = BTreeMap::new();
         for record in self.journal()?.into_owned() {
             match record.event {

@@ -8,14 +8,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{LedgerId, Outcome, Paise, VoucherId};
+use ledgerly_core::{Decimal, LedgerId, Outcome, Paise, Rate, VoucherId};
 use ledgerly_model::{Books, EntityKind};
 pub use ledgerly_tds::statement::ChallanSplit;
 use ledgerly_tds::statement::{
     AbroadRow, DeductorKind, GovernmentHeader, ResponsiblePerson, RowReason, StatementChallan,
     StatementForm, StatementHeader, StatementRow, deductor_category, non_resident_section_code,
     party_code, remittance_code, statement_country_code, statement_state_code, tcs_collection_code,
-    tds_section_code, write_statement,
+    tds_section_code, write_statement_with_nil,
 };
 use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime, TcsNature};
 
@@ -24,7 +24,8 @@ use super::masters::DeductorDetails;
 use super::payment::Challan;
 
 use super::TaxKind;
-use super::reports::{AbroadDetail, DeducteeRow, RowNature};
+use super::reports::{AbroadDetail, DeducteeRow, ReturnData, RowNature};
+use super::untaxed::{UntaxedReason, UntaxedSum};
 use super::voucher::{Residence, residence};
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -86,6 +87,89 @@ fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Outcome::unsupported("Statement file", reason)
 }
 
+/// Why a TCS file would be incomplete: the quarter has sums with no tax on them whose particulars
+/// the rules ask for, and the rows for them are not built. `None` when it has none, and for TDS,
+/// whose rows are written ([`nil_rows`]).
+fn particulars_missing(tax: TaxKind, data: &ReturnData) -> Option<String> {
+    if tax == TaxKind::Tds {
+        return None;
+    }
+    let sums: Vec<String> = data
+        .untaxed
+        .iter()
+        .filter(|u| u.needed_in_statement())
+        .map(UntaxedSum::text)
+        .collect();
+    (!sums.is_empty()).then(|| {
+        format!(
+            "the statement must also give the sums with no tax under a certificate for no \
+             collection or a buyer's declaration (rule 31AA(4)), and writing rows with no tax is \
+             not built for TCS; add them in the return utility: {}",
+            sums.join(" ")
+        )
+    })
+}
+
+/// The rows with no tax a Form 26Q or 140 file gives under its nil challan.
+fn nil_rows(
+    form: StatementForm,
+    data: &ReturnData,
+    books: &Books,
+    deductor: DeductorStatus,
+) -> Outcome<Vec<StatementRow>> {
+    let mut out = Vec::new();
+    for u in data.untaxed.iter().filter(|u| u.needed_in_statement()) {
+        let Some(nature) = u.nature else {
+            continue;
+        };
+        let (reason, certificate) = match &u.reason {
+            UntaxedReason::NilCertificate(n) => (RowReason::Certificate, Some(n.clone())),
+            UntaxedReason::Transporter => (RowReason::Transporter, None),
+            UntaxedReason::ManufacturingDeclaration
+            | UntaxedReason::WithinLimit
+            | UntaxedReason::LimitPassedOn(_) => continue,
+        };
+        let pan = u
+            .party
+            .and_then(|p| books.masters.ledgers.get(&p))
+            .and_then(|l| l.party.as_ref())
+            .and_then(|p| p.pan.as_ref())
+            .map(|p| p.as_str().to_owned());
+        let named = |x: ledgerly_core::Unsupported| {
+            Outcome::unsupported(x.what, format!("{}: {}", u.party_name, x.reason))
+        };
+        let party_code = match party_code(form, u.party_type, pan.as_deref()) {
+            Outcome::Value(c) => c,
+            Outcome::Unsupported(x) => return named(x),
+        };
+        let section_code = match tds_section_code(form, nature, u.party_type, deductor, &u.section)
+        {
+            Outcome::Value(c) => c,
+            Outcome::Unsupported(x) => return named(x),
+        };
+        out.push(StatementRow {
+            pan: pan.unwrap_or_else(|| "PANNOTAVBL".to_owned()),
+            reference: u.party.map_or_else(String::new, |p| p.0.to_string()),
+            name: u.party_name.clone(),
+            party_code: party_code.to_owned(),
+            section_code: section_code.to_owned(),
+            date: u.date,
+            amount: u.amount,
+            tax: Paise::ZERO,
+            tax_date: u.date,
+            rate: Rate(Decimal::ZERO),
+            reason,
+            certificate,
+            non_resident: false,
+            permanent_establishment: None,
+            collected_split: None,
+            opted_out: false,
+            abroad: None,
+        });
+    }
+    Outcome::Value(out)
+}
+
 /// Whether every deduction `challan` pays is a row of this file.
 fn all_in_file(challan: &Challan, rows: &[DeducteeRow]) -> bool {
     challan
@@ -107,6 +191,10 @@ impl Api {
         quarter: u8,
         options: &StatementOptions,
     ) -> Result<Outcome<StatementFile>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Print,
+        )?;
         self.statement_for(tax, fy_start_year, quarter, options, false)
     }
 
@@ -121,6 +209,10 @@ impl Api {
         quarter: u8,
         options: &StatementOptions,
     ) -> Result<Outcome<StatementFile>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Print,
+        )?;
         self.statement_for(TaxKind::Tds, fy_start_year, quarter, options, true)
     }
 
@@ -145,6 +237,9 @@ impl Api {
                 "correct these first: {}",
                 data.uncertain.join(" ")
             )));
+        }
+        if let Some(why) = particulars_missing(tax, &data) {
+            return Ok(refused(why));
         }
         let form = match (tax, data.regime, abroad) {
             (TaxKind::Tds, Regime::Act1961, false) => StatementForm::Form26Q,
@@ -322,11 +417,17 @@ impl Api {
             ch.rows.push(row);
         }
         let challans: Vec<StatementChallan> = challans.into_iter().map(|(_, c)| c).collect();
+        let nil = match nil_rows(form, &data, &books, details.status) {
+            Outcome::Value(rows) => rows,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         // General note 8: "No date should be a future date".
         let today = header.created;
         let latest = challans
             .iter()
             .flat_map(|c| std::iter::once(c.date).chain(c.rows.iter().map(|r| r.date)))
+            // A nil challan is dated the last day of the quarter.
+            .chain((!nil.is_empty()).then_some(data.to))
             .max();
         if let Some(latest) = latest.filter(|d| *d > today) {
             return Ok(refused(format!(
@@ -334,7 +435,7 @@ impl Api {
                  {latest}"
             )));
         }
-        let text = match write_statement(&header, &challans)? {
+        let text = match write_statement_with_nil(&header, &challans, &nil)? {
             Outcome::Value(t) => t,
             Outcome::Unsupported(u) => {
                 return Ok(Outcome::unsupported(

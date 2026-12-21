@@ -38,10 +38,12 @@ use ledgerly_tds::{
 mod advance;
 mod alter;
 mod cover;
+mod goods;
 mod several;
 
+use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
-use advance::{advance_amount, shape_of};
+pub(crate) use alter::caught_up_guard;
 pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, move_credit, shift_credit};
 pub(crate) use several::readable_workings;
@@ -51,7 +53,9 @@ use several::{
 };
 
 use super::TaxKind;
-use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
+use super::masters::{
+    GoodsCertificate, NatureCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole,
+};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -567,6 +571,7 @@ fn non_resident_working(
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
             duty_ledger: None,
+            taxed: None,
         }]
     }))
 }
@@ -700,23 +705,25 @@ impl Api {
             }
             Residence::Unlisted(name) => return unlisted_country(&name),
         }
+        let transporter = pan_furnished
+            && self
+                .tds_transporters()?
+                .get(&shape.party)
+                .is_some_and(|years| years.contains(&year.start.year()));
         let mut parts = Vec::new();
         for (one, mut book) in natures {
+            let goods = if deductor.buyer_years.get(&year.start.year()) == Some(&true) {
+                match goods::excess_taxed(&books, one.nature, voucher.date, &book.earlier)? {
+                    Outcome::Value(taxed) => taxed,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                }
+            } else {
+                None
+            };
             let certificate = certificates
                 .iter()
                 .find(|c| c.nature == one.nature && c.certificate.covers(voucher.date))
                 .map(|c| c.certificate.clone());
-            // The age matters only for interest paid by a bank; elsewhere an unsettled age is not
-            // asked.
-            let senior_citizen = match age.senior_citizen(voucher.date)? {
-                Outcome::Value(senior) => senior,
-                Outcome::Unsupported(u) => {
-                    if deductor.bank && one.nature == TdsNature::Interest {
-                        return Ok(Outcome::Unsupported(u));
-                    }
-                    None
-                }
-            };
             parts.push(Part {
                 input: TdsInput {
                     date: voucher.date,
@@ -729,13 +736,22 @@ impl Api {
                     earlier: std::mem::take(&mut book.earlier),
                     buyer: deductor.buyer_years.get(&year.start.year()).copied(),
                     bank_payer: deductor.bank,
-                    senior_citizen,
+                    senior_citizen: age.senior_citizen(voucher.date)?,
                     non_filer,
                 },
                 book,
+                goods,
+                transporter: transporter && one.nature == TdsNature::Contractor,
             });
         }
-        work_parts(voucher, parts)
+        let worked = work_parts(voucher, parts)?;
+        if let Outcome::Value(workings) = &worked
+            && let Some(u) = caught_up_under_certificate(workings, certificates)
+                .or_else(|| goods_advance_refusal(voucher, &shape, workings))
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
+        Ok(worked)
     }
 
     /// `voucher` with its TDS applied: earlier TDS lines are taken out, the tax of each nature of
@@ -764,10 +780,13 @@ impl Api {
                 if advance {
                     return unsupported(
                         "TDS on an advance payment",
-                        "The Income-tax Act deducts at credit or payment, whichever is earlier, so \
-                         a payment to a deductee before the bill carries the deduction. Give the \
-                         payment an Advance reference and choose the nature of payment for it, \
-                         allocate it against the party's bill, or record it after the bill.",
+                        format!(
+                            "The Income-tax Act deducts at credit or payment, whichever is \
+                             earlier, so a payment to a deductee before the bill carries the \
+                             deduction. Give the payment an Advance reference and choose the \
+                             nature of payment for it (worked for {ADVANCE_NATURES}), allocate it \
+                             against the party's bill, or record it after the bill."
+                        ),
                     );
                 }
                 voucher.rare.extra.remove(TDS_WORKING_KEY);
@@ -1069,6 +1088,38 @@ impl Api {
     }
 }
 
+/// The refusal when a working catches up an earlier bill that a certificate other than the one it
+/// used covered: the bill would be taxed at this bill's rate though the certificate allowed a
+/// lower one on its date. Which rate the late deduction takes is not settled by 1961 s.197 (2025
+/// s.395(1)), which speaks of the certificate being in force, so it is worked by hand, as is the
+/// opposite case ([`ledgerly_tds::deduct_tds`]).
+fn caught_up_under_certificate(
+    workings: &[TdsWorking],
+    certificates: &[NatureCertificate],
+) -> Option<Unsupported> {
+    workings.iter().find_map(|w| {
+        w.catch_up.iter().find_map(|earlier| {
+            let c = certificates.iter().find(|c| {
+                c.nature == w.nature
+                    && c.certificate.covers(earlier.date)
+                    && Some(&c.certificate.number) != w.certificate.as_ref()
+            })?;
+            Some(Unsupported {
+                what: format!(
+                    "Catch-up on {} under certificate {}",
+                    earlier.id, c.certificate.number
+                ),
+                reason: format!(
+                    "The earlier bill of {} was within the limit and is taxed now, and the \
+                     certificate {} at {}% covered its date but not this bill's. Which rate it \
+                     takes is not settled; work its deduction out by hand.",
+                    earlier.date, c.certificate.number, c.certificate.rate.0
+                ),
+            })
+        })
+    })
+}
+
 /// The TDS duty ledger for `nature`: one for that nature first, else one for any nature.
 fn duty_ledger(roles: &BTreeMap<LedgerId, TdsLedgerRole>, nature: TdsNature) -> Option<LedgerId> {
     let exact = roles.iter().find_map(|(id, r)| match r {
@@ -1249,7 +1300,7 @@ fn receipt_collects_instead<T>(
 }
 
 /// Whether the party's master holds a PAN.
-fn party_has_pan(books: &Books, party: LedgerId) -> bool {
+pub(super) fn party_has_pan(books: &Books, party: LedgerId) -> bool {
     books
         .masters
         .ledgers

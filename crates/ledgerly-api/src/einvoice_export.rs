@@ -122,6 +122,7 @@ impl Api {
         ids: &[VoucherId],
         folder: &Path,
     ) -> Result<Outcome<Vec<EInvoiceExportRow>>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         if !folder.is_dir() {
             return Ok(Outcome::unsupported(
                 "e-invoice export",
@@ -196,6 +197,7 @@ impl Api {
         remark: &str,
         folder: &Path,
     ) -> Result<Outcome<Vec<EInvoiceExportRow>>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         match reason {
             IrnCancelReason::Duplicate | IrnCancelReason::DataEntryMistake => {}
             IrnCancelReason::OrderCancelled | IrnCancelReason::Others => {

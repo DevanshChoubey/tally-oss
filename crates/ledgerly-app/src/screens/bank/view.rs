@@ -196,7 +196,9 @@ fn match_badge(
     tr: &Tr,
 ) -> (BadgeKind, String) {
     match line.status {
-        LineStatus::Matched => (BadgeKind::Ok, status_label_in(line.status, tr)),
+        LineStatus::Matched | LineStatus::InBooks => {
+            (BadgeKind::Ok, status_label_in(line.status, tr))
+        }
         LineStatus::Skipped => (BadgeKind::Neutral, status_label_in(line.status, tr)),
         LineStatus::Pending => match (suggestion, rule) {
             (Some(s), _) => (suggestion_badge(s.kind), kind_label_in(s.kind, tr)),
@@ -220,9 +222,15 @@ fn action_text(
     line: &LineState,
     suggestion: Option<&SuggestionView>,
     rule: Option<&RuleHint>,
+    in_books: Option<&super::InBooks>,
     tr: &Tr,
 ) -> String {
+    let named = |key: &str| match in_books {
+        Some(found) => tr.tf(key, &[("voucher", found.voucher.as_str())]),
+        None => tr.t("bank.action.by_hand"),
+    };
     match line.status {
+        LineStatus::InBooks => named("bank.in_books.action"),
         LineStatus::Matched => tr.t("bank.action.matched_by_you"),
         LineStatus::Skipped => tr.t("bank.action.set_aside"),
         LineStatus::Pending => match (suggestion, rule) {
@@ -231,7 +239,7 @@ fn action_text(
                 &[("voucher", s.voucher_label.as_str())],
             ),
             (None, Some(hint)) => super::rules::action_words(hint, line.view.flow, tr),
-            (None, None) => tr.t("bank.action.by_hand"),
+            (None, None) => named("bank.in_books.action_maybe"),
         },
     }
 }
@@ -353,6 +361,9 @@ impl BankScreen {
         }
         let mut events = Vec::new();
         self.draw_head(ui, &mut events);
+        if let Some(text) = &self.details_note {
+            note(ui, NoteKind::Warn, text);
+        }
         // index.html:1738: a file that does not add up shows the head and the working, nothing
         // else: the statement the screen held before is not shown beside a refusal.
         if let Some(working) = self.import_working().copied() {
@@ -612,31 +623,43 @@ impl BankScreen {
             .filter(|s| s.kind == MatchKind::AiSuggested)
     }
 
-    /// The four tiles over the statement's lines: the two balances the engine gives, the lines
-    /// matched, and the lines nothing is suggested for.
+    /// The four tiles over the statement's lines: the statement's closing balance and the books on
+    /// that day, both the engine's, the lines matched, and the lines nothing is suggested for.
     fn tiles(&self) -> Vec<KpiView> {
+        let lines = || (0..self.line_count()).filter_map(|i| self.line_at(i));
         let figure = |kind: BrsRowKind| match self.brs() {
             Outcome::Value(view) => view.rows.iter().find(|r| r.kind == kind).map(|r| r.amount),
             Outcome::Unsupported(_) => None,
         };
-        let as_of = match self.brs() {
-            Outcome::Value(view) => format::date_in(view.as_of, &self.tr),
-            Outcome::Unsupported(_) => String::new(),
+        // In worker mode both are on the day the statement closes, its own closing balance beside the
+        // books on that day; a host that hands in a reconciliation statement has only that.
+        let (as_of, statement, books) = if self.is_worker() {
+            let held = self.balances.as_ref();
+            (
+                held.and_then(|b| b.on),
+                held.map(|b| b.statement),
+                held.and_then(|b| b.books),
+            )
+        } else {
+            let on = match self.brs() {
+                Outcome::Value(view) => Some(view.as_of),
+                Outcome::Unsupported(_) => None,
+            };
+            (on, figure(BrsRowKind::Statement), figure(BrsRowKind::Books))
         };
-        let balance = |label: &str, kind: BrsRowKind| {
-            let amount = figure(kind);
-            KpiView {
-                label: self.tr.t(label),
-                value_text: amount.map_or_else(
-                    || format::EMPTY.to_owned(),
-                    |a| crate::screens::home::value_text(&Outcome::Value(a)),
-                ),
-                footnote_text: as_of.clone(),
-                supported: amount.is_some(),
-            }
+        let as_of = as_of.map_or_else(String::new, |on| format::date_in(on, &self.tr));
+        let balance = |label: &str, amount: Option<ledgerly_core::Paise>| KpiView {
+            label: self.tr.t(label),
+            value_text: amount.map_or_else(
+                || format::EMPTY.to_owned(),
+                |a| crate::screens::home::value_text(&Outcome::Value(a)),
+            ),
+            footnote_text: as_of.clone(),
+            supported: amount.is_some(),
         };
-        let lines = || (0..self.line_count()).filter_map(|i| self.line_at(i));
-        let matched = lines().filter(|l| l.status == LineStatus::Matched).count();
+        let matched = lines()
+            .filter(|l| matches!(l.status, LineStatus::Matched | LineStatus::InBooks))
+            .count();
         let waiting = || lines().filter(|l| l.status == LineStatus::Pending);
         let suggested = waiting()
             .filter(|l| self.suggestion_for(l.view.line_no).is_some())
@@ -650,8 +673,8 @@ impl BankScreen {
         };
         let total = self.line_count().to_string();
         vec![
-            balance("bank.tile.statement", BrsRowKind::Statement),
-            balance("bank.tile.books", BrsRowKind::Books),
+            balance("bank.tile.statement", statement),
+            balance("bank.tile.books", books),
             count(
                 "bank.tile.matched",
                 self.tr.tf(
@@ -807,7 +830,13 @@ impl BankScreen {
             if line.status == LineStatus::Pending && self.marked.contains(&line.view.line_no) {
                 self.tr.t("bank.multi.marked")
             } else {
-                action_text(line, suggestion, rule, &self.tr)
+                action_text(
+                    line,
+                    suggestion,
+                    rule,
+                    self.in_books(line.view.line_no),
+                    &self.tr,
+                )
             };
         let pad = CellPlace::Left(table::CELL_PAD_X);
         let gap = crate::theme::SPACE_1;
@@ -900,6 +929,14 @@ impl BankScreen {
             ui.add_space(8.0);
             match line.status {
                 LineStatus::Pending => self.draw_pending(ui, events, self.focus_index()),
+                LineStatus::InBooks => {
+                    if let Some(found) = self.in_books(line.view.line_no) {
+                        ui.label(self.tr.tf(
+                            "bank.in_books.certain",
+                            &[("voucher", found.voucher.as_str())],
+                        ));
+                    }
+                }
                 LineStatus::Matched | LineStatus::Skipped => {
                     ui.label(status_label_in(line.status, &self.tr));
                 }
@@ -957,7 +994,13 @@ impl BankScreen {
             ui.label(super::rules::action_words(hint, line.view.flow, &self.tr));
             ui.weak(self.tr.t("bank.rules.never_posts"));
         } else {
-            ui.weak(self.tr.t("bank.pending.no_suggestion"));
+            ui.weak(match self.in_books(line.view.line_no) {
+                Some(found) => self.tr.tf(
+                    "bank.in_books.unclear",
+                    &[("voucher", found.voucher.as_str())],
+                ),
+                None => self.tr.t("bank.pending.no_suggestion"),
+            });
             let by_hand = self.tr.t("bank.key.match_by_hand");
             let skip = self.tr.t("bank.key.skip");
             ui.horizontal(|ui| {

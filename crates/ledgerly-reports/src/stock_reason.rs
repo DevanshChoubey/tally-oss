@@ -6,7 +6,7 @@
 //! ([`ledgerly_stock::negative::negative_episode`]). Nothing here is computed by a screen.
 
 use ledgerly_core::{Date, Decimal, Month, StockItemId, VoucherId};
-use ledgerly_model::{Books, StockItem};
+use ledgerly_model::{Books, StockItem, StockMove};
 use ledgerly_stock::negative::negative_episode;
 
 /// A date as the app writes it: `19 Nov 2026`.
@@ -74,9 +74,13 @@ pub(crate) fn negative_stock_reason(
     let who = master.map_or_else(|| format!("item {}", item.0), |i| i.name.clone());
     let mut text = format!("{who} first went below zero on {}", short_date(date));
     let episode = master.and_then(|i| {
-        negative_episode(i, &books.stock_moves.to_vec(), as_of)
-            .ok()
-            .flatten()
+        let own: Vec<StockMove> = books
+            .stock_moves
+            .iter()
+            .filter(|m| m.item == i.id)
+            .copied()
+            .collect();
+        negative_episode(i, &own, as_of).ok().flatten()
     });
     let Some(e) = episode.filter(|e| e.date == date) else {
         return text;

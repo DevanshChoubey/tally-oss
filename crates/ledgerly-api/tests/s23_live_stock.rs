@@ -1271,7 +1271,7 @@ fn ledger_closings_that_do_not_add_up_to_the_other_programs_own_trial_balance_ar
 }
 
 #[test]
-fn after_the_first_year_income_and_expense_figures_are_not_compared_and_balances_still_are() {
+fn after_the_first_year_every_ledger_is_compared_and_what_needs_the_stocks_value_is_not() {
     use ledgerly_tally_bridge::reconcile::{LineStatus, SectionStatus};
     let dir = tempfile::tempdir().unwrap();
     let later = Clock::Fixed(OffsetDateTime::new_utc(
@@ -1310,11 +1310,36 @@ fn after_the_first_year_income_and_expense_figures_are_not_compared_and_balances
         "{:?}",
         second.trial_balance.status
     );
-    assert!(
-        matches!(second.profit_loss.status, SectionStatus::Unsupported(_)),
-        "{:?}",
-        second.profit_loss.status
+    // derived (round s110): 2027-28 has no voucher, so its Sales start and end at nil in our
+    // books; the other program's answer here is the same Cr 17,000 for every period, so the line
+    // differs by 0 - 17,000. (Before, our figure was both years' and nothing was compared.)
+    assert_eq!(second.profit_loss.status, SectionStatus::Compared);
+    let sales = second
+        .profit_loss
+        .lines
+        .iter()
+        .find(|l| l.label == "Sales")
+        .unwrap();
+    assert_eq!(
+        sales.status,
+        LineStatus::Differs {
+            debit_difference: Paise::ZERO,
+            credit_difference: rupees(-17_000),
+        },
+        "{sales:?}"
     );
+    // The profit brought forward needs the value of the stock held on 31 March 2027.
+    let brought = second
+        .unplaced
+        .lines
+        .iter()
+        .find(|l| l.label == "Profit & Loss A/c")
+        .unwrap();
+    assert!(
+        matches!(brought.status, LineStatus::NotCompared { .. }),
+        "{brought:?}"
+    );
+    assert_eq!(brought.ours, None);
     // derived: no voucher in 2027-28, so ABC Company Limited is still Dr 15546 and VAT Cr 2646.
     assert_eq!(second.balance_sheet.status, SectionStatus::Compared);
     for label in ["ABC Company Limited", "VAT"] {
@@ -1328,7 +1353,10 @@ fn after_the_first_year_income_and_expense_figures_are_not_compared_and_balances
     }
     // The screen and the printout say why, and never name the other program.
     let text = format!("{check}\n{}", printed_text(&api, &check));
-    assert!(text.contains("not like for like"), "{text}");
+    assert!(
+        text.contains("the value of that stock is not given to this check"),
+        "{text}"
+    );
     assert!(!text.to_lowercase().contains("tally"), "{text}");
 }
 
@@ -1485,4 +1513,58 @@ fn a_pull_again_keeps_a_voucher_s_price_level() {
     // derived: the export is the one pulled, and it names no price level, so nothing changes.
     assert_eq!(again.events, 0, "{again:?}");
     assert_eq!(books(&api), before);
+}
+
+#[test]
+fn the_stock_items_value_is_in_the_profit_the_second_year_brings_forward() {
+    use ledgerly_core::{Date, Period};
+    use ledgerly_reports::{
+        Cell, ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams,
+    };
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let run = |kind, from: Date, to: Date| -> Report {
+        api.report(&ReportParams {
+            kind,
+            period: Period::new(from, to).unwrap(),
+            as_of: to,
+            scenario: ledgerly_model::Scenario::Actual,
+            detail: Detail::Detailed,
+            columns: ColumnSpec::Single,
+            filter: ReportFilter::default(),
+            exceptions_only: false,
+        })
+        .unwrap()
+        .value()
+        .unwrap()
+    };
+    let (start, end) = (date!(2026 - 04 - 01), date!(2027 - 03 - 31));
+    let second = run(
+        ReportKind::TrialBalance,
+        date!(2027 - 04 - 01),
+        date!(2028 - 03 - 31),
+    );
+    let credit = |label: &str| {
+        let row = second.rows.iter().find(|r| r.label == label);
+        match row.map(|r| r.cells.as_slice()) {
+            Some([Cell::Empty, Cell::Amount(a)]) => a.amount,
+            other => panic!("{label}: {other:?}"),
+        }
+    };
+    // derived: Sony opens at 25 x 490 = 12,250 and one is sold; Samsung opens at 10 x 3,000, two
+    // are bought at 3,000 and one is sold. Stock when the books begin 12,250 + 30,000 = 42,250; on
+    // 31 March 2027 24 x 490 + 11 x 3,000 = 11,760 + 33,000 = 44,760. Profit of 2026-27: sales
+    // 18,000 + packing 900 - purchases 6,000 + 44,760 - 42,250 = 15,410, which 2027-28 brings
+    // forward with the stock, and nothing is left of the year's sales. The items' 42,250 stands on
+    // no ledger, so it is the difference in the opening balances.
+    let first = run(ReportKind::ProfitAndLoss, start, end);
+    assert_eq!(first.totals[0], Cell::Signed(rupees(15_410)));
+    assert_eq!(credit("Profit & Loss A/c"), rupees(15_410));
+    assert_eq!(credit("Difference in opening balances"), rupees(42_250));
+    let stock = second.rows.iter().find(|r| r.label == "Opening stock");
+    assert_eq!(
+        stock.unwrap().cells,
+        [Cell::Amount(SignedAmount::dr(rupees(44_760))), Cell::Empty]
+    );
+    assert!(second.rows.iter().all(|r| r.label != "Sales"));
 }

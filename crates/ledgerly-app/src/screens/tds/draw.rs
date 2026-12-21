@@ -13,6 +13,7 @@ use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, Regime,
     SurchargeBand,
 };
+use ledgerly_api::tds::untaxed::UntaxedSum;
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
 use super::fetch::{AgeKind, RoleKind, RolePick, TdsData, year_label, year_of};
@@ -897,6 +898,7 @@ impl TdsScreen {
     )]
     fn draw_return(&mut self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
         let tr = &self.tr.clone();
+        self.quarter_row(ui, data, clicked);
         let r = match self.shown_ret(data) {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => {
@@ -978,6 +980,7 @@ impl TdsScreen {
                 },
             );
         }
+        untaxed_note(ui, tr, &r.untaxed);
         ui.add_space(SPACE_3);
         let quarter = format!(
             "{} to {} {}",
@@ -1403,6 +1406,13 @@ impl TdsScreen {
                     tokens(ui).text_3,
                 );
                 if self.tax == TaxKind::Tds {
+                    transporter_list(
+                        ui,
+                        tr,
+                        &year_label(year_of(self.today)),
+                        f.pick.transporter,
+                        clicked,
+                    );
                     non_resident_lists(ui, tr, f.pick.non_resident, clicked);
                 } else {
                     let year = year_label(year_of(self.today));
@@ -1747,6 +1757,62 @@ impl TdsScreen {
                 });
             }
         });
+    }
+
+    /// The quarter the return is for, with the quarters before and after it.
+    fn quarter_row(&self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
+        let tr = &self.tr;
+        let (year, quarter) = data.quarter;
+        let months = ledgerly_api::tds::reports::quarter_dates(year, quarter);
+        let ended = months.is_none_or(|(_, last)| last < self.today);
+        ui.horizontal(|ui| {
+            if self.earlier_quarter().is_some()
+                && button(
+                    ui,
+                    &tr.t("tds.ret.earlier"),
+                    Some("PgUp"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+            {
+                clicked.push(Cmd::Quarter(false));
+            }
+            if self.later_quarter().is_some()
+                && button(
+                    ui,
+                    &tr.t("tds.ret.later"),
+                    Some("PgDn"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+            {
+                clicked.push(Cmd::Quarter(true));
+            }
+            if let Some((from, to)) = months {
+                let name = format!(
+                    "{} to {} {}",
+                    crate::ui::format::month_name_in(from.month(), tr),
+                    crate::ui::format::month_name_in(to.month(), tr),
+                    to.year()
+                );
+                let key = if ended {
+                    "tds.ret.quarter"
+                } else {
+                    "tds.ret.quarter_running"
+                };
+                let number = quarter.to_string();
+                let words = tr.tf(
+                    key,
+                    &[
+                        ("months", &name),
+                        ("quarter", &number),
+                        ("year", &year_label(year)),
+                    ],
+                );
+                ui.label(para_text(&words, TEXT_BODY, tokens(ui).text_2));
+            }
+        });
+        ui.add_space(SPACE_3);
     }
 
     /// The statement form (mock `tds.statement`): the sequence number and the yes-or-no
@@ -2459,6 +2525,56 @@ const STATEMENT_HEAD: f32 = 100.0;
 /// it is, so what sits above it (the deductions behind a refusal) stays in view.
 fn statement_needs_reveal(card_top: f32, view_bottom: f32) -> bool {
     card_top + STATEMENT_HEAD > view_bottom
+}
+
+/// Whether a contractor's transporter's declaration is held for the year `year`.
+fn transporter_list(ui: &mut Ui, tr: &Tr, year: &str, held: bool, clicked: &mut Vec<Cmd>) {
+    ui.add_space(10.0);
+    let names = [
+        tr.t("tds.role.transporter_no"),
+        tr.t("tds.role.transporter_yes"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    if let Some(i) = plist(
+        ui,
+        &tr.tf("tds.role.transporter", &[("year", year)]),
+        &names,
+        usize::from(held),
+    ) {
+        clicked.push(Cmd::SetTransporter(i == 1));
+    }
+    ui.add_space(4.0);
+    para(
+        ui,
+        &tr.t("tds.role.transporter_hint"),
+        TEXT_META,
+        tokens(ui).text_3,
+    );
+}
+
+/// The quarter's sums with no tax on them, which have no row in the return.
+fn untaxed_note(ui: &mut Ui, tr: &Tr, sums: &[UntaxedSum]) {
+    if sums.is_empty() {
+        return;
+    }
+    ui.add_space(SPACE_3);
+    note_with_icon(
+        ui,
+        NoteKind::Info,
+        crate::ui::icon::Icon::Info,
+        |ui, ink| {
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new(tr.t("tds.ret.untaxed"))
+                        .font(bold_font(ui, TEXT_BODY))
+                        .color(ink),
+                );
+                for sum in sums {
+                    ui.label(para_text(&sum.text(), TEXT_BODY, ink));
+                }
+            });
+        },
+    );
 }
 
 #[cfg(test)]

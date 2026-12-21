@@ -54,6 +54,7 @@ pub(crate) mod form_ui;
 mod item_gst;
 mod list;
 mod look;
+pub mod party_changes;
 pub mod stock;
 pub mod view;
 
@@ -427,6 +428,8 @@ struct FormState {
     draft: MasterDraft,
     initial: MasterDraft,
     editing: Option<u64>,
+    /// The master being altered, as the form opened it.
+    opened: Option<ledgerly_model::MasterSnapshot>,
     /// The draft as it was when Esc first asked whether to discard it.
     armed: Option<MasterDraft>,
     /// The form has just opened: its first field takes the keyboard (UX review F-03).
@@ -531,7 +534,9 @@ pub struct MastersScreen {
     notice: Option<Notice>,
     requests: Vec<MasterRequest>,
     /// Commands waiting to be sent, oldest first. One runs at a time.
-    commands: std::collections::VecDeque<Command>,
+    commands: std::collections::VecDeque<(Option<ledgerly_model::MasterSnapshot>, Command)>,
+    /// The masters of the alterations in `requests`, as their forms opened them, in order.
+    opened: std::collections::VecDeque<ledgerly_model::MasterSnapshot>,
     /// The command the worker is running, if any. While it runs the screen takes no keys.
     posting: Option<Ticket<CommandReply>>,
     /// A ledger name to open the create form with, on the first frame that has books (the
@@ -599,6 +604,7 @@ impl MastersScreen {
             notice: None,
             requests: Vec::new(),
             commands: std::collections::VecDeque::new(),
+            opened: std::collections::VecDeque::new(),
             posting: None,
             pending_create: None,
             pending_alter: None,
@@ -904,6 +910,7 @@ impl MastersScreen {
             initial: draft.clone(),
             draft,
             editing,
+            opened: None,
             armed: None,
             fresh: true,
             at: None,
@@ -956,6 +963,9 @@ impl MastersScreen {
         match MasterDraft::from_existing(&snapshot) {
             Outcome::Value(d) => {
                 self.open_form(d, Some(target.id));
+                if let Mode::Form(form) = &mut self.mode {
+                    form.opened = Some(snapshot);
+                }
                 Ok(())
             }
             Outcome::Unsupported(u) => Err(u.into()),
@@ -983,8 +993,10 @@ impl MastersScreen {
         };
         let editing = form.editing;
         let snapshot = form.draft.build(books, editing)?;
+        let opened = form.opened.clone();
         let name = snapshot_name(&snapshot).to_owned();
         let request = if editing.is_some() {
+            self.opened.extend(opened);
             MasterRequest::Alter(snapshot)
         } else {
             MasterRequest::Create(snapshot)
@@ -2598,8 +2610,12 @@ impl MastersScreen {
     /// command in this build is refused with its reason.
     fn queue_requests(&mut self) {
         for request in self.take_requests() {
+            let opened = match &request {
+                MasterRequest::Alter(_) => self.opened.pop_front(),
+                MasterRequest::Create(_) | MasterRequest::Delete(_) => None,
+            };
             match command_for(request) {
-                Ok(cmd) => self.commands.push_back(cmd),
+                Ok(cmd) => self.commands.push_back((opened, cmd)),
                 Err(reason) => self.notice = Some(Notice::Error(reason)),
             }
         }
@@ -2610,8 +2626,11 @@ impl MastersScreen {
         if self.posting.is_some() {
             return;
         }
-        if let Some(cmd) = self.commands.pop_front() {
-            self.posting = Some(submit::send(worker, cmd));
+        if let Some((opened, cmd)) = self.commands.pop_front() {
+            self.posting = Some(match opened {
+                Some(opened) => submit::send_master_alteration(worker, opened, cmd),
+                None => submit::send(worker, cmd),
+            });
             self.notice = Some(Notice::Info(crate::i18n::t("voucher.saving")));
         }
     }

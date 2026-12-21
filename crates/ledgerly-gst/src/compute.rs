@@ -388,7 +388,7 @@ pub fn no_tax_supplier(v: &Voucher, masters: &Masters) -> Result<Option<NoTaxSup
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return Ok(None);
     };
     Ok(match details.registration {
@@ -609,9 +609,9 @@ pub(crate) fn bill_of_supply_value(
         return bill_unsupported(
             v,
             format!(
-                "the classified lines come to {} paise but the party's line is {} paise",
-                value.get(),
-                party_amount.get()
+                "the classified lines come to Rs {} but the party's line is Rs {}",
+                value.to_rupees(),
+                party_amount.to_rupees()
             ),
         );
     }
@@ -731,18 +731,18 @@ fn bill_party_amount(v: &Voucher, masters: &Masters) -> Result<Outcome<Paise>, G
             return bill_unsupported(
                 v,
                 format!(
-                    "the voucher posts tax to ledger {}, and a composition taxpayer collects no tax \
+                    "the voucher posts tax to ledger `{}`, and a composition taxpayer collects no tax \
                  (CGST Act s.10(4))",
-                    line.ledger.0
+                    ledger.name
                 ),
             );
         } else if ledger.gst.is_none() && v.mode == VoucherMode::AccountingInvoice {
             return bill_unsupported(
                 v,
                 format!(
-                    "a line on ledger {} has no GST classification, so its supply is neither taxable \
+                    "a line on ledger `{}` has no GST classification, so its supply is neither taxable \
                  nor exempt turnover",
-                    line.ledger.0
+                    ledger.name
                 ),
             );
         }
@@ -892,7 +892,7 @@ fn recipient_rule(v: &Voucher, masters: &Masters) -> Result<Outcome<RecipientRul
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return Ok(Outcome::Value(RecipientRule::Domestic));
     };
     let rule = match details.registration {
@@ -929,7 +929,7 @@ fn party_supplier_state(v: &Voucher, masters: &Masters) -> Result<Outcome<StateC
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "GST on a purchase from a ledger without party details",
             "the supplier's state and registration are not on the party ledger; add them",

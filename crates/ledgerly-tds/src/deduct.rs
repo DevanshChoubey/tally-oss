@@ -34,6 +34,14 @@ impl LowerCertificate {
     pub fn covers(&self, date: Date) -> bool {
         date >= self.from && date <= self.to
     }
+
+    /// Whether `new`, for the same nature, takes this one's place: it has the same number, or
+    /// some day would be covered by both. A certificate of another period is kept, since the
+    /// vouchers of its days are worked with it.
+    #[must_use]
+    pub fn replaced_by(&self, new: &Self) -> bool {
+        self.number == new.number || (new.from <= self.to && self.from <= new.to)
+    }
 }
 
 /// An earlier sum credited or paid to the same deductee in the same year.
@@ -111,6 +119,9 @@ pub enum DeductionStatus {
     BelowThreshold,
     /// The company is an individual or HUF within the turnover limit and need not deduct.
     NotRequired,
+    /// The contractor carries goods in ten goods carriages or fewer and has declared so with its
+    /// PAN, so nothing is deducted ([`transporter_working`]).
+    Transporter,
 }
 
 /// Tax deducted now on an earlier bill that the threshold has caught up with.
@@ -202,6 +213,11 @@ pub struct TdsWorking {
     /// was credited to. `None` otherwise, and then left out of the stored text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duty_ledger: Option<LedgerId>,
+    /// For a nature taxed on what the year's sums exceed a limit by ([`TaxBase::ExcessOver`]),
+    /// the part of them the rate was applied to (round s110). `None` otherwise and in workings
+    /// stored before it was kept, and then left out of the stored text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taxed: Option<Paise>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -268,11 +284,77 @@ pub(crate) fn non_filer_rate(
 /// # Errors
 ///
 /// [`TdsError::Invalid`] for a negative sum; [`TdsError::Money`] on overflow.
+pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
+    work(input, None)
+}
+
+/// As [`deduct_tds`] for the purchase of goods, taxed on what the year's sums exceed fifty lakh
+/// rupees by, when the earlier bills took tax on `taxed_before` of that excess: this bill takes
+/// what is left of it. Refused when more is left than the bill itself, since some of it was then
+/// due on an earlier bill.
+///
+/// # Errors
+///
+/// As [`deduct_tds`].
+pub fn deduct_tds_on_goods(
+    input: &TdsInput,
+    taxed_before: Paise,
+) -> Result<Outcome<TdsWorking>, TdsError> {
+    work(input, Some(taxed_before))
+}
+
+/// The working of a sum to a contractor who has declared, with its PAN, that it owns ten goods
+/// carriages or fewer at any time in the year: no tax, whatever the sum (1961 s.194C(6); 2025
+/// s.393(4) Table Sl. 8, as given in ICAI's chapter 13, 13.44 to 13.46,
+/// resource.cdn.icai.org/94601bos-aps5939-ch13.pdf, read 2026-12-21, which has all three
+/// conditions: the business of plying, hiring or leasing goods carriages, the ten carriages, and
+/// the declaration with the PAN). Refused for any other nature and without a PAN.
+///
+/// # Errors
+///
+/// As [`deduct_tds`].
+pub fn transporter_working(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
+    if input.nature != TdsNature::Contractor || !input.pan_furnished {
+        return Ok(Outcome::unsupported(
+            "No deduction from a transporter",
+            "The exemption is for payments to contractors, and only with the contractor's PAN.",
+        ));
+    }
+    // Everything but the tax is as for any contractor; nothing is caught up.
+    let mut plain = TdsInput {
+        certificate: None,
+        non_filer: Some(false),
+        ..input.clone()
+    };
+    for e in &mut plain.earlier {
+        e.tds_deducted = true;
+    }
+    let worked = match work(&plain, None)? {
+        Outcome::Value(w) if w.status == DeductionStatus::NotRequired => {
+            return Ok(Outcome::Value(w));
+        }
+        out @ (Outcome::Value(_) | Outcome::Unsupported(_)) => out,
+    };
+    Ok(worked.map(|w| TdsWorking {
+        citation: match w.regime {
+            Regime::Act1961 => "Income-tax Act 1961 s.194C(6)",
+            Regime::Act2025 => "Income-tax Act 2025 s.393(4) Table Sl. 8",
+        }
+        .to_owned(),
+        rate: Rate(Decimal::ZERO),
+        tax_on_bill: Paise::ZERO,
+        catch_up: Vec::new(),
+        total_tax: Paise::ZERO,
+        status: DeductionStatus::Transporter,
+        ..w
+    }))
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "one statutory test read top to bottom"
 )]
-pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
+fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWorking>, TdsError> {
     if input.amount.is_negative() {
         return Err(invalid("amount", "a sum for TDS cannot be negative"));
     }
@@ -396,6 +478,7 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
             duty_ledger: None,
+            taxed: None,
         })
     };
 
@@ -452,13 +535,29 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
                 Vec::new(),
             )?));
         }
-        let over = year_total.checked_sub(limit.max(earlier_total))?;
+        // Of the year's excess, what the earlier bills took tax on (all of theirs unless told).
+        let before = taxed_before.unwrap_or(limit.max(earlier_total).checked_sub(limit)?);
+        let over = year_total
+            .checked_sub(limit)?
+            .checked_sub(before)?
+            .max(Paise::ZERO);
+        if over > input.amount {
+            return Ok(Outcome::unsupported(
+                format!("{}: tax not deducted on an earlier bill", rule.section),
+                format!(
+                    "The year's sums exceed the limit by {}, of which the earlier bills took tax \
+                     on {}; the rest is more than this bill, so some of it was due on an \
+                     earlier one.",
+                    year_total.checked_sub(limit)?.to_rupees(),
+                    before.to_rupees()
+                ),
+            ));
+        }
         let tax_on_bill = percent_of(over, rate, RoundingRule::HalfUpToPaise)?;
-        return Ok(Outcome::Value(working(
-            DeductionStatus::Deducted,
-            tax_on_bill,
-            Vec::new(),
-        )?));
+        return Ok(Outcome::Value(TdsWorking {
+            taxed: Some(over),
+            ..working(DeductionStatus::Deducted, tax_on_bill, Vec::new())?
+        }));
     }
 
     let single_crossed = rule.single_limit.is_some_and(|s| input.amount > s);

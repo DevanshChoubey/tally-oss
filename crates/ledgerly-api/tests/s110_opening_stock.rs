@@ -23,7 +23,8 @@ use ledgerly_core::{
     Decimal, LedgerId, Outcome, Paise, Period, Qty, Rate, SignedAmount, VoucherId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, Ledger, OpeningStock, ReservedGroup, Scenario, StockItem, Voucher, VoucherMode,
+    BaseVoucherKind, Ledger, OpeningStock, ReservedGroup, Scenario, StockItem, ValuationMethod,
+    Voucher, VoucherMode,
 };
 use ledgerly_reports::analysis::AnalysisKind;
 use ledgerly_reports::{Cell, ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
@@ -49,10 +50,9 @@ fn params(kind: ReportKind) -> ReportParams {
     }
 }
 
-/// The company with the Widget's opening stock and no other opening balance.
-fn with_opening_stock() -> (tempfile::TempDir, Api) {
-    let (dir, mut api) = company_file();
-    ok(api.execute(Command::AlterStockItem(StockItem {
+/// The Widget with 10 on hand at 100.00 when the books begin.
+fn stocked_widget() -> StockItem {
+    StockItem {
         opening: vec![OpeningStock {
             godown: MAIN,
             batch: None,
@@ -60,7 +60,13 @@ fn with_opening_stock() -> (tempfile::TempDir, Api) {
             rate: Rate(Decimal::from(100)),
         }],
         ..widget()
-    })));
+    }
+}
+
+/// The company with the Widget's opening stock and no other opening balance.
+fn with_opening_stock() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = company_file();
+    ok(api.execute(Command::AlterStockItem(stocked_widget())));
     (dir, api)
 }
 
@@ -154,6 +160,61 @@ fn the_balance_sheet_carries_the_profit_and_losss_profit() {
     );
     assert_eq!(cells(&sheet, "Difference in opening balances"), None);
     assert_eq!(sheet.totals, vec![cr(303_500), dr(303_500)]);
+}
+
+#[test]
+fn the_trial_balance_opens_with_the_items_stock_and_has_the_sheets_difference() {
+    // derived, from the module's books. Debits: till 500.00 + buyer 885.00 + purchases 1,200.00 +
+    // opening stock 1,000.00 = 3,585.00. Credits: capital 1,500.00 + supplier 1,200.00 + sales
+    // 750.00 + GST 135.00 = 3,585.00. The openings balance, so there is no difference; without the
+    // stock's row the trial balance showed one of 1,000.00 that the balance sheet does not have.
+    let (_dir, api) = books();
+    let trial = shown(&api, &params(ReportKind::TrialBalance));
+    assert_eq!(
+        cells(&trial, "Opening stock"),
+        Some(vec![dr(100_000), Cell::Empty])
+    );
+    assert_eq!(cells(&trial, "Difference in opening balances"), None);
+    assert_eq!(trial.totals, vec![dr(358_500), cr(358_500)]);
+    // The stock alone: 1,000.00 against nothing, as on the balance sheet.
+    let (_dir, api) = with_opening_stock();
+    let trial = shown(&api, &params(ReportKind::TrialBalance));
+    assert_eq!(
+        cells(&trial, "Difference in opening balances"),
+        Some(vec![Cell::Empty, cr(100_000)])
+    );
+    assert_eq!(trial.totals, vec![dr(100_000), cr(100_000)]);
+}
+
+#[test]
+fn opening_stock_that_cannot_be_valued_leaves_the_ledgers_of_the_trial_balance() {
+    // derived: 10 Widgets valued at a standard cost that was never entered have no value, so the
+    // stock, the difference it makes and the totals have none either. The till's 500.00 stands.
+    // The columns of a budget show the same.
+    let (_dir, mut api) = books();
+    ok(api.execute(Command::AlterStockItem(StockItem {
+        valuation: ValuationMethod::StandardCost,
+        ..stocked_widget()
+    })));
+    let year = Period::new(date!(2026 - 04 - 01), date!(2027 - 03 - 31)).unwrap();
+    ok(api.add_budget("Plan", None, year));
+    let trial = shown(&api, &params(ReportKind::TrialBalance));
+    let kind = ReportKind::Analysis(AnalysisKind::TrialBalanceBudget("Plan".to_owned()));
+    let budget = shown(&api, &params(kind));
+    for (report, column) in [(&trial, 0), (&budget, 1)] {
+        for label in ["Opening stock", "Difference in opening balances"] {
+            let row = cells(report, label).unwrap();
+            assert!(
+                matches!(&row[column], Cell::Unsupported(u) if u.what.contains("'Widget'")),
+                "{label}: {row:?}"
+            );
+        }
+        assert_eq!(
+            cells(report, "Current Assets").unwrap()[column],
+            dr(138_500)
+        );
+    }
+    assert!(matches!(trial.totals[0], Cell::Unsupported(_)));
 }
 
 #[test]

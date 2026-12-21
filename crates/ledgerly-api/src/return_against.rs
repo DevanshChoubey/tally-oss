@@ -64,7 +64,8 @@ impl Api {
     /// The invoice a note of `kind` (credit or debit) against `party` refers to by `reference`:
     /// for a credit note a sales voucher of that party with that number; for a debit note a
     /// purchase of that party whose supplier bill number is `reference`. Cancelled vouchers are
-    /// not found. The date is the bill date of a purchase when it has one.
+    /// not found. The date is the bill date of a purchase when it has one. Of several invoices with
+    /// one number (they start again each year) it is the latest.
     ///
     /// `Unsupported` for a kind that is not a note, a reference that matches nothing, or an
     /// invoice without stock lines (there is no quantity to show).
@@ -89,7 +90,7 @@ impl Api {
             ));
         };
         let wanted = reference.trim();
-        let found = books.vouchers.values().find(|v| {
+        let named_so = books.vouchers.values().filter(|v| {
             let is_original = books
                 .masters
                 .voucher_types
@@ -108,6 +109,9 @@ impl Api {
                 && !wanted.is_empty()
                 && named.is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
         });
+        // Numbers start again each year, so several invoices of the party may have this one: the
+        // note is taken to be about the latest, whose date the screen shows beside it.
+        let found = named_so.max_by_key(|v| (v.reference_date.unwrap_or(v.date), v.id));
         let Some(invoice) = found else {
             return Ok(Outcome::unsupported(
                 "original invoice",

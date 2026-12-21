@@ -224,6 +224,7 @@ fn masters() -> Masters {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         });
         m.ledgers.insert(id, l);
     }
@@ -421,7 +422,8 @@ fn a_sale_with_an_unclassified_line_is_unsupported() {
         vec![(GOODS, 100_000), (FREIGHT, 5_000)],
     ));
     let w = working(&books(vs), CompositionCategory::Manufacturer);
-    assert!(reason(&w.outward).contains("ledger 12"));
+    // The message names the ledger as the user knows it, never its internal id (rule B3).
+    assert!(reason(&w.outward).contains("ledger `Ledger 12`"));
 }
 
 #[test]

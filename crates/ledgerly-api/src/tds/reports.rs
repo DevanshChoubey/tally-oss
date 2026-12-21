@@ -22,9 +22,11 @@ use serde::Serialize;
 
 use super::TaxKind;
 use super::payment::{PendingDeduction, deductions, due_date, duty_map, stored_challan};
+use super::untaxed::{UntaxedSum, untaxed_sums};
 use super::voucher::{counts, readable_workings, stored_tcs_working};
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::security::{Action, ReportFacility};
 
 /// One deduction still to be paid, with how late it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -179,6 +181,8 @@ pub struct ReturnData {
     pub challans: Vec<ChallanRow>,
     /// What needs correcting before filing.
     pub uncertain: Vec<String>,
+    /// The quarter's sums with no tax on them, which have no row above.
+    pub untaxed: Vec<UntaxedSum>,
 }
 
 impl Api {
@@ -189,6 +193,18 @@ impl Api {
     ) -> Result<Outcome<Option<SalaryOutstanding>>, ApiError> {
         if !self.payroll_features()?.statutory_on() {
             return Ok(Outcome::Value(None));
+        }
+        // Salaries are a report of their own: a user who may see TDS and not payroll is shown the
+        // rest, and told that salary's tax is left out.
+        match self.allow_report(ReportFacility::Payroll, Action::Display) {
+            Ok(()) => {}
+            Err(ApiError::AccessDenied(_)) => {
+                return Ok(Outcome::unsupported(
+                    "Tax on salary",
+                    "not shown: your security level may not see payroll reports",
+                ));
+            }
+            Err(e) => return Err(e),
         }
         let rows = match self.pending_salary_tax()? {
             Outcome::Value(rows) => rows,
@@ -270,6 +286,10 @@ impl Api {
         fy_start_year: i32,
         quarter: u8,
     ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         self.return_for(tax, fy_start_year, quarter, false)
     }
 
@@ -283,6 +303,10 @@ impl Api {
         fy_start_year: i32,
         quarter: u8,
     ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         self.return_for(TaxKind::Tds, fy_start_year, quarter, true)
     }
 
@@ -546,6 +570,7 @@ impl Api {
             deductees,
             challans,
             uncertain,
+            untaxed: untaxed_sums(&books, &map, tax, (from, to), abroad)?,
         }))
     }
 }

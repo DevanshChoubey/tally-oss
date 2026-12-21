@@ -14,7 +14,10 @@
 //!
 //! - A tracking number is on the lines of a delivery note, a rejection in or a sales invoice (the
 //!   sales side), or of a receipt note, a rejection out or a purchase invoice (the purchase side).
-//!   One number belongs to one party on its side. The two sides number apart (round s110): a
+//!   One number belongs to one party on its side for as long as the notes' numbering runs: a note
+//!   takes its own number, and numbering starts again at 1 each year (the default) or month, so
+//!   the first note of the new year is not last year's note of another party (round s110; it was
+//!   refused). A rejection or an invoice means its own party's note. The two sides number apart (round s110): a
 //!   note's number is by default the note's own ("By default, the invoice number appears", the
 //!   receipt note page), and the first receipt note and the first delivery note are both number 1.
 //!   A rejection or an invoice under a number that only the other side has is refused: it names a
@@ -33,9 +36,10 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, Decimal, LedgerId, Qty, StockItemId, VoucherId};
+use ledgerly_core::{Date, Decimal, FinancialYear, LedgerId, Qty, StockItemId, VoucherId};
 use ledgerly_model::{
-    BaseVoucherKind, Books, InventoryLine, Masters, ValuationMethod, Voucher, VoucherStatus,
+    BaseVoucherKind, Books, InventoryLine, Masters, RestartPeriod, ValuationMethod, Voucher,
+    VoucherStatus,
 };
 
 use crate::StockError;
@@ -130,7 +134,39 @@ fn kind_of(masters: &Masters, v: &Voucher) -> Result<BaseVoucherKind, StockError
         })
 }
 
-/// The tracked lines of the books' regular vouchers on or before `as_of`, with each voucher's
+/// Whether a voucher counts in the stock: regular, or post-dated, whose goods move on its date.
+pub(crate) fn is_live(v: &Voucher) -> bool {
+    match v.status {
+        VoucherStatus::Regular | VoucherStatus::PostDated => true,
+        VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+    }
+}
+
+/// Whether the numbering of `v`'s type starts again between `v` and `other`, so that the same
+/// number on both is not one number.
+pub(crate) fn restarts_between(masters: &Masters, v: &Voucher, other: &Voucher) -> bool {
+    let restart = masters
+        .voucher_types
+        .get(&v.type_id)
+        .map_or(RestartPeriod::Never, |t| t.numbering.restart);
+    match restart {
+        RestartPeriod::Never => false,
+        RestartPeriod::Yearly => {
+            match (
+                FinancialYear::containing(v.date),
+                FinancialYear::containing(other.date),
+            ) {
+                (Ok(a), Ok(b)) => a != b,
+                (Ok(_) | Err(_), Ok(_) | Err(_)) => false,
+            }
+        }
+        RestartPeriod::Monthly => {
+            (v.date.year(), v.date.month()) != (other.date.year(), other.date.month())
+        }
+    }
+}
+
+/// The tracked lines of the books' regular and post-dated vouchers on or before `as_of`, with each voucher's
 /// side, role and party, skipping the voucher `skip`.
 fn tracked(
     books: &Books,
@@ -139,10 +175,7 @@ fn tracked(
 ) -> Result<Vec<Tracked<'_>>, StockError> {
     let mut out = Vec::new();
     for v in books.vouchers.values() {
-        if Some(v.id) == skip
-            || v.status != VoucherStatus::Regular
-            || as_of.is_some_and(|d| v.date > d)
-        {
+        if Some(v.id) == skip || !is_live(v) || as_of.is_some_and(|d| v.date > d) {
             continue;
         }
         if !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some()) {
@@ -212,6 +245,9 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
         }
         check_unit(&books.masters, line, &field)?;
         let under: Vec<&Tracked<'_>> = others.iter().filter(|o| o.number == *number).collect();
+        let own = under
+            .iter()
+            .any(|o| o.side == side && o.voucher.party == v.party);
         let on_this_side = role == Role::Note || under.iter().any(|o| o.side == side);
         for other in under {
             if other.side != side {
@@ -229,6 +265,13 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                 ));
             }
             if other.voucher.party != v.party {
+                let another_number = match role {
+                    Role::Note => restarts_between(&books.masters, v, other.voucher),
+                    Role::Rejection | Role::Bill => own,
+                };
+                if another_number {
+                    continue;
+                }
                 return Err(invalid(
                     &field,
                     format!(

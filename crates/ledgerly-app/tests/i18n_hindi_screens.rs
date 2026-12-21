@@ -183,6 +183,9 @@ const ENGINE_TEXT: &[&str] = &[
     "Stock is valued per item",
     "The check covers the events",
     "Not listed because bill-wise",
+    "no MSME details are recorded for them",
+    // Why the MSME Year-end Disallowance of an open year is refused.
+    "the disallowance is worked out",
     // The Cheque Register's reason for a bank with no cheque range (an Unsupported cell).
     "available cheques of ",
     // The integrity head, as the audit log writes it.

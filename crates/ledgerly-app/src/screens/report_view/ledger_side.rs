@@ -50,10 +50,8 @@ pub(super) fn side_info(books: &Books, ledger: LedgerId) -> Option<SideInfo> {
         name: l.name.clone(),
         group,
         gstin: l
-            .party
-            .as_ref()
-            .and_then(|p| p.gstin.as_ref())
-            .map(|g| g.as_str().to_owned()),
+            .party_latest()
+            .and_then(|p| p.gstin.as_ref().map(|g| g.as_str().to_owned())),
         credit_days: l.bill_wise.as_ref().and_then(|b| b.default_credit_days),
         party: PartySide::of(books, ledger).is_some(),
     })

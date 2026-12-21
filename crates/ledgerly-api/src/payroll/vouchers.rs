@@ -568,6 +568,10 @@ impl Api {
     /// [`ApiError::Stale`] and the other [`Api::books`] errors; [`ApiError::BadSetting`] for a
     /// record this build cannot read.
     pub fn payroll_vouchers(&self) -> Result<Outcome<Vec<PostedPayroll>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Display,
+        )?;
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

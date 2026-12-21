@@ -22,6 +22,7 @@ use ledgerly_core::{BankStatementId, Date, DrCr, LedgerId, Outcome, Paise, Vouch
 use ledgerly_model::Voucher;
 
 use crate::ai_drafts::{AiDraft, DraftEdits};
+use crate::bank_overlap::VoucherTitle;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::nudges::DuplicatePayment;
@@ -106,8 +107,8 @@ impl Waiting {
     }
 }
 
-/// The number (`None` when the voucher has none) and date of vouchers, by id.
-pub type VoucherFacts = BTreeMap<VoucherId, (Option<String>, Date)>;
+/// What vouchers are called on screen, by id.
+pub type VoucherFacts = BTreeMap<VoucherId, VoucherTitle>;
 
 /// The Review queue: the listed proposals and the sources that are not listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,6 +195,9 @@ const NOT_CONNECTED: [ReviewSource; 4] = [
     ReviewSource::Gstr2bExplanation,
 ];
 
+/// The newest stored statement of each bank ledger, with its id.
+type NewestStatements<'a> = BTreeMap<LedgerId, (BankStatementId, &'a BankStatement)>;
+
 impl Api {
     /// The Review queue: the open bank-match proposals of the newest stored statement of each
     /// bank ledger, and the sources the engine cannot list yet.
@@ -214,10 +218,7 @@ impl Api {
     /// # Errors
     /// The same as [`Api::review_queue`].
     pub fn review_queue_on(&self, today: Date) -> Result<ReviewQueue, ApiError> {
-        let mut newest: BTreeMap<LedgerId, (BankStatementId, &BankStatement)> = BTreeMap::new();
-        for (id, statement) in self.held()? {
-            newest.insert(statement.ledger(), (*id, statement));
-        }
+        let (newest, bank_refused) = self.newest_statements()?;
         let mut items = Vec::new();
         let mut unlisted: Vec<UnlistedSource> = NOT_CONNECTED
             .iter()
@@ -226,7 +227,8 @@ impl Api {
                 reason: not_connected(*source).to_owned(),
             })
             .collect();
-        let mut bank_unlisted = false;
+        let mut bank_unlisted = bank_refused.is_some();
+        unlisted.extend(bank_refused);
         let now = self.clock_now();
         let stored_at = self.statements_stored_at()?;
         for (ledger, (id, statement)) in &newest {
@@ -238,7 +240,7 @@ impl Api {
                         let numbers = candidate
                             .vouchers
                             .iter()
-                            .map(|v| facts.get(v).and_then(|(number, _)| number.clone()))
+                            .map(|v| facts.get(v).and_then(|title| title.number.clone()))
                             .collect();
                         items.push(ReviewItem {
                             numbers,
@@ -289,7 +291,31 @@ impl Api {
         })
     }
 
-    /// The number and date of each of `vouchers` the books hold, to name them on screen.
+    /// The newest stored statement of each bank ledger; none, with the source to name as not
+    /// listed, when the signed-in user's level has no access to banking.
+    fn newest_statements(
+        &self,
+    ) -> Result<(NewestStatements<'_>, Option<UnlistedSource>), ApiError> {
+        let mut newest = BTreeMap::new();
+        match self.held() {
+            Ok(held) => {
+                for (id, statement) in held {
+                    newest.insert(statement.ledger(), (*id, statement));
+                }
+                Ok((newest, None))
+            }
+            Err(ApiError::AccessDenied(why)) => Ok((
+                newest,
+                Some(UnlistedSource {
+                    source: ReviewSource::BankSuggestion,
+                    reason: format!("not shown to you: {why}"),
+                }),
+            )),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The type, number and date of each of `vouchers` the books hold, to name them on screen.
     ///
     /// # Errors
     /// [`ApiError::Stale`] after a saved change whose reload failed, and the sign-in refusal.
@@ -298,7 +324,7 @@ impl Api {
             Outcome::Value(books) => vouchers
                 .iter()
                 .filter_map(|id| books.vouchers.get(id))
-                .map(|v| (v.id, (v.number.as_deref().map(str::to_owned), v.date)))
+                .map(|v| (v.id, VoucherTitle::of(books, v)))
                 .collect(),
             Outcome::Unsupported(_) => VoucherFacts::new(),
         })

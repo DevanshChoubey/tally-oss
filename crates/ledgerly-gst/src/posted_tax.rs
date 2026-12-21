@@ -4,7 +4,10 @@
 //! (`PostVoucher` checks it). A voucher imported from the other program's file, or pulled live,
 //! can post tax that differs from the engine's figure; the importer posts it as the file has it
 //! (round s78). The returns must not then report the engine's figure as if the books held it, so
-//! GSTR-1 and GSTR-3B call [`posted_tax_difference`] for a voucher with no stored block.
+//! GSTR-1 and GSTR-3B call [`posted_tax_difference`] for a voucher with no stored block, and
+//! [`stored_tax_difference`] for one that has it: the masters can change after the voucher is saved
+//! (an item's rate, a party's State), and then neither the ledgers nor the invoice hold the tax
+//! worked out again (round s110).
 //!
 //! The comparison is exact, per head: no source gives a tolerance. Only an invoice-mode voucher of
 //! a sales, purchase, credit note or debit note type is compared (the vouchers `PostVoucher`
@@ -147,7 +150,8 @@ pub struct TaxDifference {
     /// The head's name: CGST, SGST, UTGST, IGST or cess.
     pub head: &'static str,
     /// What the voucher posts to the head's ledgers, on the side the voucher kind requires, less
-    /// what it posts on the other side.
+    /// what it posts on the other side; or what its stored GST block holds
+    /// ([`stored_tax_difference`]).
     pub posted: Paise,
     /// What the engine computes.
     pub computed: Paise,
@@ -158,12 +162,63 @@ impl TaxDifference {
     #[must_use]
     pub fn describe(&self) -> String {
         format!(
-            "the voucher posts {} of {} paise but the masters give {} paise",
+            "the voucher posts {} of Rs {} but the masters give Rs {}",
             self.head,
-            self.posted.get(),
-            self.computed.get()
+            self.posted.to_rupees(),
+            self.computed.to_rupees()
         )
     }
+
+    /// As [`TaxDifference::describe`], for a difference [`stored_tax_difference`] found.
+    #[must_use]
+    pub fn describe_stored(&self) -> String {
+        format!(
+            "the voucher was saved with {} of Rs {} but the masters now give Rs {}; open and save the voucher again, or put the masters back",
+            self.head,
+            self.posted.to_rupees(),
+            self.computed.to_rupees()
+        )
+    }
+}
+
+/// The first head, in the order CGST, SGST, UTGST, IGST, cess, whose tax in the voucher's stored
+/// GST block differs from `breakup`'s total; `None` when they agree or the voucher stores no block
+/// (see [`posted_tax_difference`] for that case).
+///
+/// # Errors
+/// [`GstError`] when a sum overflows.
+pub fn stored_tax_difference(
+    v: &Voucher,
+    breakup: &GstBreakup,
+) -> Result<Option<TaxDifference>, GstError> {
+    let Some(stored) = &v.gst else {
+        return Ok(None);
+    };
+    for (head, kind, computed) in heads_of(breakup.totals) {
+        let mut posted = Paise::ZERO;
+        for line in stored.lines.iter().filter(|l| l.kind == kind) {
+            posted = posted.checked_add(line.tax)?;
+        }
+        if posted != computed {
+            return Ok(Some(TaxDifference {
+                head,
+                posted,
+                computed,
+            }));
+        }
+    }
+    Ok(None)
+}
+
+/// Each head's name, ledger kind and total.
+const fn heads_of(t: TaxTotals) -> [(&'static str, TaxLedgerKind, Paise); 5] {
+    [
+        ("CGST", TaxLedgerKind::Cgst, t.cgst),
+        ("SGST", TaxLedgerKind::Sgst, t.sgst),
+        ("UTGST", TaxLedgerKind::Utgst, t.utgst),
+        ("IGST", TaxLedgerKind::Igst, t.igst),
+        ("cess", TaxLedgerKind::Cess, t.cess),
+    ]
 }
 
 /// The first head, in the order CGST, SGST, UTGST, IGST, cess, whose posted tax differs from
@@ -191,14 +246,7 @@ pub fn posted_tax_difference(
     else {
         return Ok(None);
     };
-    let t = breakup.totals;
-    let heads = [
-        ("CGST", TaxLedgerKind::Cgst, t.cgst),
-        ("SGST", TaxLedgerKind::Sgst, t.sgst),
-        ("UTGST", TaxLedgerKind::Utgst, t.utgst),
-        ("IGST", TaxLedgerKind::Igst, t.igst),
-        ("cess", TaxLedgerKind::Cess, t.cess),
-    ];
+    let heads = heads_of(breakup.totals);
     let mut tax_lines = Vec::new();
     for line in &v.ledger_lines {
         let tax = masters.ledgers.get(&line.ledger).and_then(|l| l.tax);

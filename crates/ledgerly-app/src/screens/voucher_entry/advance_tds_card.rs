@@ -23,12 +23,13 @@ use crate::ui::{bold_font, para, para_text, tokens};
 use crate::worker::ApiWorker;
 
 /// The natures an advance is worked for.
-const NATURES: [TdsNature; 5] = [
+const NATURES: [TdsNature; 6] = [
     TdsNature::Contractor,
     TdsNature::Commission,
     TdsNature::ProfessionalFees,
     TdsNature::TechnicalFees,
     TdsNature::DirectorRemuneration,
+    TdsNature::PurchaseOfGoods,
 ];
 
 /// The card's state: whether Alt+J opened it and what was chosen.
