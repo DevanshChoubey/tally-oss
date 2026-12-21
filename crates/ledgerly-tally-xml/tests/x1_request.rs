@@ -68,7 +68,7 @@ const LEDGERS_ACME: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyLedgers">
             <TYPE>Ledger</TYPE>
-            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable</FETCH>
+            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, LedGSTRegDetails.*, LedMailingDetails.*, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>

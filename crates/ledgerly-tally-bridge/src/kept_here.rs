@@ -22,7 +22,7 @@
 //! - What is left with no line to be on is named.
 
 use ledgerly_core::{Date, DrCr, LedgerId, Paise};
-use ledgerly_model::{LedgerLine, Masters, PartyDetails, RegistrationType, Voucher, VoucherStatus};
+use ledgerly_model::{LedgerLine, Masters, PartyDetails, Voucher, VoucherStatus};
 
 /// A line's ledger, whether it is a debit, and its amount.
 type Posting = (LedgerId, bool, Paise);
@@ -60,60 +60,58 @@ fn ledger_name(masters: &Masters, id: LedgerId) -> String {
         .map_or_else(|| format!("ledger {}", id.0), |l| format!("'{}'", l.name))
 }
 
-/// Whether an export calls the party of `given` unregistered or a consumer, or says nothing, which
-/// reads as unregistered.
-fn unregistered(given: &PartyDetails) -> bool {
-    match given.registration {
-        RegistrationType::Unregistered | RegistrationType::Consumer => true,
-        RegistrationType::Regular
-        | RegistrationType::Composition
-        | RegistrationType::Sez
-        | RegistrationType::Overseas
-        | RegistrationType::Uin => false,
-    }
+/// Whether an export that has `given` for a party says nothing of a number: it has none, and no
+/// dated registrations, which would say that there was none from a day.
+fn no_number(given: &PartyDetails) -> bool {
+    given.registration_changes.is_empty() && given.gstin.is_none() && given.uin.is_none()
 }
 
 /// The party details of a ledger after an import: the export's `given`, with what `held`, the one in
 /// the books, has and the export has none of. An export that leaves a field out reads the same as
-/// one that has it empty, so a GSTIN entered here is not taken away by it; that one is said
-/// ([`registration_note`]).
+/// one that has it empty, so a GSTIN entered here is not taken away by it, nor is the registration
+/// it belongs to; that is said ([`registration_note`]).
 pub(crate) fn party(held: &PartyDetails, mut given: PartyDetails) -> PartyDetails {
-    let no_number = given.gstin.is_none() && given.uin.is_none();
-    if no_number && (held.gstin.is_some() || held.uin.is_some()) {
-        if unregistered(&given) || held.uin.is_some() {
-            given.registration = held.registration;
-        }
-        given.gstin.clone_from(&held.gstin);
-        given.uin.clone_from(&held.uin);
-    }
     given.pan = given.pan.or_else(|| held.pan.clone());
-    given.state = given.state.or(held.state);
-    given.address.state = given.address.state.or(held.address.state);
+    if !given.registration_changes.is_empty() {
+        return crate::party_history::merged(held, given);
+    }
+    let now = held.latest();
+    given.state = given.state.or(now.state);
+    given.address.state = given.address.state.or(now.address.state);
     if given.address.lines.is_empty() {
-        given.address.lines.clone_from(&held.address.lines);
+        given.address.lines.clone_from(&now.address.lines);
     }
     if given.address.pincode.is_none() {
-        given.address.pincode.clone_from(&held.address.pincode);
+        given.address.pincode.clone_from(&now.address.pincode);
     }
     if given.address.country.is_empty() {
-        given.address.country.clone_from(&held.address.country);
+        given.address.country.clone_from(&now.address.country);
     }
-    // No export carries a price level (round s25) or an e-commerce operator (round s99).
-    given.price_level.clone_from(&held.price_level);
-    given
-        .ecommerce_operator
-        .clone_from(&held.ecommerce_operator);
-    given
+    if no_number(&given) && (now.gstin.is_some() || now.uin.is_some()) {
+        // A dated change has an address of its own, which the export's cannot be told from.
+        let address = if held.registration_changes.is_empty() {
+            given.address
+        } else {
+            held.address.clone()
+        };
+        return PartyDetails {
+            pan: given.pan,
+            address,
+            ..held.clone()
+        };
+    }
+    crate::party_history::merged(held, given)
 }
 
 /// What to say when [`party`] kept a GSTIN or UIN that the export does not have.
 pub(crate) fn registration_note(held: &PartyDetails, given: &PartyDetails) -> Option<String> {
-    let number = match (&held.gstin, &held.uin) {
+    let now = held.latest();
+    let number = match (&now.gstin, &now.uin) {
         (Some(g), _) => g.as_str(),
         (None, Some(u)) => u.as_str(),
         (None, None) => return None,
     };
-    (given.gstin.is_none() && given.uin.is_none()).then(|| {
+    no_number(given).then(|| {
         format!(
             "the export gives it no GSTIN and the books have {number}, which was kept with its \
              registration. If the party is not registered any more, change the ledger here"
@@ -208,6 +206,10 @@ fn keep_details(before: &Voucher, after: &mut Voucher) {
     // Round s99: nor the e-commerce operator of a sale.
     if after.rare.ecommerce.is_none() && held.ecommerce.is_some() {
         after.rare.ecommerce = held.ecommerce;
+    }
+    // Round s110: nor the day a supplier's bill was accepted.
+    if after.rare.acceptance_date.is_none() && held.acceptance_date.is_some() {
+        after.rare.acceptance_date = held.acceptance_date;
     }
     // Round s105: nor that a debit note was raised on a customer, which stands while the voucher
     // is of the type it was stated on.

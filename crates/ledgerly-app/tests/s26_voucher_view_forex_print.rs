@@ -54,6 +54,25 @@ fn ok<T: std::fmt::Debug>(what: &str, out: &Result<Outcome<T>, ledgerly_api::Api
     assert!(matches!(out, Ok(Outcome::Value(_))), "{what}: {out:?}");
 }
 
+/// A party in the United Arab Emirates.
+fn abroad() -> PartyDetails {
+    PartyDetails {
+        registration: RegistrationType::Overseas,
+        gstin: None,
+        pan: None,
+        state: None,
+        address: Address {
+            lines: vec!["Dubai".to_owned()],
+            country: "United Arab Emirates".to_owned(),
+            ..Address::default()
+        },
+        price_level: None,
+        uin: None,
+        ecommerce_operator: None,
+        registration_changes: Vec::new(),
+    }
+}
+
 /// The forex sample with Gulf Agro Imports outside India and the export invoice saved through the
 /// item invoice screen's draft and the API's tax computation, as the screen saves it.
 fn export_invoice() -> (Api, VoucherId) {
@@ -67,20 +86,7 @@ fn export_invoice() -> (Api, VoucherId) {
         .find(|l| l.name == ledgerly_sample::forex::PARTY)
         .cloned()
         .unwrap();
-    gulf.party = Some(PartyDetails {
-        registration: RegistrationType::Overseas,
-        gstin: None,
-        pan: None,
-        state: None,
-        address: Address {
-            lines: vec!["Dubai".to_owned()],
-            country: "United Arab Emirates".to_owned(),
-            ..Address::default()
-        },
-        price_level: None,
-        uin: None,
-        ecommerce_operator: None,
-    });
+    gulf.party = Some(abroad());
     ok("alter the party", &api.execute(Command::AlterLedger(gulf)));
     let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
     let export_sales = Ledger {

@@ -85,7 +85,12 @@ pub enum OrderFeed {
 }
 
 fn fetch(api: &mut Api, side: TrackingSide, on: Date) -> OrderFeed {
-    match api.order_outstanding(side, on) {
+    // Voucher entry asks for the same list, so the report asks its own permission here.
+    let allowed = api.allow_report(
+        ledgerly_api::security::ReportFacility::StockSummary,
+        ledgerly_api::security::Action::Display,
+    );
+    match allowed.and_then(|()| api.order_outstanding(side, on)) {
         Ok(Outcome::Value(rows)) => OrderFeed::Rows(rows),
         Ok(Outcome::Unsupported(u)) => OrderFeed::Unsupported(unsupported_text(&u)),
         Err(e) => OrderFeed::Failed(e.to_string()),

@@ -13,7 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::lan::{self, Code, JoinError, Line, Sharing};
 use ledgerly_api::password::Password;
-use ledgerly_api::shared::{Guest, Reply, Request};
+use ledgerly_api::shared::{Guest, Request};
 use ledgerly_api::{Api, ApiError};
 
 use crate::i18n::{Tr, t, tf};
@@ -113,9 +113,10 @@ pub fn share_on(
     let answer = move |guest: Guest, request: Request| {
         door.run(move |api| {
             let mut guest = guest;
-            let saves = matches!(request, Request::Save { .. });
+            let stood_at = api.head();
             let reply = api.answer(&mut guest, request);
-            if saves && matches!(reply, Reply::Records(_)) {
+            // The guest saved, or another program on this file had and the answer read it.
+            if api.head() != stood_at {
                 submit::note_changed();
             }
             (guest, reply)

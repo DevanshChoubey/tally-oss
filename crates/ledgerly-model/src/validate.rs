@@ -71,6 +71,7 @@ pub fn validate_voucher(
     check_ledgers_and_amounts(v, masters)?;
     check_sides(v, vtype.base)?;
     check_customer_debit_note(v, vtype.base)?;
+    check_acceptance_date(v, vtype.base)?;
     check_party(v, vtype.base, masters)?;
     check_balance(v)?;
     check_bills(v, masters)?;
@@ -150,6 +151,38 @@ fn check_customer_debit_note(v: &Voucher, base: BaseVoucherKind) -> Result<(), V
         });
     }
     Ok(())
+}
+
+/// A day of acceptance belongs to a bill from a supplier: a purchase, or a journal that books one
+/// (round s110; MSMED Act s.2(b), s.15).
+fn check_acceptance_date(v: &Voucher, base: BaseVoucherKind) -> Result<(), VoucherError> {
+    if v.rare.acceptance_date.is_none() {
+        return Ok(());
+    }
+    match base {
+        BaseVoucherKind::Purchase | BaseVoucherKind::Journal => Ok(()),
+        BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Sales
+        | BaseVoucherKind::CreditNote
+        | BaseVoucherKind::DebitNote
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => Err(VoucherError::Invalid {
+            field: "acceptance_date".to_owned(),
+            reason: "only a supplier's bill, entered as a purchase or a journal, has a day its \
+                     goods or services were accepted"
+                .to_owned(),
+        }),
+    }
 }
 
 fn check_party(v: &Voucher, base: BaseVoucherKind, masters: &Masters) -> Result<(), VoucherError> {

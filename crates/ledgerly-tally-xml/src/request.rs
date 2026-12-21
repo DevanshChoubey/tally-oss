@@ -51,9 +51,11 @@ const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
 /// say a ledger is one TDS applies to, named in a note only: `TDSRateName` (the nature of
 /// payment) and `IsTDSApplicable`, both columns of the Ledger table at
 /// <https://cdn.cdata.com/help/HTK/jp/tableau/pg_table-ledger.htm> (read 2026-12-20); pending an
-/// observed capture.
+/// observed capture. `LedGSTRegDetails` and `LedMailingDetails` (round s110) are the dated party
+/// details of <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21.
 const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
 LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
+LedGSTRegDetails.*, LedMailingDetails.*, \
 IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable";
 /// Stock item fields the importer reads (S23), named as the tags of an exported stock item
 /// ("Export Data from Tally Prime Using XML",

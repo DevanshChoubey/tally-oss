@@ -422,8 +422,8 @@ fn line_facts(
                 return unsupported(
                     "classification of a ledger line without a GST classification",
                     format!(
-                        "ledger {} has no GST details; set its taxability or pick the sales or purchase ledger",
-                        l.ledger.0
+                        "ledger `{}` has no GST details; set its taxability or pick the sales or purchase ledger",
+                        ledger.name
                     ),
                 );
             };
@@ -500,7 +500,7 @@ fn recipient_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Recipient>, Gs
     // A party ledger without details is not known to be domestic: it could be an overseas or SEZ
     // recipient, which changes the kind of every line. It is not defaulted to a domestic recipient.
     // Cash or a bank as the party is no person at all: a cash sale (round s110).
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         if is_money_ledger(masters, party) {
             return Ok(Outcome::Value(Recipient::OtherDomestic));
         }
@@ -812,7 +812,7 @@ fn classify_inward(
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "classification of a purchase from a ledger without party details",
             "the supplier's registration is not on the party ledger; add it",
@@ -886,7 +886,7 @@ fn classify_advance(
         .ledgers
         .get(&l.ledger)
         .ok_or_else(|| not_found(format!("ledger {}", l.ledger.0)))?;
-    let Some(details) = &ledger.party else {
+    let Some(details) = ledger.party_on(v.date) else {
         return unsupported(
             "an advance on a ledger without party details",
             "the payer's registration is not on the ledger; add it",

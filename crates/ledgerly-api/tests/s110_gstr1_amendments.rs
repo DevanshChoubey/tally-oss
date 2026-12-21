@@ -288,6 +288,21 @@ fn a_consumer_sale_moved_to_another_state_takes_the_old_place_to_nil() {
 }
 
 #[test]
+fn a_place_already_amended_to_nil_is_not_reported_again() {
+    // derived: the move of the test above, filed in November with 0 values at Maharashtra. In
+    // December the books and what was last filed agree (nothing at Maharashtra, 1,000.00 at
+    // Karnataka), so there is no row and nothing to name.
+    let (_dir, mut api) = file();
+    post(&mut api, sale(1, "S/1", WALK_IN, 27, 100_000));
+    let _ = record(&mut api, october(), date!(2026 - 11 - 10), None);
+    alter(&mut api, sale(1, "S/1", WALK_IN, 29, 100_000));
+    let _ = record(&mut api, november(), ON_NOVEMBER, Some(true));
+    let next = ok(api.gstr1_amendments(&gstin_of(COMPANY), december(), date!(2027 - 01 - 10)));
+    assert!(next.amendments.is_empty(), "{:?}", next.amendments);
+    assert!(next.issues.is_empty(), "{:?}", next.issues);
+}
+
+#[test]
 fn what_the_portal_does_not_take_is_named_and_left_out() {
     // derived from the sources above. S/1 now names another recipient; S/2 (1,20,000.00 to a
     // consumer in another State, over the Rs 1 lakh of Table 5) has another place of supply; S/3 is
@@ -313,6 +328,8 @@ fn what_the_portal_does_not_take_is_named_and_left_out() {
     assert!(told(2, "another place of supply"));
     assert!(told(3, "is cancelled in the books"));
     assert!(told(4, "was not in the return as filed"));
+    // S/4 is dated in October, so the November return worked out here does not have it.
+    assert!(told(4, "add it by hand"));
     let text = gstr1_amendments_text(&t).unwrap();
     assert!(
         !text.contains("\nchange\t"),

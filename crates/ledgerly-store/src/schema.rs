@@ -87,15 +87,33 @@ impl SqliteStore {
         let store = SqliteStore {
             conn,
             path: path.to_path_buf(),
+            keeps_checkpoints: false,
             vault: None,
         };
         store.require_company_row(path)?;
         Ok(store)
     }
 
+    /// Opens a company file to look at it, check it or back it up: as [`SqliteStore::open`], and
+    /// when the file or its folder cannot be written, as [`SqliteStore::open_read_only`]. A write
+    /// to such a store fails with an error that says so and changes nothing.
+    ///
+    /// # Errors
+    /// Those of the two calls.
+    pub fn open_for_reading(path: &Path) -> Result<SqliteStore, StoreError> {
+        match SqliteStore::open(path) {
+            Err(StoreError::Sqlite(e)) if crate::read_only::cannot_write(&e) => {
+                SqliteStore::open_read_only(path)
+            }
+            opened => opened,
+        }
+    }
+
     /// Opens the plain company file at `path` for reading only (round s108, the member companies
     /// of a group company): the connection cannot write, and the file is never migrated and not
-    /// put in WAL mode. A file of an older schema is refused, not upgraded.
+    /// put in WAL mode. A file of an older schema is refused, not upgraded. A file in a folder that
+    /// cannot be written is read into memory as it stands now; one with changes still in a `-wal`
+    /// file there is refused ([`StoreError::UnmergedChanges`]).
     ///
     /// # Errors
     /// [`StoreError::Encrypted`] for an encrypted file, [`StoreError::NotACompanyFile`] for a file
@@ -113,11 +131,7 @@ impl SqliteStore {
         if crate::vault::is_vault_file(path)? {
             return Err(StoreError::Encrypted(path.display().to_string()));
         }
-        let conn = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .map_err(|e| not_a_company_file_if_garbage(e, path))?;
+        let conn = crate::read_only::connect(path)?;
         let found = read_version(&conn, path)?;
         refuse_too_new(found)?;
         if found < SCHEMA_VERSION {
@@ -130,6 +144,7 @@ impl SqliteStore {
         let store = SqliteStore {
             conn,
             path: path.to_path_buf(),
+            keeps_checkpoints: false,
             vault: None,
         };
         store.require_company_row(path)?;
@@ -155,16 +170,13 @@ impl SqliteStore {
         if crate::vault::is_vault_file(path)? {
             return Err(StoreError::Encrypted(path.display().to_string()));
         }
-        let conn = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .map_err(|e| not_a_company_file_if_garbage(e, path))?;
+        let conn = crate::read_only::connect(path)?;
         let found = read_version(&conn, path)?;
         refuse_too_new(found)?;
         let store = SqliteStore {
             conn,
             path: path.to_path_buf(),
+            keeps_checkpoints: false,
             vault: None,
         };
         store.require_company_row(path)?;
@@ -185,6 +197,10 @@ impl SqliteStore {
             | StoreError::SchemaTooNew { .. }
             | StoreError::NotACompanyFile(_)
             | StoreError::Moved
+            | StoreError::FileBusy(_)
+            | StoreError::NoLock { .. }
+            | StoreError::UnmergedChanges(_)
+            | StoreError::Damaged(_)
             | StoreError::ChainBroken(_)
             | StoreError::NotBuilt(_)
             | StoreError::Encrypted(_)
@@ -247,11 +263,13 @@ fn initialise(
         "INSERT INTO meta(key, value) VALUES ('company', ?1), ('created_at', ?2)",
         rusqlite::params![company_blob, created_at.as_bytes()],
     )?;
+    crate::company_seal::write(&tx)?;
     tx.pragma_update(None, "application_id", APPLICATION_ID)?;
     tx.commit()?;
     Ok(SqliteStore {
         conn,
         path: path.to_path_buf(),
+        keeps_checkpoints: false,
         vault: None,
     })
 }
@@ -290,7 +308,7 @@ pub(crate) fn migrate(conn: &mut Connection, found: u32) -> Result<bool, StoreEr
 }
 
 /// Connection settings every open connection gets: WAL, enforced foreign keys, a busy timeout.
-fn configure(conn: &Connection) -> Result<(), StoreError> {
+pub(crate) fn configure(conn: &Connection) -> Result<(), StoreError> {
     let mode: String = conn.pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))?;
     if !mode.eq_ignore_ascii_case("wal") {
         return Err(StoreError::Encoding(format!(

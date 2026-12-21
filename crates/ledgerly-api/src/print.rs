@@ -7,13 +7,17 @@
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Decimal, Rate, RoundingRule, round_rupees_to_paise};
 use ledgerly_core::{DrCr, Outcome, Paise, VoucherId};
-use ledgerly_gst::compute::LineSource;
+use ledgerly_gst::classify::EXPORT_COUNTRY_CODE_KEY;
+use ledgerly_gst::compute::{LineSource, LineTax};
 use ledgerly_gst::pack::load_pack;
-use ledgerly_model::{BaseVoucherKind, Books, StoredGst, TaxLedgerKind, Voucher, VoucherStatus};
+use ledgerly_model::{
+    BaseVoucherKind, Books, RegistrationType, StoredGst, TaxLedgerKind, Taxability, Voucher,
+    VoucherStatus,
+};
 use ledgerly_print::TAX_INVOICE_A4;
 use ledgerly_print::pdf::{
     ColumnAlign, EDocPrint, GroupTax, InvoiceExtras, PrintedDocument, ReportPage, RowStyle,
-    TaxGroup, UpiPayee, render_invoice_pages_extras, render_report_pages_with,
+    TaxGroup, UpiPayee, ZeroRated, render_invoice_pages_extras, render_report_pages_with,
 };
 use ledgerly_print::setup::PrintSetup;
 use ledgerly_print::template::{PrintError, load_template};
@@ -62,7 +66,7 @@ impl Api {
         id: VoucherId,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
-        self.guard_signed_in()?;
+        self.guard_voucher_print(id)?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -95,8 +99,11 @@ impl Api {
                     ));
                 };
                 let template = load_template(TAX_INVOICE_A4)?;
-                let groups = tax_groups(books, voucher, gst)?;
-                self.render_tax_document(id, kind, &template, gst, setup, &groups)?
+                let facts = match tax_facts(books, voucher, kind, gst)? {
+                    Ok(facts) => facts,
+                    Err(reason) => return Ok(Outcome::unsupported(what, reason)),
+                };
+                self.render_tax_document(id, kind, &template, gst, setup, &facts)?
             }
             Layout::Accounts(title) => match voucher_page(books, voucher, title) {
                 Ok(page) => render_report_pages_with(&page, setup),
@@ -413,27 +420,80 @@ fn overflow(_: ledgerly_core::MoneyError) -> PrintError {
     render_error("an amount on the voucher is too large to add")
 }
 
+/// What the engine says of an item invoice besides its stored tax lines, which carry no HSN code,
+/// no exempt value and no word on an export.
+#[derive(Default)]
+struct TaxFacts {
+    /// The lines by HSN or SAC code and rate; empty when the stored lines alone are used.
+    groups: Vec<TaxGroup>,
+    /// On an export or a supply to an SEZ, whether integrated tax is paid on it.
+    zero_rated: Option<bool>,
+}
+
 /// The tax of an item invoice grouped by HSN or SAC code and rate, from the engine's own
 /// per-line figures (the stored GST lines carry neither). Each head is summed unrounded over the
 /// group's lines and rounded once to the paisa, as the engine rounds a voucher's heads; the
-/// printer checks the groups add up to the stored lines. Empty (the stored lines alone are used)
-/// when the voucher has no item lines, an item has no HSN, the engine does not answer, or a head
-/// rate is not found on the stored lines.
-fn tax_groups(books: &Books, v: &Voucher, gst: &StoredGst) -> Result<Vec<TaxGroup>, ApiError> {
+/// printer checks the groups add up to the stored lines. No groups (the stored lines alone are
+/// used) when the voucher has no item lines, an item has no HSN, the engine does not answer, or a
+/// head rate is not found on the stored lines.
+///
+/// The inner `Err` is the reason a sale without a tax line cannot be printed: it is an exempt
+/// supply (a bill of supply), an export under bond, or one whose tax was never worked out, and
+/// only the engine can say which.
+fn tax_facts(
+    books: &Books,
+    v: &Voucher,
+    kind: BaseVoucherKind,
+    gst: &StoredGst,
+) -> Result<Result<TaxFacts, String>, ApiError> {
     if v.inventory_lines.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Ok(TaxFacts::default()));
     }
     let pack = load_pack(BUNDLED_RATE_PACK)?;
-    let ledgerly_core::Outcome::Value(breakup) = compute_for(books, v, &pack)? else {
-        return Ok(Vec::new());
+    let breakup = match compute_for(books, v, &pack)? {
+        Outcome::Value(breakup) => breakup,
+        Outcome::Unsupported(u)
+            if kind == BaseVoucherKind::Sales && gst.lines.is_empty() && !v.reverse_charge =>
+        {
+            return Ok(Err(format!(
+                "the sale charges no tax, and whether it is a tax invoice or a bill of supply is \
+                 not known: {}: {}",
+                u.what, u.reason
+            )));
+        }
+        Outcome::Unsupported(_) => return Ok(Ok(TaxFacts::default())),
     };
-    Ok(group_lines(books, v, gst, &breakup).unwrap_or_default())
+    let party = books.masters.party_of_document(v).map(|p| p.registration);
+    let abroad = matches!(
+        party,
+        Some(RegistrationType::Overseas | RegistrationType::Sez)
+    );
+    let taxable = breakup.lines.iter().any(|l| !l.rate_percent.is_zero());
+    Ok(Ok(TaxFacts {
+        groups: group_lines(books, v, kind, gst, &breakup).unwrap_or_default(),
+        zero_rated: (kind == BaseVoucherKind::Sales && abroad && taxable)
+            .then(|| breakup.lines.iter().any(|l| !l.igst.is_zero())),
+    }))
+}
+
+/// Whether a line is an exempt supply (CGST Act s.2(47)): exempt, nil-rated or non-taxable, or a
+/// taxable item the company supplies at 0%, which is nil-rated. On a purchase-side note a 0% line
+/// is one whose supplier charges no tax, which says nothing of the goods.
+fn is_exempt(kind: BaseVoucherKind, line: &LineTax) -> bool {
+    match line.taxability {
+        Taxability::Exempt | Taxability::NilRated | Taxability::NonGst => true,
+        Taxability::Taxable => {
+            matches!(kind, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
+                && line.rate_percent.is_zero()
+        }
+    }
 }
 
 /// One group being added up.
 struct Acc {
     hsn: String,
     total_rate: Decimal,
+    exempt: bool,
     lines: Vec<usize>,
     taxable: Paise,
     cgst: Decimal,
@@ -445,6 +505,7 @@ struct Acc {
 fn accumulate(
     books: &Books,
     v: &Voucher,
+    kind: BaseVoucherKind,
     breakup: &ledgerly_gst::compute::GstBreakup,
 ) -> Option<Vec<Acc>> {
     let mut accs: Vec<Acc> = Vec::new();
@@ -460,15 +521,17 @@ fn accumulate(
             .hsn
             .as_ref()?
             .as_str();
+        let exempt = is_exempt(kind, line);
         let at = accs
             .iter()
-            .position(|a| a.hsn == hsn && a.total_rate == line.rate_percent);
+            .position(|a| a.hsn == hsn && a.total_rate == line.rate_percent && a.exempt == exempt);
         let at = if let Some(at) = at {
             at
         } else {
             accs.push(Acc {
                 hsn: hsn.to_owned(),
                 total_rate: line.rate_percent,
+                exempt,
                 lines: Vec::new(),
                 taxable: Paise::ZERO,
                 cgst: Decimal::ZERO,
@@ -490,10 +553,11 @@ fn accumulate(
 fn group_lines(
     books: &Books,
     v: &Voucher,
+    kind: BaseVoucherKind,
     gst: &StoredGst,
     breakup: &ledgerly_gst::compute::GstBreakup,
 ) -> Option<Vec<TaxGroup>> {
-    let accs = accumulate(books, v, breakup)?;
+    let accs = accumulate(books, v, kind, breakup)?;
     let head_rate = |kinds: &[TaxLedgerKind], total: Decimal, half: bool| -> Option<Rate> {
         gst.lines
             .iter()
@@ -510,36 +574,24 @@ fn group_lines(
     let round = |d: Decimal| round_rupees_to_paise(d, RoundingRule::HalfUpToPaise).ok();
     accs.into_iter()
         .map(|a| {
-            let intra = !a.cgst.is_zero() || !a.sgst.is_zero();
+            // A head without tax has no rate to find: an exempt line, or one supplied under bond.
             let tax = |kinds: &[TaxLedgerKind], amount: Decimal, half: bool| {
-                Some(GroupTax {
+                if amount.is_zero() {
+                    return Some(None);
+                }
+                Some(Some(GroupTax {
                     rate: head_rate(kinds, a.total_rate, half)?,
                     tax: round(amount)?,
-                })
+                }))
             };
             Some(TaxGroup {
                 hsn: a.hsn.clone(),
                 lines: a.lines.clone(),
                 taxable: a.taxable,
-                central: if intra {
-                    Some(tax(&[TaxLedgerKind::Cgst], a.cgst, true)?)
-                } else {
-                    None
-                },
-                state: if intra {
-                    Some(tax(
-                        &[TaxLedgerKind::Sgst, TaxLedgerKind::Utgst],
-                        a.sgst,
-                        true,
-                    )?)
-                } else {
-                    None
-                },
-                integrated: if intra {
-                    None
-                } else {
-                    Some(tax(&[TaxLedgerKind::Igst], a.igst, false)?)
-                },
+                exempt: a.exempt,
+                central: tax(&[TaxLedgerKind::Cgst], a.cgst, true)?,
+                state: tax(&[TaxLedgerKind::Sgst, TaxLedgerKind::Utgst], a.sgst, true)?,
+                integrated: tax(&[TaxLedgerKind::Igst], a.igst, false)?,
             })
         })
         .collect()
@@ -555,7 +607,7 @@ impl Api {
         template: &ledgerly_print::template::Template,
         gst: &StoredGst,
         setup: &PrintSetup,
-        groups: &[TaxGroup],
+        facts: &TaxFacts,
     ) -> Result<Result<PrintedDocument, PrintError>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
@@ -602,11 +654,40 @@ impl Api {
             letterhead: Some(&letterhead),
             upi,
             edoc: (edoc.irn.is_some() || edoc.ewb_no.is_some()).then_some(edoc),
+            zero_rated: facts.zero_rated.map(|on_payment| ZeroRated {
+                on_payment,
+                country: destination(books, voucher),
+            }),
         };
         Ok(render_invoice_pages_extras(
-            template, voucher, books, gst, &extras, setup, groups,
+            template,
+            voucher,
+            books,
+            gst,
+            &extras,
+            setup,
+            &facts.groups,
         ))
     }
+}
+
+/// The country an export goes to: the party's, or the code typed on the voucher. A party's form
+/// starts at India, which is no destination of an export; `None` when neither names another. No
+/// dated change takes a party abroad or to another country, so the ledger's first details do.
+fn destination<'a>(books: &'a Books, v: &'a Voucher) -> Option<&'a str> {
+    let party = v
+        .party
+        .and_then(|id| books.masters.ledgers.get(&id))
+        .and_then(|l| l.party.as_ref())
+        .filter(|p| p.registration == RegistrationType::Overseas)?;
+    [
+        Some(party.address.country.as_str()),
+        v.rare.extra.get(EXPORT_COUNTRY_CODE_KEY).map(|c| &**c),
+    ]
+    .into_iter()
+    .flatten()
+    .map(str::trim)
+    .find(|c| !c.is_empty() && !c.eq_ignore_ascii_case("india"))
 }
 
 /// A portal time as the invoice prints it, "05-Oct-2026 15:18" (IST).

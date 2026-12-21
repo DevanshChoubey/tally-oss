@@ -96,9 +96,9 @@ struct Classified {
 }
 
 /// Totals of one stock input.
-struct StockTotal {
-    value: Paise,
-    provisional: Option<String>,
+pub(crate) struct StockTotal {
+    pub(crate) value: Paise,
+    pub(crate) provisional: Option<String>,
 }
 
 /// Net movements per ledger and group, debit positive.
@@ -225,7 +225,8 @@ fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
     None
 }
 
-fn stock_total(
+/// The total of the valuations `input`, which must be dated `expected`.
+pub(crate) fn stock_total(
     books: &Books,
     input: &Outcome<Vec<StockValuation>>,
     expected: Date,

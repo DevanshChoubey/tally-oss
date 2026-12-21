@@ -804,7 +804,7 @@ const LEDGER_FIELDS: [&str; 4] = [
 ];
 
 /// The fields a new ledger reads: [`LEDGER_FIELDS`], the party details and the GST details.
-const LEDGER_CONSUMED: [&str; 18] = [
+const LEDGER_CONSUMED: [&str; 20] = [
     LEDGER_FIELDS[0],
     LEDGER_FIELDS[1],
     LEDGER_FIELDS[2],
@@ -816,6 +816,8 @@ const LEDGER_CONSUMED: [&str; 18] = [
     stock::PARTY_FIELDS[4],
     stock::PARTY_FIELDS[5],
     stock::PARTY_FIELDS[6],
+    crate::party_history::REGISTRATIONS,
+    crate::party_history::MAILING,
     "GSTDETAILS.LIST",
     "HSNDETAILS.LIST",
     stock::TAX_FIELDS[0],
@@ -848,8 +850,8 @@ fn ledger_step(
         .or_else(|| profit_and_loss_of_file(m, masters));
     let Some(existing) = existing else {
         let group = parent_id(m, masters, object)?;
-        let (party, mut party_notes) =
-            stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
+        let (party, mut party_notes) = crate::party_history::party_details(object, &m.extra)
+            .map_err(|e| from_map(object, &e))?;
         let mut notes = dropped(m, &LEDGER_CONSUMED);
         notes.append(&mut party_notes);
         notes.extend(gst_notes);
@@ -1090,8 +1092,8 @@ fn existing_ledger_step(
                 ),
                 (Some(_) | None, _) => {}
             }
-            let (party, mut notes) =
-                stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
+            let (party, mut notes) = crate::party_history::party_details(object, &m.extra)
+                .map_err(|e| from_map(object, &e))?;
             if let Some(p) = party {
                 after.party = Some(match &existing.party {
                     Some(held) => {

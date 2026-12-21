@@ -7,9 +7,10 @@
 //! administrator (or, with security control off, whoever opened the company) encrypts the file;
 //! a recovery key, shown once, opens it and sets a new password (DELIBERATE in PARITY-GAPS).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use ledgerly_store::verify::{VerifyReport, verify_chain};
+use ledgerly_store::check::verify_store;
+use ledgerly_store::verify::VerifyReport;
 use ledgerly_store::{RecoveryKey, SqliteStore, VaultSecret};
 
 use crate::error::ApiError;
@@ -25,14 +26,14 @@ pub fn open_vault(path: &Path, secret: VaultSecret<'_>) -> Result<Api, ApiError>
     Api::from_store(SqliteStore::open_vault(path, secret)?)
 }
 
-/// Verifies the audit chain of an encrypted company file, as [`crate::verify_file`] does for a
+/// Checks the whole of an encrypted company file, as [`crate::verify_file`] does for a
 /// plain one.
 ///
 /// # Errors
 /// As [`open_vault`].
 pub fn verify_vault_file(path: &Path, secret: VaultSecret<'_>) -> Result<VerifyReport, ApiError> {
     let store = SqliteStore::open_vault(path, secret)?;
-    Ok(verify_chain(&store)?)
+    Ok(verify_store(&store)?)
 }
 
 impl Api {
@@ -74,6 +75,28 @@ impl Api {
     pub fn encrypt_company(&mut self, password: &str) -> Result<RecoveryKey, ApiError> {
         self.may_encrypt(password)?;
         Ok(self.store_mut().convert_to_vault(password)?)
+    }
+
+    /// Where the books of this company still lie readable by anyone, after or before the file is
+    /// encrypted: the backups in its backup folder that were taken unencrypted, and the folder of
+    /// raw replies an import from the other program left beside the file. They are named, never
+    /// deleted here: a backup may be the only way back.
+    ///
+    /// # Errors
+    /// As [`Api::backups`].
+    pub fn plain_copies(&self) -> Result<Vec<PathBuf>, ApiError> {
+        let mut found: Vec<PathBuf> = self
+            .backups()?
+            .into_iter()
+            .map(|b| b.path)
+            // One that cannot be read now is named too: it is not known to be encrypted.
+            .filter(|path| !matches!(crate::is_encrypted_backup(path), Ok(true)))
+            .collect();
+        let replies = self.tally_capture_folder();
+        if replies.is_dir() {
+            found.push(replies);
+        }
+        Ok(found)
     }
 
     /// Sets a new vault password; the recovery key keeps working.

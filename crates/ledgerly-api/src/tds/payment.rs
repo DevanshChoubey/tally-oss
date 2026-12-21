@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, DrCr, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
+use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, VoucherStatus};
 use ledgerly_tds::{
     DeductorOffice, TdsNature, TdsWorking, deposit_due_date, government_deposit_due_date,
@@ -151,6 +151,32 @@ pub struct PendingDeduction {
     pub pending: Paise,
     /// The deposit due date.
     pub due: Outcome<Date>,
+}
+
+/// The last day of the financial year the earliest of `dates` is in, when a later one is past it:
+/// both years' statements would claim the one deposit, and from 1-4-2026 they are statements
+/// under different Acts. `None` when all are in one year.
+pub(crate) fn first_year_end(
+    dates: impl Iterator<Item = Date> + Clone,
+) -> Result<Option<Date>, ApiError> {
+    let (Some(first), Some(last)) = (dates.clone().min(), dates.max()) else {
+        return Ok(None);
+    };
+    let end = FinancialYear::containing(first)
+        .and_then(FinancialYear::end)
+        .map_err(ledgerly_tds::TdsError::from)?;
+    Ok((last > end).then_some(end))
+}
+
+/// The refusal of a payment for deductions on both sides of `end`.
+pub(crate) fn two_years(tax: &str, end: Date) -> Outcome<Voucher> {
+    Outcome::unsupported(
+        "Tax payment for two financial years",
+        format!(
+            "{tax} is pending from before and after {end}, and one challan is for one year; pay \
+             the deductions up to {end} first, then the later ones"
+        ),
+    )
 }
 
 /// Reads a payment's challan; `Err` holds the text that could not be read.
@@ -361,6 +387,16 @@ impl Api {
         &self,
         tax: TaxKind,
     ) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
+        self.deductions_to_pay(tax)
+    }
+
+    /// [`Api::pending_deductions`] for the payment drafted from them, which a level that may not
+    /// see the TDS reports may still enter.
+    fn deductions_to_pay(&self, tax: TaxKind) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
         let Some(details) = self.deductor_details(tax)? else {
             return Ok(Outcome::unsupported(
                 format!("{} not enabled", tax.label()),
@@ -427,7 +463,7 @@ impl Api {
         id: VoucherId,
         deposit: Option<DepositDetails>,
     ) -> Result<Outcome<Voucher>, ApiError> {
-        let pending = match self.pending_deductions(tax)? {
+        let pending = match self.deductions_to_pay(tax)? {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -447,6 +483,9 @@ impl Api {
                     tax.label()
                 ),
             ));
+        }
+        if let Some(end) = first_year_end(covered.iter().map(|p| p.date))? {
+            return Ok(two_years(tax.label(), end));
         }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         for p in &covered {
@@ -586,13 +625,18 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] for a challan
     /// this build cannot read; [`ApiError::Tds`] on overflow.
     pub fn stat_payments(&self, tax: TaxKind) -> Result<Outcome<Vec<StatPayment>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let mut out = Vec::new();
         for v in books.vouchers.values() {
-            if v.status != VoucherStatus::Regular {
+            // As the deductions count them: a post-dated payment pays its deductions there.
+            if !counts(v) {
                 continue;
             }
             let challan = match stored_challan(v) {

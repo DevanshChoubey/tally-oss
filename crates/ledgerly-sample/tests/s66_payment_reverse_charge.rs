@@ -116,6 +116,7 @@ fn with_gta_purchase(api: &mut Api) {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..plain(
             transporter,
@@ -372,4 +373,35 @@ fn no_ims_action_can_be_recorded_on_a_reverse_charge_record() {
             "{action:?} was recorded"
         );
     }
+}
+
+/// The sample's 2B file with a credit note of Nilgiri Steel Traders that has the number of its
+/// invoice, NST/1145: 10,000.00 at 18 per cent, IGST 1,800.00.
+fn with_note_of_the_same_number() -> String {
+    let json = include_str!("../assets/gstr2b-nov-2026.json");
+    let mut doc: serde_json::Value = serde_json::from_str(json).unwrap();
+    doc["data"]["docdata"]["cdnr"] = serde_json::json!([{
+        "ctin": "29ZZZZZ0002Z1ZK", "trdnm": "Nilgiri Steel Traders", "supprd": "112026",
+        "nt": [{"ntnum": "NST/1145", "typ": "C", "dt": "21-11-2026", "val": 11800, "pos": "27",
+                "rev": "N", "itcavl": "Y",
+                "items": [{"num": 1, "rt": 18, "txval": 10000, "igst": 1800, "cgst": 0,
+                           "sgst": 0, "cess": 0}]}]
+    }]);
+    serde_json::to_string(&doc).unwrap()
+}
+
+#[test]
+fn a_note_with_the_number_of_an_invoice_is_counted_as_itself() {
+    // provenance: derived. Rule 46(b) and rule 53 ask for a number unique in its own series, so a
+    // supplier's note can have the number of an invoice. With no action: IGST of the invoices
+    // 18,450.00 + 12,240.00 = 30,690.00 (s16_payment.rs), less the credit note's 1,800.00 =
+    // 28,890.00, in four documents.
+    let (_d, mut api) = sample();
+    let text = with_note_of_the_same_number();
+    value(api.import_gstr2b(&gstin(), november(), "gstr2b-nov-2026-note.json", &text));
+    let p = value(api.gstr3b_payment(&gstin(), november()));
+    assert_eq!(p.no_action_documents, 4);
+    assert_eq!(p.credit_no_action.integrated, paise(28_890, 0));
+    assert_eq!(p.credit_no_action.central, paise(1_080, 0));
+    assert_eq!(p.credit_accepted.integrated, paise(11_520, 0));
 }

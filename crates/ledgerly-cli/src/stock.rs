@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 use anyhow::anyhow;
 use clap::{Args, Subcommand, ValueEnum};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::{AdditionalCost, BomLineKind, PrecloseRequest, PriceSource, TrackingSide};
 use ledgerly_core::{Decimal, Outcome, Paise, Qty, Rate, round_rupees_to_paise};
 
@@ -212,6 +213,7 @@ fn qty(q: Qty) -> String {
 fn pending(a: &PendingArgs) -> anyhow::Result<ExitCode> {
     let on = parse_date("--on", &a.on)?;
     let api = open_company(&a.file)?;
+    api.allow_report(ReportFacility::StockSummary, Action::Print)?;
     let (side, label) = match a.side {
         SideFlag::Sales => (TrackingSide::Sales, "sales"),
         SideFlag::Purchase => (TrackingSide::Purchase, "purchase"),
@@ -265,6 +267,7 @@ fn pending(a: &PendingArgs) -> anyhow::Result<ExitCode> {
 fn held(a: &HeldArgs) -> anyhow::Result<ExitCode> {
     let on = parse_date("--on", &a.on)?;
     let api = open_company(&a.file)?;
+    api.allow_report(ReportFacility::StockSummary, Action::Print)?;
     let books = match api.books()? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => {
@@ -313,6 +316,7 @@ fn held(a: &HeldArgs) -> anyhow::Result<ExitCode> {
 fn orders(a: &PendingArgs) -> anyhow::Result<ExitCode> {
     let on = parse_date("--on", &a.on)?;
     let api = open_company(&a.file)?;
+    api.allow_report(ReportFacility::StockSummary, Action::Print)?;
     let (side, label) = match a.side {
         SideFlag::Sales => (TrackingSide::Sales, "sales"),
         SideFlag::Purchase => (TrackingSide::Purchase, "purchase"),

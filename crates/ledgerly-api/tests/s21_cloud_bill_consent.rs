@@ -199,6 +199,7 @@ fn cloud_books(name: &str, local: Option<Arc<Reader>>) -> (Api, Provider) {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api.attach_key_vault(Box::new(MemoryVault::with_key(KEY_SERVICE, ACCOUNT, KEY)));

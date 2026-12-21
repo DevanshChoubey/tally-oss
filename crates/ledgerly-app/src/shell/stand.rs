@@ -63,10 +63,11 @@ impl Stand {
 }
 
 /// `change` in the words of `tr`.
-fn words(tr: &Tr, change: &BooksChange) -> String {
+pub(crate) fn words(tr: &Tr, change: &BooksChange) -> String {
     let what = match change {
         BooksChange::ThisVoucher => return tr.t("voucher.changed.this"),
         BooksChange::Replaced => return tr.t("voucher.changed.replaced"),
+        BooksChange::ThisRecord(name) => return tr.tf("record.changed.this", &[("name", name)]),
         BooksChange::Master(name) => tr.tf("voucher.changed.master", &[("name", name)]),
         BooksChange::TaxAtSource => tr.t("voucher.changed.tax_at_source"),
         BooksChange::OtherVoucher => tr.t("voucher.changed.other_voucher"),

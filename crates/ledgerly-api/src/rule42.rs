@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Period};
 use ledgerly_gst::rule42_report::{
-    Rule42Marks, Rule42Month, Rule42Year, rule42_month, rule42_year,
+    Rule42Marks, Rule42Month, Rule42Year, rule42_month_with_facts, rule42_year_with_facts,
 };
 use ledgerly_store::Event;
 use time::macros::format_description;
@@ -118,7 +118,7 @@ impl Api {
     /// of the rule per tax head, and what Rule 42 journals of the period already reverse.
     ///
     /// # Errors
-    /// [`ApiError::Gst`] as [`rule42_month`]; [`ApiError::UnknownGstFiling`] for a stored
+    /// [`ApiError::Gst`] as [`rule42_month_with_facts`]; [`ApiError::UnknownGstFiling`] for a stored
     /// frequency this build does not know; [`ApiError::Stale`] after a saved change whose reload
     /// failed.
     pub fn rule42_month(
@@ -126,6 +126,10 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Rule42Month>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -138,8 +142,10 @@ impl Api {
             return Ok(unreadable_marks());
         }
         let marks = self.rule42_marks(period.from())?;
-        let cycle = self.return_cycle()?;
-        Ok(rule42_month(books, gstin, period, cycle, &pack, marks)?)
+        let facts = self.return_facts(gstin)?;
+        Ok(rule42_month_with_facts(
+            books, gstin, period, &facts, &pack, marks,
+        )?)
     }
 
     /// Rule 42(2) for the financial year `fy` of `gstin`: the year's credit worked out again as
@@ -153,6 +159,10 @@ impl Api {
         gstin: &Gstin,
         fy: FinancialYear,
     ) -> Result<Outcome<Rule42Year>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -167,8 +177,10 @@ impl Api {
         if bad.iter().any(|d| fy.start <= *d && *d <= end) {
             return Ok(unreadable_marks());
         }
-        let cycle = self.return_cycle()?;
+        let facts = self.return_facts(gstin)?;
         let today = self.clock_date();
-        Ok(rule42_year(books, gstin, fy, cycle, &pack, &marks, today)?)
+        Ok(rule42_year_with_facts(
+            books, gstin, fy, &facts, &pack, &marks, today,
+        )?)
     }
 }

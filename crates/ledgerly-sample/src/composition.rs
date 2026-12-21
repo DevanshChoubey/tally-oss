@@ -240,6 +240,7 @@ fn build(
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     let mut sales = ledger(SALES, "Sales", ReservedGroup::SalesAccounts)?;
     sales.gst = Some(GstClassification {

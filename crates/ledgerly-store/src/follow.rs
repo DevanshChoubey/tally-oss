@@ -7,9 +7,9 @@
 
 use std::collections::BTreeSet;
 
-use ledgerly_core::{Date, VoucherId};
-use ledgerly_model::shared_rows::Rows;
-use ledgerly_model::{BaseVoucherKind, Books, StockMove, Voucher};
+use ledgerly_core::{Date, StockItemId, VoucherId};
+use ledgerly_model::shared_rows::{Rows, SharedMap};
+use ledgerly_model::{BaseVoucherKind, Books, Masters, StockMove, Voucher};
 
 use crate::commit::COMPANY_RECORD_KEY;
 use crate::load::{Replay, postings_of};
@@ -31,7 +31,7 @@ pub enum Followed {
 /// [`StoreError::Encoding`] when an event does not fit the books. They are then not to be used.
 pub fn follow(books: &mut Books, events: &[Event]) -> Result<Followed, StoreError> {
     let touched = touched(events);
-    let stock_before = touched.iter().any(|id| moves_stock(books, *id));
+    let mut items = items_of(books, &touched);
     for id in &touched {
         drop_rows(books, *id);
     }
@@ -50,16 +50,34 @@ pub fn follow(books: &mut Books, events: &[Event]) -> Result<Followed, StoreErro
     }
     books.masters = state.masters;
     books.vouchers = state.vouchers;
-    let stock = stock_before || touched.iter().any(|id| moves_stock(books, *id));
-    if changes_stock_masters(events) || (stock && has_counts(books)) {
+    items.append(&mut items_of(books, &touched));
+    if changes_stock_masters(events) {
         return Ok(Followed::Reload);
     }
+    // A count of one of the items found what the movements before it had left, so its shortage may
+    // be another now. The movements are then worked out again from the vouchers held, as a load
+    // does; reading the whole file for it made every stock entry of a company that counts its
+    // stock as slow as opening it.
+    let recount = counts_any_of(&books.masters, &books.vouchers, &items);
     for id in &touched {
-        if !add_rows(books, *id)? {
+        if !add_rows(books, *id, !recount)? {
             return Ok(Followed::Reload);
         }
     }
+    if recount {
+        let Ok(moves) = projected(books) else {
+            return Ok(Followed::Reload);
+        };
+        books.stock_moves = moves;
+    }
     Ok(Followed::Current)
+}
+
+/// The stock movements in the books that their vouchers and masters give.
+fn projected(books: &Books) -> Result<Rows<StockMove>, StoreError> {
+    let mut moves = moves_from_vouchers(&books.masters, &books.vouchers)?;
+    moves.retain(|m| crate::stock_load::counts_in_books(m.status));
+    Ok(moves.into())
 }
 
 /// The books as `events` would leave them, when the events change a voucher with stock lines (one
@@ -89,11 +107,7 @@ pub fn books_after(books: &Books, events: &[Event]) -> Result<Option<Books>, Sto
     let mut copy = books.clone();
     match follow(&mut copy, events)? {
         Followed::Current => {}
-        Followed::Reload => {
-            let mut moves = moves_from_vouchers(&copy.masters, &copy.vouchers)?;
-            moves.retain(|m| crate::stock_load::counts_in_books(m.status));
-            copy.stock_moves = moves.into();
-        }
+        Followed::Reload => copy.stock_moves = projected(&copy)?,
     }
     Ok(Some(copy))
 }
@@ -172,23 +186,33 @@ fn changes_stock_masters(events: &[Event]) -> bool {
     })
 }
 
-fn moves_stock(books: &Books, id: VoucherId) -> bool {
-    books
-        .vouchers
-        .get(&id)
-        .is_some_and(|v| !v.inventory_lines.is_empty())
+/// The stock items on the lines of the vouchers `ids`.
+fn items_of(books: &Books, ids: &BTreeSet<VoucherId>) -> BTreeSet<StockItemId> {
+    ids.iter()
+        .filter_map(|id| books.vouchers.get(id))
+        .flat_map(|v| v.inventory_lines.iter().map(|l| l.item))
+        .collect()
 }
 
-/// Whether the books hold a physical count: every movement near it may change what it found.
-fn has_counts(books: &Books) -> bool {
-    let kinds: BTreeSet<_> = books
-        .masters
+/// Whether a physical stock voucher among `vouchers` counts one of `items`: only then can a
+/// change to their movements change what a count found. A count of other items is untouched.
+#[must_use]
+pub fn counts_any_of(
+    masters: &Masters,
+    vouchers: &SharedMap<VoucherId, Voucher>,
+    items: &BTreeSet<StockItemId>,
+) -> bool {
+    let kinds: BTreeSet<_> = masters
         .voucher_types
         .values()
         .filter(|t| t.base == BaseVoucherKind::PhysicalStock)
         .map(|t| t.id)
         .collect();
-    !kinds.is_empty() && books.vouchers.values().any(|v| kinds.contains(&v.type_id))
+    !items.is_empty()
+        && !kinds.is_empty()
+        && vouchers.values().any(|v| {
+            kinds.contains(&v.type_id) && v.inventory_lines.iter().any(|l| items.contains(&l.item))
+        })
 }
 
 /// Where the rows of voucher `id` dated `date` are in a list sorted by `(date, voucher)`.
@@ -212,14 +236,19 @@ fn drop_rows(books: &mut Books, id: VoucherId) {
     books.stock_moves.take_range(range);
 }
 
-/// Adds the postings and stock movements of voucher `id`, when it still exists. `false` when its
-/// stock effect is not one the projection carries: the full load says why.
-fn add_rows(books: &mut Books, id: VoucherId) -> Result<bool, StoreError> {
+/// Adds the postings of voucher `id`, when it still exists, and with `stock` its movements.
+/// `false` when its stock effect is not one the projection carries: the full load says why.
+fn add_rows(books: &mut Books, id: VoucherId, stock: bool) -> Result<bool, StoreError> {
     let Some(voucher) = books.vouchers.get(&id) else {
         return Ok(true);
     };
-    let Some(moves) = actual_moves(books, voucher) else {
-        return Ok(false);
+    let moves = if stock {
+        let Some(moves) = actual_moves(books, voucher) else {
+            return Ok(false);
+        };
+        moves
+    } else {
+        Vec::new()
     };
     let mut postings = Vec::new();
     postings_of(voucher, &mut postings).map_err(StoreError::Encoding)?;

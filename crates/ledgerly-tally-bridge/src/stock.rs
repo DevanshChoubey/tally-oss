@@ -161,6 +161,11 @@ fn unsupported(what: String, reason: &str) -> MapError {
     }
 }
 
+/// An `APPLICABLEFROM` date.
+pub(crate) fn parse_from(object: &str, text: &str) -> Result<ledgerly_core::Date, MapError> {
+    parse_tally_date(text).map_err(|e| read(object, &e))
+}
+
 fn read(object: &str, e: &ledgerly_tally_xml::TallyXmlError) -> MapError {
     MapError::Read {
         object: object.to_owned(),
@@ -170,7 +175,7 @@ fn read(object: &str, e: &ledgerly_tally_xml::TallyXmlError) -> MapError {
 
 /// Text with control characters removed and trimmed (the other program writes `&#4;` before
 /// built-in names such as `Primary` or `Any`).
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .filter(|c| !c.is_control())
         .collect::<String>()
@@ -182,7 +187,10 @@ fn child<'a>(extra: &'a [RawElement], tag: &str) -> Option<&'a RawElement> {
     extra.iter().find(|e| e.name == tag)
 }
 
-fn children<'a>(extra: &'a [RawElement], tag: &'a str) -> impl Iterator<Item = &'a RawElement> {
+pub(crate) fn children<'a>(
+    extra: &'a [RawElement],
+    tag: &'a str,
+) -> impl Iterator<Item = &'a RawElement> {
     extra.iter().filter(move |e| e.name == tag)
 }
 
@@ -929,7 +937,7 @@ fn gst_history(
             dropped.push("GST details without an applicable-from date are not imported".to_owned());
             continue;
         };
-        let effective_from = parse_tally_date(from).map_err(|e| read(object, &e))?;
+        let effective_from = parse_from(object, from)?;
         let taxability = extra_text(&details.children, "TAXABILITY").map(clean);
         if taxability.as_deref() != Some("Taxable") {
             unread = unread.max(Some(effective_from));
@@ -1190,10 +1198,11 @@ fn party_state(extra: &[RawElement], dropped: &mut Vec<String>) -> Option<StateC
     found
 }
 
-/// A party's GST and address details, when the ledger carries any. A registration type that is
+/// A party's GST and address details from the undated fields, when the ledger carries any
+/// ([`crate::party_history`] adds the dated ones). A registration type that is
 /// not one of the documented ones, or a GSTIN with no registration type, leaves the details out
 /// and says so; a GSTIN or PAN that is not valid is refused.
-pub(crate) fn party_details(
+pub(crate) fn undated_party(
     object: &str,
     extra: &[RawElement],
 ) -> Result<(Option<PartyDetails>, Vec<String>), MapError> {
@@ -1266,6 +1275,7 @@ pub(crate) fn party_details(
             price_level: None,
             uin,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         dropped,
     ))

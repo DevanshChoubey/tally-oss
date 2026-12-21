@@ -15,6 +15,9 @@
 //! number what has been returned by any date may not pass what the notes had moved by that date; on
 //! an invoice the notes together may not pass the invoice's quantity of the item. Several invoices
 //! of the party with that number count together, so nothing is refused for a number used twice. A
+//! note that gives its invoice's date names the invoice of that date: when the books hold the
+//! number only on other dates (numbers start again each year, and an invoice from before the books
+//! begin has one too) it names an invoice they do not hold. A
 //! rejection with no tracking number (Not Applicable), a note whose reference is no invoice in the
 //! books, and an invoice with no stock lines have nothing to compare with and are not checked.
 //!
@@ -58,6 +61,10 @@ pub struct OverReturn {
 }
 
 type Key = (ReturnedAgainst, LedgerId, StockItemId);
+
+/// The invoices the books hold with stock lines, by number and party, with the dates a note may
+/// call each by: its own and, for a purchase, the supplier's bill date.
+type Held = BTreeMap<(ReturnedAgainst, LedgerId), BTreeSet<Date>>;
 
 /// What a voucher's stock lines do to what they name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,11 +135,13 @@ fn invoice_of(side: TrackingSide, link: Link, v: &Voucher) -> Option<ReturnedAga
 
 /// A voucher's lines that take part, each with its key and quantity in the item's base unit.
 /// `wanted`, when given, leaves out every other key before anything is converted, so an old line
-/// that has nothing to do with the change cannot refuse it.
+/// that has nothing to do with the change cannot refuse it. `held`, when given, leaves out a note
+/// whose reference gives another date than every invoice of that number has.
 fn lines_of(
     books: &Books,
     v: &Voucher,
     wanted: Option<&BTreeSet<Key>>,
+    held: Option<&Held>,
 ) -> Result<Vec<(Key, Part, Decimal)>, StockError> {
     let mut out = Vec::new();
     // A debit note raised on a customer's invoice raises its value and returns nothing.
@@ -159,6 +168,14 @@ fn lines_of(
         let (Some(against), false) = (against, line.qty.0.is_zero()) else {
             continue;
         };
+        let other_invoice = part == Part::Returns
+            && v.reference_date.is_some_and(|named| {
+                held.and_then(|h| h.get(&(against.clone(), party)))
+                    .is_some_and(|dates| !dates.contains(&named))
+            });
+        if other_invoice {
+            continue;
+        }
         let key = (against, party, line.item);
         if wanted.is_some_and(|w| !w.contains(&key)) {
             continue;
@@ -175,10 +192,10 @@ fn lines_of(
 /// What moved and what was returned under each key on each date.
 type Totals = BTreeMap<Key, BTreeMap<Date, (Decimal, Decimal)>>;
 
-fn totals(books: &Books, wanted: &BTreeSet<Key>) -> Result<Totals, StockError> {
+fn totals(books: &Books, wanted: &BTreeSet<Key>, held: &Held) -> Result<Totals, StockError> {
     let mut out = Totals::new();
     for v in books.vouchers.values() {
-        for (key, part, qty) in lines_of(books, v, Some(wanted))? {
+        for (key, part, qty) in lines_of(books, v, Some(wanted), Some(held))? {
             let slot = out.entry(key).or_default().entry(v.date).or_default();
             let sum = match part {
                 Part::Moves => &mut slot.0,
@@ -196,11 +213,12 @@ fn keys(
     before: &Books,
     after: &Books,
     touched: &BTreeSet<VoucherId>,
+    held: Option<&Held>,
 ) -> Result<BTreeSet<Key>, StockError> {
     let mut out = BTreeSet::new();
     for (books, part) in [(after, Part::Returns), (before, Part::Moves)] {
         for v in touched.iter().filter_map(|id| books.vouchers.get(id)) {
-            let lines = lines_of(books, v, None)?;
+            let lines = lines_of(books, v, None, held)?;
             out.extend(
                 lines
                     .into_iter()
@@ -212,21 +230,32 @@ fn keys(
     Ok(out)
 }
 
-/// The invoices among `wanted` that the books hold with stock lines: (number, party) pairs.
-fn invoices(books: &Books, wanted: &BTreeSet<Key>) -> BTreeSet<(ReturnedAgainst, LedgerId)> {
+/// The invoices among `wanted` that the books hold with stock lines.
+fn invoices(books: &Books, wanted: &BTreeSet<Key>) -> Held {
     let named: BTreeSet<(ReturnedAgainst, LedgerId)> =
         wanted.iter().map(|(a, p, _)| (a.clone(), *p)).collect();
-    books
-        .vouchers
-        .values()
-        .filter(|v| !v.inventory_lines.is_empty() && counts(v.status))
-        .filter_map(|v| {
-            let kind = books.masters.voucher_types.get(&v.type_id)?.base;
-            let (side, part, link) = part_of(kind)?;
-            let key = (invoice_of(side, link, v)?, v.party?);
-            (part == Part::Moves && named.contains(&key)).then_some(key)
-        })
-        .collect()
+    let mut out = Held::new();
+    for v in books.vouchers.values() {
+        if v.inventory_lines.is_empty() || !counts(v.status) {
+            continue;
+        }
+        let kind = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
+        let Some((side, Part::Moves, link)) = kind.and_then(part_of) else {
+            continue;
+        };
+        let (Some(number), Some(party)) = (invoice_of(side, link, v), v.party) else {
+            continue;
+        };
+        let key = (number, party);
+        if named.contains(&key) {
+            let dates = out.entry(key).or_default();
+            dates.insert(v.date);
+            if side == TrackingSide::Purchase {
+                dates.extend(v.reference_date);
+            }
+        }
+    }
+    out
 }
 
 /// The items of which the change that turns `before` into `after` (the vouchers `touched`) leaves
@@ -240,16 +269,21 @@ pub fn over_returns(
     after: &Books,
     touched: &BTreeSet<VoucherId>,
 ) -> Result<Vec<OverReturn>, StockError> {
-    let mut wanted = keys(before, after, touched)?;
+    let mut wanted = keys(before, after, touched, None)?;
     let by_invoice = |k: &Key| matches!(k.0, ReturnedAgainst::Invoice(..));
+    let mut held = Held::new();
     if wanted.iter().any(by_invoice) {
-        let held = invoices(after, &wanted);
-        wanted.retain(|k| !by_invoice(k) || held.contains(&(k.0.clone(), k.1)));
+        held = invoices(after, &wanted);
+        wanted = keys(before, after, touched, Some(&held))?;
+        wanted.retain(|k| !by_invoice(k) || held.contains_key(&(k.0.clone(), k.1)));
     }
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let (was, will_be) = (totals(before, &wanted)?, totals(after, &wanted)?);
+    let (was, will_be) = (
+        totals(before, &wanted, &held)?,
+        totals(after, &wanted, &held)?,
+    );
     let none = BTreeMap::new();
     let mut out = Vec::new();
     for key in wanted {

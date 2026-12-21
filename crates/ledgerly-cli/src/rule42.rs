@@ -40,6 +40,10 @@ pub(crate) fn run(args: &Rule42Args) -> anyhow::Result<ExitCode> {
         .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
     let from = crate::parse_date("--from", &args.from)?;
     let api = crate::open_company(&args.file)?;
+    api.allow_report(
+        ledgerly_api::security::ReportFacility::GstReports,
+        ledgerly_api::security::Action::Print,
+    )?;
     let outcome = if args.year {
         let fy = FinancialYear::containing(from)
             .map_err(|e| anyhow!("--from is outside the supported calendar ({e})"))?;

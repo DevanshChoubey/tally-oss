@@ -15,13 +15,16 @@
 
 mod analysis;
 mod budgets;
+mod cancellation;
 mod cheques;
 mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gst_facts;
 mod gst_type;
 mod gstr1_filing;
+mod msme;
 mod paid_from;
 mod party_docs;
 mod payroll;
@@ -40,6 +43,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::{
     Api, ApiError, BackupKind, RebuildOutcome, print_integrity_certificate, restore_backup,
     verify_file,
@@ -159,7 +163,8 @@ enum Cmd {
     /// Check a company file's closing balances against a masters file the other program
     /// exported with "Export closing balance as opening balance". Exit 1 when a figure differs.
     CheckFile(CheckFileArgs),
-    /// Verify the audit chain and checkpoints of a company file. Exit 1 when the chain is broken.
+    /// Check a company file: the audit chain and its checkpoints, the database, the company record
+    /// and the tables kept beside the log. Exit 1 when anything does not fit.
     Verify {
         /// The company file.
         file: PathBuf,
@@ -171,8 +176,8 @@ enum Cmd {
     /// company (else the Backups folder beside the file); a second backup in the same second gets
     /// its own name, and nothing is overwritten.
     Backup(BackupArgs),
-    /// Restore a backup to a new company file and verify its audit chain. Exit 1 when the chain
-    /// of the restored file is broken (nothing is left at the target). The target must not exist.
+    /// Restore a backup to a new company file and check it as `verify` does. Exit 1 when the
+    /// restored file does not pass (nothing is left at the target). The target must not exist.
     Restore {
         /// The backup file.
         backup: PathBuf,
@@ -209,6 +214,13 @@ enum Cmd {
         #[command(subcommand)]
         what: edoc::EdocCmd,
     },
+    /// What the company records about its GST returns: the day the annual return was furnished, and
+    /// whether it pays tax as an e-commerce operator.
+    GstFacts {
+        /// What to do.
+        #[command(subcommand)]
+        what: gst_facts::GstFactsCmd,
+    },
     /// The recipient's invoice and the payment vouchers of a reverse-charge purchase: show, issue
     /// and withdraw them.
     Rcm {
@@ -222,6 +234,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: gstr1_filing::FiledCmd,
+    },
+    /// The cancellations of a GST registration and the orders that revoked them, and the time
+    /// limit of input credit they give.
+    Cancellation {
+        /// What to do.
+        #[command(subcommand)]
+        what: cancellation::CancellationCmd,
     },
     /// The type of a GST registration, regular or composition, and its changes from a day.
     GstType {
@@ -263,6 +282,14 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: budgets::BudgetCmd,
+    },
+    /// Micro and small suppliers (MSMED Act, 2006): each supplier's dated class, Udyam number, trade
+    /// and agreed days, and the day a bill was accepted, read by `export analysis msme-dues` and
+    /// `export analysis msme-year-end`.
+    Msme {
+        /// What to do.
+        #[command(subcommand)]
+        what: msme::MsmeCmd,
     },
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
@@ -569,8 +596,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::RebuildCheck { file } => in_span("rebuild-check", || rebuild_check(file)),
         Cmd::Conformance(args) => in_span("conformance", || conformance(args)),
         Cmd::Edoc { what } => in_span("edoc", || edoc::run(what)),
+        Cmd::GstFacts { what } => in_span("gst-facts", || gst_facts::run(what)),
         Cmd::Rcm { what } => in_span("rcm", || rcm::run(what)),
         Cmd::Gstr1Filed { what } => in_span("gstr1-filed", || gstr1_filing::run(what)),
+        Cmd::Cancellation { what } => in_span("cancellation", || cancellation::run(what)),
         Cmd::GstType { what } => in_span("gst-type", || gst_type::run(what)),
         Cmd::Tds { what } => in_span("tds", || tds::run(what)),
         Cmd::Payroll { what } => payroll::run(what),
@@ -586,6 +615,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Mcp(args) => in_span("mcp", || mcp(args)),
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
+        Cmd::Msme { what } => in_span("msme", || msme::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }
 }
@@ -621,7 +651,8 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
     let creds = credentials();
     let mut api = match &creds.vault {
         Some(key) => ledgerly_api::open_vault(file, key.secret()),
-        None => Api::open(file),
+        // Also a file that cannot be written: a report, a check or a backup needs no writing.
+        None => Api::open_for_reading(file),
     }
     .with_context(|| format!("cannot open the company file {}", file.display()))?;
     if let Some((name, password)) = &creds.user {
@@ -875,6 +906,10 @@ fn restore(backup: &Path, target: &Path) -> anyhow::Result<ExitCode> {
             );
             Ok(ExitCode::from(EXIT_CHECK_FAILED))
         }
+        Err(ApiError::Store(e @ StoreError::Damaged(_))) => {
+            eprintln!("ledgerly: {e}; nothing was restored.");
+            Ok(ExitCode::from(EXIT_CHECK_FAILED))
+        }
         Err(e) => Err(e).with_context(|| format!("cannot restore {}", backup.display())),
     }
 }
@@ -936,6 +971,7 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     )
     .map_err(|e| anyhow!("the period is not valid ({e}); --from must not be after --to"))?;
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .gstr3b(&gstin, period)
         .context("the GSTR-3B working failed")?;
@@ -960,6 +996,7 @@ fn export_cmp08(args: &Cmp08Args) -> anyhow::Result<ExitCode> {
         .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
     let quarter = parse_date("--quarter", &args.quarter)?;
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .cmp08(&gstin, quarter)
         .context("the CMP-08 working failed")?;
@@ -989,6 +1026,7 @@ fn export_gstr9(args: &Gstr9Args) -> anyhow::Result<ExitCode> {
         None => time::OffsetDateTime::now_utc().date(),
     };
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .gstr9(&gstin, year, today)
         .context("the GSTR-9 working failed")?;

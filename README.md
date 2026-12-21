@@ -39,7 +39,8 @@ in Rust with [egui](https://github.com/emilk/egui).
   `ledgerly restore` do the same from the command line. A file made by an older build is backed up
   before it is upgraded on open.
 - **Audit trail.** Every change is an event in an append-only log. Each event is hash-chained to the
-  one before it, and `ledgerly verify` checks the chain.
+  one before it, and `ledgerly verify` checks the chain. What that check can and cannot show is
+  under [Correctness](#correctness).
 - **Reports.** Balance sheet, profit and loss, trial balance, day book, ledger vouchers and
   outstanding bills, with drill-down to the voucher. Reports can be exported to CSV and XLSX.
 - **GST.** Place of supply and tax on vouchers; GSTR-1 and GSTR-1A by section with JSON export;
@@ -164,7 +165,7 @@ all options.
 
 | Command | What it does |
 | --- | --- |
-| `ledgerly verify <file>` | Checks the audit chain and checkpoints of a company file. |
+| `ledgerly verify <file>` | Checks a company file: the audit chain and its checkpoints, the database, the company record, and the stored tables against the log. |
 | `ledgerly rebuild-check <file>` | Replays the event log and compares the result with the stored projection tables. |
 | `ledgerly export gstr1 <file> --gstin <GSTIN> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--out <file>]` | Writes GSTR-1 for one period as JSON, to standard output or to `--out`. |
 | `ledgerly export gstr3b <file> --gstin <GSTIN> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--out <file>]` | After 1.0.0. Writes the GSTR-3B working for one period as tab-separated text. Not a filing format. Exits `3` when a part of it is not worked out: the rest is written and each such part is named on standard error. |
@@ -216,9 +217,15 @@ server over stdio for an AI client you run yourself. It exposes three tools:
   `Ledgerly-update-check` and nothing about you, your company or your files. It never downloads or
   installs a release. There is no AI or telemetry connection.
 - **Backups** (after 1.0.0). Backups go to the folder you choose (or `Backups` beside the company
-  file). Each is a separate file whose audit chain is checked when it is written and again before
-  a restore; a restore always writes a new file. Manual backups are never removed; scheduled ones
+  file). Each is a separate file, checked as `ledgerly verify` checks a company when it is written
+  and again on a restore (a backup of changes only is checked record by record when it is written,
+  and in full on a restore); a restore always writes a new file. Manual backups are never removed; scheduled ones
   are rotated.
+- **One company, two programs** (after 1.0.0). A plain company file is guarded by SQLite's own locks.
+  An encrypted one is guarded by a lock on `<file>.vault-lock` beside it: the second program is told
+  the file is in use and nothing is saved. Do not write one encrypted file from two computers over a
+  network folder: whether the lock reaches the other computer depends on the server, and that has not
+  been shown to be safe.
 
 ## Correctness
 
@@ -234,8 +241,18 @@ engine's result as it is, or the reason it is not available.
 
 The books can also check themselves:
 
-- Every change is a hash-chained event. `ledgerly verify <file>` recomputes the chain and reports a
-  break. A broken chain exits with code `1`.
+- Every change is a hash-chained event. `ledgerly verify <file>` reads every event and recomputes
+  the chain, runs SQLite's integrity check, and compares the company record and the stored tables
+  with the log. Anything that does not fit exits with code `1`. It reads the whole file, so its
+  time grows with the file.
+- Each save also writes the checkpoint of its day: the number and hash of the newest event. A log
+  whose last events were removed no longer fits its checkpoint. A file made by an older build has no
+  checkpoint until its next entry, and the certificate says how many events none covers.
+- This finds damage and changes made by other tools. It does not prove that nobody tampered: the
+  checkpoints are in the same file, so a person who can change the file and knows how it is made can
+  rewrite the events, the hashes and the checkpoints together. To rule that out, keep the head event
+  number and hash from a certificate outside the file, where that person cannot reach it, and compare
+  them later.
 - `ledgerly rebuild-check <file>` replays the event log and compares it with the stored tables.
 - The golden conformance cases carry provenance, either a recorded observation or a derivation written
   out by hand. `ledgerly conformance` runs them and fails if a listed case stops passing.

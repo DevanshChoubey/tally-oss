@@ -147,6 +147,13 @@ pub enum ReportFacility {
     EditLog,
     /// GST returns and their exports.
     GstReports,
+    /// Tax deducted and collected at source: what is outstanding, the payments and the returns
+    /// ("select the required statutory report, such as TDS Reports, TCS Reports",
+    /// <https://help.tallysolutions.com/security-levels/>, read 2026-12-21).
+    TdsReports,
+    /// Employees, their salaries, pay slips and the payroll statements ("such as Day Book, Trial
+    /// Balance, Profit & Loss A/c, or Payroll Reports", the same page).
+    Payroll,
     /// The analysis reports of round s26 (Ratio Analysis and those built after it), which show
     /// figures of the Balance Sheet and the Profit & Loss A/c.
     Analysis,
@@ -169,6 +176,8 @@ impl ReportFacility {
             Self::CostCentres => "Cost Centres",
             Self::EditLog => "Edit Log",
             Self::GstReports => "GST Reports",
+            Self::TdsReports => "TDS and TCS Reports",
+            Self::Payroll => "Payroll Reports",
             Self::Analysis => "Analysis Reports",
         }
     }

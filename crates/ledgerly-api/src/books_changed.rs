@@ -36,6 +36,8 @@ const PAGE: usize = 1000;
 pub enum BooksChange {
     /// The voucher itself: the one being altered was altered, cancelled or deleted.
     ThisVoucher,
+    /// The master or the company's record being altered was itself altered or deleted; its name.
+    ThisRecord(String),
     /// A master the figures rest on; its name.
     Master(String),
     /// The TDS or TCS comes out differently now.
@@ -58,7 +60,7 @@ impl BooksChange {
     #[must_use]
     pub fn may_save_again(&self) -> bool {
         match self {
-            Self::ThisVoucher | Self::Replaced => false,
+            Self::ThisVoucher | Self::ThisRecord(_) | Self::Replaced => false,
             Self::Master(_)
             | Self::TaxAtSource
             | Self::OtherVoucher
@@ -76,6 +78,13 @@ impl fmt::Display for BooksChange {
                 return f.write_str(
                     "This voucher was changed after it was opened here. Nothing was saved. Open \
                      it again to see it as it is now.",
+                );
+            }
+            Self::ThisRecord(name) => {
+                return write!(
+                    f,
+                    "\"{name}\" was changed after it was opened here. Nothing was saved. Open it \
+                     again to see it as it is now."
                 );
             }
             Self::Replaced => {
@@ -316,7 +325,7 @@ fn is_tax_at_source(key: &str) -> bool {
 
 /// Settings no voucher takes a figure from. Any other setting is taken to matter, so that one
 /// added later stops a save rather than passing unseen.
-const NO_FIGURES: [&str; 20] = [
+const NO_FIGURES: [&str; 21] = [
     "ai.",
     "app.version",
     "backup.",
@@ -329,6 +338,7 @@ const NO_FIGURES: [&str; 20] = [
     "gst.rule42.",
     "gstr1.",
     "gstr9.",
+    "msme.",
     "party_docs.",
     "print.",
     "rule.",
