@@ -15,10 +15,11 @@ mod s25_tds_fixture;
 
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::TdsLedgerRole;
-use ledgerly_api::tds::rules::TdsNature;
+use ledgerly_api::tds::rules::{DeductionStatus, TdsNature};
+use ledgerly_api::tds::voucher::{ADVANCE_TDS_KEY, AdvanceTds, stored_tds_working};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, Outcome, SignedAmount, VoucherId};
-use ledgerly_model::Voucher;
+use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Voucher};
 use s25_tds_fixture::*;
 use time::macros::date;
 
@@ -121,4 +122,88 @@ fn tax_taken_before_a_bill_was_cancelled_is_not_taken_twice() {
     assert!(matches!(out, Outcome::Value(_)), "{out:?}");
     let v = applied(&api, purchase(3, date!(2025 - 10 - 01), 25));
     assert_eq!(amount_on(&v, TDS_ANY), None);
+}
+
+fn with_ref(mut v: Voucher, kind: BillRefKind, name: &str) -> Voucher {
+    for l in v.ledger_lines.iter_mut().filter(|l| l.ledger == BUILDER) {
+        l.bills = vec![BillAllocation {
+            kind,
+            name: name.to_owned(),
+            due_date: None,
+            credit_days: None,
+            amount: l.amount,
+        }]
+        .into();
+    }
+    v
+}
+
+fn advance(id: u64, on: Date, lakhs: i64) -> Voucher {
+    let paid = rs(lakhs * LAKH);
+    let v = voucher(
+        id,
+        BaseVoucherKind::Payment,
+        on,
+        vec![
+            line(BUILDER, SignedAmount::dr(paid)),
+            line(BANK, SignedAmount::cr(paid)),
+        ],
+    );
+    let mut v = with_ref(v, BillRefKind::Advance, "A1");
+    let details = AdvanceTds {
+        nature: TdsNature::PurchaseOfGoods,
+        includes_gst: false,
+    };
+    v.rare
+        .extra
+        .insert(ADVANCE_TDS_KEY.to_owned(), details.to_text().unwrap());
+    v
+}
+
+#[test]
+fn an_advance_for_goods_is_paid_while_the_year_is_within_the_limit() {
+    // derived: s.194Q(1) deducts at credit or payment, whichever is earlier, on the sum above 50
+    // lakh. An advance of 40 lakh is within it: no tax, the bank pays 40 lakh. A bill of 20 lakh
+    // not set against it makes 60: 0.1% of 10 lakh = 1,000. The bill of 40 lakh set against the
+    // advance adds nothing to the year: 60 lakh, tax taken on 10, none more. An advance of 60
+    // lakh would be taxed in part, and says what to do instead.
+    let (_dir, mut api) = tds_file();
+    goods_buyer(&mut api);
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("no books")
+    };
+    let mut party = books.masters.ledgers.get(&BUILDER).unwrap().clone();
+    party.bill_wise = Some(BillWiseConfig {
+        default_credit_days: None,
+    });
+    let altered = api.execute(Command::AlterLedger(party)).unwrap();
+    assert!(matches!(altered, Outcome::Value(_)), "{altered:?}");
+
+    let why = refusal(&api, advance(1, date!(2025 - 08 - 01), 60));
+    assert!(why.contains("Enter the party's bill first"), "{why}");
+
+    let paid = applied(&api, advance(1, date!(2025 - 08 - 01), 40));
+    assert_eq!(
+        amount_on(&paid, BANK),
+        Some(SignedAmount::cr(rs(40 * LAKH)))
+    );
+    assert_eq!(
+        stored_tds_working(&paid).unwrap().unwrap().status,
+        DeductionStatus::BelowThreshold
+    );
+    post(&mut api, paid);
+    let other = with_ref(
+        purchase(2, date!(2025 - 09 - 01), 20),
+        BillRefKind::New,
+        "B-2",
+    );
+    let other = applied(&api, other);
+    assert_eq!(
+        amount_on(&other, TDS_ANY),
+        Some(SignedAmount::cr(rs(1_000)))
+    );
+    post(&mut api, other);
+    let billed = purchase(3, date!(2025 - 10 - 01), 40);
+    let billed = applied(&api, with_ref(billed, BillRefKind::Against, "A1"));
+    assert_eq!(amount_on(&billed, TDS_ANY), None);
 }
