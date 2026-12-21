@@ -168,6 +168,7 @@ fn row(ledger: LedgerId, side: DrCr, amount: &str) -> DraftRow {
 
 fn journal(rows: Vec<DraftRow>) -> VoucherDraft {
     VoucherDraft {
+        status: ledgerly_model::VoucherStatus::Regular,
         type_id: JOURNAL,
         kind: EntryKind::Journal,
         date_text: "12-11".to_owned(),
