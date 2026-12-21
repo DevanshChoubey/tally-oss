@@ -312,6 +312,9 @@ fn put(m: &mut Masters, snapshot: MasterSnapshot) {
         MasterSnapshot::VoucherClasses(x) => {
             m.voucher_classes.insert(x.voucher_type, x);
         }
+        MasterSnapshot::CreditTerms(x) => {
+            m.credit_terms.insert(x.ledger, x);
+        }
     }
 }
 

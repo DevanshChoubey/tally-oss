@@ -16,6 +16,7 @@ pub mod ca;
 pub mod cheques;
 pub mod cmp08;
 pub(crate) mod create_on_top;
+pub mod credit_limits;
 pub mod currencies;
 pub mod einvoice;
 pub mod einvoice_export;

@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ledgerly_api::{Api, Books, Command, CommandResult, SavedVoucher};
 use ledgerly_core::{Outcome, Unsupported, VoucherId};
 
+use super::credit_question::{CreditAsked, run_asking};
 use crate::worker::{ApiWorker, Poll, Ticket};
 
 /// The answer to one command, as a screen needs it.
@@ -57,6 +58,8 @@ thread_local! {
 pub struct ChangeDomain {
     count: Arc<AtomicU64>,
     notes: Arc<Mutex<VecDeque<VoucherNote>>>,
+    /// Saves held back until the user answers about a party's credit, oldest first.
+    credit: Arc<Mutex<VecDeque<CreditAsked>>>,
 }
 
 /// What the shell's notice says about a voucher (UX review F-08): the same notice whichever
@@ -86,6 +89,7 @@ impl ChangeDomain {
         Self {
             count: Arc::new(AtomicU64::new(base)),
             notes: Arc::default(),
+            credit: Arc::default(),
         }
     }
 
@@ -154,6 +158,34 @@ pub(crate) fn take_voucher_note() -> Option<VoucherNote> {
         let newest = notes.pop_back();
         notes.clear();
         newest
+    })
+}
+
+/// Hands a held save to the shell of the calling thread's domain; back when there is none, so the
+/// save is refused rather than left waiting for nobody.
+pub(super) fn raise_credit_question(asked: CreditAsked) -> Result<(), CreditAsked> {
+    DOMAIN.with(|d| match d.borrow().as_ref() {
+        Some(domain) => {
+            domain
+                .credit
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push_back(asked);
+            Ok(())
+        }
+        None => Err(asked),
+    })
+}
+
+/// The oldest save of the calling thread's domain that waits for the user.
+pub(super) fn take_credit_question() -> Option<CreditAsked> {
+    DOMAIN.with(|d| {
+        d.borrow()
+            .as_ref()?
+            .credit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
     })
 }
 
@@ -259,16 +291,20 @@ pub fn send_shown_voucher(
 ) -> Ticket<CommandReply> {
     // A number the user typed is theirs, not the next one.
     let shown = shown.filter(|_| voucher.number.is_none());
-    worker.run(move |api| {
-        let voucher = match api.apply_tax_at_source(voucher) {
+    let mut before = VecDeque::from(before);
+    run_asking(worker, move |api| {
+        let voucher = match api.apply_tax_at_source(voucher.clone()) {
             Ok(Outcome::Value(v)) => v,
             Ok(Outcome::Unsupported(unsupported)) => {
                 return CommandReply::Unsupported(unsupported);
             }
             Err(e) => return CommandReply::Failed(e.to_string()),
         };
+        let mut post = Some(Command::PostVoucher(voucher));
         let mut last = CommandReply::Failed("nothing to send".to_owned());
-        for cmd in before.into_iter().chain([Command::PostVoucher(voucher)]) {
+        // Each command leaves the queue as it is sent: a second run, after the user's answer about
+        // a party's credit, sends only the voucher.
+        while let Some(cmd) = before.pop_front().or_else(|| post.take()) {
             last = match api.execute_shown(cmd, shown.as_deref()) {
                 Ok(Outcome::Value(result)) => {
                     if result.receipt.is_some() {
@@ -308,14 +344,18 @@ pub fn send_alteration_with(
     before: Vec<Command>,
     voucher: ledgerly_model::Voucher,
 ) -> Ticket<CommandReply> {
-    worker.run(move |api| alteration_job(api, before, voucher))
+    let mut before = VecDeque::from(before);
+    run_asking(worker, move |api| {
+        alteration_job(api, &mut before, voucher.clone())
+    })
 }
 
 /// The job [`send_alteration_with`] runs on the worker: the commands in `before`, then the
-/// alteration of `voucher` (its TDS or TCS worked out again first), noting what was saved.
+/// alteration of `voucher` (its TDS or TCS worked out again first), noting what was saved. Each
+/// command leaves `before` as it is sent, so the job can run again ([`run_asking`]).
 pub fn alteration_job(
     api: &mut ledgerly_api::Api,
-    before: Vec<Command>,
+    before: &mut VecDeque<Command>,
     voucher: ledgerly_model::Voucher,
 ) -> CommandReply {
     let id = voucher.id;
@@ -328,7 +368,7 @@ pub fn alteration_job(
             }
             Err(e) => return CommandReply::Failed(e.to_string()),
         };
-        for cmd in before {
+        while let Some(cmd) = before.pop_front() {
             match api.execute(cmd) {
                 Ok(Outcome::Value(result)) => {
                     if result.receipt.is_some() {

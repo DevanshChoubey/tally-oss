@@ -114,6 +114,9 @@ pub struct Api {
     /// ([`Api::set_import_last_year`], round s67); `None` reads to the end of the current one.
     /// Kept for this session only: the import and the migration check that follows it use it.
     pub(crate) import_last_year: Option<Date>,
+    /// What a voucher past a party's credit terms meets at saving, for this session only
+    /// (`credit_limit.rs`).
+    pub(crate) credit: crate::credit_limit::CreditGate,
 }
 
 /// The state of the books cache.
@@ -172,6 +175,7 @@ impl Api {
             bill_ocr: None,
             import_last_year: None,
             session: crate::users::Session::default(),
+            credit: crate::credit_limit::CreditGate::default(),
         };
         api.reload()?;
         Ok(api)
@@ -244,6 +248,7 @@ impl Api {
             bill_ocr: None,
             import_last_year: None,
             session: crate::users::Session::default(),
+            credit: crate::credit_limit::CreditGate::default(),
         };
         api.reload()?;
         Ok(api)
@@ -373,7 +378,9 @@ impl Api {
             let more = extra(&events);
             events.extend(more);
             self.guard_change(&events, &self.actor)?;
-            let meta = audit_meta(&self.actor, self.clock);
+            let actor = self.actor.clone();
+            let mut meta = audit_meta(&actor, self.clock);
+            meta.reason = self.credit_gate(&events, &actor)?;
             match self.save(&events, &meta) {
                 Ok(receipt) => return Ok(Outcome::Value(Committed::Saved(events, receipt))),
                 // Another writer was first: the command is worked out again, on the newest books.
@@ -686,11 +693,25 @@ impl Api {
         events: &[Event],
         actor: &Actor,
     ) -> Result<Option<CommitReceipt>, ApiError> {
+        self.commit_as_with(events, actor, None)
+    }
+
+    /// [`Api::commit_as`] with `reason` written in the audit record, when there is one.
+    ///
+    /// # Errors
+    /// As [`Api::commit_as`].
+    pub(crate) fn commit_as_with(
+        &mut self,
+        events: &[Event],
+        actor: &Actor,
+        reason: Option<String>,
+    ) -> Result<Option<CommitReceipt>, ApiError> {
         if events.is_empty() {
             return Ok(None);
         }
         self.guard_change(events, actor)?;
-        let meta = audit_meta(actor, self.clock);
+        let mut meta = audit_meta(actor, self.clock);
+        meta.reason = reason;
         self.save_or_read_newest(events, &meta)
     }
 
