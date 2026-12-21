@@ -92,7 +92,7 @@ pub struct Gstr3bPayment {
     /// [`Gstr3bPayment::credit_reverse_charge`].
     pub credit_accepted: Gstr3bTaxAmounts,
     /// Credit of the 2B documents with no IMS action, by head: deemed accepted when 2B is
-    /// generated. Shown apart; not used.
+    /// generated. A supplier's credit note counts against it. Shown apart; not used.
     pub credit_no_action: Gstr3bTaxAmounts,
     /// How many 2B documents have no IMS action.
     pub no_action_documents: usize,
@@ -155,6 +155,25 @@ fn add_heads(a: Gstr3bTaxAmounts, t: TaxAmounts) -> Result<Gstr3bTaxAmounts, Api
         state_ut: sum(a.state_ut, t.sgst)?,
         cess: sum(a.cess, t.cess)?,
     })
+}
+
+/// The credit of a 2B document: a supplier's credit note takes credit away.
+fn signed(kind: InwardDocKind, t: TaxAmounts) -> Result<TaxAmounts, ApiError> {
+    let less = |x: Paise| {
+        Paise::ZERO
+            .checked_sub(x)
+            .map_err(|e| ApiError::from(ledgerly_gst::GstError::from(e)))
+    };
+    match kind {
+        InwardDocKind::Invoice | InwardDocKind::DebitNote => Ok(t),
+        InwardDocKind::CreditNote => Ok(TaxAmounts {
+            taxable: less(t.taxable)?,
+            igst: less(t.igst)?,
+            cgst: less(t.cgst)?,
+            sgst: less(t.sgst)?,
+            cess: less(t.cess)?,
+        }),
+    }
 }
 
 fn add_amounts(a: Gstr3bTaxAmounts, b: Gstr3bTaxAmounts) -> Result<Gstr3bTaxAmounts, ApiError> {
@@ -224,13 +243,20 @@ fn tally_ims(
     let mut accepted = Gstr3bTaxAmounts::default();
     let mut no_action = Gstr3bTaxAmounts::default();
     let mut no_action_documents = 0_usize;
+    // A supplier can give an invoice and a note the same number (each has its own series), so each
+    // document is taken once; found by number alone, the first would be counted for both.
+    let mut taken = std::collections::BTreeSet::new();
     for row in rows {
-        let Some((_, doc)) = docs
-            .iter()
-            .find(|(ctin, d)| same_gstin(ctin, &row.supplier_gstin) && d.number == row.doc_number)
-        else {
+        let found = docs.iter().enumerate().find(|(at, (ctin, d))| {
+            !taken.contains(at)
+                && same_gstin(ctin, &row.supplier_gstin)
+                && d.number == row.doc_number
+                && d.reverse_charge == row.reverse_charge
+        });
+        let Some((at, (_, doc))) = found else {
             continue;
         };
+        taken.insert(at);
         // Reverse-charge records are not part of IMS (GSTN IMS FAQ 8 and 17); their credit is
         // the books' 4(A)(3). An action on one is refused when recorded, but a company file
         // written before that refusal can still hold one, so it is skipped here too.
@@ -266,7 +292,7 @@ fn tally_ims(
                     Outcome::Value(t) => t,
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
                 };
-                no_action = add_heads(no_action, totals)?;
+                no_action = add_heads(no_action, signed(doc.kind, totals)?)?;
                 no_action_documents += 1;
             }
             Some(ImsAction::Reject | ImsAction::Pending) => {}
