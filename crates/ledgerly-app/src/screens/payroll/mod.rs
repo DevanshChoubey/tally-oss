@@ -881,7 +881,7 @@ impl PayrollScreen {
             return;
         };
         let tr = self.tr.clone();
-        self.action.start(worker, move |api| {
+        self.action.start_asking(worker, move |api| {
             fetch::post(api, &selection)
                 .map(|number| tr.tf("payroll.process.posted", &[("number", &number)]))
         });

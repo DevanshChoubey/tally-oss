@@ -5,6 +5,7 @@
 
 mod books;
 mod company;
+mod credit_terms;
 mod currency;
 pub mod delivery_purpose;
 pub mod ecommerce;
@@ -38,6 +39,7 @@ pub use books::{Books, Posting, Scenario, StockMove};
 pub use company::{
     Address, Company, EntityKind, Features, Flag, GstRegistration, NegativeStockPolicy,
 };
+pub use credit_terms::CreditTerms;
 pub use currency::{
     Currency, ForexAmount, ForexTarget, LedgerCurrency, LineForex, RateOfExchange, base_value,
 };

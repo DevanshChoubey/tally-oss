@@ -18,13 +18,13 @@
 
 use std::fmt;
 
-use ledgerly_core::{Date, Period};
+use ledgerly_core::{CancelToken, Date, Period};
 use ledgerly_model::{Books, Nature, ReservedLedger};
 use ledgerly_tally_xml::masters::ImportMasterKind;
 
 use super::{
     CheckError, SectionReport, amount_row, amount_text, compared, dmy, line_status_text, placement,
-    section_status_text,
+    section_differences, section_status_text,
 };
 use crate::file_import::read_masters;
 use crate::reconcile::{LineStatus, compare_rows};
@@ -74,38 +74,53 @@ impl FileCheck {
     pub fn differences(&self) -> usize {
         self.sections()
             .iter()
-            .map(|(_, s)| {
-                s.lines
-                    .iter()
-                    .filter(|l| l.status != LineStatus::Match)
-                    .count()
-                    .saturating_add(usize::from(s.status != super::SectionStatus::Compared))
-            })
+            .map(|(_, s)| section_differences(s))
             .fold(0usize, usize::saturating_add)
     }
 
-    /// `true` when every section was compared and every line matches.
+    /// `true` when every section was compared and every line matches. Ledgers the check leaves
+    /// out ([`FileCheck::not_compared`]) do not count; [`FileCheck::is_complete`] says whether
+    /// there are any.
     pub fn is_green(&self) -> bool {
         self.differences() == 0
+    }
+
+    /// `true` when no ledger of the file was left out. Stock is never compared
+    /// ([`FILE_NOT_COMPARED`]) and does not count.
+    pub fn is_complete(&self) -> bool {
+        self.not_compared.is_empty()
     }
 }
 
 /// Compares `books` as of `as_of` with the masters file `bytes`. See the module documentation.
+/// `cancel` is looked at before the file is read, once it is read, and once the balances are
+/// compared; one of those steps already begun is finished first.
 ///
 /// # Errors
+/// [`CheckError::Cancelled`] once `cancel` is set;
 /// [`CheckError::File`] when the file is not a readable XML document of masters;
 /// [`CheckError::DateRange`] when `as_of` is before the books begin.
 pub fn check_masters_file(
     books: &Books,
     bytes: &[u8],
     as_of: Date,
+    cancel: &CancelToken,
 ) -> Result<FileCheck, CheckError> {
+    let checkpoint = || {
+        if cancel.is_cancelled() {
+            Err(CheckError::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
     let begin = books.company.books_begin;
     let period = Period::new(begin, as_of).map_err(|_| CheckError::DateRange {
         from: begin,
         to: as_of,
     })?;
+    checkpoint()?;
     let contents = read_masters(bytes).map_err(|reason| CheckError::File { reason })?;
+    checkpoint()?;
     let rows: Vec<_> = contents
         .items
         .iter()
@@ -124,7 +139,9 @@ pub fn check_masters_file(
         .iter()
         .map(|w| format!("byte {}: {}", w.offset, w.message))
         .collect();
-    let lines = match compare_rows(books, &rows, period) {
+    let compared_rows = compare_rows(books, &rows, period);
+    checkpoint()?;
+    let lines = match compared_rows {
         Ok(lines) => lines,
         Err(section) => {
             return Ok(FileCheck {
@@ -175,9 +192,17 @@ impl fmt::Display for FileCheck {
         writeln!(
             f,
             "Check against the other program's masters file, closing balances as on {} (the \
-             date given; the file does not state it): {} difference(s)",
+             date given; the file does not state it): {} difference(s){}",
             dmy(self.as_of),
-            self.differences()
+            self.differences(),
+            if self.is_complete() {
+                String::new()
+            } else {
+                format!(
+                    " in what was compared; not complete, {} ledger(s) not compared",
+                    self.not_compared.len()
+                )
+            }
         )?;
         for (name, section) in self.sections() {
             if let Some(text) = section_status_text(&section.status) {

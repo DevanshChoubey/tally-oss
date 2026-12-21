@@ -1345,7 +1345,8 @@ impl SetupScreen {
         });
         ui.add_space(14.0);
         crate::ui::note::note_with_icon(ui, NoteKind::Info, Icon::Info, |ui, ink| {
-            para(ui, &crate::i18n::t("setup.backup.law"), TEXT_META, ink);
+            let law = backup_law_in(self.kind, &crate::i18n::current());
+            para(ui, &law, TEXT_META, ink);
         });
     }
 
@@ -1862,6 +1863,19 @@ pub fn kind_label_in(kind: EntityKind, tr: &Tr) -> String {
         EntityKind::Partnership => "setup.kind.partnership",
         EntityKind::Proprietorship => "setup.kind.proprietorship",
         EntityKind::Other => "setup.kind.other",
+    })
+}
+
+/// The Backup step's note in the words of `tr`: the rule for companies (Companies (Accounts) Rules
+/// 2014, rule 3(5)) and whether it is this business's, by the type chosen on the Company step.
+#[must_use]
+pub fn backup_law_in(kind: Option<EntityKind>, tr: &Tr) -> String {
+    tr.t(match kind {
+        Some(EntityKind::Company) => "setup.backup.law_company",
+        Some(EntityKind::Llp) => "setup.backup.law_llp",
+        Some(EntityKind::Partnership) => "setup.backup.law",
+        Some(EntityKind::Proprietorship) => "setup.backup.law_proprietorship",
+        Some(EntityKind::Other) | None => "setup.backup.law_other",
     })
 }
 

@@ -264,7 +264,7 @@ Mock first, then the app; captured in light, dark and high contrast.
 |---|---|---|
 | Saved debit note on a customer, e-Invoice card with the IRN not recorded | balance-sheet.voucher-debit-irn | covered (round s107; s107_debit_edoc_screen) |
 | The same note after Alt+N: IRN, Ack No. and Ack Date, no e-way bill | balance-sheet.voucher-debit-irn-recorded, hi.balance-sheet.voucher-debit-irn-recorded | covered (round s107; s107_debit_edoc_screen, s107_debit_note_einvoice) |
-| Alt+B on the note: no e-way bill, in words | balance-sheet.voucher-debit-ewb-refused | covered (round s107; s107_debit_note_einvoice) |
+| Alt+B or Alt+W on the note, which its card does not list: no e-way bill, in words | balance-sheet.voucher-debit-ewb-refused | covered (round s107; s107_debit_edoc_screen) |
 | A price rise of goods: the e-invoice exported with quantity 0 and the unit | balance-sheet.voucher-debit-goods | covered (round s107; s107_debit_note_einvoice) |
 | The e-invoice report (subtitle names debit notes) with two pending DBN rows | einvoice.debit-note, hi.einvoice.debit-note | covered (round s107; s107_debit_note_einvoice) |
 

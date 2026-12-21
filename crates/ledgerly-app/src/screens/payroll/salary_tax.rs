@@ -427,7 +427,7 @@ impl SalaryTaxTab {
                     Err(reason) => return Some((not_posted(&reason, tr), true)),
                 };
                 let tr = tr.clone();
-                self.action.start(worker, move |api| {
+                self.action.start_asking(worker, move |api| {
                     post(api, &request)
                         .map(|(number, paid)| {
                             tr.tf(

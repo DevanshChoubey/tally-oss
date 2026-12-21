@@ -12,7 +12,8 @@
 //!
 //! A sale to an unregistered buyer is outside e-invoicing (Notification 13/2020-Central Tax as
 //! amended; [`ledgerly_gst::einvoice_scope`]) and is not listed. Vouchers dated before the
-//! applicable-from date are not listed, and without that date there is no report.
+//! applicable-from date are not listed, and without that date there is no report. From 1 January
+//! 2027 reverse-charge purchases from unregistered suppliers are listed too (`rcm_einvoice`).
 //!
 //! The date is kept as a `SettingChanged` event under `einvoice.applicable_from` (ISO date, empty
 //! for none); the last one is in force.
@@ -72,13 +73,13 @@ impl EInvoiceSection {
 pub struct EInvoiceRow {
     /// The voucher.
     pub voucher: VoucherId,
-    /// Its number.
+    /// Its number (of the recipient's invoice, once one is issued for a reverse-charge purchase).
     pub number: String,
-    /// Its date.
+    /// Its date (likewise).
     pub date: Date,
     /// The party's name.
     pub party: String,
-    /// `INV`, `CRN` or `DBN`.
+    /// `INV`, `CRN` or `DBN`; `INV RCM` for the recipient's invoice of a reverse-charge purchase.
     pub doc_type: &'static str,
     /// The section.
     pub section: EInvoiceSection,
@@ -125,7 +126,9 @@ fn case_of(books: &Books, v: &Voucher) -> EInvoiceCase {
     }
 }
 
-fn doc_type_word(books: &Books, v: &Voucher) -> Option<&'static str> {
+/// The e-invoice document type of `v` (`INV`, `CRN` or `DBN`), or `None` when it is not such a
+/// document.
+pub(crate) fn doc_type_word(books: &Books, v: &Voucher) -> Option<&'static str> {
     match books.masters.voucher_types.get(&v.type_id).map(|t| t.base) {
         Some(BaseVoucherKind::Sales) => Some("INV"),
         Some(BaseVoucherKind::CreditNote) => Some("CRN"),
@@ -201,7 +204,7 @@ impl Api {
     }
 
     /// The e-invoice report of sales invoices, credit notes and customer debit notes dated `from`
-    /// to `to`.
+    /// to `to`, and of the recipient's invoices of reverse-charge purchases (`rcm_einvoice`).
     ///
     /// `Unsupported` when no applicable-from date is set.
     ///
@@ -267,6 +270,7 @@ impl Api {
                 detail,
             });
         }
+        rows.extend(self.rcm_report_rows(books, start, to)?);
         rows.sort_by(|a, b| (a.section, a.date, &a.number).cmp(&(b.section, b.date, &b.number)));
         Ok(Outcome::Value(EInvoiceReport {
             applicable_from,

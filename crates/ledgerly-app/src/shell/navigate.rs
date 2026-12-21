@@ -191,6 +191,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
         ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
         ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
+        ReportKind::Analysis(AnalysisKind::CreditLimits) => plain("parties-over-limit"),
         ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
         ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
             Some(format!("budget-tb:{name}"))
@@ -229,6 +230,7 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "cash-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::CashFlowSummary)),
         "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
+        "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
             receivable: true,
@@ -313,6 +315,10 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         (
             "Bills Payable",
             ReportKind::Outstanding { receivable: false },
+        ),
+        (
+            "Parties Over Credit Limit",
+            ReportKind::Analysis(AnalysisKind::CreditLimits),
         ),
         (
             "Receivables in a Foreign Currency",
@@ -429,6 +435,8 @@ pub const PAYROLL_ATTENDANCE_KEY: &str = "payroll-create-attendance";
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the currencies screen (S26).
 pub const CURRENCIES_KEY: &str = "currencies";
+/// The palette key of the Credit limits screen (round s110), reached from the palette.
+pub const CREDIT_LIMITS_KEY: &str = "credit-limits";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -486,6 +494,8 @@ pub const PRICE_LIST_KEY: &str = "price-list";
 pub const BOM_KEY: &str = "bom";
 /// The palette key of the Budgets screen (round s26), reached from the palette.
 pub const BUDGETS_KEY: &str = "budgets";
+/// The palette key of the statements, reminders and balance confirmations (round s110).
+pub const PARTY_DOCS_KEY: &str = "party-docs";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -531,9 +541,10 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
-        TDS_KEY => Icon::File,
+        TDS_KEY | PARTY_DOCS_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
+        | CREDIT_LIMITS_KEY
         | SECURITY_KEY
         | LAN_KEY
         | PAYROLL_KEY
@@ -583,6 +594,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_ATTENDANCE_KEY, "Create attendance voucher"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
+        screen(CREDIT_LIMITS_KEY, "Credit limits"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -590,6 +602,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PRICE_LIST_KEY, "Price list"),
         screen(BOM_KEY, "Bill of materials"),
         screen(BUDGETS_KEY, "Budgets"),
+        screen(PARTY_DOCS_KEY, "Statements and letters"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -1115,6 +1128,14 @@ fn stock_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     }
 }
 
+/// The Credit limits screen (round s110).
+fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Credit limits")?;
+    Ok(Box::new(
+        crate::screens::credit_limits::CreditLimitsScreen::new(),
+    ))
+}
+
 /// The screen a non-report key names, or `None` when `key` is not one of them.
 pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
     let built: Result<Box<dyn Screen>, NavError> = match key {
@@ -1133,6 +1154,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }),
         SALES_PENDING_KEY | PURCHASE_PENDING_KEY | SALES_ORDERS_KEY | PURCHASE_ORDERS_KEY
         | PRICE_LIST_KEY | BOM_KEY => stock_screen(key, ctx),
+        PARTY_DOCS_KEY => party_docs(ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
         PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
@@ -1150,6 +1172,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
+        CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),
@@ -1196,6 +1219,17 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }
     };
     Some(built)
+}
+
+/// The letters to customers and suppliers for the default period and as on today, none marked.
+fn party_docs(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    let period = default_period(books_of(ctx)?)?;
+    Ok(Box::new(crate::screens::party_docs::PartyDocsScreen::new(
+        ledgerly_api::PartyDocKind::Statement,
+        period,
+        today(),
+        [],
+    )))
 }
 
 /// Backups and updates as `key` opens it: plain, taking a backup (the palette's Back up now) or

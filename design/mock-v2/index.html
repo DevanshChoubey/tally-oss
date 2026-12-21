@@ -566,7 +566,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"balance-sheet.voucher-einvoice-exported","kind":"happy","hash":"screen=balance-sheet&state=voucher-einvoice-exported","title":"Balance sheet, voucher, e-invoice exported","description":"Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."},
  {"id":"balance-sheet.voucher-debit-irn","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-invoice","description":"A saved debit note raised on a customer's invoice has the same e-Invoice card as a credit note: IRN not recorded, Ctrl+E exports its JSON (type DBN, the invoice it raises as the preceding document)."},
  {"id":"balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, IRN recorded","description":"Alt+N read the IRP's response file: the card shows the IRN, Ack No. and Ack Date of the debit note, and the QR code prints with it. No e-way bill is shown as recorded."},
- {"id":"balance-sheet.voucher-debit-ewb-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-way bill refused","description":"Alt+B on a debit note: no goods move with it, so no e-way bill is made, and the note says so."},
+ {"id":"balance-sheet.voucher-debit-ewb-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-way bill refused","description":"Alt+B or Alt+W on a debit note, neither of which its card lists: no goods move with it, so no e-way bill is made or recorded, and the note says so."},
  {"id":"balance-sheet.voucher-debit-goods","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-goods&g=debtors&l=sgt&v=DN/0002","title":"Debit note on a customer, price rise of goods, e-invoice exported","description":"A price rise of goods has no quantity: Ctrl+E wrote its e-invoice JSON with Qty 0 and the unit code, as the schema asks for goods; a note says where. Upload is done by the user on the government portal."},
  {"id":"hi.balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001&lang=hi","title":"Debit note on a customer, IRN recorded, Hindi","description":"The card of the debit note in Hindi."},
  {"id":"einvoice.debit-note","kind":"happy","hash":"screen=einvoice&state=debit-note","title":"e-Invoice report with debit notes","description":"A debit note raised on a customer is a DBN row: DN/0001, a price rise of a service, and DN/0002, a price rise of goods, are both pending."},
@@ -3923,11 +3923,11 @@ function edocForm(st){
   'The portal extends an e-way bill from 8 hours before to 8 hours after its validity ends. Extend it on the portal, then record the new validity here.',btn('Record extension','Ctrl+A',true));
  return '';}
 /* The card's keys, as a ruled table: only the ones that apply to the card's state. */
-function edocKeys(irn,ewb){
+function edocKeys(irn,ewb,debit){
  const k=[];
  if(irn==='none')k.push(['Alt+N','Record the IRP\'s answer from its response file'],['Alt+S','Type in the IRN']);
  if(irn==='active')k.push(['Alt+Q','Cancel the IRN']);
- if(ewb==='none')k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
+ if(ewb==='none'&&!debit)k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
  if(ewb==='active')k.push(['Alt+J','Cancel the e-way bill'],['Alt+V','Extend the e-way bill']);
  return `<table class="t edoc-keys" style="margin-top:8px"><tbody>${k.map(([a,b])=>`<tr><td style="width:1%;white-space:nowrap">${kb(a)}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table>`;}
 /* Round s107: a debit note raised on a customer has the same e-Invoice card as a credit note (document type DBN in the JSON,
@@ -3936,7 +3936,7 @@ function edocKeys(irn,ewb){
    no quantity and no unit (optional for services). DN/0002 raises the price of the brass nozzle set of SI/0412, which is
    goods: Quantity and Unit Quantity Code are mandatory for goods and Qty has a minimum of 0, so the line is written with Qty 0
    and the unit code, UnitPrice 0 and TotAmt 1,000.00 (the schema page, read 2026-12-21). An e-way bill is refused for
-   a debit note: no goods move. */
+   a debit note: no goods move, so the card lists neither Alt+B nor Alt+W and pressing one says why. */
 function debitVoucher(st){
  const goods=st==='voucher-debit-goods', rec=st==='voucher-debit-irn-recorded'||st==='voucher-debit-ewb-refused';
  const v={type:'Debit note',id:goods?'DN/0002':'DN/0001',date:goods?'22-11-2026':'21-11-2026',by:'Ananya K.'};
@@ -3966,7 +3966,7 @@ function edocCard(st,v,debit){
  else{status=badge('IRN not recorded','b-n');
   body=`<p class="t2">${kb('Ctrl+E')} exports the e-invoice JSON for the portal. Nothing is sent from here.</p>`;}
  const form=edocForm(st);
- return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}${form||edocKeys(irn,ewb)}</div>`;}
+ return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}${form||edocKeys(irn,ewb,debit)}</div>`;}
 /* Auto Column (Alt+N) on the balance sheet, round s41. Source (read 2026-12-07): the Balance Sheet page
    (help.tallysolutions.com/balance-sheet-tally/) offers "Alt+N (Auto Column)" for "Monthly, Weekly, Fortnightly, and so
    on" and does not say what a column holds. Ours: each month is the balance sheet at the month's end (closing stock
@@ -4168,7 +4168,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
   if(st==='voucher-debit-irn'&&k==='Alt+N'){go(hashFor('balance-sheet','voucher-debit-irn-recorded',{g:p.g,l:p.l,v:'DN/0001'}));return true}
-  if(st==='voucher-debit-irn-recorded'&&k==='Alt+B'){go(hashFor('balance-sheet','voucher-debit-ewb-refused',{g:p.g,l:p.l,v:'DN/0001'}));return true}
+  if(st==='voucher-debit-irn-recorded'&&(k==='Alt+B'||k==='Alt+W')){go(hashFor('balance-sheet','voucher-debit-ewb-refused',{g:p.g,l:p.l,v:'DN/0001'}));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
   if(st.startsWith('voucher-rcm')){const to=(x)=>go(hashFor('balance-sheet',x,{g:'creditors',l:'vardhaman',v:'PB/0145'}));
    if(st==='voucher-rcm'&&k==='Alt+I'){to('voucher-rcm-issue');return true}

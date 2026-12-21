@@ -63,6 +63,7 @@ fn snapshot_json(seq: EventSeq, s: &MasterSnapshot) -> Result<Value, ReportError
         MasterSnapshot::LedgerCurrency(x) => to_json(seq, x),
         MasterSnapshot::OpeningBills(x) => to_json(seq, x),
         MasterSnapshot::VoucherClasses(x) => to_json(seq, x),
+        MasterSnapshot::CreditTerms(x) => to_json(seq, x),
     }
 }
 

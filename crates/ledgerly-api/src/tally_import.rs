@@ -353,6 +353,9 @@ impl Api {
         out.backup = backup;
         out.pulled_again = pulled_again;
         out.from_file = from_file;
+        // The pull copies the books as they are, so nothing in it is held back; what it leaves
+        // past a party's credit terms is said.
+        out.warnings.extend(self.credit_standing_notes()?);
         Ok(Outcome::Value(out))
     }
 

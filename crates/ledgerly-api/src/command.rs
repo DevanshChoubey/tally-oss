@@ -92,6 +92,9 @@ pub enum Command {
     DeleteCostCentre(CostCentreId),
     /// A currency master, its rates of exchange or the currency a ledger is kept in (round s26).
     Currency(CurrencyCommand),
+    /// Save the credit limits and overdue checks of party ledgers, all or none (round s110). Terms
+    /// with no limit and no check remove what the ledger had.
+    SetCreditTerms(Vec<ledgerly_model::CreditTerms>),
     /// Post a new voucher. The number is allocated by the engine when the type numbers vouchers.
     PostVoucher(Voucher),
     /// Alter a voucher type (name, abbreviation, numbering); a voucher type is never deleted.
@@ -280,6 +283,9 @@ pub(crate) fn run(
         Command::AlterCostCentre(c) => masters_stock::alter_cost_centre(c, books),
         Command::DeleteCostCentre(id) => masters_stock::delete_cost_centre(id, books),
         Command::Currency(c) => run_currency(c, books),
+        Command::SetCreditTerms(terms) => {
+            ledgerly_engine::credit_limit::set_credit_terms(&terms, books)
+        }
         Command::PostVoucher(v) => {
             check_post(&v, books)?;
             post_voucher(voucher_gst::with_gst(v, books)?, books, lock, numbers)
@@ -428,6 +434,9 @@ fn delete_ledger(id: LedgerId, books: &Books) -> Result<Outcome<Vec<Event>>, Eng
         events.push(Event::MasterDeleted(MasterSnapshot::OpeningBills(
             entry.clone(),
         )));
+    }
+    if let (Outcome::Value(events), Some(entry)) = (&mut out, books.masters.credit_terms.get(&id)) {
+        events.push(Event::MasterDeleted(MasterSnapshot::CreditTerms(*entry)));
     }
     Ok(out)
 }
@@ -983,6 +992,7 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             | CurrencyCommand::SetOpeningBills { .. }
             | CurrencyCommand::SetVoucherClasses { .. },
         )
+        | Command::SetCreditTerms(_)
         | Command::AlterVoucherType(_)
         | Command::AlterVoucher(_)
         | Command::CancelVoucher(_)
@@ -1005,7 +1015,8 @@ fn created_id(event: &Event) -> Option<CreatedId> {
         MasterSnapshot::VoucherType(_)
         | MasterSnapshot::LedgerCurrency(_)
         | MasterSnapshot::OpeningBills(_)
-        | MasterSnapshot::VoucherClasses(_) => None,
+        | MasterSnapshot::VoucherClasses(_)
+        | MasterSnapshot::CreditTerms(_) => None,
         MasterSnapshot::Unit(u) => Some(CreatedId::Unit(u.id)),
         MasterSnapshot::StockGroup(g) => Some(CreatedId::StockGroup(g.id)),
         MasterSnapshot::StockItem(i) => Some(CreatedId::StockItem(i.id)),
