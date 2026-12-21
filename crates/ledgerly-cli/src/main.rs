@@ -21,6 +21,7 @@ mod cost_centres;
 mod edoc;
 mod forex;
 mod gstr1_filing;
+mod gst_type;
 mod paid_from;
 mod party_docs;
 mod payroll;
@@ -218,6 +219,12 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: gstr1_filing::FiledCmd,
+    },
+    /// The type of a GST registration, regular or composition, and its changes from a day.
+    GstType {
+        /// What to do.
+        #[command(subcommand)]
+        what: gst_type::GstTypeCmd,
     },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
     /// their challans, outstandings, the quarterly return data and its statement file.
@@ -595,6 +602,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Gstr1Filed { what } => {
             let _span = tracing::info_span!("command", name = "gstr1-filed").entered();
             gstr1_filing::run(what)
+        }
+        Cmd::GstType { what } => {
+            let _span = tracing::info_span!("command", name = "gst-type").entered();
+            gst_type::run(what)
         }
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();

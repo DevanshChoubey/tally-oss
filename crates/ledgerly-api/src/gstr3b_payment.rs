@@ -340,18 +340,18 @@ impl Api {
                 ims_no_action: Outcome::Value(None),
             });
         };
-        let Some(gstin) = crate::nudges::single_regular_gstin(books) else {
+        let Some(period) = month_of(as_of) else {
+            return Ok(HomeGst {
+                cash_payable: Outcome::unsupported("GST cash payable", "the month is not a date"),
+                ims_no_action: Outcome::Value(None),
+            });
+        };
+        let Some(gstin) = crate::nudges::single_regular_gstin(books, period) else {
             return Ok(HomeGst {
                 cash_payable: Outcome::unsupported(
                     "GST cash payable",
                     "the company needs one regular GST registration",
                 ),
-                ims_no_action: Outcome::Value(None),
-            });
-        };
-        let Some(period) = month_of(as_of) else {
-            return Ok(HomeGst {
-                cash_payable: Outcome::unsupported("GST cash payable", "the month is not a date"),
                 ims_no_action: Outcome::Value(None),
             });
         };

@@ -1014,11 +1014,13 @@ pub(crate) fn check_registration(
             "vouchers are not tied to one GSTIN, so the figures of one registration cannot be told apart",
         );
     }
-    if registration.composition {
-        return unsupported(
-            "GSTR-3B working for a composition registration",
-            "composition taxpayers do not file GSTR-3B",
-        );
+    if let Outcome::Unsupported(u) = crate::registration_type::regular_over(
+        registration,
+        period,
+        "GSTR-3B working",
+        "composition taxpayers do not file GSTR-3B",
+    ) {
+        return Ok(Outcome::Unsupported(u));
     }
     if registration.effective_from > period.to() {
         return unsupported(
@@ -1617,6 +1619,9 @@ fn add_credit_note(
     if v.reverse_charge {
         return credit_note_refused(v, "is marked reverse charge, which is not worked out");
     }
+    if let Some(reason) = crate::registration_type::note_across_change(scope.books, v) {
+        return credit_note_refused(v, &format!("is left out: {reason}"));
+    }
     let priced = supported!(price(scope, v)?);
     let scan = supported!(scan_note(scope, v, &priced)?);
     supported!(check_note_time_limit(scope, v)?);
@@ -1679,6 +1684,9 @@ fn add_customer_debit_note(
     }
     if v.reverse_charge {
         return customer_debit_refused(v, "is marked reverse charge, which is not worked out");
+    }
+    if let Some(reason) = crate::registration_type::note_across_change(scope.books, v) {
+        return customer_debit_refused(v, &format!("is left out: {reason}"));
     }
     if v.rare.supply_date.is_some_and(|d| d != v.date) {
         return customer_debit_refused(

@@ -9,15 +9,16 @@
 //!   stated on it;
 //! - the state changes only while no voucher carries GST: it decides between central plus state
 //!   tax and integrated tax, and every return is worked out from it;
-//! - the registration type (regular or composition) changes only while no voucher carries GST:
-//!   every return is worked out from it, for every period;
+//! - the type a registration started as (regular or composition) changes only while no voucher
+//!   carries GST: every return is worked out from it. A change from a later day is recorded by
+//!   [`crate::Api::record_registration_change`], never here;
 //! - a feature in use cannot be switched off, so no screen hides what the books hold.
 //!
 //! Only the administrator alters a company when users are on ("Company Alteration which are
 //! reserved for the Administrator", see [`crate::security`]).
 
 use ledgerly_core::Outcome;
-use ledgerly_model::{Books, Company, Flag, GstRegistration, VoucherStatus};
+use ledgerly_model::{Books, Company, Flag, GstRegistration, GstTypeChange, VoucherStatus};
 use ledgerly_store::Event;
 use ledgerly_store::commit::COMPANY_RECORD_KEY;
 
@@ -45,14 +46,24 @@ impl Api {
         if let Some(reason) = refusal(&books, company) {
             return Ok(Outcome::unsupported("Company details", reason));
         }
+        self.commit_company(&books.company, company)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// Commits the company's record changed from `before` to `after`, as one audited change.
+    pub(crate) fn commit_company(
+        &mut self,
+        before: &Company,
+        after: &Company,
+    ) -> Result<(), ApiError> {
         let event = Event::SettingChanged {
             key: COMPANY_RECORD_KEY.to_owned(),
-            before: record(&books.company)?,
-            after: record(company)?,
+            before: record(before)?,
+            after: record(after)?,
         };
         let actor = self.actor().clone();
         self.commit_as(&[event], &actor)?;
-        Ok(Outcome::Value(()))
+        Ok(())
     }
 }
 
@@ -98,6 +109,17 @@ fn refusal(books: &Books, new: &Company) -> Option<String> {
                 .to_owned(),
         );
     }
+    let changes = |c: &Company| -> Vec<GstTypeChange> {
+        let all = c.registrations.iter().flat_map(|r| &r.type_changes);
+        all.copied().collect()
+    };
+    if changes(new) != changes(old) {
+        return Some(
+            "a change of registration type from a day is recorded or removed on its own, not with \
+             the company's details"
+                .to_owned(),
+        );
+    }
     let composition = |c: &Company| c.registrations.first().map(|r| r.composition);
     if composition(new) != composition(old)
         && composition(new).is_some()
@@ -105,8 +127,8 @@ fn refusal(books: &Books, new: &Company) -> Option<String> {
         && books.vouchers.values().any(|v| v.gst.is_some())
     {
         return Some(
-            "the registration type cannot change once vouchers carry GST: every return is worked \
-             out from it"
+            "the registration type cannot change for all periods once vouchers carry GST: every \
+             return is worked out from it; record a change from a day instead"
                 .to_owned(),
         );
     }

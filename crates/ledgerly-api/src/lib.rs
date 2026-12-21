@@ -75,6 +75,7 @@ mod rcm_journal;
 mod received_in;
 mod recon;
 mod records_about;
+mod registration_change;
 mod report;
 mod return_against;
 mod review;
@@ -255,6 +256,7 @@ pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::compute::NoTaxSupplier;
 pub use ledgerly_gst::rcm::RcmPayable;
+pub use ledgerly_gst::registration_type::type_word as registration_type_word;
 pub use ledgerly_gst::setoff::{
     Rule86bAnswers, Rule86bEarlierMonths, Rule86bException, Rule86bStatus, SetOff,
     rule_86b_clause_f_in_force,
@@ -288,6 +290,7 @@ pub use ledgerly_store::backup::{
 };
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
+pub use registration_change::registration_change_duty;
 
 /// The company record of the plain company file at `path`, read without changing the file (the
 /// company switch names the files of the data folder with it).

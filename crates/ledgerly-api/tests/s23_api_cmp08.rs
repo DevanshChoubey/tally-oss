@@ -94,6 +94,7 @@ fn company(composition: bool) -> Company {
             state: state(),
             effective_from: date!(2026 - 04 - 01),
             composition,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -246,4 +247,96 @@ fn a_regular_registration_has_no_cmp08() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("composition"), "{u:?}"),
         Outcome::Value(w) => panic!("expected unsupported, got {w:?}"),
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Round s110: a change of type from a day
+
+fn refused(o: Outcome<()>) -> String {
+    match o {
+        Outcome::Unsupported(u) => u.reason,
+        Outcome::Value(()) => panic!("expected unsupported"),
+    }
+}
+
+#[test]
+fn a_withdrawal_is_recorded_kept_in_the_file_and_removed() {
+    // provenance: derived — CGST Rule 62(5): CMP-08 for the days before the withdrawal. Only the
+    // sale of 10 August is before it: 0.5% of 1,00,150.00 = 500.75, rounded to 501.00 (s.170).
+    let (dir, mut api) = company_file(true);
+    let on = date!(2026 - 08 - 16);
+    post(&mut api, sale(1, date!(2026 - 08 - 10), 10_015_000));
+    api.set_composition_category(CompositionCategory::Manufacturer)
+        .unwrap();
+    assert_eq!(
+        api.record_registration_change(&gstin(), on, false).unwrap(),
+        Outcome::Value(())
+    );
+    drop(api);
+    let mut api = Api::open(&dir.path().join("company.ledgerly")).unwrap();
+    post(&mut api, sale(2, date!(2026 - 08 - 20), 5_000_000));
+    let Outcome::Value(w) = api.cmp08(&gstin(), QUARTER).unwrap() else {
+        panic!("working unsupported")
+    };
+    assert_eq!(w.covers.to(), date!(2026 - 08 - 15));
+    let Outcome::Value(payable) = &w.tax_payable else {
+        panic!("{:?}", w.tax_payable)
+    };
+    assert_eq!(payable.central, Paise::new(50_100));
+    // The sale of 20 August rests on the change, so it stays.
+    let why = refused(api.remove_registration_change(&gstin(), on).unwrap());
+    assert!(why.contains("2026-08-20"), "{why}");
+}
+
+#[test]
+fn a_change_the_rules_or_the_books_do_not_allow_is_refused() {
+    // provenance: derived — Rules 3(3) and 4(1): composition from the beginning of a financial
+    // year only; Rule 6: regular from any day.
+    let (_dir, mut api) = company_file(false);
+    let g = gstin();
+    let why = refused(
+        api.record_registration_change(&g, date!(2026 - 10 - 01), true)
+            .unwrap(),
+    );
+    assert!(why.contains("1 April"), "{why}");
+    let why = refused(
+        api.record_registration_change(&g, date!(2026 - 10 - 01), false)
+            .unwrap(),
+    );
+    assert!(why.contains("already regular"), "{why}");
+    let why = refused(
+        api.record_registration_change(&g, date!(2026 - 04 - 01), true)
+            .unwrap(),
+    );
+    assert!(why.contains("books begin"), "{why}");
+    let next_year = date!(2027 - 04 - 01);
+    assert_eq!(
+        api.record_registration_change(&g, next_year, true).unwrap(),
+        Outcome::Value(())
+    );
+    // The company's details do not carry a change of type.
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("no books")
+    };
+    let mut company = books.company;
+    company.registrations[0].type_changes.clear();
+    let why = refused(api.alter_company(&company).unwrap());
+    assert!(why.contains("on its own"), "{why}");
+    assert_eq!(
+        api.remove_registration_change(&g, next_year).unwrap(),
+        Outcome::Value(())
+    );
+}
+
+#[test]
+fn a_change_is_refused_while_a_sale_after_it_was_entered_under_the_old_type() {
+    // provenance: derived — the sale was entered with no tax (s.10(4)); after the change it needs
+    // a tax invoice (Rule 6(2)).
+    let (_dir, mut api) = company_file(true);
+    post(&mut api, sale(1, date!(2026 - 08 - 20), 5_000_000));
+    let why = refused(
+        api.record_registration_change(&gstin(), date!(2026 - 08 - 16), false)
+            .unwrap(),
+    );
+    assert!(why.contains("2026-08-20"), "{why}");
 }

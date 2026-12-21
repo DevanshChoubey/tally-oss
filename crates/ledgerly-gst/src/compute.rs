@@ -693,7 +693,7 @@ fn bill_of_supply_scope(
             "the company must have exactly one GST registration in force".to_owned(),
         );
     };
-    if !registration.composition {
+    if !registration.composition_on(tos) {
         return bill_unsupported(
             v,
             "the registration in force is not a composition one".to_owned(),
@@ -864,7 +864,7 @@ fn company_supplier_state(company: &Company, tos: Date) -> Outcome<StateCode> {
             "the company has no GST registration in force on the time of supply",
         );
     };
-    if regs.iter().any(|r| r.composition) {
+    if regs.iter().any(|r| r.composition_on(tos)) {
         return Outcome::unsupported(
             "GST by a composition taxpayer",
             "a composition supplier does not charge tax on its invoices; not computed",
