@@ -21,7 +21,9 @@ use crate::compute::{PayInput, PayLine, days_in_month};
 use crate::error::PayrollError;
 use crate::esi::{EsiInput, EsiPay, esi_shares};
 use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds, tax_year};
-use crate::masters::{CalcPeriod, Calculation, IncomeType, PayHead, PayHeadType, StatutoryType};
+use crate::masters::{
+    CalcPeriod, Calculation, ComputeOn, IncomeType, PayHead, PayHeadType, StatutoryType,
+};
 use crate::pf::{PfInput, pf_shares};
 use crate::projection::project;
 use crate::pt::{PtInput, professional_tax};
@@ -202,8 +204,26 @@ fn pf_amount(
     }))
 }
 
-/// How the employee is paid, from the earnings worked so far.
-fn esi_pay(input: &PayInput<'_>, worked: &BTreeMap<LedgerId, Paise>) -> EsiPay {
+/// How the employee is paid, from the earnings worked so far. `esi` is the ESI pay head, whose
+/// wages a rate a day must be part of to say anything of the daily wage.
+fn esi_pay(esi: &PayHead, input: &PayInput<'_>, worked: &BTreeMap<LedgerId, Paise>) -> EsiPay {
+    let in_wages = |id: LedgerId| match &esi.calculation {
+        Calculation::Statutory { compute } | Calculation::Computed { compute, .. } => match compute
+        {
+            ComputeOn::CurrentEarningsTotal => true,
+            ComputeOn::Formula { add, .. } => add.contains(&id),
+            ComputeOn::PfGross => false,
+        },
+        Calculation::FlatRate
+        | Calculation::UserDefined
+        | Calculation::OnAttendance { .. }
+        | Calculation::OnProduction { .. }
+        | Calculation::IncomeTaxSlab => false,
+    };
+    let mut other = false;
+    // The least rate a day, while every day paid is paid by one that the wages count.
+    let mut a_day: Option<Paise> = None;
+    let mut by_the_day = true;
     for l in &input.details.lines {
         let Some(h) = input
             .heads
@@ -231,11 +251,38 @@ fn esi_pay(input: &PayInput<'_>, worked: &BTreeMap<LedgerId, Paise>) -> EsiPay {
         // A head that is not a fixed monthly rate, or not worked yet, matters unless it paid
         // nothing.
         let paid = worked.get(&l.pay_head);
-        if paid.is_none() || !monthly && paid.is_some_and(|a| !a.is_zero()) {
-            return EsiPay::Other;
+        other |= paid.is_none() || !monthly && paid.is_some_and(|a| !a.is_zero());
+        if paid.is_some_and(|a| a.is_zero()) {
+            continue;
+        }
+        match (&h.calculation, l.rate) {
+            (
+                Calculation::OnAttendance {
+                    period: CalcPeriod::Days,
+                    ..
+                },
+                Some(rate),
+            ) if paid.is_some() && in_wages(l.pay_head) => {
+                a_day = Some(a_day.map_or(rate, |least| least.min(rate)));
+            }
+            (Calculation::Computed { .. }, _) if paid.is_some() => {}
+            (
+                Calculation::OnAttendance { .. }
+                | Calculation::Computed { .. }
+                | Calculation::FlatRate
+                | Calculation::UserDefined
+                | Calculation::OnProduction { .. }
+                | Calculation::Statutory { .. }
+                | Calculation::IncomeTaxSlab,
+                _,
+            ) => by_the_day = false,
         }
     }
-    EsiPay::Monthly
+    match (other, a_day.filter(|_| by_the_day)) {
+        (true, Some(rate)) => EsiPay::Daily(rate),
+        (true, None) => EsiPay::Other,
+        (false, _) => EsiPay::Monthly,
+    }
 }
 
 fn esi_amount(
@@ -253,7 +300,7 @@ fn esi_amount(
         days: days_in_month(input.from),
         disabled: e.esi.disabled,
         registered: !e.esi.esi_number.trim().is_empty(),
-        pay: esi_pay(input, worked),
+        pay: esi_pay(head, input, worked),
         rates_since: e.joined.max(input.details.from),
         covered_earlier: input.statutory.esi_covered_earlier,
     })? {

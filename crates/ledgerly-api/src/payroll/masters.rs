@@ -627,6 +627,11 @@ impl Api {
                 {
                     return refuse(what, "a month has more than zero days");
                 }
+                if let PerDayBasis::UserDefined { days } = per_day
+                    && *days > 31
+                {
+                    return refuse(what, "a month has at most 31 days");
+                }
             }
             Calculation::OnProduction { production } => {
                 if !type_is(*production, &[AttendanceKind::Production]) {
