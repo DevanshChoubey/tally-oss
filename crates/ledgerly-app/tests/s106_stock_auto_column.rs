@@ -221,12 +221,10 @@ fn rs(rupees: i64) -> Paise {
 
 fn row(screen: &ReportViewScreen, label: &str) -> Vec<ViewCell> {
     let shown = screen.shown_report();
-    shown
-        .rows
-        .iter()
-        .find(|r| r.label == label)
-        .map(|r| r.cells.clone())
-        .unwrap_or_else(|| panic!("no row {label:?} in {:?}", shown.rows))
+    shown.rows.iter().find(|r| r.label == label).map_or_else(
+        || panic!("no row {label:?} in {:?}", shown.rows),
+        |r| r.cells.clone(),
+    )
 }
 
 fn dr(rupees: i64) -> ViewCell {

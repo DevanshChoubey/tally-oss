@@ -178,6 +178,13 @@ fn a_purchase_return_is_built_without_the_fact() {
     s.draft_mut().particulars[0].ledger = Some(purchases);
     "Purchases".clone_into(&mut s.draft_mut().particulars[0].ledger_text);
     "1000".clone_into(&mut s.draft_mut().particulars[0].amount_text);
+    let supplier = m
+        .ledgers
+        .values()
+        .find(|l| l.name == "Kaveri Packaging Pvt Ltd")
+        .unwrap()
+        .id;
+    s.draft_mut().party = Some(supplier);
     let fy = FinancialYear::april(2026).unwrap();
     let v = s.draft().build_voucher(m, fy).unwrap();
     assert!(!v.rare.customer_debit_note);
