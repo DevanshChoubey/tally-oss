@@ -303,8 +303,14 @@ fn a_purchase_return_is_unchanged() {
     let _ = post(&mut api, "DN/0001", ret);
     let gstin = gstin_of(COMPANY);
     let oct = ok(api.gstr1(&gstin, october()));
-    assert!(oct.gstr1.cdnr.is_empty());
-    assert!(oct.gstr1.cdnur.is_empty());
+    assert_eq!(
+        oct.gstr1.cdnr,
+        [] as [ledgerly_gst_formats::gstr1::CdnrParty; 0]
+    );
+    assert_eq!(
+        oct.gstr1.cdnur,
+        [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]
+    );
     assert!(
         oct.gstr1
             .doc_issue
@@ -349,7 +355,10 @@ fn a_note_with_no_invoice_is_refused_in_both_returns() {
     let reason = entry.reason.as_deref().unwrap();
     assert!(reason.contains("debit note DN/0001"), "{reason}");
     assert!(reason.contains("names no original invoice"), "{reason}");
-    assert!(nov.gstr1.cdnr.is_empty());
+    assert_eq!(
+        nov.gstr1.cdnr,
+        [] as [ledgerly_gst_formats::gstr1::CdnrParty; 0]
+    );
     match api.gstr3b(&gstin, november()).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("DN/0001"), "{}", u.reason),
         other @ Outcome::Value(_) => panic!("expected a refusal, got {other:?}"),
@@ -440,6 +449,9 @@ fn a_customer_party_alone_does_not_make_a_note_outward() {
     ret.reference = Some("INV/0001".into());
     let _ = ok(api.execute(Command::PostVoucher(ret)));
     let nov = ok(api.gstr1(&gstin_of(COMPANY), november()));
-    assert!(nov.gstr1.cdnr.is_empty());
+    assert_eq!(
+        nov.gstr1.cdnr,
+        [] as [ledgerly_gst_formats::gstr1::CdnrParty; 0]
+    );
     assert_eq!(nov.table13_notes.len(), 1);
 }
