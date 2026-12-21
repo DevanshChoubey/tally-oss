@@ -486,6 +486,34 @@ fn an_encrypted_backup_with_a_wrong_password_or_an_existing_target_writes_nothin
     assert_eq!(std::fs::read(&target).unwrap(), b"someone else's file");
 }
 
+// derived: a company moved away without its `-wal` file leaves changes that belong to it alone. A
+// restore to its old name must neither read them into the restored file nor remove them.
+#[test]
+fn an_encrypted_backup_is_not_restored_beside_another_companys_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = tempfile::tempdir().unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let _key = vault.convert_to_vault(PASSWORD).unwrap();
+    let copy = backup_to(
+        &vault,
+        backups.path(),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("restored.ledgerly");
+    let side = out.path().join("restored.ledgerly-wal");
+    std::fs::write(&side, b"another company's changes").unwrap();
+    match restore_vault_verified(&copy, &target, VaultSecret::Password(PASSWORD)) {
+        Err(StoreError::Io { source, .. }) => {
+            assert_eq!(source.kind(), std::io::ErrorKind::AlreadyExists);
+        }
+        other => panic!("{:?}", other.map(|(_, r)| r)),
+    }
+    assert!(!target.exists());
+    assert_eq!(std::fs::read(&side).unwrap(), b"another company's changes");
+}
+
 #[test]
 fn a_plain_backup_is_not_restored_as_an_encrypted_one() {
     let dir = tempfile::tempdir().unwrap();

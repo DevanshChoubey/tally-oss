@@ -514,6 +514,8 @@ pub const AI_SETTINGS_KEY: &str = "ai-settings";
 pub const COMPANY_KEY: &str = "company";
 /// The palette key of the Invoice printing screen (round s110).
 pub const INVOICE_PRINTING_KEY: &str = "invoice-printing";
+/// The palette key of the GSTINs of the company (round s110).
+pub const GSTINS_KEY: &str = "gst-registrations";
 /// Sharing the open company with other computers (round s30).
 pub const LAN_KEY: &str = "several-computers";
 /// Opening a company another computer shares.
@@ -594,7 +596,7 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
-        TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY => Icon::File,
+        TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY | GSTINS_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
         | CREDIT_LIMITS_KEY
@@ -667,6 +669,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(BANK_RECON_KEY, "Bank reconciliation"),
         screen(SECURITY_KEY, "Users and security"),
         screen(INVOICE_PRINTING_KEY, "Invoice printing"),
+        screen(GSTINS_KEY, "GSTINs of the company"),
         screen(LAN_KEY, "Several computers"),
         screen(JOIN_KEY, "Open a shared company"),
         screen(EXPORT_XML_KEY, "Export to XML"),
@@ -989,9 +992,10 @@ pub fn gst_quarter(date: Date) -> Option<Period> {
 /// period of [`gst_return_period`] (monthly), opening on the GSTR-1 tab as the mock does.
 ///
 /// # Errors
-/// [`NavError::Unsupported`] when the company has no GST registration, or more than one (the
-/// screen cannot choose between them yet); [`NavError::Period`] for an invalid financial year.
+/// [`NavError::Unsupported`] when the company has no GST registration, or several with a
+/// composition one among them; [`NavError::Period`] for an invalid financial year.
 pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
+    let period = gst_return_period(books, today())?;
     let (gstin, state) = match books.company.registrations.as_slice() {
         [only] => (only.gstin.clone(), only.state),
         [] => {
@@ -1000,24 +1004,36 @@ pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
                 reason: "the company has no GST registration".to_owned(),
             });
         }
-        many => {
-            return Err(NavError::Unsupported {
-                what: "GST returns".to_owned(),
-                reason: format!(
-                    "the company has {} GST registrations and the screen cannot choose one yet",
-                    many.len()
-                ),
-            });
-        }
+        // Each registration has its own returns (round s110): the first is shown, and the screen
+        // lists the rest. A composition one files CMP-08, which is not chosen here.
+        many => match many.first() {
+            Some(first)
+                if !many
+                    .iter()
+                    .any(|r| r.type_over(period) == ledgerly_model::TypeOver::Composition) =>
+            {
+                (first.gstin.clone(), first.state)
+            }
+            Some(_) | None => {
+                return Err(NavError::Unsupported {
+                    what: "GST returns".to_owned(),
+                    reason: format!(
+                        "the company has {} GST registrations, one of them composition, and the \
+                         screen cannot choose between the two kinds of return yet",
+                        many.len()
+                    ),
+                });
+            }
+        },
     };
-    let period = gst_return_period(books, today())?;
     let year = FinancialYear {
         start: books.company.fy_start,
     }
     .period()?;
     let mut screen = GstScreen::new(return_label(period), Some(gstin.clone()))
         .with_state(state)
-        .with_year(year);
+        .with_year(year)
+        .with_registrations(&books.company);
     if let Some((_, due)) = ledgerly_api::gstr1_next_due(today()).filter(|(p, _)| *p == period) {
         screen = screen.with_due(due);
     }
@@ -1240,6 +1256,14 @@ fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The GSTINs of the open company.
+fn gstins(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "GSTINs of the company")?;
+    Ok(Box::new(
+        crate::screens::setup::registrations::GstRegistrationsScreen::default(),
+    ))
+}
+
 /// The payroll screens the palette opens: the workings, or a payroll master being created.
 fn payroll_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     match key {
@@ -1328,6 +1352,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
                 as Box<dyn Screen>
         }),
         INVOICE_PRINTING_KEY => invoice_printing(ctx),
+        GSTINS_KEY => gstins(ctx),
         LAN_KEY => company_open(ctx, "Several computers")
             .map(|()| Box::new(crate::screens::lan::LanScreen::default()) as Box<dyn Screen>),
         JOIN_KEY => Ok(Box::new(crate::screens::lan::JoinScreen::default())),
@@ -1597,7 +1622,8 @@ pub fn type_screen(
     let note = |kind: NoteKind| -> Result<Box<dyn Screen>, NavError> {
         Ok(Box::new(
             StockNoteScreen::for_type(kind, vt.id, vt.name.clone(), fy, today)
-                .numbered(vt.numbering.method),
+                .numbered(vt.numbering.method)
+                .for_company(&books.company),
         ))
     };
     match vt.base {

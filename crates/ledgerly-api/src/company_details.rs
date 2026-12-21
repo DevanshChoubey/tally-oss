@@ -12,12 +12,14 @@
 //! - the type a registration started as (regular or composition) changes only while no voucher
 //!   carries GST: every return is worked out from it. A change from a later day is recorded by
 //!   [`crate::Api::record_registration_change`], never here;
+//! - a GSTIN that a voucher records stays (round s110);
 //! - a feature in use cannot be switched off, so no screen hides what the books hold.
 //!
 //! Only the administrator alters a company when users are on ("Company Alteration which are
 //! reserved for the Administrator", see [`crate::security`]).
 
-use ledgerly_core::Outcome;
+use ledgerly_core::{Gstin, Outcome};
+use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{Books, Company, Flag, GstRegistration, GstTypeChange, VoucherStatus};
 use ledgerly_store::Event;
 use ledgerly_store::commit::COMPANY_RECORD_KEY;
@@ -132,7 +134,9 @@ fn refusal(books: &Books, new: &Company) -> Option<String> {
                 .to_owned(),
         );
     }
-    registration_refusal(new).or_else(|| feature_refusal(books, new))
+    registration_refusal(new)
+        .or_else(|| held_registration_refusal(books, new))
+        .or_else(|| feature_refusal(books, new))
 }
 
 /// Whether nothing is stated on the day the books begin, or after it.
@@ -162,6 +166,50 @@ fn registration_refusal(new: &Company) -> Option<String> {
         )),
         Some(_) | None => None,
     }
+}
+
+/// The registrations of a company with several GSTINs (round s110): each GSTIN once; one that a
+/// voucher records stays; and the State and type of one kept after the first do not change once
+/// vouchers carry GST (the first is checked with the company's own State and type).
+fn held_registration_refusal(books: &Books, new: &Company) -> Option<String> {
+    for (i, r) in new.registrations.iter().enumerate() {
+        if new
+            .registrations
+            .iter()
+            .skip(i.saturating_add(1))
+            .any(|s| s.gstin == r.gstin)
+        {
+            return Some(format!("the GSTIN {} is entered twice", r.gstin));
+        }
+    }
+    let held = |gstin: &Gstin| new.registrations.iter().find(|r| r.gstin == *gstin);
+    for v in books.vouchers.values() {
+        if let Some(gstin) = &v.rare.gst_registration
+            && held(gstin).is_none()
+        {
+            return Some(format!(
+                "the GSTIN {gstin} cannot be changed or removed: {} records it",
+                voucher_name(v)
+            ));
+        }
+    }
+    let taxed = || books.vouchers.values().any(|v| v.gst.is_some());
+    books
+        .company
+        .registrations
+        .iter()
+        .skip(1)
+        .filter_map(|old| held(&old.gstin).map(|now| (old, now)))
+        .find(|(old, now)| {
+            old.type_changes != now.type_changes || (old.composition != now.composition && taxed())
+        })
+        .map(|(old, _)| {
+            format!(
+                "the registration type of {} cannot change for all periods once vouchers carry \
+                 GST: every return is worked out from it; record a change from a day instead",
+                old.gstin
+            )
+        })
 }
 
 /// Why the features of `new` cannot be, or `None`.

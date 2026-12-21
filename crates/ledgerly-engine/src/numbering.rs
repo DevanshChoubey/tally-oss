@@ -10,7 +10,8 @@
 //! is on) + `suffix`. The counter is the type's Starting Number for the first voucher of a
 //! numbering period, then one more than the highest counter already used by any voucher (cancelled ones included,
 //! because a cancelled voucher keeps its number) of the same voucher type, series and numbering
-//! period (spec section 5, invariant 7). A voucher number that does not fit the type's current
+//! period (spec section 5, invariant 7), and, for the documents a registered person issues, of the
+//! same GST registration of the company (round s110, [`Scope`]). A voucher number that does not fit the type's current
 //! `prefix`/`suffix` format (typed by hand, or from before the format changed) is not counted,
 //! and the allocator never returns a number already present in the same scope: such a number
 //! would carry a counter above the highest one counted, which cannot be.
@@ -20,9 +21,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, FinancialYear, Month, VoucherId, VoucherTypeId};
+use ledgerly_core::{Date, FinancialYear, Gstin, Month, VoucherId, VoucherTypeId};
 use ledgerly_model::{
     BaseVoucherKind, Books, NumberingMethod, Renumbering, RestartPeriod, Voucher, VoucherType,
+    numbered_per_registration,
 };
 
 use crate::EngineError;
@@ -121,18 +123,70 @@ fn check_gst_number(number: &str) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// Whether `v` is in the (type, series, period) scope being allocated.
-fn in_scope(
-    v: &Voucher,
-    vt: &VoucherType,
-    series: Option<&str>,
-    key: PeriodKey,
-    books: &Books,
-) -> Result<bool, EngineError> {
-    if v.type_id != vt.id || v.rare.series.as_deref() != series {
-        return Ok(false);
+/// The registration whose number sequence `v`, of type `vt`, is in: the one it records, for a
+/// document numbered for each registration; `None` when it records none, and for every other type.
+///
+/// CGST Rules, Rule 46(b): the serial number is "unique for a financial year"
+/// (<https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf>), and each
+/// registration of one person is a distinct person (CGST Act s.25(4),
+/// <https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf>), both read 2026-12-21. So two
+/// registrations of the company may each have an invoice 1.
+pub(crate) fn sequence_of<'a>(v: &'a Voucher, vt: &VoucherType) -> Option<&'a Gstin> {
+    if numbered_per_registration(vt.base) {
+        v.rare.gst_registration.as_ref()
+    } else {
+        None
     }
-    Ok(period_key(vt.numbering.restart, v.date, books)? == key)
+}
+
+/// The (type, series, registration, period) scope a number is allocated in.
+#[derive(Clone, Copy)]
+struct Scope<'a> {
+    vt: &'a VoucherType,
+    series: Option<&'a str>,
+    /// The registration the number is for; `None` when it is not said, or not asked of the type.
+    registration: Option<&'a Gstin>,
+    key: PeriodKey,
+}
+
+/// How a voucher stands to a [`Scope`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// In it.
+    Inside,
+    /// Not in it.
+    Outside,
+    /// The type, series and period are its own, but the voucher or the scope does not say which
+    /// registration it is for, so its number must be taken as used.
+    Unsaid,
+}
+
+impl Scope<'_> {
+    fn standing(&self, v: &Voucher, books: &Books) -> Result<Standing, EngineError> {
+        if v.type_id != self.vt.id || v.rare.series.as_deref() != self.series {
+            return Ok(Standing::Outside);
+        }
+        let standing = match (self.registration, sequence_of(v, self.vt)) {
+            (Some(a), Some(b)) if a != b => return Ok(Standing::Outside),
+            (Some(_), Some(_)) | (None, None) => Standing::Inside,
+            (Some(_), None) | (None, Some(_)) => Standing::Unsaid,
+        };
+        if period_key(self.vt.numbering.restart, v.date, books)? == self.key {
+            Ok(standing)
+        } else {
+            Ok(Standing::Outside)
+        }
+    }
+}
+
+/// Why the numbers of a sequence cannot be moved: `v` is in the same type, series and period, but
+/// one of the two vouchers does not record the company's GSTIN it belongs to.
+fn unsaid_reason(v: &Voucher) -> String {
+    format!(
+        "not every voucher of the sequence records which of the company's GSTINs it belongs to \
+         (see voucher '{}'); record it on each of them first",
+        v.number.as_deref().unwrap_or_default()
+    )
 }
 
 /// Allocates the next number for a voucher of type `vt` dated `date`.
@@ -152,7 +206,7 @@ pub fn next_number(
     date: Date,
     books: &Books,
 ) -> Result<String, EngineError> {
-    next_number_with(vt, series, date, books, None)
+    next_number_with(vt, series, None, date, books, None)
 }
 
 /// [`next_number`], with the highest counter in use read from `numbers` when it can tell: the
@@ -167,7 +221,25 @@ pub fn next_number_indexed(
     books: &Books,
     numbers: &NumberIndex,
 ) -> Result<String, EngineError> {
-    next_number_with(vt, series, date, books, Some(numbers))
+    next_number_with(vt, series, None, date, books, Some(numbers))
+}
+
+/// [`next_number_indexed`] for a document of one registration of the company (round s110): one
+/// more than the highest counter used by the vouchers of that registration and by those that
+/// record none. `registration` is `None` when it is not said (every voucher of the scope is then
+/// counted), and is not looked at for a type that is not numbered for each registration.
+///
+/// # Errors
+/// As [`next_number`].
+pub fn next_number_of(
+    vt: &VoucherType,
+    series: Option<&str>,
+    registration: Option<&Gstin>,
+    date: Date,
+    books: &Books,
+    numbers: Option<&NumberIndex>,
+) -> Result<String, EngineError> {
+    next_number_with(vt, series, registration, date, books, numbers)
 }
 
 /// `counter` as automatic numbering writes it: prefix, the counter zero-padded to `width` digits
@@ -230,10 +302,19 @@ pub(crate) fn renumbered_on_delete(
              sequence is not known; set the type to Retain Original Voucher No. to delete it"
         )));
     }
-    let key = period_key(cfg.restart, deleted.date, books)?;
+    let scope = Scope {
+        vt,
+        series: deleted.rare.series.as_deref(),
+        registration: sequence_of(deleted, vt),
+        key: period_key(cfg.restart, deleted.date, books)?,
+    };
     let mut moved = Vec::new();
     for v in books.vouchers.values() {
-        if v.id == deleted.id || !in_scope(v, vt, deleted.rare.series.as_deref(), key, books)? {
+        if v.id == deleted.id {
+            continue;
+        }
+        let standing = scope.standing(v, books)?;
+        if standing == Standing::Outside {
             continue;
         }
         let Some(have) = v.number.as_deref() else {
@@ -244,6 +325,9 @@ pub(crate) fn renumbered_on_delete(
         };
         if counter <= gone {
             continue;
+        }
+        if standing == Standing::Unsaid {
+            return Ok(Err(unsaid_reason(v)));
         }
         if written(counter) != have {
             return Ok(Err(format!(
@@ -301,7 +385,8 @@ pub(crate) fn plan_insertion(
         (vt.renumber, cfg.method),
         (Renumbering::Renumber, NumberingMethod::Automatic)
     ) {
-        let number = next_number_with(vt, at.rare.series.as_deref(), at.date, books, numbers)?;
+        let series = at.rare.series.as_deref();
+        let number = next_number_with(vt, series, sequence_of(at, vt), at.date, books, numbers)?;
         return Ok(Ok(InsertPlan {
             number,
             moved: Vec::new(),
@@ -322,10 +407,16 @@ pub(crate) fn plan_insertion(
              sequence is not known; set the type to Retain Original Voucher No. to insert here"
         )));
     };
-    let key = period_key(cfg.restart, at.date, books)?;
+    let scope = Scope {
+        vt,
+        series: at.rare.series.as_deref(),
+        registration: sequence_of(at, vt),
+        key: period_key(cfg.restart, at.date, books)?,
+    };
     let mut moved = Vec::new();
     for v in books.vouchers.values() {
-        if !in_scope(v, vt, at.rare.series.as_deref(), key, books)? {
+        let standing = scope.standing(v, books)?;
+        if standing == Standing::Outside {
             continue;
         }
         let Some(have) = v.number.as_deref() else {
@@ -336,6 +427,9 @@ pub(crate) fn plan_insertion(
         };
         if counter < stand {
             continue;
+        }
+        if standing == Standing::Unsaid {
+            return Ok(Err(unsaid_reason(v)));
         }
         if written(counter) != have {
             return Ok(Err(format!(
@@ -378,10 +472,15 @@ pub(crate) fn first_after(
     books: &Books,
 ) -> Result<Option<VoucherId>, EngineError> {
     let cfg = &vt.numbering;
-    let key = period_key(cfg.restart, v.date, books)?;
+    let scope = Scope {
+        vt,
+        series: v.rare.series.as_deref(),
+        registration: sequence_of(v, vt),
+        key: period_key(cfg.restart, v.date, books)?,
+    };
     let mut best: Option<(u64, VoucherId)> = None;
     for other in books.vouchers.values() {
-        if other.date <= v.date || !in_scope(other, vt, v.rare.series.as_deref(), key, books)? {
+        if other.date <= v.date || scope.standing(other, books)? != Standing::Inside {
             continue;
         }
         let Some(counter) = other
@@ -424,9 +523,14 @@ pub(crate) fn numbered_out_of_order<'a>(
     else {
         return Ok(None);
     };
-    let key = period_key(cfg.restart, at.date, books)?;
+    let scope = Scope {
+        vt,
+        series: at.rare.series.as_deref(),
+        registration: sequence_of(at, vt),
+        key: period_key(cfg.restart, at.date, books)?,
+    };
     for other in books.vouchers.values() {
-        if other.date > upto || !in_scope(other, vt, at.rare.series.as_deref(), key, books)? {
+        if other.date > upto || scope.standing(other, books)? != Standing::Inside {
             continue;
         }
         let counter = other
@@ -445,6 +549,7 @@ pub(crate) fn numbered_out_of_order<'a>(
 pub(crate) fn next_number_with(
     vt: &VoucherType,
     series: Option<&str>,
+    registration: Option<&Gstin>,
     date: Date,
     books: &Books,
     numbers: Option<&NumberIndex>,
@@ -483,10 +588,15 @@ pub(crate) fn next_number_with(
         Some(_) | None => {}
     }
 
-    let key = period_key(cfg.restart, date, books)?;
-    let highest = match numbers.and_then(|n| n.highest(vt, series, key, books)) {
+    let scope = Scope {
+        vt,
+        series,
+        registration: registration.filter(|_| numbered_per_registration(vt.base)),
+        key: period_key(cfg.restart, date, books)?,
+    };
+    let highest = match numbers.and_then(|n| n.highest(&scope, books)) {
         Some(highest) => highest,
-        None => highest_by_scan(vt, series, key, books)?,
+        None => highest_by_scan(&scope, books)?,
     };
     // The period's first number is the Starting Number (round s37).
     let counter = highest
@@ -508,17 +618,13 @@ pub(crate) fn next_number_with(
     Ok(number)
 }
 
-/// The highest counter in use in the scope, over every voucher of the books.
-fn highest_by_scan(
-    vt: &VoucherType,
-    series: Option<&str>,
-    key: PeriodKey,
-    books: &Books,
-) -> Result<u64, EngineError> {
-    let cfg = &vt.numbering;
+/// The highest counter in use in the scope, over every voucher of the books. A voucher that does
+/// not say its registration counts in every one, and all of them count when the scope does not say.
+fn highest_by_scan(scope: &Scope<'_>, books: &Books) -> Result<u64, EngineError> {
+    let cfg = &scope.vt.numbering;
     let mut highest: u64 = 0;
     for v in books.vouchers.values() {
-        if !in_scope(v, vt, series, key, books)? {
+        if scope.standing(v, books)? == Standing::Outside {
             continue;
         }
         let counter = match &v.number {
@@ -556,7 +662,7 @@ pub struct NumberIndex {
     formats: BTreeMap<VoucherTypeId, (Format, u64)>,
     /// Types whose vouchers could not all be read the same way: the books are read for them.
     unread: BTreeSet<VoucherTypeId>,
-    /// How many vouchers use each counter, per type, series and period.
+    /// How many vouchers use each counter, per type, series, period and registration.
     counters: BTreeMap<ScopeKey, BTreeMap<u64, u32>>,
     /// How many numbers of each scope have a counter too long to read.
     too_long: BTreeMap<ScopeKey, u32>,
@@ -652,21 +758,30 @@ impl Format {
     }
 }
 
-/// A type, series and numbering period.
+/// A type, series, numbering period and registration. The registration comes last, so the
+/// registrations of one type, series and period stand together, the vouchers that record none
+/// first.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct ScopeKey {
     type_id: VoucherTypeId,
     series: Option<String>,
     period: (i32, u8),
+    registration: Option<Gstin>,
 }
 
 impl ScopeKey {
-    fn new(type_id: VoucherTypeId, series: Option<&str>, key: PeriodKey) -> Self {
+    fn new(scope: &Scope<'_>) -> Self {
         ScopeKey {
-            type_id,
-            series: series.map(str::to_owned),
-            period: period_of(key),
+            type_id: scope.vt.id,
+            series: scope.series.map(str::to_owned),
+            period: period_of(scope.key),
+            registration: scope.registration.cloned(),
         }
+    }
+
+    /// Whether `other` is of the same type, series and period.
+    fn beside(&self, other: &ScopeKey) -> bool {
+        self.type_id == other.type_id && self.series == other.series && self.period == other.period
     }
 }
 
@@ -679,8 +794,8 @@ fn period_of(key: PeriodKey) -> (i32, u8) {
     }
 }
 
-/// A numbering scope: a voucher type, series and period.
-type ScopeId<'a> = (VoucherTypeId, Option<&'a str>, (i32, u8));
+/// A numbering scope: a voucher type, series, period and registration.
+type ScopeId<'a> = (VoucherTypeId, Option<&'a str>, (i32, u8), Option<&'a Gstin>);
 
 /// What one thread read of one scope: how many counters were too long to read, and the others,
 /// sorted. Only the counters are kept per voucher, eight bytes each, so the threads' reads take a
@@ -753,7 +868,12 @@ fn read_numbers<'a>(
         };
         let scope = read
             .scopes
-            .entry((v.type_id, v.rare.series.as_deref(), period_of(key)))
+            .entry((
+                v.type_id,
+                v.rare.series.as_deref(),
+                period_of(key),
+                sequence_of(v, vt),
+            ))
             .or_default();
         match counter {
             Some(c) => scope.counters.push(c),
@@ -905,11 +1025,12 @@ impl NumberIndex {
 
     /// Keeps what [`NumberIndex::build`] counted for one scope.
     fn add_scope(&mut self, done: ScopeCount<'_>) {
-        let (type_id, series, period) = done.key;
+        let (type_id, series, period, registration) = done.key;
         let scope = ScopeKey {
             type_id,
             series: series.map(str::to_owned),
             period,
+            registration: registration.cloned(),
         };
         if done.too_long > 0 {
             self.too_long.insert(scope.clone(), done.too_long);
@@ -976,7 +1097,12 @@ impl NumberIndex {
             self.unread.insert(v.type_id);
             return;
         };
-        let scope = ScopeKey::new(v.type_id, v.rare.series.as_deref(), key);
+        let scope = ScopeKey::new(&Scope {
+            vt,
+            series: v.rare.series.as_deref(),
+            registration: sequence_of(v, vt),
+            key,
+        });
         match counter_of(number, &format.prefix, &format.suffix) {
             Ok(None) => {}
             Ok(Some(counter)) => {
@@ -1013,13 +1139,8 @@ impl NumberIndex {
     }
 
     /// The highest counter in use in the scope, when the index can tell it exactly.
-    fn highest(
-        &self,
-        vt: &VoucherType,
-        series: Option<&str>,
-        key: PeriodKey,
-        books: &Books,
-    ) -> Option<u64> {
+    fn highest(&self, scope: &Scope<'_>, books: &Books) -> Option<u64> {
+        let vt = scope.vt;
         if self.fy_start != Some(books.company.fy_start) || self.unread.contains(&vt.id) {
             return None;
         }
@@ -1030,14 +1151,33 @@ impl NumberIndex {
         {
             return None;
         }
-        let scope = ScopeKey::new(vt.id, series, key);
-        if self.too_long.contains_key(&scope) {
+        let own = ScopeKey::new(scope);
+        let unsaid = ScopeKey {
+            registration: None,
+            ..own.clone()
+        };
+        // The vouchers that record no registration count in every one; all count when the scope
+        // does not say which it is for.
+        let counted = |key: &ScopeKey| {
+            own.registration.is_none()
+                || key.registration.is_none()
+                || key.registration == own.registration
+        };
+        if self
+            .too_long
+            .range(&unsaid..)
+            .take_while(|(key, _)| own.beside(key))
+            .any(|(key, _)| counted(key))
+        {
             return None;
         }
         Some(
             self.counters
-                .get(&scope)
-                .and_then(|counts| counts.keys().next_back().copied())
+                .range(&unsaid..)
+                .take_while(|(key, _)| own.beside(key))
+                .filter(|(key, _)| counted(key))
+                .filter_map(|(_, counts)| counts.keys().next_back().copied())
+                .max()
                 .unwrap_or(0),
         )
     }

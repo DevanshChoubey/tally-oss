@@ -118,7 +118,7 @@ use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::file_import::{look_alike_note, no_bank_details_note};
 use serde::{Deserialize, Serialize};
 
-use crate::import_watch::stopped;
+use crate::import_watch::{refuses_one, stopped};
 use crate::repeats::{Repeats, repeat_reason};
 use crate::security::{Action, Facility};
 use crate::{Api, ApiError, Command};
@@ -2274,7 +2274,11 @@ impl Api {
         result
     }
 
-    fn run_plan(&mut self, plan: SheetPlan) -> Result<Outcome<SheetImportSummary>, ApiError> {
+    /// Runs `plan` as the actor in force, one object at a time.
+    pub(crate) fn run_plan(
+        &mut self,
+        plan: SheetPlan,
+    ) -> Result<Outcome<SheetImportSummary>, ApiError> {
         let mut summary = SheetImportSummary {
             created: 0,
             exceptions: plan.exceptions,
@@ -2383,18 +2387,18 @@ impl Api {
                 row: at,
                 reason: format!("{}: {}", u.what, u.reason),
             }),
-            Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+            // A level may refuse one voucher type or a back-dated entry: that row is listed and
+            // the others go in.
+            Err(ApiError::AccessDenied(reason)) => {
+                summary.exceptions.push(SheetException { row: at, reason });
+            }
+            Err(e) if refuses_one(&e) => {
                 // The stock was gone through first; what it noted is of a voucher not taken.
                 drop(self.take_stock_notes());
                 summary.exceptions.push(SheetException {
                     row: at,
                     reason: e.to_string(),
                 });
-            }
-            // A level may refuse one voucher type or a back-dated entry: that row is listed and
-            // the others go in.
-            Err(ApiError::AccessDenied(reason)) => {
-                summary.exceptions.push(SheetException { row: at, reason });
             }
             Err(e) => return Err(e),
         }

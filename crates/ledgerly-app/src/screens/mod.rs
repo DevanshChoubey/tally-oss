@@ -26,6 +26,7 @@ pub mod gate;
 pub mod godown_spread;
 pub mod group_company;
 pub mod gst;
+pub mod gstin_choice;
 pub mod home;
 pub mod import;
 pub mod item_invoice;

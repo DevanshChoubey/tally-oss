@@ -40,7 +40,7 @@ mod data {
     use ledgerly_model::{
         Address, BaseVoucherKind, Books, ForexTarget, GstLine, GstRegistration, InventoryLine,
         Ledger, PartyDetails, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
-        VoucherStatus,
+        VoucherStatus, registrations_for,
     };
 
     use crate::template::{ItemColumn, PrintError, Slot, TaxColumn};
@@ -587,12 +587,10 @@ mod data {
         /// The company's registration in force on the voucher date. A composition registration
         /// issues a bill of supply, which this renderer does not print.
         fn registration(&self) -> Result<&'a GstRegistration, PrintError> {
-            let mut in_force = self
-                .books
-                .company
-                .registrations
-                .iter()
-                .filter(|r| r.effective_from <= self.v.date);
+            // The voucher's own registration (round s110).
+            let own = registrations_for(&self.books.company, self.v)
+                .map_err(|e| unsupported(format!("{}: {e}", self.label())))?;
+            let mut in_force = own.iter().filter(|r| r.effective_from <= self.v.date);
             let first = in_force.next().ok_or_else(|| {
                 missing(format!(
                     "{}: the company has no GST registration in force on {}",
@@ -600,10 +598,14 @@ mod data {
                     date_text(self.v.date)
                 ))
             })?;
-            if in_force.next().is_some() {
+            // Rule 46(a) asks for the supplier's address; the company keeps one, of its first
+            // GSTIN.
+            if self.books.company.registrations.first() != Some(first) {
                 return Err(unsupported(format!(
-                    "{}: the company has several GSTINs and the voucher does not say which issues it",
-                    self.label()
+                    "{}: the company's address on record is of its first GSTIN; the address of {} \
+                     is not kept, and the invoice must show it",
+                    self.label(),
+                    first.gstin
                 )));
             }
             if first.composition_on(self.v.date) {

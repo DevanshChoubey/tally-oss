@@ -523,7 +523,13 @@ impl<'a> RestsOn<'a> {
             return Some(BooksChange::ThisVoucher);
         }
         let shares = |v: &Voucher| !self.ledgers.is_disjoint(&ledgers_of(v));
-        let has_gst = |v: &Voucher| v.gst.is_some() || v.reverse_charge || carries(v, "gst.");
+        // The GSTIN a voucher records decides whose return it is in (round s110).
+        let has_gst = |v: &Voucher| {
+            v.gst.is_some()
+                || v.reverse_charge
+                || v.rare.gst_registration.is_some()
+                || carries(v, "gst.")
+        };
         let summed_from = |v: &Voucher| {
             (self.summed && shares(v))
                 || (carries(self.voucher, "gst.") && has_gst(v))

@@ -56,7 +56,7 @@ use ledgerly_gst::posted_tax::charged_breakup;
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
     BaseVoucherKind, Books, LedgerLine, TaxLedgerKind, Voucher, VoucherError, VoucherMode,
-    VoucherStatus, VoucherType,
+    VoucherStatus, VoucherType, registrations_for,
 };
 
 use crate::proposal::{Transcribed, VoucherDraft};
@@ -570,12 +570,9 @@ fn check_supplier_state(v: &Voucher, kind: BaseVoucherKind, books: &Books) -> St
             ));
         }
     };
-    if books
-        .company
-        .registrations
-        .iter()
-        .all(|r| r.state == party_state)
-    {
+    let own = registrations_for(&books.company, v)
+        .map_err(|e| Halt::unsupported("GST of a company with several GSTINs", e.to_string()))?;
+    if own.iter().all(|r| r.state == party_state) {
         return Ok(());
     }
     Err(Halt::unsupported(

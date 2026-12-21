@@ -375,3 +375,12 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | App screen or state | Mock state | Status |
 |---|---|---|
 | Sales ledger altered: GST details with the nature of transaction Deemed Exports Taxable (Intrastate Deemed Exports Taxable also offered) | masters.deemed-export-sales-ledger | built (g6_classify, s48_import_ledger_gst; app capture) |
+
+## Round s110 (2026-12-21): several GSTINs
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| GSTINs of the company, from Company details (F11) or the palette: the GSTINs held, another one added, a wrong one refused | gst-registrations.one, gst-registrations.added, gst-registrations.refused | mock drawn; screen built (s110_gst_registrations); captures not taken |
+| Vouchers that record no GSTIN: counted for the dates typed, then recorded as one GSTIN's | gst-registrations.counted, gst-registrations.recorded | mock drawn; screen built (s110_gst_registrations); captures not taken |
+| GSTR-1 (and GSTR-3B) of a company with several GSTINs: the stock journals of the month are named as not checked | gst.gstr1-stock-journals | mock drawn; screen built (s110_registrations); captures not taken |
+| The GSTIN row of an invoice, note or voucher, and the list of GSTINs on the GST screen | MISSING | built (s110_gstin_choice); no mock state drawn |
