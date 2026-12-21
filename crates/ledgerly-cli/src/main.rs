@@ -672,9 +672,14 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
 fn open_company_for_changes(file: &Path) -> anyhow::Result<Api> {
     ensure_company_file(file)?;
     let mut api = open_company(file)?;
-    let upgrade = api
-        .upgrade()
-        .with_context(|| format!("cannot open the company file {}", file.display()))?;
+    let upgrade = match api.upgrade() {
+        // The command goes on: whether this user may do what it does is asked of its own change.
+        Err(ledgerly_api::ApiError::AccessDenied(why)) => {
+            eprintln!("warning: this company file was not upgraded: {why}");
+            None
+        }
+        done => done.with_context(|| format!("cannot open the company file {}", file.display()))?,
+    };
     if let Some(report) = upgrade {
         eprintln!(
             "Upgraded the company file (written by {}); backup taken first: {}",

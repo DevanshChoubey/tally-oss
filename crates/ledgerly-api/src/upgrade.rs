@@ -18,7 +18,8 @@
 //!
 //! Every change is committed in one transaction, and its audit record names the reason.
 //! [`Api::open`] never upgrades; the app and the command line open through
-//! [`Api::open_and_upgrade`].
+//! [`Api::open_and_upgrade`]. A company with security control gives its books to nobody before a
+//! user signs in, so it is upgraded right after a sign-in, as that user, by [`Api::upgrade`].
 
 use std::path::{Path, PathBuf};
 
@@ -94,17 +95,26 @@ impl Api {
 
     /// Upgrades the open company file when it was made by an older build: takes a verified
     /// backup, then commits the upgrade's events as one audited change. Returns `None` when
-    /// nothing needed upgrading; running it again after an upgrade returns `None`.
+    /// nothing needed upgrading; running it again after an upgrade returns `None`. A copy of a
+    /// company that another computer keeps is upgraded there, so `None` too.
+    ///
+    /// With security control on, the change is made as the signed-in user, whose level must allow
+    /// it.
     ///
     /// A company whose books cannot be read (a stored voucher this build cannot replay) gets no
     /// ledger upgrade; only the version is recorded, after the backup.
     ///
     /// # Errors
+    /// [`ApiError::SignInRequired`]; [`ApiError::AccessDenied`], naming the users who may, when the
+    /// level of the signed-in user does not allow the change (no backup is taken then);
     /// [`ApiError::Store`] when the log cannot be read, the backup cannot be written or does not
     /// verify (nothing is written then), or the commit fails; [`ApiError::Engine`] when the
     /// engine refuses a predefined ledger; [`ApiError::BackupSetting`] as for
     /// [`Api::backup_settings`].
     pub fn upgrade(&mut self) -> Result<Option<UpgradeReport>, ApiError> {
+        if self.is_shared_copy() {
+            return Ok(None);
+        }
         // Only the newest record says which build wrote the file last.
         let Some(newest) = newest(self.store())? else {
             return Ok(None);
@@ -131,6 +141,7 @@ impl Api {
         if events.is_empty() {
             return Ok(None);
         }
+        self.guard_upgrade(&events)?;
         let backup = self.back_up_now()?;
         let reason = format!(
             "upgrade on open by Ledgerly {THIS_VERSION} (file last written by {from_version}); backup taken first: {}",
@@ -143,6 +154,25 @@ impl Api {
             backup,
             ledgers,
         }))
+    }
+}
+
+impl Api {
+    /// Refuses the upgrade's `events` when the signed-in user may not make them, and says who may.
+    fn guard_upgrade(&self, events: &[Event]) -> Result<(), ApiError> {
+        match self.guard_change(events, self.actor()) {
+            Err(ApiError::AccessDenied(_)) => {
+                let who = self
+                    .signed_in()
+                    .map_or_else(String::new, |u| format!("{} ({} level)", u.name, u.level));
+                Err(ApiError::AccessDenied(format!(
+                    "{who} may not make this change; the file is upgraded when one of these users \
+                     signs in: {}",
+                    self.who_may(events).join(", ")
+                )))
+            }
+            other => other,
+        }
     }
 }
 

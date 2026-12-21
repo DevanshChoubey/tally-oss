@@ -2,7 +2,8 @@
 //! with a backup first, and the scheduled backup when one is due.
 //!
 //! Every open path of the app (Start, Company setup's Open, the welcome form) goes through
-//! [`open_company`]. What happened on open that the user must know about is an [`OpenNote`]; it
+//! [`open_company`]; the gate, which opens an encrypted company or signs a user in, calls
+//! [`upgrade_noted`] once the books can be read. What happened on open that the user must know about is an [`OpenNote`]; it
 //! waits in [`take_pending`] until the home screen of the opened company shows it on the Backups
 //! and updates screen (mock `backup.upgraded`).
 
@@ -42,16 +43,19 @@ static PENDING: Mutex<Option<OpenNote>> = Mutex::new(None);
 /// The text to show when the file cannot be opened at all.
 pub fn open_company(path: &Path) -> Result<(Api, Option<OpenNote>), String> {
     let tr = crate::i18n::current();
-    let (api, upgrade, not_upgraded) = match Api::open_and_upgrade(path) {
-        Ok((api, upgrade)) => (api, upgrade, None),
-        Err(upgrade_error) => {
-            // The open itself or the upgrade failed. Open again without upgrading: when that
-            // works, the upgrade (or its backup) was what failed, and nothing was written.
-            let api = Api::open(path)
-                .map_err(|e| tr.tf("open.notice.failed", &[("error", &e.to_string())]))?;
-            (api, None, Some(upgrade_error.to_string()))
-        }
+    let open =
+        || Api::open(path).map_err(|e| tr.tf("open.notice.failed", &[("error", &e.to_string())]));
+    let mut api = open()?;
+    // A company with security control is upgraded when a user signs in ([`upgrade_noted`]).
+    let (upgrade, not_upgraded) = if api.security_enabled() {
+        (None, None)
+    } else {
+        upgrade(&mut api)
     };
+    if not_upgraded.is_some() {
+        // The upgrade or its backup failed, and nothing was written: the file as it is.
+        api = open()?;
+    }
     let scheduled_failed = api.run_scheduled_backup().err().map(|e| e.to_string());
     let note = OpenNote {
         upgrade,
@@ -71,6 +75,32 @@ pub fn open_company_noted(path: &Path) -> Result<Api, String> {
         *slot = note;
     }
     Ok(api)
+}
+
+/// Upgrades `api`, and says what it did or why it did not.
+fn upgrade(api: &mut Api) -> (Option<UpgradeReport>, Option<String>) {
+    match api.upgrade() {
+        Ok(done) => (done, None),
+        Err(why) => (None, Some(why.to_string())),
+    }
+}
+
+/// Upgrades a company that could not be before: one whose books a sign-in or the vault password
+/// has just opened. What it did is added to the note for the home screen ([`take_pending`]).
+pub fn upgrade_noted(api: &mut Api) {
+    let (upgrade, not_upgraded) = upgrade(api);
+    if upgrade.is_none() && not_upgraded.is_none() {
+        return;
+    }
+    if let Ok(mut slot) = PENDING.lock() {
+        let note = slot.get_or_insert(OpenNote {
+            upgrade: None,
+            not_upgraded: None,
+            scheduled_failed: None,
+        });
+        note.upgrade = upgrade;
+        note.not_upgraded = not_upgraded;
+    }
 }
 
 /// Takes the note of the last open, if any.
