@@ -805,7 +805,8 @@ fn voucher_forex(books: &Books, id: VoucherId, ledger: LedgerId) -> Result<[Cell
 /// Columns: Date, Particulars, Forex Amount, Rate of Exchange, Pending. A `Ledger` row per party
 /// carries its total pending; a `Bill` row per bill follows. A bill settled in full in its
 /// currency shows what is left with the Particulars `Forex Gain/Loss`; a bill in the company's
-/// currency has no forex cells. On-account amounts of these parties are `Unsupported` here.
+/// currency has no forex cells. A party with every bill settled in both currencies is not listed.
+/// On-account amounts of these parties are `Unsupported` here.
 #[expect(
     clippy::too_many_lines,
     reason = "one report built row by row; split, the row order would be harder to follow"
@@ -866,6 +867,10 @@ fn forex_outstanding(
                 b.date,
                 b.open.to_signed()?,
             ));
+        }
+        if bills.is_empty() {
+            // Every bill is settled in both currencies: the party owes and is owed nothing.
+            continue;
         }
         bills.sort_by(|a, b| (a.2, &a.0).cmp(&(b.2, &b.0)));
         let mut pending = Paise::ZERO;
