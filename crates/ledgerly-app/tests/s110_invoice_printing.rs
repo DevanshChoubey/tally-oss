@@ -58,6 +58,7 @@ fn the_screen_opens_blank_saves_the_terms_and_says_why_not() {
     };
     let mut s = InvoicePrintingScreen::default();
     until(&mut s, &mut app, |s| s.draft_mut().is_some());
+    assert!(s.logo().is_none());
     assert_eq!(*s.draft_mut().unwrap(), InvoiceSettings::default());
     s.draft_mut().unwrap().terms = "Payment is due in 15 days.\n".to_owned();
     s.save(&app);
@@ -74,4 +75,29 @@ fn the_screen_opens_blank_saves_the_terms_and_says_why_not() {
             || s.notice()
                 .is_some_and(|n| n.contains("the most that print"))
     });
+}
+
+#[test]
+fn choosing_a_logo_keeps_what_is_typed_and_not_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("logo.ledgerly");
+    let api = ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let picture = dir.path().join("logo.png");
+    let pixels = image::RgbaImage::from_pixel(4, 2, image::Rgba([200, 30, 30, 255]));
+    pixels.save(&picture).unwrap();
+    let mut app = AppCtx {
+        books: Some(api.books().unwrap().value().unwrap().clone()),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut s = InvoicePrintingScreen::default();
+    until(&mut s, &mut app, |s| s.draft_mut().is_some());
+    s.draft_mut().unwrap().signatory = "Partner".to_owned();
+    s.set_logo(&app, Some(picture));
+    until(&mut s, &mut app, |s| s.logo().is_some());
+    let logo = s.logo().unwrap();
+    assert_eq!((logo.width(), logo.height()), (4, 2));
+    assert_eq!(s.draft_mut().unwrap().signatory, "Partner");
+    s.set_logo(&app, None);
+    until(&mut s, &mut app, |s| s.logo().is_none());
 }

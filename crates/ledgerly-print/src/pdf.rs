@@ -735,8 +735,15 @@ mod data {
             Ok(amount_in_words(self.grand_total()?))
         }
 
+        /// Whether the document is a tax invoice: rule 48 marks no copy of a credit or debit
+        /// note, and a proforma invoice is not one.
+        pub(super) fn is_tax_invoice(&self) -> bool {
+            self.kind == DocKind::TaxInvoice
+        }
+
         /// Whether the document asks the party to pay: a tax invoice or a proforma invoice, not a
-        /// credit or debit note. Only these carry the company's terms.
+        /// credit or debit note. Only these carry the company's bank
+        /// details and terms.
         pub(super) fn asks_payment(&self) -> bool {
             match self.kind {
                 DocKind::TaxInvoice | DocKind::ProformaInvoice => true,
@@ -990,9 +997,11 @@ mod page {
 
     use std::collections::BTreeSet;
 
-    use pdf_writer::{Content, Name, Pdf, Rect, Ref, Str};
+    use pdf_writer::{Content, Filter, Name, Pdf, Rect, Ref, Str};
     use unicode_segmentation::UnicodeSegmentation;
 
+    use crate::copies::{self, CopyLabel};
+    use crate::logo::Logo;
     use crate::setup::{PrintSetup, setup_error};
     use crate::shaped;
     use crate::template::PrintError;
@@ -1001,6 +1010,8 @@ mod page {
     pub(super) const MARGIN: i32 = 36;
     /// Space kept free at the bottom of every page for the page number.
     const FOOTER: i32 = 28;
+    /// Baseline of the words that say whose copy a page is, inside the top margin.
+    const MARK: i32 = 24;
     /// Padding inside table cells.
     pub(super) const PAD: i32 = 3;
     /// Body text size.
@@ -1118,7 +1129,8 @@ mod page {
     pub struct PrintedDocument {
         /// The PDF bytes.
         pub pdf: Vec<u8>,
-        /// The pages of one copy, in order.
+        /// The pages of one copy, in order; with marked copies (round s110) those of each marked
+        /// copy, one after another.
         pub pages: Vec<PageLayout>,
         /// How many times the PDF holds those pages (one copy after another).
         pub copies: u32,
@@ -1133,6 +1145,42 @@ mod page {
         pub height: i32,
         /// What is drawn, in drawing order.
         pub items: Vec<PageItem>,
+        /// The images, drawn under the items (round s110).
+        pub images: Vec<PageImage>,
+    }
+
+    /// An image on a page: the company's logo.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct PageImage {
+        /// Left edge.
+        pub x: i32,
+        /// Top edge.
+        pub y: i32,
+        /// Width.
+        pub w: i32,
+        /// Height.
+        pub h: i32,
+        /// The image, stretched over that rectangle.
+        pub logo: Logo,
+    }
+
+    /// The operations and images of one page.
+    #[derive(Clone, Default)]
+    struct Sheet {
+        ops: Vec<Op>,
+        images: Vec<PageImage>,
+    }
+
+    impl Sheet {
+        /// The public view of this page.
+        fn layout(&self, width: i32, height: i32) -> PageLayout {
+            PageLayout {
+                width,
+                height,
+                items: self.ops.iter().map(Op::item).collect(),
+                images: self.images.clone(),
+            }
+        }
     }
 
     /// One thing drawn on a page, as written into the PDF.
@@ -1270,8 +1318,9 @@ mod page {
     pub(super) struct Canvas {
         width: i32,
         height: i32,
-        done: Vec<Vec<Op>>,
+        done: Vec<Sheet>,
         current: Vec<Op>,
+        images: Vec<PageImage>,
         y: i32,
     }
 
@@ -1283,6 +1332,7 @@ mod page {
                 height,
                 done: Vec::new(),
                 current: Vec::new(),
+                images: Vec::new(),
                 y: MARGIN,
             }
         }
@@ -1301,6 +1351,28 @@ mod page {
             self.height.saturating_sub(MARGIN).saturating_sub(FOOTER)
         }
 
+        /// Puts the page being laid out with the finished ones.
+        fn end_page(&mut self) {
+            self.done.push(Sheet {
+                ops: std::mem::take(&mut self.current),
+                images: std::mem::take(&mut self.images),
+            });
+        }
+
+        /// Prints `logo` at the left margin and moves below it.
+        pub(super) fn logo(&mut self, logo: &Logo) {
+            let (w, h) = logo.printed_size();
+            self.ensure(h);
+            self.images.push(PageImage {
+                x: MARGIN,
+                y: self.y,
+                w,
+                h,
+                logo: logo.clone(),
+            });
+            self.skip(h);
+        }
+
         /// Moves down `n` points.
         pub(super) fn skip(&mut self, n: i32) {
             self.y = self.y.saturating_add(n);
@@ -1309,7 +1381,7 @@ mod page {
         /// Starts a new page when `h` more points do not fit; returns whether it did.
         pub(super) fn ensure(&mut self, h: i32) -> bool {
             if self.y.saturating_add(h) > self.bottom() && self.y > MARGIN {
-                self.done.push(std::mem::take(&mut self.current));
+                self.end_page();
                 self.y = MARGIN;
                 true
             } else {
@@ -1339,6 +1411,22 @@ mod page {
             for line in wrap(text, self.content_width(), size, bold) {
                 self.ensure(leading(size));
                 self.text_at(MARGIN, size, bold, &line)?;
+                self.skip(leading(size));
+            }
+            Ok(())
+        }
+
+        /// Prints wrapped text against the right margin.
+        pub(super) fn right_lines(
+            &mut self,
+            text: &str,
+            size: i32,
+            bold: bool,
+        ) -> Result<(), PrintError> {
+            for line in wrap(text, self.content_width(), size, bold) {
+                self.ensure(leading(size));
+                let x = self.right().saturating_sub(text_width(&line, size, bold));
+                self.text_at(x, size, bold, &line)?;
                 self.skip(leading(size));
             }
             Ok(())
@@ -1508,48 +1596,33 @@ mod page {
             Ok(())
         }
 
+        /// [`Canvas::finish_marked`] for a document no rule gives marked copies.
+        pub(super) fn finish(self, setup: &PrintSetup) -> Result<PrintedDocument, PrintError> {
+            copies::chosen(setup.copy_labels.as_deref().unwrap_or(&[]), &[])?;
+            self.finish_marked(setup, &[])
+        }
+
         /// Adds the page numbers and writes the document as `setup` says, returning the PDF
         /// with the pages of one copy.
         ///
         /// Pages are numbered from `first_page_number`; the pages in the selection (by those
-        /// numbers) are kept, and the file holds them once per copy.
-        pub(super) fn finish(mut self, setup: &PrintSetup) -> Result<PrintedDocument, PrintError> {
+        /// numbers) are kept, and the file holds them once per copy. With `marks`, a copy is the
+        /// kept pages once per mark, the mark at the top right of each.
+        pub(super) fn finish_marked(
+            mut self,
+            setup: &PrintSetup,
+            marks: &[CopyLabel],
+        ) -> Result<PrintedDocument, PrintError> {
             setup.check()?;
-            self.done.push(std::mem::take(&mut self.current));
-            let count = u32::try_from(self.done.len()).map_err(|_| too_large())?;
-            let first = setup.first_page_number;
-            let last = first.checked_add(count - 1).ok_or_else(too_large)?;
-            let baseline = self.height.saturating_sub(MARGIN);
-            let centre = self.width / 2;
-            let mut kept: Vec<Vec<Op>> = Vec::new();
-            for (ops, number) in std::mem::take(&mut self.done).into_iter().zip(first..) {
-                if !setup.pages.contains(number) {
-                    continue;
-                }
-                let mut ops = ops;
-                let label = format!("Page {number} of {last}");
-                let x = centre.saturating_sub(text_width(&label, TABLE, false) / 2);
-                push_text(&mut ops, x, baseline, TABLE, false, &label)?;
-                kept.push(ops);
-            }
-            if kept.is_empty() {
-                return Err(setup_error(format!(
-                    "the pages to print ({}) select no page: the document has pages {first} to {last}",
-                    setup.pages.describe()
-                )));
-            }
-            let mut file: Vec<Vec<Op>> = Vec::new();
+            let kept = marked(self.numbered(setup)?, marks, self.right())?;
+            let mut file: Vec<Sheet> = Vec::new();
             for _ in 0..setup.copies {
                 file.extend(kept.iter().cloned());
             }
             let pdf = write_pdf(self.width, self.height, &file)?;
             let pages = kept
                 .iter()
-                .map(|ops| PageLayout {
-                    width: self.width,
-                    height: self.height,
-                    items: ops.iter().map(Op::item).collect(),
-                })
+                .map(|sheet| sheet.layout(self.width, self.height))
                 .collect();
             Ok(PrintedDocument {
                 pdf,
@@ -1557,6 +1630,52 @@ mod page {
                 copies: u32::from(setup.copies),
             })
         }
+
+        /// The pages of the selection, each with its number.
+        fn numbered(&mut self, setup: &PrintSetup) -> Result<Vec<Sheet>, PrintError> {
+            self.end_page();
+            let count = u32::try_from(self.done.len()).map_err(|_| too_large())?;
+            let first = setup.first_page_number;
+            let last = first.checked_add(count - 1).ok_or_else(too_large)?;
+            let baseline = self.height.saturating_sub(MARGIN);
+            let centre = self.width / 2;
+            let mut kept: Vec<Sheet> = Vec::new();
+            for (mut sheet, number) in std::mem::take(&mut self.done).into_iter().zip(first..) {
+                if !setup.pages.contains(number) {
+                    continue;
+                }
+                let label = format!("Page {number} of {last}");
+                let x = centre.saturating_sub(text_width(&label, TABLE, false) / 2);
+                push_text(&mut sheet.ops, x, baseline, TABLE, false, &label)?;
+                kept.push(sheet);
+            }
+            if kept.is_empty() {
+                return Err(setup_error(format!(
+                    "the pages to print ({}) select no page: the document has pages {first} to {last}",
+                    setup.pages.describe()
+                )));
+            }
+            Ok(kept)
+        }
+    }
+
+    /// `kept` once per mark, with the mark in the top margin of each page against `right`; `kept`
+    /// as it is without marks.
+    fn marked(kept: Vec<Sheet>, marks: &[CopyLabel], right: i32) -> Result<Vec<Sheet>, PrintError> {
+        if marks.is_empty() {
+            return Ok(kept);
+        }
+        let mut all = Vec::with_capacity(kept.len().saturating_mul(marks.len()));
+        for mark in marks {
+            let words = mark.words();
+            let x = right.saturating_sub(text_width(words, TABLE, true));
+            for sheet in &kept {
+                let mut sheet = sheet.clone();
+                push_text(&mut sheet.ops, x, MARK, TABLE, true, words)?;
+                all.push(sheet);
+            }
+        }
+        Ok(all)
     }
 
     /// One page of `width` by `height` points holding only `texts` (left edge, baseline, size,
@@ -1570,14 +1689,14 @@ mod page {
         for (x, baseline, size, text) in texts {
             push_text(&mut ops, *x, *baseline, *size, false, text)?;
         }
-        let pdf = write_pdf(width, height, std::slice::from_ref(&ops))?;
+        let sheet = Sheet {
+            ops,
+            images: Vec::new(),
+        };
+        let pdf = write_pdf(width, height, std::slice::from_ref(&sheet))?;
         Ok(PrintedDocument {
             pdf,
-            pages: vec![PageLayout {
-                width,
-                height,
-                items: ops.iter().map(Op::item).collect(),
-            }],
+            pages: vec![sheet.layout(width, height)],
             copies: 1,
         })
     }
@@ -1599,13 +1718,54 @@ mod page {
         Ok((Ref::new(page), Ref::new(page + 1)))
     }
 
+    /// The resource name of the `index`th logo of a document.
+    fn logo_name(index: usize) -> String {
+        format!("L{index}")
+    }
+
+    /// The logos of `pages`, each once.
+    fn logos(pages: &[Sheet]) -> Vec<&Logo> {
+        let mut out: Vec<&Logo> = Vec::new();
+        for image in pages.iter().flat_map(|p| &p.images) {
+            if !out.contains(&&image.logo) {
+                out.push(&image.logo);
+            }
+        }
+        out
+    }
+
+    /// Embeds `logo` as object `id`: its pixels, compressed, in the file itself.
+    fn embed_logo(pdf: &mut Pdf, id: Ref, logo: &Logo) -> Result<(), PrintError> {
+        let side = |v: u32| i32::try_from(v).map_err(|_| too_large());
+        let data = miniz_oxide::deflate::compress_to_vec_zlib(logo.rgb(), 6);
+        let mut image = pdf.image_xobject(id, &data);
+        image
+            .width(side(logo.width())?)
+            .height(side(logo.height())?)
+            .bits_per_component(8);
+        image.color_space().device_rgb();
+        image.filter(Filter::FlateDecode);
+        Ok(())
+    }
+
     fn content_stream(
         height: i32,
-        ops: &[Op],
+        sheet: &Sheet,
+        logos: &[&Logo],
         used: &mut BTreeSet<usize>,
     ) -> Result<Vec<u8>, PrintError> {
         let mut content = Content::new();
-        for op in ops {
+        for image in &sheet.images {
+            let Some(at) = logos.iter().position(|l| **l == image.logo) else {
+                continue;
+            };
+            let bottom = height.saturating_sub(image.y.saturating_add(image.h));
+            content.save_state();
+            content.transform([pt(image.w), 0.0, 0.0, pt(image.h), pt(image.x), pt(bottom)]);
+            content.x_object(Name(logo_name(at).as_bytes()));
+            content.restore_state();
+        }
+        for op in &sheet.ops {
             match op {
                 Op::Text {
                     x,
@@ -1646,7 +1806,7 @@ mod page {
         Ok(content.finish().to_vec())
     }
 
-    fn write_pdf(width: i32, height: i32, pages: &[Vec<Op>]) -> Result<Vec<u8>, PrintError> {
+    fn write_pdf(width: i32, height: i32, pages: &[Sheet]) -> Result<Vec<u8>, PrintError> {
         let catalog = Ref::new(1);
         let tree = Ref::new(2);
         let regular = Ref::new(3);
@@ -1661,12 +1821,23 @@ mod page {
             .encoding_predefined(Name(b"WinAnsiEncoding"));
         let mut kids = Vec::with_capacity(pages.len());
         let mut used = BTreeSet::new();
+        let logos = logos(pages);
         let streams = pages
             .iter()
-            .map(|ops| content_stream(height, ops, &mut used))
+            .map(|sheet| content_stream(height, sheet, &logos, &mut used))
             .collect::<Result<Vec<_>, _>>()?;
-        // The embedded fonts are numbered after the last page's objects.
-        let embedded = page_refs(pages.len())?.0.get();
+        // The logos are numbered after the last page's objects, and the embedded fonts after them.
+        let first_logo = page_refs(pages.len())?.0.get();
+        let logo_ref = |at: usize| {
+            i32::try_from(at)
+                .ok()
+                .and_then(|at| first_logo.checked_add(at))
+                .ok_or_else(too_large)
+        };
+        let embedded = logo_ref(logos.len())?;
+        for (at, logo) in logos.iter().enumerate() {
+            embed_logo(&mut pdf, Ref::new(logo_ref(at)?), logo)?;
+        }
         for (index, data) in streams.iter().enumerate() {
             let (page_ref, content_ref) = page_refs(index)?;
             kids.push(page_ref);
@@ -1680,6 +1851,14 @@ mod page {
                 fonts.pair(Name(b"F1"), regular).pair(Name(b"F2"), bold);
                 for (name, font) in shaped::resources(&used, embedded) {
                     fonts.pair(Name(name.as_bytes()), font);
+                }
+                drop(fonts);
+                if !logos.is_empty() {
+                    let mut images = resources.x_objects();
+                    for at in 0..logos.len() {
+                        let id = Ref::new(logo_ref(at)?);
+                        images.pair(Name(logo_name(at).as_bytes()), id);
+                    }
                 }
             }
             pdf.stream(content_ref, data);
@@ -1698,13 +1877,14 @@ use ledgerly_core::Paise;
 use ledgerly_model::{Books, StoredGst, Voucher};
 use qrcode::{Color, QrCode};
 
+use crate::copies::{self, CopyLabel, invoice_copies};
 use crate::letterhead::Letterhead;
 use crate::setup::{Paper, PrintSetup};
 use crate::template::{Block, BlockBody, ItemColumn, PrintError, Slot, TaxColumn, Template};
 pub use data::{GroupTax, TaxGroup};
 use data::{Invoice, unsupported};
 use page::{Align, BODY, Canvas, Column};
-pub use page::{PageItem, PageLayout, PrintedDocument};
+pub use page::{PageImage, PageItem, PageLayout, PrintedDocument};
 
 /// Size of one QR module in points.
 const QR_MODULE: i32 = 3;
@@ -1817,6 +1997,7 @@ pub fn render_invoice_pages_grouped(
 ) -> Result<PrintedDocument, PrintError> {
     setup.check()?;
     let invoice = Invoice::new(books, v, gst, groups)?;
+    let marks = invoice_marks(&invoice, books, v, setup)?;
     let (width_mm, height_mm) = setup
         .paper
         .map_or_else(|| t.page.millimetres(), Paper::millimetres);
@@ -1825,7 +2006,7 @@ pub fn render_invoice_pages_grouped(
         render_block(&mut canvas, &invoice, block, upi)?;
         canvas.skip(8);
     }
-    canvas.finish(setup)
+    canvas.finish_marked(setup, &marks)
 }
 
 /// What the IRP and the e-way bill portal gave for an invoice, printed under its first block
@@ -1882,6 +2063,11 @@ pub fn render_invoice_pages_extras(
     } else {
         None
     };
+    let marks = invoice_marks(&invoice, books, v, setup)?;
+    foot::logo(
+        &mut canvas,
+        extras.letterhead.and_then(|own| own.logo.as_ref()),
+    );
     for (i, block) in t.blocks.iter().enumerate() {
         render_block(&mut canvas, &invoice, block, upi)?;
         if let (BlockBody::Totals { .. }, Some((label, value))) = (&block.body, &foreign) {
@@ -1902,12 +2088,30 @@ pub fn render_invoice_pages_extras(
         canvas.paragraph("Scan to pay with UPI", BODY, true)?;
         render_upi(&mut canvas, &invoice, Some(payee))?;
     }
-    if let Some(own) = extras.letterhead
-        && invoice.asks_payment()
-    {
-        foot::terms(&mut canvas, own)?;
+    if let Some(own) = extras.letterhead {
+        if invoice.asks_payment() {
+            foot::payment_and_terms(&mut canvas, own)?;
+        }
+        let (_, company) = invoice.slot(Slot::CompanyName)?;
+        foot::signature(&mut canvas, &company, &own.signatory)?;
     }
-    canvas.finish(setup)
+    canvas.finish_marked(setup, &marks)
+}
+
+/// The copies to mark, as `setup` asks: only a tax invoice has them (rule 48; see
+/// [`crate::copies`]), so a mark asked for on another document is refused.
+fn invoice_marks(
+    invoice: &Invoice<'_>,
+    books: &Books,
+    v: &Voucher,
+    setup: &PrintSetup,
+) -> Result<Vec<CopyLabel>, PrintError> {
+    let allowed = if invoice.is_tax_invoice() {
+        invoice_copies(books, v)
+    } else {
+        &[]
+    };
+    copies::chosen(setup.copy_labels.as_deref().unwrap_or(&[]), allowed)
 }
 
 fn render_edoc(canvas: &mut Canvas, e: &EDocPrint<'_>) -> Result<(), PrintError> {

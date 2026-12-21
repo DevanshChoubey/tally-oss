@@ -3535,6 +3535,34 @@
    "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."
   },
   {
+   "id": "invoice-printing.blank",
+   "kind": "empty",
+   "hash": "screen=invoice-printing&state=blank",
+   "title": "Invoice printing, nothing set",
+   "description": "Opened from Company details: the terms, the bank account, the signatory line and the logo are blank until somebody sets them, and a blank field prints nothing."
+  },
+  {
+   "id": "invoice-printing.set",
+   "kind": "happy",
+   "hash": "screen=invoice-printing&state=set",
+   "title": "Invoice printing, set",
+   "description": "Terms typed, the bank account picked from the bank ledgers with an account number and an IFSC, a signatory line, and a logo with its size in pixels."
+  },
+  {
+   "id": "invoice-printing.logo-refused",
+   "kind": "validation-error",
+   "hash": "screen=invoice-printing&state=logo-refused",
+   "title": "Invoice printing, logo refused",
+   "description": "A file that is not a PNG image is refused with the reason; what was set stays."
+  },
+  {
+   "id": "sales-invoice.print-copies",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=print-copies",
+   "title": "Sales invoice, marked copies",
+   "description": "The print card offers the three copies of CGST Rules rule 48(1); with the first on, the page says ORIGINAL FOR RECIPIENT. The logo, bank details, terms and signatory line of the company print on it."
+  },
+  {
    "id": "lan.off",
    "kind": "happy",
    "hash": "screen=lan&state=off",

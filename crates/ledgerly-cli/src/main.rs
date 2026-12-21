@@ -249,7 +249,10 @@ enum Cmd {
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
-    /// What the company prints on its invoices: its terms. Nothing prints until it is set.
+    /// Print a saved voucher as a PDF, the one the app's print preview saves.
+    PrintVoucher(printing::PrintVoucherArgs),
+    /// What the company prints on its invoices: its terms, the bank account to pay into, a
+    /// signatory line and a logo. Nothing prints until it is set.
     InvoicePrinting {
         /// What to do.
         #[command(subcommand)]
@@ -590,6 +593,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::ChequeLayout { what } => {
             let _span = tracing::info_span!("command", name = "cheque-layout").entered();
             cheques::run_layout(what)
+        }
+        Cmd::PrintVoucher(args) => {
+            let _span = tracing::info_span!("command", name = "print-voucher").entered();
+            printing::run_print(args)
         }
         Cmd::InvoicePrinting { what } => {
             let _span = tracing::info_span!("command", name = "invoice-printing").entered();

@@ -1,7 +1,9 @@
 //! Print templates and PDF rendering.
 
 pub mod cheque;
+pub mod copies;
 pub mod letterhead;
+pub mod logo;
 pub mod pdf;
 pub mod setup;
 mod shaped;

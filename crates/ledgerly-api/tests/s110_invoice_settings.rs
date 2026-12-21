@@ -2,7 +2,10 @@
 //!
 //! provenance: derived. A company that set nothing prints no terms (no source gives a default
 //! text, so none is written for it); the words set print as typed, line by line, on a tax invoice
-//! and not on a credit note.
+//! and not on a credit note. The copy marks are the words of CGST Rules rule 48(1) and (2)
+//! (<https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf>, read 2026-12-21).
+//! The logo is a PNG file of 2 by 1 pixels written by hand; its box is 140 by 50 points, so it
+//! prints 100 by 50 (50 x 2 / 1 = 100; at the full width of 140 it would be 70 high).
 
 #![allow(
     clippy::unwrap_used,
@@ -13,11 +16,17 @@
 
 mod s23_fixture;
 
-use ledgerly_api::{Api, InvoiceSettings, MAX_TERMS_CHARS, PageItem, PrintedDocument};
-use ledgerly_core::{EventSeq, Outcome, VoucherId};
-use ledgerly_model::BaseVoucherKind;
+use ledgerly_api::{
+    Api, Command, CopyLabel, InvoiceSettings, MAX_TERMS_CHARS, PageItem, PrintSetup,
+    PrintedDocument, copy_choices, invoice_banks,
+};
+use ledgerly_core::{EventSeq, LedgerId, Outcome, VoucherId};
+use ledgerly_model::{BankDetails, BaseVoucherKind, Ledger, ReservedGroup, Voucher, VoucherStatus};
 use ledgerly_store::{Event, SqliteStore, Store};
-use s23_fixture::{KA_BUYER, company_file, note_of, ok, save_note};
+use s23_fixture::{KA_BUYER, company_file, note_of, ok, plain, save_note, widget};
+
+const BANK: LedgerId = LedgerId(40);
+const LOGO: &str = "89504e470d0a1a0a0000000d4948445200000002000000010806000000f4227f8a0000000e49444154789c63f8cfc000420d000f7a037e77e97f970000000049454e44ae426082";
 
 fn sold(api: &mut Api) -> VoucherId {
     save_note(
@@ -45,6 +54,7 @@ fn printed(api: &Api, id: VoucherId) -> Vec<String> {
 fn terms(words: &str) -> InvoiceSettings {
     InvoiceSettings {
         terms: words.to_owned(),
+        ..InvoiceSettings::default()
     }
 }
 
@@ -130,10 +140,234 @@ fn terms_too_long_or_with_a_letter_no_font_has_are_refused() {
         other => panic!("{other:?}"),
     };
     let long = "x".repeat(MAX_TERMS_CHARS + 1);
-    assert!(refused(&mut api, &long).contains("2001 characters"));
+    assert!(refused(&mut api, &long).contains("not 2001"));
     // U+E000 is a private-use code point: no font has a letter for it.
     assert!(refused(&mut api, "Pay \u{e000}").contains("cannot be printed"));
     assert_eq!(api.invoice_settings().unwrap(), InvoiceSettings::default());
     // Exactly the limit is accepted.
     ok(api.set_invoice_settings(&terms(&"x".repeat(MAX_TERMS_CHARS))));
+}
+
+/// A bank ledger with these account details.
+fn bank(id: LedgerId, name: &str, account_number: &str, ifsc: &str) -> Ledger {
+    Ledger {
+        bank: Some(BankDetails {
+            account_number: account_number.to_owned(),
+            ifsc: ifsc.to_owned(),
+            bank_name: "Test Bank".to_owned(),
+            branch: "Mysuru Main".to_owned(),
+        }),
+        ..plain(id, name, ReservedGroup::BankAccounts)
+    }
+}
+
+fn pay_into(id: LedgerId) -> InvoiceSettings {
+    InvoiceSettings {
+        bank: Some(id),
+        ..InvoiceSettings::default()
+    }
+}
+
+#[test]
+fn the_account_chosen_prints_from_its_ledger_on_an_invoice_only() {
+    let (_dir, mut api) = company_file();
+    let id = sold(&mut api);
+    ok(api.execute(Command::CreateLedger(bank(
+        BANK,
+        "Test Current",
+        "000111222333",
+        "TEST0000001",
+    ))));
+    ok(api.execute(Command::CreateLedger(bank(
+        LedgerId(41),
+        "No Account",
+        "",
+        "",
+    ))));
+    let books = ok(api.books());
+    assert_eq!(
+        invoice_banks(&books),
+        vec![(BANK, "Test Current".to_owned())]
+    );
+    ok(api.set_invoice_settings(&pay_into(BANK)));
+    let t = printed(&api, id);
+    let at = t
+        .iter()
+        .position(|l| l == "Bank details for payment")
+        .unwrap();
+    assert_eq!(
+        t[at + 1..at + 5],
+        [
+            "Bank: Test Bank",
+            "Branch: Mysuru Main",
+            "Account No.: 000111222333",
+            "IFSC: TEST0000001",
+        ]
+    );
+    let note = save_note(
+        &mut api,
+        "CN/0001",
+        note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
+    );
+    assert!(
+        !printed(&api, note)
+            .iter()
+            .any(|l| l.contains("000111222333"))
+    );
+}
+
+#[test]
+fn a_ledger_nobody_can_pay_into_is_refused_as_the_bank_account() {
+    let (_dir, mut api) = company_file();
+    ok(api.execute(Command::CreateLedger(bank(BANK, "No Account", "", ""))));
+    for id in [BANK, LedgerId(999)] {
+        match api.set_invoice_settings(&pay_into(id)) {
+            Ok(Outcome::Unsupported(_)) => {}
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(api.invoice_settings().unwrap().bank, None);
+}
+
+#[test]
+fn the_signatory_line_prints_under_the_company_name_on_invoices_and_notes() {
+    let (_dir, mut api) = company_file();
+    let sale = sold(&mut api);
+    let note = save_note(
+        &mut api,
+        "CN/0001",
+        note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
+    );
+    assert!(!printed(&api, sale).contains(&"For Test Traders".to_owned()));
+    ok(api.set_invoice_settings(&InvoiceSettings {
+        signatory: "Authorised signatory".to_owned(),
+        ..InvoiceSettings::default()
+    }));
+    for id in [sale, note] {
+        let t = printed(&api, id);
+        let at = t.iter().position(|l| l == "For Test Traders").unwrap();
+        assert_eq!(t[at + 1], "Authorised signatory");
+    }
+}
+
+fn logo_bytes() -> Vec<u8> {
+    hex::decode(LOGO).unwrap()
+}
+
+fn holds(pdf: &[u8], words: &[u8]) -> bool {
+    pdf.windows(words.len()).any(|w| w == words)
+}
+
+#[test]
+fn the_logo_prints_on_the_first_page_inside_the_file_and_goes_when_cleared() {
+    let (dir, mut api) = company_file();
+    let id = sold(&mut api);
+    let before = ok(api.print_voucher_document(id));
+    assert!(before.pages.iter().all(|p| p.images.is_empty()));
+    ok(api.set_invoice_logo(Some(&logo_bytes())));
+    let doc = ok(api.print_voucher_document(id));
+    let images = &doc.pages[0].images;
+    assert_eq!(images.len(), 1);
+    // The left and top margins are 36 points.
+    let one = &images[0];
+    assert_eq!((one.x, one.y, one.w, one.h), (36, 36, 100, 50));
+    assert!(holds(&doc.pdf, b"/Subtype /Image"));
+    // Nothing in the file points outside it.
+    assert!(!holds(&doc.pdf, b"/URI") && !holds(&doc.pdf, b"http"));
+    ok(api.set_invoice_logo(None));
+    // Without a logo the file is the one printed before there was one.
+    assert_eq!(ok(api.print_voucher_document(id)).pdf, before.pdf);
+    match api.set_invoice_logo(Some(b"GIF89a")) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("not a PNG"), "{}", u.reason),
+        other => panic!("{other:?}"),
+    }
+    drop(api);
+    assert_eq!(changes(&dir).len(), 2);
+}
+
+/// The first line of each page that is a copy mark.
+fn marks(doc: &PrintedDocument) -> Vec<String> {
+    let of = |words: &str| words.contains(" FOR ");
+    texts(doc).into_iter().filter(|t| of(t)).collect()
+}
+
+fn asking(labels: &[CopyLabel], copies: u8) -> PrintSetup {
+    PrintSetup {
+        copies,
+        copy_labels: Some(labels.to_vec()),
+        ..PrintSetup::default()
+    }
+}
+
+fn saved(api: &Api, id: VoucherId) -> Voucher {
+    ok(api.books()).vouchers.get(&id).unwrap().clone()
+}
+
+#[test]
+fn an_invoice_for_goods_marks_the_copies_chosen_in_the_rules_order() {
+    let (_dir, mut api) = company_file();
+    let id = sold(&mut api);
+    let offered = copy_choices(&ok(api.books()), &saved(&api, id));
+    assert_eq!(
+        offered,
+        vec![
+            (CopyLabel::OriginalForRecipient, false),
+            (CopyLabel::DuplicateForTransporter, false),
+            (CopyLabel::TriplicateForSupplier, false),
+        ]
+    );
+    let plain = ok(api.print_voucher_document(id));
+    assert_eq!(marks(&plain), Vec::<String>::new());
+    let asked = asking(
+        &[
+            CopyLabel::TriplicateForSupplier,
+            CopyLabel::OriginalForRecipient,
+        ],
+        2,
+    );
+    let doc = ok(api.print_voucher_document_with(id, &asked));
+    assert_eq!(
+        marks(&doc),
+        ["ORIGINAL FOR RECIPIENT", "TRIPLICATE FOR SUPPLIER"]
+    );
+    assert_eq!(doc.pages.len(), 2 * plain.pages.len());
+    assert_eq!(doc.copies, 2);
+    // The second copy of services has no place on an invoice for goods.
+    let wrong = asking(&[CopyLabel::DuplicateForSupplier], 1);
+    let error = api.print_voucher_document_with(id, &wrong).unwrap_err();
+    assert!(
+        error.to_string().contains("DUPLICATE FOR SUPPLIER"),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_invoice_for_services_has_two_copies_and_a_note_and_a_proforma_none() {
+    let (_dir, mut api) = company_file();
+    let mut service = widget();
+    service.hsn = Some(ledgerly_core::Hsn::parse("998314").unwrap());
+    ok(api.execute(Command::AlterStockItem(service)));
+    let id = sold(&mut api);
+    let books = ok(api.books());
+    let mut sale = saved(&api, id);
+    let labels: Vec<CopyLabel> = copy_choices(&books, &sale)
+        .into_iter()
+        .map(|c| c.0)
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            CopyLabel::OriginalForRecipient,
+            CopyLabel::DuplicateForSupplier
+        ]
+    );
+    sale.status = VoucherStatus::Optional;
+    assert_eq!(copy_choices(&books, &sale), Vec::<(CopyLabel, bool)>::new());
+    let note = save_note(
+        &mut api,
+        "CN/0001",
+        note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
+    );
+    let asked = asking(&[CopyLabel::OriginalForRecipient], 1);
+    assert!(api.print_voucher_document_with(note, &asked).is_err());
 }

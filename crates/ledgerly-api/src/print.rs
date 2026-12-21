@@ -591,7 +591,10 @@ impl Api {
                 vpa,
                 name: payee_name.as_str(),
             });
-        let letterhead = self.letterhead()?;
+        let letterhead = match self.letterhead(books, kind == BaseVoucherKind::Sales)? {
+            Ok(own) => own,
+            Err(reason) => return Ok(Err(PrintError::Unsupported { reason })),
+        };
         let extras = InvoiceExtras {
             letterhead: Some(&letterhead),
             upi,
