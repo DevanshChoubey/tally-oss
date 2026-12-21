@@ -73,6 +73,36 @@ fn reload(app: &mut AppCtx) {
     }
 }
 
+/// Takes the GSTIN `other` off after the question, and adds it again. `left` vouchers record none.
+fn removed_and_added_again(
+    s: &mut GstRegistrationsScreen,
+    app: &mut AppCtx,
+    other: &str,
+    left: usize,
+) {
+    // Removing asks first: No leaves it, Yes takes it off. It is then added again for the rest.
+    let added = Gstin::parse(other).unwrap();
+    s.ask_removal(&added);
+    assert_eq!(s.removing(), Some(&added));
+    draw(s, app);
+    s.answer_removal(app, false);
+    assert_eq!(s.removing(), None);
+    reload(app);
+    let held = |app: &AppCtx| app.books.as_ref().unwrap().company.registrations.len();
+    assert_eq!(held(app), 2);
+    s.ask_removal(&added);
+    s.answer_removal(app, true);
+    until(s, app, |s| s.left() == Some(0));
+    reload(app);
+    assert_eq!(held(app), 1, "{:?}", s.notice());
+    other.clone_into(&mut s.new_mut().gstin);
+    "1 Apr 2026".clone_into(&mut s.new_mut().from);
+    s.add(app);
+    until(s, app, |s| s.left() == Some(left));
+    reload(app);
+    assert_eq!(held(app), 2);
+}
+
 #[test]
 fn a_gstin_is_added_and_the_old_vouchers_are_counted_then_recorded() {
     let dir = tempfile::tempdir().unwrap();
@@ -112,6 +142,8 @@ fn a_gstin_is_added_and_the_old_vouchers_are_counted_then_recorded() {
     let company = &app.books.as_ref().unwrap().company;
     assert_eq!(company.registrations.len(), 2);
     assert_eq!(company.registrations[1].gstin.as_str(), other);
+
+    removed_and_added_again(&mut s, &mut app, &other, left);
 
     // Nothing is recorded that was not counted for the dates typed.
     s.old_mut().from = "2017-07-01".to_owned();

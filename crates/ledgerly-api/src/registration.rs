@@ -16,12 +16,13 @@ use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{
     Books, Company, GstRegistration, Voucher, VoucherStatus, registration_for, registrations_for,
 };
-use ledgerly_store::Event;
+use ledgerly_store::{AuditRecord, Event};
 
 use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::bundled_pack;
+use crate::gst_filing::GST_FILING_KEY;
 use crate::security::{Action, ReportFacility};
 use crate::voucher_gst::{compute_for, tax_side};
 
@@ -244,6 +245,80 @@ fn unrecorded(books: &Books, from: Date, to: Date) -> Result<Vec<VoucherId>, Gst
     Ok(out)
 }
 
+/// What the company file holds of `gstin`'s returns, in words that follow "it cannot be removed:",
+/// or `None`. The filing frequency chosen for it is no such record.
+fn return_record(records: &[AuditRecord], gstin: &Gstin) -> Option<String> {
+    let its = |text: &str| crate::recon::same_gstin(text, gstin.as_str());
+    let mut settings: BTreeMap<&str, &str> = BTreeMap::new();
+    for record in records {
+        match &record.event {
+            Event::Gstr3bFiled {
+                gstin,
+                period_start,
+                ..
+            } if its(gstin) => {
+                return Some(format!(
+                    "GSTR-3B from {period_start} is marked filed for it"
+                ));
+            }
+            Event::Gstr2bImported {
+                gstin,
+                period_start,
+                ..
+            }
+            | Event::ImsActionRecorded {
+                gstin,
+                period_start,
+                ..
+            } if its(gstin) => {
+                return Some(format!(
+                    "a GSTR-2B file from {period_start} was imported for it"
+                ));
+            }
+            Event::SettingChanged { key, after, .. }
+                if key.split('.').any(its) && !key.starts_with(GST_FILING_KEY) =>
+            {
+                settings.insert(key, after);
+            }
+            Event::SettingChanged { .. }
+            | Event::Gstr3bFiled { .. }
+            | Event::Gstr2bImported { .. }
+            | Event::ImsActionRecorded { .. }
+            | Event::MasterCreated(_)
+            | Event::MasterAltered { .. }
+            | Event::MasterDeleted(_)
+            | Event::VoucherPosted(_)
+            | Event::VoucherAltered { .. }
+            | Event::VoucherCancelled { .. }
+            | Event::VoucherDeleted { .. }
+            | Event::PeriodLocked { .. }
+            | Event::StatementImported(_)
+            | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
+            | Event::AiProposalRecorded(_)
+            | Event::BankStatementStored { .. }
+            | Event::DuplicateDismissed { .. }
+            | Event::AiActivityRecorded(_)
+            | Event::EDocRecorded(_) => {}
+        }
+    }
+    let in_force = |(_, value): &(&&str, &&str)| !matches!(**value, "" | "[]");
+    let (key, _) = settings.iter().find(in_force)?;
+    Some(
+        if key.starts_with("gstr1.filed.") {
+            "a GSTR-1 is recorded as filed for it; withdraw that record first if it was not filed"
+        } else if key.starts_with("gstr9.filed.") {
+            "an annual return is recorded as filed for it; take that record back first if it was \
+             not filed"
+        } else if key.starts_with("gst.cancellations.") {
+            "a cancellation is recorded for it; take that record back first"
+        } else {
+            "answers or documents for its returns are recorded"
+        }
+        .to_owned(),
+    )
+}
+
 /// What the portals hold of the saved vouchers, read once for many.
 struct OnPortals {
     /// The vouchers an e-invoice or e-way bill was recorded for at any time.
@@ -295,6 +370,47 @@ impl Api {
             composition,
             type_changes: Vec::new(),
         });
+        self.alter_company(&company)
+    }
+
+    /// Takes a GSTIN added by mistake off the company, as one audited change. `Unsupported`, in
+    /// words, for the company's first GSTIN, whose State and address are the company's, and when
+    /// something names it: a voucher, a change of its type, a return marked filed, a GSTR-2B file
+    /// or IMS action, a cancellation, or an answer for its returns.
+    ///
+    /// # Errors
+    /// [`ApiError::AccessDenied`] when the user may not see the GST reports or alter the company;
+    /// otherwise as [`Api::alter_company`].
+    pub fn remove_gst_registration(&mut self, gstin: &Gstin) -> Result<Outcome<()>, ApiError> {
+        const WHAT: &str = "Removing a GSTIN";
+        self.guard_report(ReportFacility::GstReports, Action::Display)?;
+        let mut company = match self.cached_books()? {
+            Outcome::Value(books) => books.company.clone(),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let place = company.registrations.iter().position(|r| r.gstin == *gstin);
+        let changed = |at: usize| {
+            let held = company.registrations.get(at);
+            held.is_some_and(|r| !r.type_changes.is_empty())
+        };
+        let why = match place {
+            None => Some(format!("{gstin} is not a registration of the company")),
+            Some(0) => Some(format!(
+                "{gstin} is the company's first GSTIN, and the company's State and address are \
+                 its; correct it in the company details"
+            )),
+            Some(at) if changed(at) => Some(format!(
+                "{gstin} cannot be removed: a change of its registration type is recorded; remove \
+                 that first"
+            )),
+            Some(_) => return_record(&self.journal()?, gstin)
+                .map(|why| format!("{gstin} cannot be removed: {why}")),
+        };
+        if let Some(why) = why {
+            return Ok(Outcome::unsupported(WHAT, why));
+        }
+        company.registrations.retain(|r| r.gstin != *gstin);
+        // A voucher that records it is refused, by name, with the other rules of the details.
         self.alter_company(&company)
     }
 
