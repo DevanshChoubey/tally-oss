@@ -22,7 +22,7 @@
 //! - What is left with no line to be on is named.
 
 use ledgerly_core::{Date, DrCr, LedgerId, Paise};
-use ledgerly_model::{LedgerLine, Masters, PartyDetails, Voucher, VoucherStatus};
+use ledgerly_model::{GstHistory, LedgerLine, Masters, PartyDetails, Voucher, VoucherStatus};
 
 /// A line's ledger, whether it is a debit, and its amount.
 type Posting = (LedgerId, bool, Paise);
@@ -117,6 +117,50 @@ pub(crate) fn registration_note(held: &PartyDetails, given: &PartyDetails) -> Op
              registration. If the party is not registered any more, change the ledger here"
         )
     })
+}
+
+/// The dated GST rates of an item after an import, and what to say: `held` in the books, `given` as
+/// taken from the export, and `unread`, every taxable entry of an export that has others which were
+/// not taken (an exemption, a rate of the stock group).
+///
+/// An export with no GST details says nothing, and the held rates stay. One with an entry that was
+/// not taken says that a rate ended: a held rate that is one of its own was read from it by an
+/// import that let it run on, and goes. Rates that are not in the export were set here; they stay,
+/// all of them, and the user is asked to check them.
+pub(crate) fn rates(
+    held: &[GstHistory],
+    given: Vec<GstHistory>,
+    unread: Option<&[GstHistory]>,
+) -> (Vec<GstHistory>, Option<String>) {
+    let Some(from_export) = unread else {
+        let kept = if given.is_empty() {
+            held.to_vec()
+        } else {
+            given
+        };
+        return (kept, None);
+    };
+    if held.is_empty() || held == given {
+        return (given, None);
+    }
+    if held.iter().any(|h| !from_export.contains(h)) {
+        let note = "some of its GST details in the export were not taken, so the GST rates set \
+                    here were kept as they are; check them against the export";
+        return (held.to_vec(), Some(note.to_owned()));
+    }
+    let gone: Vec<String> = held
+        .iter()
+        .filter(|h| !given.contains(h))
+        .map(|h| h.effective_from.to_string())
+        .collect();
+    let note = (!gone.is_empty()).then(|| {
+        format!(
+            "its GST rate from {} was taken away here: the export has a later entry that is not \
+             imported, and the rate would run on past it. Set the item's GST details here",
+            gone.join(", ")
+        )
+    });
+    (given, note)
 }
 
 /// Whether the GST of `a` and `b` is worked out on the same things: date and date of supply, type,

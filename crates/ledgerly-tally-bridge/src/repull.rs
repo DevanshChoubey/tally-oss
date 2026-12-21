@@ -40,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{BatchId, Date, StockItemId, TallyRef, Unsupported, VoucherId};
 use ledgerly_model::cash_buyer::{PARTY_GSTIN_TAG, kept_gstin_note};
 use ledgerly_model::shared_rows::SharedMap;
-use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
+use ledgerly_model::{Books, GstHistory, MasterSnapshot, Masters, Voucher};
 use ledgerly_store::Event;
 
 use crate::import::ImportWarning;
@@ -67,11 +67,15 @@ struct Fresh {
 /// `reverse_charge_unsaid` lists the stock items whose export does not say "Applicable for
 /// Reverse Charge" ([`crate::mapping::Mapped::reverse_charge_unsaid`]): they keep the company's.
 ///
+/// `gst_unread` lists the items with dated GST details that were not all taken
+/// ([`crate::mapping::Mapped::gst_unread`]): the rates of an earlier reading of them go.
+///
 /// # Errors
 /// [`Unsupported`] for the refusals in the module documentation.
 pub fn rebase(
     events: Vec<Event>,
     reverse_charge_unsaid: &BTreeSet<StockItemId>,
+    gst_unread: &BTreeMap<StockItemId, Vec<GstHistory>>,
     base: &Books,
     lock: Option<Date>,
 ) -> Result<Rebased, Unsupported> {
@@ -85,10 +89,12 @@ pub fn rebase(
             f.reverse_charge = b.reverse_charge;
         }
     }
+    let rates_kept = settle_rates(&mut fresh.masters, &base.masters, gst_unread);
     match_batches(&mut fresh, &base.masters);
     check_same_company(&fresh, base)?;
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
     let mut kept = registrations_kept(&fresh.masters, &base.masters);
+    kept.extend(rates_kept);
     let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
     check_stock(&fin, &vouchers).map_err(|e| {
@@ -152,6 +158,30 @@ fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
     kind!(ledgers, merge::ledger, Ledger);
     kind!(voucher_types, merge::voucher_type, VoucherType);
     (fin, out)
+}
+
+/// Gives each item of the export that the books hold the dated GST rates it ends up with
+/// ([`crate::kept_here::rates`]), with a warning for each that is to be checked.
+fn settle_rates(
+    fresh: &mut Masters,
+    base: &Masters,
+    unread: &BTreeMap<StockItemId, Vec<GstHistory>>,
+) -> Vec<ImportWarning> {
+    let mut out = Vec::new();
+    for (id, item) in &mut fresh.stock_items {
+        let Some(held) = base.stock_items.get(id) else {
+            continue;
+        };
+        let given = std::mem::take(&mut item.gst_history);
+        let all = unread.get(id).map(Vec::as_slice);
+        let (rates, note) = crate::kept_here::rates(&held.gst_history, given, all);
+        item.gst_history = rates;
+        out.extend(note.map(|message| ImportWarning {
+            place: format!("stock item '{}'", item.name),
+            message,
+        }));
+    }
+    out
 }
 
 /// A warning for each party whose GSTIN or UIN the books hold and the export calls unregistered.
@@ -791,11 +821,8 @@ mod merge {
             },
             alt_unit: fresh.alt_unit.or(base.alt_unit),
             hsn: fresh.hsn.clone().or_else(|| base.hsn.clone()),
-            gst_history: if fresh.gst_history.is_empty() {
-                base.gst_history.clone()
-            } else {
-                fresh.gst_history.clone()
-            },
+            // The company's when the export says nothing of them: settled before (`rebase`).
+            gst_history: fresh.gst_history.clone(),
             standard_costs: if fresh.standard_costs.is_empty() {
                 base.standard_costs.clone()
             } else {
