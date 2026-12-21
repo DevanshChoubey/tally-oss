@@ -305,3 +305,99 @@ fn the_pay_slip_report_prints_the_posted_salary() {
     ]);
     assert_eq!(dec.status.code(), Some(2));
 }
+
+#[test]
+fn a_date_in_a_master_may_be_written_as_year_month_day() {
+    // provenance: derived — round s110: the same employee with the dates written "2026-04-01" is
+    // saved as the one with [2026, 91] (1 April is day 31 + 28 + 31 + 1 = 91 of 2026). A name that
+    // looks like a date stays a name, and a date outside the calendar is refused by its field.
+    let (dir, api) = payroll_file();
+    drop(api);
+    let file = path_of(&dir);
+    let json = dir.path().join("ravi.json");
+    let put = |doc: &serde_json::Value| {
+        std::fs::write(&json, doc.to_string()).unwrap();
+        ledgerly(&[
+            "payroll",
+            "put",
+            &file,
+            "--kind",
+            "employee",
+            "--json",
+            &json.to_string_lossy(),
+        ])
+    };
+    let mut doc = serde_json::to_value(employee(RAVI, "2026-04-01", FACTORY)).unwrap();
+    assert_eq!(doc["joined"], serde_json::json!([2026, 91]));
+    let stored = doc.clone();
+    doc["joined"] = "2026-04-01".into();
+    doc["pf"]["joined"] = "2026-04-01".into();
+    doc["date_of_birth"] = "1990-06-15".into();
+    assert_eq!(stdout(&put(&doc)), "saved\n");
+    let all = stdout(&ledgerly(&["payroll", "masters", &file, "--json"]));
+    let read: serde_json::Value = serde_json::from_str(&all).unwrap();
+    assert_eq!(read["employees"][0], stored);
+    doc["joined"] = "2026-02-30".into();
+    let out = put(&doc);
+    assert_ne!(out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("joined"));
+}
+
+#[test]
+fn the_masters_list_names_the_pay_heads() {
+    // provenance: derived — the fixture's Basic Pay is ledger 100, an earning.
+    let (dir, api) = payroll_file();
+    drop(api);
+    let list = stdout(&ledgerly(&["payroll", "masters", &path_of(&dir)]));
+    assert!(
+        list.contains("payroll.pay_head.100\tpay head\tBasic Pay\tEarnings for Employees"),
+        "{list}"
+    );
+}
+
+#[test]
+fn the_esi_process_prints_the_contribution() {
+    // provenance: derived — ESI wages 16,000: the employer's 3.25% is 520 (sources in `esi.rs`).
+    // It printed earnings 16,000 and net 16,000, as if the employee were paid.
+    use ledgerly_api::payroll::rules::masters::{
+        ComputeOn, PayHeadType, SalaryOwner, StatutoryType,
+    };
+    let (dir, mut api) = payroll_file();
+    ok(api
+        .put_employee(&employee(RAVI, "Ravi Patil", FACTORY))
+        .unwrap());
+    ok(api
+        .put_pay_head(&statutory(
+            ESI_ER,
+            PayHeadType::EmployerStatutoryContributions,
+            StatutoryType::EmployeeStateInsurance,
+            ComputeOn::CurrentEarningsTotal,
+        ))
+        .unwrap());
+    ok(api
+        .put_salary_details(&salary(
+            SalaryOwner::Group(FACTORY),
+            time::macros::date!(2026 - 04 - 01),
+            &[(HRA, Some(16_000)), (ESI_ER, None)],
+        ))
+        .unwrap());
+    drop(api);
+    let out = stdout(&ledgerly(&[
+        "payroll",
+        "process",
+        &path_of(&dir),
+        "--process",
+        "esi",
+        "--from",
+        "2026-11-01",
+        "--to",
+        "2026-11-30",
+        "--ledger",
+        "ESI Payable",
+    ]));
+    assert!(
+        out.contains("employee\tRavi Patil\tEmployer ESI @ 3.25%\t520.00\t"),
+        "{out}"
+    );
+    assert!(!out.contains("net "), "{out}");
+}
