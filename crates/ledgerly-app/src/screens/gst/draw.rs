@@ -427,13 +427,7 @@ impl GstScreen {
             };
             if let Some(words) = words {
                 ui.add_space(SPACE_3);
-                let fix = button_icon(
-                    ui,
-                    None,
-                    &words,
-                    Some("Enter"),
-                    ButtonKind::Primary,
-                );
+                let fix = button_icon(ui, None, &words, Some("Enter"), ButtonKind::Primary);
                 if fix.clicked() {
                     events.push(UiEvent::OpenSection(self.section_focus));
                 }

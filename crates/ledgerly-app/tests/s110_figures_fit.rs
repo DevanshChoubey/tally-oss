@@ -10,6 +10,10 @@
     clippy::indexing_slicing,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
+#![allow(
+    clippy::float_arithmetic,
+    reason = "frame times and window positions, never money"
+)]
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -76,7 +80,11 @@ fn painted(shapes: &[ClippedShape], window: Rect) -> Vec<Painted> {
     }
     let mut out = Vec::new();
     for clipped in shapes {
-        walk(&clipped.shape, clipped.clip_rect.intersect(window), &mut out);
+        walk(
+            &clipped.shape,
+            clipped.clip_rect.intersect(window),
+            &mut out,
+        );
     }
     out.retain(|p| p.rect.is_finite() && !p.text.trim().is_empty());
     out
@@ -277,7 +285,12 @@ fn gstr1() -> GstScreen {
             Some(Paise::new(12_345_678_901)),
             ApiBucket::Ready,
         ),
-        section("held", "Vouchers held back", None, ApiBucket::NeedsCorrection),
+        section(
+            "held",
+            "Vouchers held back",
+            None,
+            ApiBucket::NeedsCorrection,
+        ),
     ]);
     s.set_gstr1(Feed::Loaded(vec![ExceptionItem {
         bucket: Bucket::NeedsCorrection,
@@ -393,7 +406,14 @@ fn a_long_trail_does_not_push_the_figures_off_the_page() {
 #[test]
 fn figures_are_told_from_words() {
     // derived: every form an amount, a quantity or a rate is written in, and words that hold digits.
-    for figure in ["1,53,500.00", "\u{20B9}5,67,640.00", "3,000.00 Cr", "18%", "(120.00)", "-5"] {
+    for figure in [
+        "1,53,500.00",
+        "\u{20B9}5,67,640.00",
+        "3,000.00 Cr",
+        "18%",
+        "(120.00)",
+        "-5",
+    ] {
         assert!(is_figure(figure), "{figure}");
     }
     for words in ["12 HSN summary", "", "Dr", "SI/0412", "14 Nov 2026", "--"] {

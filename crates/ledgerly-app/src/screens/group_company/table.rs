@@ -53,7 +53,10 @@ pub(super) fn reasons<'a>(cells: impl Iterator<Item = &'a Cell>, notes: &[String
     for cell in cells {
         let (said, line) = match cell {
             Cell::Provisional { reason, .. } => (reason, format!("Provisional: {reason}")),
-            Cell::Unsupported(u) => (&u.reason, format!("{UNSUPPORTED}: {} ({})", u.what, u.reason)),
+            Cell::Unsupported(u) => (
+                &u.reason,
+                format!("{UNSUPPORTED}: {} ({})", u.what, u.reason),
+            ),
             Cell::Amount(_)
             | Cell::Signed(_)
             | Cell::Qty(_)
@@ -100,7 +103,7 @@ pub(super) fn draw(ui: &mut Ui, lines: &Lines<'_>, selected: usize) -> Option<Re
     let page = ui.available_width() - 2.0 * border_width(kind(ui));
     let need: f32 = widths.iter().sum();
     let mut selected_rect = None;
-    let body = |ui: &mut Ui| {
+    let mut body = |ui: &mut Ui| {
         let t = tokens(ui);
         let k = kind(ui);
         Frame::new()
@@ -186,7 +189,11 @@ fn draw_lines(
     let (head, _) = ui.allocate_exact_size(vec2(total, T_HEAD_HEIGHT), Sense::hover());
     paint_head_rule(ui, head);
     let font = bold_font(ui, TEXT_META);
-    for (col, (cell, text)) in cells(head, widths).into_iter().zip(&lines.heads).enumerate() {
+    for (col, (cell, text)) in cells(head, widths)
+        .into_iter()
+        .zip(&lines.heads)
+        .enumerate()
+    {
         let place = if col == 0 {
             CellPlace::Left(CELL_PAD_X)
         } else {
@@ -217,7 +224,14 @@ fn draw_lines(
     if !lines.totals.is_empty() {
         let (rect, _) = ui.allocate_exact_size(vec2(total, T_TOTAL_HEIGHT), Sense::hover());
         paint_total_rules(ui, rect);
-        paint_line(ui, rect, widths, &lines.totals, &bold_font(ui, TEXT_BODY), 3.0);
+        paint_line(
+            ui,
+            rect,
+            widths,
+            &lines.totals,
+            &bold_font(ui, TEXT_BODY),
+            3.0,
+        );
     }
     selected_rect
 }
@@ -250,7 +264,15 @@ fn paint_line(ui: &Ui, rect: Rect, widths: &[f32], line: &[String], font: &FontI
         }
         let (figure, provisional) = figure(text);
         let figure = drawn(figure);
-        paint_cell_text(ui, cell, rule, &figure, font.clone(), t.text, CellPlace::Right);
+        paint_cell_text(
+            ui,
+            cell,
+            rule,
+            &figure,
+            font.clone(),
+            t.text,
+            CellPlace::Right,
+        );
         if provisional {
             let word = lit("Provisional");
             let width = ui
@@ -258,8 +280,7 @@ fn paint_line(ui: &Ui, rect: Rect, widths: &[f32], line: &[String], font: &FontI
                 .layout_no_wrap(figure, font.clone(), t.text)
                 .size()
                 .x;
-            let left =
-                cell.right() - CELL_PAD_X - width - BADGE_GAP - badge_width(ui, &word);
+            let left = cell.right() - CELL_PAD_X - width - BADGE_GAP - badge_width(ui, &word);
             paint_badge(ui, left, cell.center().y, BadgeKind::Warn, &word);
         }
     }

@@ -72,11 +72,7 @@ fn hindi_is_found_by_its_english_name_and_is_still_on_after_a_restart() {
     let mut shell = start();
     assert_eq!(shell.language(), "en");
     let _shown = frame(&ctx, &mut shell, Vec::new());
-    let _shown = frame(
-        &ctx,
-        &mut shell,
-        vec![press(Key::K, Modifiers::COMMAND)],
-    );
+    let _shown = frame(&ctx, &mut shell, vec![press(Key::K, Modifiers::COMMAND)]);
     for _ in 0..3 {
         let _shown = frame(&ctx, &mut shell, Vec::new());
     }
@@ -86,11 +82,7 @@ fn hindi_is_found_by_its_english_name_and_is_still_on_after_a_restart() {
         first,
         Some(PaletteTarget::Setting(LANGUAGE_SETTING.to_owned()))
     );
-    let _shown = frame(
-        &ctx,
-        &mut shell,
-        vec![press(Key::Enter, Modifiers::NONE)],
-    );
+    let _shown = frame(&ctx, &mut shell, vec![press(Key::Enter, Modifiers::NONE)]);
     let _shown = frame(&ctx, &mut shell, Vec::new());
     assert_eq!(shell.language(), "hi");
     drop(shell);
@@ -138,7 +130,10 @@ fn words_left_in_english_are_hindi() {
     assert_eq!(hi.lit("Insert"), "बीच में जोड़ें");
     assert_eq!(hi.lit("Add"), "जोड़ें");
     // An invoice is बीजक (the source is at the head of hi.toml), never a challan.
-    assert_eq!(hi.tf("invoice.title_sales", &[("name", "बिक्री")]), "बिक्री बीजक");
+    assert_eq!(
+        hi.tf("invoice.title_sales", &[("name", "बिक्री")]),
+        "बिक्री बीजक"
+    );
     i18n::set_current(&hi);
     let said = MasterError::NameEmpty {
         field: "Name".to_owned(),

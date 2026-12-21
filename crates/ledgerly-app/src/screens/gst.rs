@@ -570,7 +570,7 @@ pub struct GstScreen {
     /// The selected section of the GSTR-1 table (J / K), when the table is loaded.
     section_focus: usize,
     /// The vouchers the return holds back, in the return's order.
-    held: Vec<VoucherId>,
+    held_vouchers: Vec<VoucherId>,
     /// Set when the user asked to fix the item master from the side card, until taken.
     fix_request: Option<FixRequest>,
     /// The engine's comparison of GSTR-1 with GSTR-3B table 3.1(a), as the line under the table.
@@ -671,7 +671,7 @@ impl GstScreen {
             sections_loaded: false,
             vouchers: VoucherFold::Folded,
             section_focus: 0,
-            held: Vec::new(),
+            held_vouchers: Vec::new(),
             fix_request: None,
             agreement: None,
             year: None,
@@ -833,7 +833,7 @@ impl GstScreen {
 
     /// Supplies the vouchers the return holds back (the last row of the section table).
     pub fn set_held(&mut self, held: Vec<VoucherId>) {
-        self.held = held;
+        self.held_vouchers = held;
     }
 
     /// Whether the voucher table behind the section table is unfolded.
@@ -854,7 +854,7 @@ impl GstScreen {
     /// Forgets the GSTR-1 section table (the return could not be built).
     pub fn clear_sections(&mut self) {
         self.sections = Vec::new();
-        self.held = Vec::new();
+        self.held_vouchers = Vec::new();
         self.sections_loaded = false;
         self.section_focus = 0;
         self.agreement = None;
@@ -940,7 +940,7 @@ impl GstScreen {
     pub fn voucher_to_fix(&self) -> Option<VoucherId> {
         let section = self.selected_section()?;
         if section.code == "held" {
-            return self.held.first().copied();
+            return self.held_vouchers.first().copied();
         }
         let reason = self.side_card_reason()?;
         // The engine's own sentences (`hsn_facts` of the GST crate) begin with what is short.

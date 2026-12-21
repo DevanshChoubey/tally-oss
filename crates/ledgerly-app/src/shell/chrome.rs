@@ -174,7 +174,10 @@ fn folded_crumbs(widths: &[f32], mark: f32, room: f32) -> std::ops::Range<usize>
 /// trail never makes the page, and the figures on it, wider than the window.
 pub(super) fn breadcrumbs(ui: &mut Ui, trail: &[String], t: &Tokens) -> Vec<ChromeCmd> {
     let mut cmds = Vec::new();
-    let widths: Vec<f32> = trail.iter().map(|title| crumb_width(ui, title, t)).collect();
+    let widths: Vec<f32> = trail
+        .iter()
+        .map(|title| crumb_width(ui, title, t))
+        .collect();
     let folded = folded_crumbs(&widths, crumb_width(ui, FOLD, t), ui.available_width());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = CRUMB_GAP;
@@ -183,8 +186,9 @@ pub(super) fn breadcrumbs(ui: &mut Ui, trail: &[String], t: &Tokens) -> Vec<Chro
             if folded.contains(&i) {
                 if i.saturating_add(1) == folded.end {
                     let names = trail.get(folded.clone()).unwrap_or_default().join("  >  ");
-                    let fold = egui::Label::new(RichText::new(FOLD).size(TEXT_META).color(t.text_2))
-                        .sense(egui::Sense::click());
+                    let fold =
+                        egui::Label::new(RichText::new(FOLD).size(TEXT_META).color(t.text_2))
+                            .sense(egui::Sense::click());
                     let fold = ui.add(fold);
                     a11y::name(ui, &fold, egui::Role::Link, &names);
                     if fold.on_hover_text(&names).clicked() {
@@ -286,6 +290,9 @@ impl Held {
     }
 }
 
+/// Keys of the held bar with the phrase for each.
+type Named = &'static [(crate::keymap::Action, &'static str)];
+
 /// The keys the bar lists while a modifier is held (the mock's `ALT_KEYS` and `CTRL_KEYS`,
 /// index.html:916-917), kept to those that do something on the screen in front: the ones the
 /// `screen` says it handles, in its own words; the shell's voucher keys when the screen's cursor is
@@ -300,7 +307,7 @@ pub fn held_hints(
     tr: &Tr,
 ) -> Vec<(String, String)> {
     use crate::keymap::Action;
-    let (prefix, voucher, always): (&str, &[(Action, &str)], &[(Action, &str)]) = match held {
+    let (prefix, voucher, always): (&str, Named, Named) = match held {
         Held::Alt => (
             "Alt+",
             &[

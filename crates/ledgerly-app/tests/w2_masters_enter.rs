@@ -195,7 +195,10 @@ fn the_empty_name_error_goes_once_a_name_is_typed() {
     let (ctx, mut s, mut app) = open_form();
     s.save(app.books.as_ref().unwrap()).unwrap_err();
     frame(&ctx, &mut s, &mut app, RawInput::default());
-    assert!(s.error_text().is_some(), "the error stays until something is typed");
+    assert!(
+        s.error_text().is_some(),
+        "the error stays until something is typed"
+    );
     let lines = line_ids(&ctx);
     ctx.memory_mut(|m| m.request_focus(lines[0]));
     frame(&ctx, &mut s, &mut app, RawInput::default());

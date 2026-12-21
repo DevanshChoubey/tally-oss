@@ -7,6 +7,10 @@
     clippy::panic,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
+#![allow(
+    clippy::float_arithmetic,
+    reason = "frame times and window positions, never money"
+)]
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
@@ -54,10 +58,7 @@ fn texts(shapes: &[ClippedShape]) -> Vec<(String, Rect)> {
 /// One frame half a second after the last, so a scroll has ended by the next one.
 fn frame(ctx: &Context, shell: &mut Shell, events: Vec<Event>) -> Vec<(String, Rect)> {
     let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(
-            Pos2::ZERO,
-            vec2(WINDOW.0, WINDOW.1),
-        )),
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(WINDOW.0, WINDOW.1))),
         time: Some(ctx.input(|i| i.time) + 0.5),
         events,
         ..RawInput::default()
@@ -234,11 +235,11 @@ fn the_top_bar_names_the_group_on_show_not_the_company_opened_before() {
             .collect()
     };
     let before = top_bar(&mut shell);
-    assert!(before.iter().any(|t| *t == name), "{before:?}");
+    assert!(before.contains(&name), "{before:?}");
     let screen = GroupReportScreen::new(file, dir.path().to_path_buf(), None);
     let stack = shell.tabs_mut().active_stack_mut().unwrap();
     stack.push(Box::new(screen));
     let on_group = top_bar(&mut shell);
     assert!(on_group.iter().any(|t| t == "Test Group"), "{on_group:?}");
-    assert!(!on_group.iter().any(|t| *t == name), "{on_group:?}");
+    assert!(!on_group.contains(&name), "{on_group:?}");
 }

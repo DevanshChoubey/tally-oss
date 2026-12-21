@@ -134,17 +134,9 @@ impl PeriodEdit {
                     select_all(ui.ctx(), from_id, self.from.chars().count());
                     select_all(ui.ctx(), to_id, self.to.chars().count());
                 }
-                let from = ui.add(
-                    line(&mut self.from)
-                        .id(from_id)
-                        .desired_width(110.0),
-                );
+                let from = ui.add(line(&mut self.from).id(from_id).desired_width(110.0));
                 ui.label(RichText::new(lit("To")).size(TEXT_BODY).color(t.text));
-                let to = ui.add(
-                    line(&mut self.to)
-                        .id(to_id)
-                        .desired_width(110.0),
-                );
+                let to = ui.add(line(&mut self.to).id(to_id).desired_width(110.0));
                 if std::mem::take(&mut self.focus_pending) {
                     wanted = Some(if self.on_to { to } else { from });
                 }
