@@ -41,6 +41,7 @@ use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, VoucherStatus};
 use thiserror::Error;
 
 use super::Notice;
+use super::edoc_card::CardKind;
 use crate::screens::print_job::PrintJob;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_H2, TEXT_META, border_width, shadow_1};
@@ -738,22 +739,33 @@ impl VoucherViewScreen {
         self.print.run_update(ctx.api.as_ref());
         self.tick_export();
         self.tick_detail(ctx.api.as_ref());
-        let delivery_note = ctx
-            .books
-            .as_ref()
-            .is_some_and(|books| is_delivery_note(books, self.id));
-        self.edoc.set_delivery_note(delivery_note);
+        let kind = ctx.books.as_ref().map_or(CardKind::Invoice, |books| {
+            if is_delivery_note(books, self.id) {
+                CardKind::DeliveryNote
+            } else if books
+                .vouchers
+                .get(&self.id)
+                .is_some_and(|v| v.rare.customer_debit_note)
+            {
+                CardKind::DebitNote
+            } else if is_reverse_charge_purchase(books, self.id) {
+                CardKind::SelfInvoice
+            } else {
+                CardKind::Invoice
+            }
+        });
+        self.edoc.set_kind(kind);
         self.edoc.set_note_purpose(
             ctx.books
                 .as_ref()
                 .and_then(|books| books.vouchers.get(&self.id))
                 .and_then(|v| v.rare.delivery_purpose),
         );
-        self.edoc.tick(ctx.api.as_ref(), self.id);
         let rcm = ctx
             .books
             .as_ref()
             .is_some_and(|books| is_reverse_charge_purchase(books, self.id));
+        self.edoc.tick(ctx.api.as_ref(), self.id);
         if rcm {
             self.rcm.tick(ctx.api.as_ref(), self.id);
             if let Some(target) = self.rcm.take_show() {
@@ -1672,6 +1684,19 @@ fn is_reverse_charge_purchase(books: &ledgerly_model::Books, id: VoucherId) -> b
 }
 
 impl VoucherViewScreen {
+    /// The number of the recipient's invoice issued for a reverse-charge purchase, when
+    /// e-invoicing covers it on its date.
+    fn own_einvoice(&self, rcm: bool) -> Option<String> {
+        let issued = self
+            .rcm
+            .status()
+            .filter(|_| rcm)?
+            .self_invoice
+            .issued
+            .as_ref()?;
+        ledgerly_api::self_invoice_needs_irn(issued.issued_on).then(|| issued.serial.clone())
+    }
+
     /// Opens the issued document `target` in the print preview. The preview prints again with
     /// other settings, so it reads the stored document; it never issues one.
     fn show_rcm(&mut self, api: Option<&ApiWorker>, target: super::RcmTarget) {
@@ -1873,11 +1898,19 @@ impl Screen for VoucherViewScreen {
                     }
                     let sales = has_einvoice_card(books, self.id);
                     let note = is_delivery_note(books, self.id);
+                    // The recipient's invoice of a reverse-charge purchase, once issued, is an
+                    // e-invoice from 1 January 2027 (round s110); it goes by its own number.
+                    let own = self.own_einvoice(rcm);
+                    if let Some(serial) = &own
+                        && self.rcm.form().is_none()
+                    {
+                        self.edoc.handle_keys(ui, ctx.api.as_ref(), self.id, serial);
+                    }
                     if sales || note {
                         self.edoc
                             .handle_keys(ui, ctx.api.as_ref(), self.id, &number);
                     }
-                    if rcm {
+                    if rcm && !(own.is_some() && self.edoc.form().is_some()) {
                         self.rcm.handle_keys(ui, ctx.api.as_ref(), self.id, &number);
                     }
                     self.handle_preclose_keys(ui, ctx, &number);
@@ -1907,7 +1940,9 @@ impl Screen for VoucherViewScreen {
                     egui::ScrollArea::vertical()
                         .id_salt("voucher-view")
                         .auto_shrink([false, false])
-                        .show(ui, |ui| self.draw_view(ui, &view, sales || note, rcm));
+                        .show(ui, |ui| {
+                            self.draw_view(ui, &view, sales || note || own.is_some(), rcm);
+                        });
                 }
                 Err(e) => {
                     ui.label(e.to_string());

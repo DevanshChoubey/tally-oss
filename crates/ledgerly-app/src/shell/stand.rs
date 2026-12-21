@@ -218,7 +218,8 @@ impl Look {
         }
         if let Some(ticket) = self.asked.as_mut() {
             match ticket.poll() {
-                Poll::Pending => crate::ui::skeleton::poll_repaint(ctx),
+                // Nothing on screen waits for it, so it is not polled every frame.
+                Poll::Pending => ctx.request_repaint_after(crate::ui::skeleton::STILL_POLL),
                 Poll::Ready(()) => {
                     self.asked = None;
                     // What was read is taken on the next frame.

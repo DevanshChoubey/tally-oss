@@ -407,6 +407,10 @@ impl StockJournalScreen {
     /// Ctrl+A: checks the journal and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         if self.mfg.is_some() {
             match self.manufacture_inputs(masters) {
                 Ok(Some(inputs)) => {
@@ -1041,15 +1045,16 @@ impl StockJournalScreen {
         if let Some(inputs) = self.worked_outbox.take()
             && let Some(stored) = self.alteration.as_ref().map(|a| a.stored.clone())
         {
-            let batches = self
+            let mut batches = self
                 .take_new_batches()
                 .into_iter()
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
             let saving = Saving::new(self.extras.gate.stand());
-            self.posting = Some(
-                worker.run(move |api| alter::save_worked(api, &stored, &inputs, batches, &saving)),
-            );
+            self.posting = Some(crate::shell::credit_question::run_asking(
+                worker,
+                move |api| alter::save_worked(api, &stored, &inputs, &mut batches, &saving),
+            ));
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {
@@ -1063,9 +1068,10 @@ impl StockJournalScreen {
                         Some(Worked::Waiting | Worked::Unsupported(_) | Worked::Failed(_))
                         | None => None,
                     });
-            self.posting = Some(
-                worker.run(move |api| manufacture::save(api, &inputs, narration, shown.as_ref())),
-            );
+            self.posting = Some(crate::shell::credit_question::run_asking(
+                worker,
+                move |api| manufacture::save(api, &inputs, narration.clone(), shown.as_ref()),
+            ));
             ui.ctx().request_repaint();
         }
     }

@@ -89,6 +89,7 @@ fn company(composition: bool) -> Company {
             state: state(),
             effective_from: date!(2026 - 04 - 01),
             composition,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -250,4 +251,44 @@ fn with_no_category_the_export_refuses() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("category"));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+}
+
+#[test]
+fn a_change_of_type_is_recorded_shown_and_removed() {
+    // provenance: derived — round s110: the lines are the registration's first type and the
+    // change, each with its first day.
+    let (dir, api) = company_file(true);
+    drop(api);
+    let path = dir.path().join("company.ledgerly");
+    let file = path.to_str().unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_ledgerly"))
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let change = ["--gstin", GSTIN, "--from", "2026-08-16"];
+    let mut args = vec!["gst-type", "change", file];
+    args.extend(change);
+    args.extend(["--to", "regular"]);
+    let (code, _, notes) = run(&args);
+    assert_eq!(code, Some(0), "{notes}");
+    assert!(notes.contains("ITC-01"), "{notes}");
+    let (_, shown, _) = run(&["gst-type", "show", file]);
+    assert_eq!(
+        shown,
+        format!("{GSTIN}\t2026-04-01\tcomposition\n{GSTIN}\t2026-08-16\tregular\n")
+    );
+    let mut args = vec!["gst-type", "remove", file];
+    args.extend(change);
+    let (code, _, why) = run(&args);
+    assert_eq!(code, Some(0), "{why}");
+    let (code, _, why) = run(&args);
+    assert_eq!(code, Some(2), "{why}");
+    assert!(why.contains("no change is recorded"), "{why}");
 }

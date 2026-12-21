@@ -125,7 +125,8 @@ fn facts(event: &Event) -> ([Option<VoucherId>; 2], Option<(LedgerId, &str)>) {
             | MasterSnapshot::Currency(_)
             | MasterSnapshot::LedgerCurrency(_)
             | MasterSnapshot::OpeningBills(_)
-            | MasterSnapshot::VoucherClasses(_),
+            | MasterSnapshot::VoucherClasses(_)
+            | MasterSnapshot::CreditTerms(_),
         )
         | Event::MasterCreated(_)
         | Event::MasterAltered { .. }

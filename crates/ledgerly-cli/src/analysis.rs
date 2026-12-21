@@ -25,6 +25,9 @@ pub(crate) enum AnalysisReport {
     FundsFlow,
     /// Funds Flow Summary: the period's sources and applications of funds.
     FundsFlowSummary,
+    /// Parties Over Credit Limit: the parties past their credit limit, or with overdue bills
+    /// where that is checked, on the last day.
+    CreditLimits,
 }
 
 impl AnalysisReport {
@@ -35,6 +38,7 @@ impl AnalysisReport {
             AnalysisReport::CashFlowSummary => AnalysisKind::CashFlowSummary,
             AnalysisReport::FundsFlow => AnalysisKind::FundsFlow,
             AnalysisReport::FundsFlowSummary => AnalysisKind::FundsFlowSummary,
+            AnalysisReport::CreditLimits => AnalysisKind::CreditLimits,
         }
     }
 }

@@ -316,18 +316,20 @@ fn is_tax_at_source(key: &str) -> bool {
 
 /// Settings no voucher takes a figure from. Any other setting is taken to matter, so that one
 /// added later stops a save rather than passing unseen.
-const NO_FIGURES: [&str; 16] = [
+const NO_FIGURES: [&str; 18] = [
     "ai.",
     "app.version",
     "backup.",
     "bank.",
     "budget.",
     "cheque.",
+    "credit_limit.",
     "einvoice.",
     "gst.filing",
     "gst.rule42.",
     "gstr1.",
     "gstr9.",
+    "party_docs.",
     "rule.",
     "security.",
     "sheetmap.",
@@ -449,7 +451,8 @@ impl<'a> RestsOn<'a> {
             | MasterSnapshot::Batch(_)
             | MasterSnapshot::CostCategory(_)
             | MasterSnapshot::CostCentre(_)
-            | MasterSnapshot::Currency(_) => None,
+            | MasterSnapshot::Currency(_)
+            | MasterSnapshot::CreditTerms(_) => None,
         }
     }
 
@@ -477,11 +480,13 @@ impl<'a> RestsOn<'a> {
             MasterSnapshot::VoucherClasses(c) => {
                 (self.voucher.type_id == c.voucher_type).then_some(BooksChange::Setting)
             }
-            // Where goods lie and what a line is allocated to: no amount comes from them.
+            // Where goods lie, what a line is allocated to, and the credit a party is given, which
+            // every save checks for itself: no amount comes from them.
             MasterSnapshot::Godown(_)
             | MasterSnapshot::Batch(_)
             | MasterSnapshot::CostCategory(_)
-            | MasterSnapshot::CostCentre(_) => None,
+            | MasterSnapshot::CostCentre(_)
+            | MasterSnapshot::CreditTerms(_) => None,
         }
     }
 

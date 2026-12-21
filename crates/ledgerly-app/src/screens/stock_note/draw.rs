@@ -551,6 +551,10 @@ impl StockNoteScreen {
             self.confirm_discard = false;
             return ScreenAction::Stay;
         }
+        // "Discard?" waits for its own answer: Ctrl+A cannot save the voucher it is about.
+        if self.confirm_discard {
+            return ScreenAction::Stay;
+        }
         if escape {
             self.confirm_discard = true;
         }

@@ -287,7 +287,7 @@ fn composition_on(company: &Company, date: ledgerly_core::Date) -> Outcome<bool>
         .registrations
         .iter()
         .filter(|r| r.effective_from <= date)
-        .map(|r| r.composition)
+        .map(|r| r.composition_on(date))
         .collect();
     if in_force.iter().all(|c| *c) && !in_force.is_empty() {
         Outcome::Value(true)

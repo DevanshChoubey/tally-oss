@@ -6,6 +6,7 @@ use ledgerly_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::credit_terms::CreditTerms;
 use crate::currency::{Currency, LedgerCurrency};
 use crate::group::{Group, ReservedGroup};
 use crate::inventory::{Batch, CostCategory, CostCentre, Godown, StockGroup, StockItem, Unit};
@@ -51,6 +52,10 @@ pub struct Masters {
     /// The voucher classes of each voucher type that has any, by voucher type (round s26).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub voucher_classes: BTreeMap<VoucherTypeId, VoucherClasses>,
+    /// The credit terms of the party ledgers that have any, by ledger (round s110). Left out of
+    /// the stored form while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub credit_terms: BTreeMap<LedgerId, CreditTerms>,
 }
 
 impl Masters {
@@ -111,4 +116,6 @@ pub enum MasterSnapshot {
     OpeningBills(OpeningBills),
     /// The voucher classes of a voucher type (round s26).
     VoucherClasses(VoucherClasses),
+    /// The credit terms of a party ledger (round s110).
+    CreditTerms(CreditTerms),
 }

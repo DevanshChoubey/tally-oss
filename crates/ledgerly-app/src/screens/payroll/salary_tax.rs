@@ -435,7 +435,7 @@ impl SalaryTaxTab {
                     .filter(|(asked, _)| *asked == request)
                     .and_then(|(_, total)| total.as_ref()?.as_ref().ok().copied());
                 let tr = tr.clone();
-                self.action.start(worker, move |api| {
+                self.action.start_asking(worker, move |api| {
                     post(api, &request, shown)
                         .map(|(number, paid)| {
                             tr.tf(

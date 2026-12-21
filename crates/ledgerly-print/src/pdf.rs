@@ -476,7 +476,7 @@ mod data {
                     self.label()
                 )));
             }
-            if first.composition {
+            if first.composition_on(self.v.date) {
                 return Err(unsupported(format!(
                     "{}: a composition taxpayer issues a bill of supply, not a tax invoice",
                     self.label()
@@ -2246,4 +2246,89 @@ pub fn render_report_pages_with(
         canvas.paragraph(&format!("Note: {note}"), BODY, false)?;
     }
     canvas.finish(setup)
+}
+
+/// One part of a letter, down the page (see [`crate::letter`]).
+pub(crate) enum LetterPart<'a> {
+    /// Wrapped text.
+    Text {
+        /// The text, one paragraph.
+        text: &'a str,
+        /// Bold face.
+        bold: bool,
+    },
+    /// Empty space, in points.
+    Gap(i32),
+    /// The next points stay on one page: a new page starts when they do not fit.
+    Keep(i32),
+    /// A table.
+    Table {
+        /// The column headings.
+        headings: &'a [String],
+        /// The width of each column, in points.
+        widths: &'a [i32],
+        /// Whether each column sits against the right edge.
+        right: &'a [bool],
+        /// The rows.
+        rows: &'a [Vec<String>],
+        /// Whether each row prints bold.
+        bold: &'a [bool],
+    },
+}
+
+/// The page a letter is laid out on, empty.
+fn letter_canvas() -> Canvas {
+    let (w, h) = Paper::A4.millimetres();
+    Canvas::new(mm_to_points(w), mm_to_points(h))
+}
+
+/// The width between a letter's margins, in points.
+pub(crate) fn letter_width() -> i32 {
+    letter_canvas().content_width()
+}
+
+/// The height of a line of a letter's text, in points.
+pub(crate) fn letter_line_height() -> i32 {
+    page::leading(BODY)
+}
+
+/// The width a table column needs to hold `text` on one line, padding included.
+pub(crate) fn letter_table_width(text: &str) -> i32 {
+    page::text_width(text, page::TABLE, true)
+        .saturating_add(page::PAD.saturating_mul(2))
+        .saturating_add(2)
+}
+
+/// Lays out and writes `parts`, one under the other.
+pub(crate) fn render_parts(parts: &[LetterPart<'_>]) -> Result<PrintedDocument, PrintError> {
+    let mut canvas = letter_canvas();
+    for part in parts {
+        match part {
+            LetterPart::Text { text, bold } => canvas.paragraph(text, BODY, *bold)?,
+            LetterPart::Gap(points) => canvas.skip(*points),
+            LetterPart::Keep(points) => {
+                canvas.ensure(*points);
+            }
+            LetterPart::Table {
+                headings,
+                widths,
+                right,
+                rows,
+                bold,
+            } => {
+                let columns: Vec<Column<'_>> = headings
+                    .iter()
+                    .zip(*widths)
+                    .zip(*right)
+                    .map(|((title, weight), right)| Column {
+                        title: title.as_str(),
+                        weight: *weight,
+                        align: if *right { Align::Right } else { Align::Left },
+                    })
+                    .collect();
+                canvas.table_styled(&columns, rows, bold)?;
+            }
+        }
+    }
+    canvas.finish(&PrintSetup::default())
 }

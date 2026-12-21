@@ -20,8 +20,10 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gst_type;
 mod gstr1_filing;
 mod paid_from;
+mod party_docs;
 mod payroll;
 mod rcm;
 mod rule42;
@@ -218,6 +220,12 @@ enum Cmd {
         #[command(subcommand)]
         what: gstr1_filing::FiledCmd,
     },
+    /// The type of a GST registration, regular or composition, and its changes from a day.
+    GstType {
+        /// What to do.
+        #[command(subcommand)]
+        what: gst_type::GstTypeCmd,
+    },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
     /// their challans, outstandings, the quarterly return data and its statement file.
     Tds {
@@ -256,6 +264,13 @@ enum Cmd {
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
+    /// Statements of account, payment reminders and balance confirmations for customers and
+    /// suppliers, as PDFs in a folder. Nothing is sent.
+    PartyDocs {
+        /// What to make.
+        #[command(subcommand)]
+        what: party_docs::PartyDocsCmd,
+    },
     /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
     /// stock held per godown and batch on a date (the book side of a physical count), and the
     /// sales and purchase orders outstanding.
@@ -588,6 +603,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             let _span = tracing::info_span!("command", name = "gstr1-filed").entered();
             gstr1_filing::run(what)
         }
+        Cmd::GstType { what } => {
+            let _span = tracing::info_span!("command", name = "gst-type").entered();
+            gst_type::run(what)
+        }
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();
             tds::run(what)
@@ -604,6 +623,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::PrintCheque(args) => {
             let _span = tracing::info_span!("command", name = "print-cheque").entered();
             cheques::run_print(args)
+        }
+        Cmd::PartyDocs { what } => {
+            let _span = tracing::info_span!("command", name = "party-docs").entered();
+            party_docs::run(what)
         }
         Cmd::Stock { what } => {
             let _span = tracing::info_span!("command", name = "stock").entered();
@@ -638,6 +661,9 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
         api.sign_in(name, password)
             .with_context(|| format!("cannot sign in to {} as {name}", file.display()))?;
     }
+    // Nobody answers a question here. Under the company's warn choice a voucher past a credit
+    // limit goes in and this line says so; under refuse the command fails with the figures.
+    api.save_credit_unattended(|passed| eprintln!("warning: {passed}"));
     Ok(api)
 }
 

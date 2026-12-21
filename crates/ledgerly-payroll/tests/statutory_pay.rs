@@ -130,6 +130,7 @@ fn run(
     let ctx = StatutoryContext {
         pf_rate: Some(pct(12, 0)),
         tax_to_date: TaxToDate::default(),
+        esi_covered_earlier: None,
     };
     run_with(employee, list, process, (from, to), &ctx)
 }
@@ -326,6 +327,7 @@ fn a_pf_head_without_the_companys_pf_rate_is_refused() {
     let ctx = StatutoryContext {
         pf_rate: None,
         tax_to_date: TaxToDate::default(),
+        esi_covered_earlier: None,
     };
     match run_with(
         &ravi(),

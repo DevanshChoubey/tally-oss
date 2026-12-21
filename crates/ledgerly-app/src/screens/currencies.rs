@@ -509,7 +509,7 @@ impl CurrenciesScreen {
                 &[("field", &t("currencies.adjust.ledger"))],
             ));
         }
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.start_asking(worker, move |api: &mut Api| {
             let result = post_adjustment(api, date, &name);
             Changed::Adjusted { date, result }
         });

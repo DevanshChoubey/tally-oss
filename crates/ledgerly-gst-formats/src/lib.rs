@@ -2,6 +2,7 @@
 //! templates and public specifications.
 
 pub mod einvoice;
+pub mod einvoice_version;
 mod error;
 pub mod ewb;
 pub mod gstr1;

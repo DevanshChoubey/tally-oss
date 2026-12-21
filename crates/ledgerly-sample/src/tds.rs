@@ -687,6 +687,7 @@ pub fn create_tds_with_tcs(path: &Path, clock: Clock) -> Result<Api, SampleError
         state: company.state,
         effective_from: date!(2026 - 04 - 01),
         composition: false,
+        type_changes: Vec::new(),
     }];
     company.features.gst = true;
     let mut api = create_tds_as(path, clock, &company)?;

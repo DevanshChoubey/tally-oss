@@ -239,8 +239,10 @@ impl VoucherEntryScreen {
         };
         let place = insertion.place;
         let saving = Saving::new(self.extras.gate.stand());
-        self.posting =
-            Some(worker.run(move |api| insert_job(api, voucher, place, &asked, &saving)));
+        self.posting = Some(crate::shell::credit_question::run_asking(
+            worker,
+            move |api| insert_job(api, voucher.clone(), place, &asked, &saving),
+        ));
         self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
         true
     }

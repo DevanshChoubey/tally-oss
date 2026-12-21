@@ -25,10 +25,18 @@
 //!   contributions are rounded to the nearest rupee, 50 paise counting as the next rupee.
 //!
 //! Not built (Unsupported): wage months before April 2026; admin charges for wage months before
-//! September 2026 (no source for the rate in force then was read); a member who joins or leaves
-//! the fund, or the pension scheme, inside September 2026 (FAQ Q7 scenarios A and B); members
-//! who have reached 58 (the EPS rule for them was not read); contributions on wages above the
-//! ceiling.
+//! September 2026 (no source for the rate in force then was read); members who have reached 58
+//! (the EPS rule for them was not read); contributions on wages above the ceiling; in September
+//! 2026, an existing employee who joins the fund on the 17th and a joiner or leaver whose wages
+//! may reach the ceiling (EPFO FAQ Q7 scenarios A and B); a month in which membership of the fund
+//! or of the pension scheme starts or ends while the employment runs on.
+//!
+//! The pension scheme from 17-09-2026: G.S.R. 847(E) of 25-09-2026 is reported (search summaries
+//! only, 2026-12-21; the Gazette was not opened and EPFO's site refused the request) to bring into
+//! EPS, from 17-09-2026, members of the fund outside it whose wages are up to Rs 25,000. No figure
+//! is worked from that report. A September 2026 month needs the member's date of joining EPS, and
+//! a member recorded as outside EPS on wages up to the new ceiling is refused until that is
+//! confirmed on the employee.
 
 use ledgerly_core::{Date, Decimal, Outcome, Paise, Rate, RoundingRule, round_rupees_to_paise};
 use serde::{Deserialize, Serialize};
@@ -99,37 +107,94 @@ fn to_paisa(v: Decimal) -> Result<Paise, PayrollError> {
     Ok(round_rupees_to_paise(v, RoundingRule::HalfUpToPaise)?)
 }
 
-/// The capped wages for the month, in rupees, and a description.
-fn capped_wages(wages: Decimal, from: Date) -> Result<(Decimal, String), PayrollError> {
-    let month_has_split = from.year() == 2026 && from.month() == time::Month::September;
-    if !month_has_split {
-        let ceiling = wage_ceiling(from).to_rupees();
-        let w = wages.min(ceiling);
-        return Ok((w, format!("wages {wages} capped at {ceiling}")));
+/// `amount` × `days` / 30, the FAQ's share of September 2026.
+fn thirtieths(amount: Decimal, days: i64) -> Result<Decimal, PayrollError> {
+    amount
+        .checked_mul(rs(days))
+        .and_then(|v| v.checked_div(rs(30)))
+        .ok_or_else(overflow)
+}
+
+/// The part of a month a member's wages and membership cover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Span {
+    /// Employed and in the fund all month.
+    Whole,
+    /// Employed for part of the month and in the fund throughout: first and last day.
+    Service(Date, Date),
+}
+
+fn is_september_2026(from: Date) -> bool {
+    from.year() == 2026 && from.month() == time::Month::September
+}
+
+/// The part of the month covered, or why it is not worked.
+fn span(input: &PfInput, to: Date) -> Result<Span, &'static str> {
+    let from = input.from;
+    let started = input.employed_from.max(from);
+    let ended = input.employed_to.map_or(to, |d| d.min(to));
+    let joined = input.joined.filter(|d| *d > started && *d <= to);
+    if joined.is_some() {
+        return Err(
+            "the member joined the fund after the employment began, inside this month; the wages from the PF date of joining cannot be told from the month's wages",
+        );
     }
-    // FAQ Q7: 1-16 September at Rs 15,000 and 17-30 September at Rs 25,000, each as a share of
-    // 30 days.
-    let thirty = rs(30);
-    let part = |w: Decimal, days: i64| {
-        w.checked_mul(rs(days))
-            .and_then(|v| v.checked_div(thirty))
-            .ok_or_else(overflow)
-    };
-    let first = part(wages, 16)?.min(part(rs(15_000), 16)?);
-    let second = part(wages, 14)?.min(part(rs(25_000), 14)?);
-    let total = first.checked_add(second).ok_or_else(overflow)?;
-    Ok((
-        total,
-        format!(
-            "September 2026: wages {wages} × 16/30 capped at 15,000 × 16/30, plus × 14/30 capped at 25,000 × 14/30"
-        ),
-    ))
+    if input.relieved.is_some_and(|r| r < ended) {
+        return Err(
+            "the member left the fund inside this month and the employment runs on; enter the date of resignation, or work this member's PF by hand",
+        );
+    }
+    if started == from && ended == to {
+        Ok(Span::Whole)
+    } else {
+        Ok(Span::Service(started, ended))
+    }
+}
+
+/// The capped wages for September 2026, in rupees, and a description; or why they are not worked.
+fn september_wages(
+    wages: Decimal,
+    span: Span,
+) -> Result<Result<(Decimal, String), &'static str>, PayrollError> {
+    let (old, new) = (rs(15_000), rs(25_000));
+    match span {
+        Span::Whole => {
+            // FAQ Q7: 1-16 September at Rs 15,000 and 17-30 September at Rs 25,000, each as a
+            // share of 30 days.
+            let first = thirtieths(wages.min(old), 16)?;
+            let second = thirtieths(wages.min(new), 14)?;
+            let total = first.checked_add(second).ok_or_else(overflow)?;
+            Ok(Ok((
+                total,
+                format!(
+                    "September 2026: wages {wages} × 16/30 capped at 15,000 × 16/30, plus × 14/30 capped at 25,000 × 14/30"
+                ),
+            )))
+        }
+        Span::Service(first, last) => {
+            // The FAQ does not say how the ceiling applies to a joiner or leaver. Taken for the
+            // days of service alone, at the lower of the ceilings in force on them, it is the
+            // lowest any reading gives; wages within that are contributed on whole.
+            let days = i64::from(last.day()) - i64::from(first.day()) + 1;
+            let ceiling = wage_ceiling(first).to_rupees();
+            if wages > thirtieths(ceiling, days)? {
+                return Ok(Err(
+                    "the member joined or left service inside September 2026 and the wages may reach the ceiling, which EPFO's FAQ does not work for part of that month",
+                ));
+            }
+            Ok(Ok((
+                wages,
+                format!("wages {wages} for {days} days of September 2026, within the ceiling"),
+            )))
+        }
+    }
 }
 
 /// What [`pf_shares`] needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PfInput {
-    /// The PF wages for the month (the pay heads the PF Account head is worked on).
+    /// The PF wages for the month (the pay heads the PF Account head is worked on), before any
+    /// ceiling.
     pub wages: Paise,
     /// First day of the wage month.
     pub from: Date,
@@ -137,12 +202,54 @@ pub struct PfInput {
     pub rate: Rate,
     /// Whether the member is in the pension scheme.
     pub eps_member: bool,
+    /// The date the member joined the pension scheme, if recorded.
+    pub eps_joined: Option<Date>,
+    /// Whether the user has confirmed that a member outside the pension scheme stays outside it
+    /// under the rule of 17-09-2026.
+    pub outside_eps_confirmed: bool,
+    /// The date the employment began.
+    pub employed_from: Date,
+    /// The date the employment ended, if it has.
+    pub employed_to: Option<Date>,
     /// The date the member joined the fund, if recorded.
     pub joined: Option<Date>,
     /// The PF date of relieving, if any.
     pub relieved: Option<Date>,
     /// The member's date of birth, if recorded.
     pub date_of_birth: Option<Date>,
+}
+
+/// Whether a pension contribution is due, or why that cannot be said.
+fn pension(input: &PfInput, to: Date) -> Result<bool, &'static str> {
+    if !input.eps_member {
+        if to >= NEW_CEILING_FROM && input.wages <= wage_ceiling(to) && !input.outside_eps_confirmed
+        {
+            return Err(
+                "the member is recorded as outside EPS on wages up to Rs 25,000; such members are reported to be in EPS from 17-09-2026 (G.S.R. 847(E)); record the EPS membership, or confirm on the employee that the member stays outside EPS",
+            );
+        }
+        return Ok(false);
+    }
+    let Some(born) = input.date_of_birth else {
+        return Err("enter the date of birth: EPS needs to know whether the member has reached 58");
+    };
+    let fifty_eight = born
+        .replace_year(born.year().saturating_add(58))
+        .unwrap_or(born);
+    if fifty_eight <= to {
+        return Err(
+            "the pension scheme rule for a member who has reached 58 was not read; work this member's PF by hand",
+        );
+    }
+    match input.eps_joined {
+        None if is_september_2026(input.from) => Err(
+            "enter the date of joining EPS: September 2026 differs for a member brought into EPS on 17-09-2026",
+        ),
+        Some(j) if j > input.employed_from.max(input.from) => Err(
+            "the member's date of joining EPS is after this month's service began; the pension contribution for part of the wages is not built",
+        ),
+        None | Some(_) => Ok(true),
+    }
 }
 
 /// One member's PF for one wage month.
@@ -167,64 +274,61 @@ pub fn pf_shares(input: &PfInput) -> Result<Outcome<PfShares>, PayrollError> {
         .from
         .replace_day(input.from.month().length(input.from.year()))
         .map_err(|e| PayrollError::invalid("wage month", e.to_string()))?;
-    let september_2026 = input.from.year() == 2026 && input.from.month() == time::Month::September;
-    let mid_month = |d: Option<Date>| d.is_some_and(|d| d > input.from && d <= to);
-    if september_2026 && (mid_month(input.joined) || mid_month(input.relieved)) {
-        return Ok(Outcome::unsupported(
-            what,
-            "a member who joins or leaves the fund inside September 2026 (EPFO FAQ Q7 scenarios A and B) is not built",
-        ));
-    }
-    if input.eps_member {
-        let Some(born) = input.date_of_birth else {
-            return Ok(Outcome::unsupported(
-                what,
-                "enter the date of birth: EPS needs to know whether the member has reached 58",
-            ));
-        };
-        let fifty_eight = born
-            .replace_year(born.year().saturating_add(58))
-            .unwrap_or(born);
-        if fifty_eight <= to {
-            return Ok(Outcome::unsupported(
-                what,
-                "the pension scheme rule for a member who has reached 58 was not read; work this member's PF by hand",
-            ));
+    let span = match span(input, to) {
+        Ok(s) => s,
+        Err(reason) => return Ok(Outcome::unsupported(what, reason)),
+    };
+    let in_eps = match pension(input, to) {
+        Ok(p) => p,
+        Err(reason) => return Ok(Outcome::unsupported(what, reason)),
+    };
+    let whole = input.wages.to_rupees();
+    let (wages, how) = if is_september_2026(input.from) {
+        match september_wages(whole, span)? {
+            Ok(w) => w,
+            Err(reason) => return Ok(Outcome::unsupported(what, reason)),
         }
-    }
-    let (wages, how) = capped_wages(input.wages.to_rupees(), input.from)?;
-    let employee = to_rupee(pct(wages, input.rate.0)?)?;
-    let eps = if input.eps_member {
+    } else {
+        let ceiling = wage_ceiling(input.from).to_rupees();
+        (
+            whole.min(ceiling),
+            format!("wages {whole} capped at {ceiling}"),
+        )
+    };
+    shares(input, wages, in_eps, &how).map(Outcome::Value)
+}
+
+/// The shares on the wages settled.
+fn shares(
+    input: &PfInput,
+    wages: Decimal,
+    in_eps: bool,
+    how: &str,
+) -> Result<PfShares, PayrollError> {
+    let rate = input.rate.0;
+    let each = to_rupee(pct(wages, rate)?)?;
+    let eps = if in_eps {
         to_rupee(pct(wages, d(833, 2))?)?
     } else {
         Paise::ZERO
     };
-    let employer_total = to_rupee(pct(wages, input.rate.0)?)?;
-    let employer_epf = employer_total.checked_sub(eps)?;
-    let edli = to_paisa(pct(wages, d(5, 1))?)?;
-    let admin = if input.from >= ADMIN_FROM {
-        Some(to_paisa(pct(wages, d(5, 1))?)?)
-    } else {
-        None
-    };
-    Ok(Outcome::Value(PfShares {
+    let half_percent = to_paisa(pct(wages, d(5, 1))?)?;
+    Ok(PfShares {
         wages: to_paisa(wages)?,
-        employee,
+        employee: each,
         eps,
-        employer_epf,
-        edli,
-        admin,
+        employer_epf: each.checked_sub(eps)?,
+        edli: half_percent,
+        admin: (input.from >= ADMIN_FROM).then_some(half_percent),
         working: format!(
-            "{how}; employee {}%; EPS {}; employer EPF = employer {}% less EPS",
-            input.rate.0,
-            if input.eps_member {
+            "{how}; employee {rate}%; EPS {}; employer EPF = employer {rate}% less EPS",
+            if in_eps {
                 "8.33%"
             } else {
                 "nil (not a member)"
             },
-            input.rate.0
         ),
-    }))
+    })
 }
 
 /// The establishment's EDLI or admin charges for a month: the members' shares totalled and

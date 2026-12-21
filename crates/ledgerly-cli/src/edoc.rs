@@ -20,7 +20,8 @@ use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date, write_atomic};
 /// The `edoc` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EdocCmd {
-    /// Write the e-invoice JSON of a sales invoice, credit note or debit note raised on a customer
+    /// Write the e-invoice JSON of a sales invoice, credit note, debit note raised on a customer or
+    /// (`--self-invoice`) the invoice issued for a reverse-charge purchase
     /// (with Part B of its e-way bill in `EwbDtls` when transport is given).
     Einvoice(EinvoiceArgs),
     /// Record the IRP's Generate IRN response (JSON) for an invoice.
@@ -49,6 +50,10 @@ pub(crate) enum EdocCmd {
 
 /// The voucher a command is about.
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one command-line flag, and the flags exclude each other"
+)]
 pub(crate) struct Target {
     /// The company file.
     file: PathBuf,
@@ -64,6 +69,9 @@ pub(crate) struct Target {
     /// A delivery note rather than a sales invoice: its e-way bill goes as a delivery challan.
     #[arg(long, conflicts_with_all = ["credit_note", "debit_note"])]
     delivery_note: bool,
+    /// The invoice the company issued for a reverse-charge purchase, by that invoice's number.
+    #[arg(long, conflicts_with_all = ["credit_note", "debit_note", "delivery_note"])]
+    self_invoice: bool,
 }
 
 /// Part B of an e-way bill.
@@ -378,6 +386,11 @@ fn voucher(api: &Api, t: &Target) -> anyhow::Result<Outcome<VoucherId>> {
     if t.delivery_note {
         return api
             .delivery_note_voucher(&t.number)
+            .context("cannot read the vouchers");
+    }
+    if t.self_invoice {
+        return api
+            .rcm_purchase_of_invoice(&t.number)
             .context("cannot read the vouchers");
     }
     let kind = document_kind(t);

@@ -29,6 +29,7 @@ mod command;
 mod company_details;
 mod company_vault;
 mod composition;
+mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
 mod deleted_names;
@@ -62,17 +63,20 @@ mod manufacture;
 mod migration_check;
 mod nudges;
 mod paid_from;
+mod party_docs;
 pub mod password;
 pub mod payroll;
 pub mod plain_invoice;
 mod prices;
 mod print;
 mod rcm_documents;
+mod rcm_einvoice;
 mod rcm_issued;
 mod rcm_journal;
 mod received_in;
 mod recon;
 mod records_about;
+mod registration_change;
 mod report;
 mod return_against;
 mod review;
@@ -126,6 +130,9 @@ pub use books_changed::BooksChange;
 // Where the books stand, for a screen that keeps what it worked out on them (round s110).
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use credit_limit::{
+    CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
+};
 pub use delete_voucher::DeletionPreview;
 pub use einvoice::{
     EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SERVICE_PLACE_KEY,
@@ -166,6 +173,7 @@ pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
     Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
 };
+pub use ledgerly_engine::credit_limit::{CreditExcess, OverdueBill};
 pub use ledgerly_engine::currency::DatedRates;
 pub use ledgerly_gst::advance::{ADVANCE_KEY, AdvanceDetails, AdvanceRate};
 pub use ledgerly_gst::advance_book::{AdvanceIssue, AdvanceRow, AdvanceTables, AdvanceTax};
@@ -209,7 +217,12 @@ pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use ledgerly_store::shared::Head as BooksHead;
+pub use party_docs::{
+    PartyDocKind, PartyDocParty, PartyDocRequest, PartyDocSkip, PartyDocSkipped, PartyDocWording,
+    PartyDocWritten, PartyDocsRun, PartyDocsStop, PartySide,
+};
 pub use password::Password;
+pub use rcm_einvoice::self_invoice_needs_irn;
 pub use rcm_issued::{
     RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus, RcmWithdrawn,
 };
@@ -247,6 +260,7 @@ pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::compute::NoTaxSupplier;
 pub use ledgerly_gst::rcm::RcmPayable;
+pub use ledgerly_gst::registration_type::type_word as registration_type_word;
 pub use ledgerly_gst::setoff::{
     Rule86bAnswers, Rule86bEarlierMonths, Rule86bException, Rule86bStatus, SetOff,
     rule_86b_clause_f_in_force,
@@ -280,6 +294,7 @@ pub use ledgerly_store::backup::{
 };
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
+pub use registration_change::registration_change_duty;
 
 /// The company record of the plain company file at `path`, read without changing the file (the
 /// company switch names the files of the data folder with it).

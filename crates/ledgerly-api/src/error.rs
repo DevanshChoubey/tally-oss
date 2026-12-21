@@ -28,6 +28,11 @@ pub enum ApiError {
         /// Its name when it was deleted.
         name: String,
     },
+    /// The change would take a party past its credit limit, or gives credit to a party with
+    /// overdue bills. Nothing was written; the text has the figures and says whether it may be
+    /// confirmed.
+    #[error("{0}")]
+    CreditLimit(crate::credit_limit::CreditRefusal),
     /// The store failed. When a commit failed, nothing was written.
     #[error(transparent)]
     Store(#[from] StoreError),

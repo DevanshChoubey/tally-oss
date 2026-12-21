@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ledgerly_api::{Api, Books, Command, CommandResult, SavedVoucher};
 use ledgerly_core::{Outcome, Unsupported, VoucherId};
 
+use super::credit_question::{CreditAsked, run_asking};
 use super::stand::{Saving, Stand};
 use crate::worker::{ApiWorker, Poll, Ticket};
 
@@ -58,6 +59,8 @@ thread_local! {
 pub struct ChangeDomain {
     count: Arc<AtomicU64>,
     notes: Arc<Mutex<VecDeque<VoucherNote>>>,
+    /// Saves held back until the user answers about a party's credit, oldest first.
+    credit: Arc<Mutex<VecDeque<CreditAsked>>>,
 }
 
 /// What the shell's notice says about a voucher (UX review F-08): the same notice whichever
@@ -87,6 +90,7 @@ impl ChangeDomain {
         Self {
             count: Arc::new(AtomicU64::new(base)),
             notes: Arc::default(),
+            credit: Arc::default(),
         }
     }
 
@@ -155,6 +159,34 @@ pub(crate) fn take_voucher_note() -> Option<VoucherNote> {
         let newest = notes.pop_back();
         notes.clear();
         newest
+    })
+}
+
+/// Hands a held save to the shell of the calling thread's domain; back when there is none, so the
+/// save is refused rather than left waiting for nobody.
+pub(super) fn raise_credit_question(asked: CreditAsked) -> Result<(), CreditAsked> {
+    DOMAIN.with(|d| match d.borrow().as_ref() {
+        Some(domain) => {
+            domain
+                .credit
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push_back(asked);
+            Ok(())
+        }
+        None => Err(asked),
+    })
+}
+
+/// The oldest save of the calling thread's domain that waits for the user.
+pub(super) fn take_credit_question() -> Option<CreditAsked> {
+    DOMAIN.with(|d| {
+        d.borrow()
+            .as_ref()?
+            .credit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
     })
 }
 
@@ -275,15 +307,18 @@ pub fn send_voucher_from(
     // A number the user typed is theirs, not the next one.
     let shown = shown.filter(|_| voucher.number.is_none());
     let saving = Saving::new(stand);
-    worker.run(move |api| {
-        voucher_job(api, before, voucher, shown.as_deref(), &saving).unwrap_or_else(|reply| reply)
+    let mut before = VecDeque::from(before);
+    run_asking(worker, move |api| {
+        voucher_job(api, &mut before, voucher.clone(), shown.as_deref(), &saving)
+            .unwrap_or_else(|reply| reply)
     })
 }
 
-/// The job [`send_voucher_from`] runs on the worker. `Err` is the reply of a save that stopped.
+/// The job [`send_voucher_from`] runs on the worker, and runs again after the user's answer about a
+/// party's credit ([`run_asking`]). `Err` is the reply of a save that stopped.
 fn voucher_job(
     api: &mut Api,
-    before: Vec<Command>,
+    before: &mut VecDeque<Command>,
     voucher: ledgerly_model::Voucher,
     shown: Option<&str>,
     saving: &Saving,
@@ -321,7 +356,7 @@ fn answer<T>(
 /// ran is looked at too: `voucher` was worked out before them.
 fn run_before(
     api: &mut Api,
-    before: Vec<Command>,
+    before: &mut VecDeque<Command>,
     voucher: &ledgerly_model::Voucher,
     saving: &Saving,
 ) -> Result<(), CommandReply> {
@@ -329,7 +364,8 @@ fn run_before(
         return Ok(());
     }
     let since = api.head();
-    for cmd in before {
+    // Each command leaves the queue as it is sent, so the job can run again.
+    while let Some(cmd) = before.pop_front() {
         let done = api.execute(cmd);
         if answer(api, done, saving)?.receipt.is_some() {
             note_changed();
@@ -369,14 +405,17 @@ pub fn send_alteration_from(
     stand: &Stand,
 ) -> Ticket<CommandReply> {
     let saving = Saving::new(stand);
-    worker.run(move |api| alteration_job(api, before, voucher, &saving))
+    let mut before = VecDeque::from(before);
+    run_asking(worker, move |api| {
+        alteration_job(api, &mut before, voucher.clone(), &saving)
+    })
 }
 
 /// The job [`send_alteration_from`] runs on the worker: the commands in `before`, then the
 /// alteration of `voucher` (its TDS or TCS worked out again first), noting what was saved.
 pub fn alteration_job(
     api: &mut ledgerly_api::Api,
-    before: Vec<Command>,
+    before: &mut VecDeque<Command>,
     voucher: ledgerly_model::Voucher,
     saving: &Saving,
 ) -> CommandReply {
@@ -385,7 +424,7 @@ pub fn alteration_job(
 
 fn alter(
     api: &mut Api,
-    before: Vec<Command>,
+    before: &mut VecDeque<Command>,
     voucher: ledgerly_model::Voucher,
     saving: &Saving,
 ) -> Result<CommandReply, CommandReply> {
