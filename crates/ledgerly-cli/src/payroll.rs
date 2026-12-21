@@ -349,20 +349,9 @@ fn salary_tax_pay(a: &SalaryTaxPayArgs) -> anyhow::Result<ExitCode> {
         eprintln!("unsupported: Bank: no ledger is named {}", a.bank);
         return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
     };
-    // Voucher ids are not assigned by the engine: the next one after the largest in use.
-    let Some(next) = books
-        .vouchers
-        .keys()
-        .map(|id| id.0)
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-    else {
-        eprintln!("unsupported: Salary tax: the company file has no free voucher id left");
-        return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
-    };
     let paid_from = a.instrument.paid_from(bank)?;
-    let draft = take!(api.salary_tax_payment_draft(from, to, &paid_from, date, VoucherId(next))?);
+    // Id 0: the engine numbers it, above any deleted voucher that a kept record names.
+    let draft = take!(api.salary_tax_payment_draft(from, to, &paid_from, date, VoucherId(0))?);
     let result = take!(api.execute(Command::PostVoucher(draft))?);
     let Some(posted) = result.posted else {
         return Err(anyhow!("the payment was not posted"));
@@ -731,15 +720,7 @@ fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
     else {
         return Err(anyhow!("no ledger is named {}", a.ledger));
     };
-    // Voucher ids are not assigned by the engine: the next one after the largest in use.
-    let next = books
-        .vouchers
-        .keys()
-        .map(|id| id.0)
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or_else(|| anyhow!("the company file has no free voucher id left"))?;
+    // Id 0: the engine numbers it, above any deleted voucher that a kept record names.
     let draft = take!(api.payroll_draft(&PayrollFill {
         process: a.process.process(),
         from,
@@ -747,7 +728,7 @@ fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
         group: a.group.map(EmployeeGroupId),
         ledger,
         date,
-        id: VoucherId(next),
+        id: VoucherId(0),
         user_values,
     })?);
     let m = api.payroll_masters()?;
