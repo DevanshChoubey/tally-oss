@@ -279,9 +279,16 @@ impl GroupFormScreen {
         self.job = None;
         match answer {
             Ok(Saved::Done) => self.saved = true,
-            Ok(Saved::Failed(fail)) => self.error = Some(fail),
-            Err(why) => self.error = Some(Fail::Text(why)),
+            Ok(Saved::Failed(fail)) => self.refuse(fail),
+            Err(why) => self.refuse(Fail::Text(why)),
         }
+    }
+
+    /// Shows why the save job stopped. The fields were not drawn while it ran, so egui took the
+    /// keyboard from the one that had it; the field is given it again when it is drawn.
+    fn refuse(&mut self, fail: Fail) {
+        self.error = Some(fail);
+        self.focused = None;
     }
 
     fn take_keys(&mut self, ui: &egui::Ui) -> Option<Want> {

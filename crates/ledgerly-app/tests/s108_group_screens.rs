@@ -23,7 +23,7 @@ use ledgerly_api::{
     ReportKind, ReportParams,
 };
 use ledgerly_app::recent;
-use ledgerly_app::screens::group_company::{GroupReportScreen, Shown};
+use ledgerly_app::screens::group_company::{GroupFormScreen, GroupReportScreen, Shown};
 use ledgerly_app::screens::start::StartScreen;
 use ledgerly_app::theme::{self, ThemeKind};
 use ledgerly_app::ui::format;
@@ -407,4 +407,46 @@ fn a_group_name_with_path_symbols_does_not_leave_the_folder() {
     let _said = noticed(&mut screen, &ctx);
     assert!(data.join("-up-Group Trial Balance.csv").is_file());
     assert_eq!(std::fs::read_dir(above.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_refused_save_leaves_the_keyboard_in_the_name() {
+    // derived: two companies of one name cannot both be members. Ctrl+S is pressed in the name; the
+    // job is held for two frames, in which the fields are not drawn; once the refusal is on screen,
+    // "X" typed goes to the end of the name.
+    let data = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let twin = data.path().join("twin.ledgerly");
+    std::fs::copy(&files[1], &twin).unwrap();
+    let companies: Vec<_> = recent::switch_list(Some(data.path()), Vec::new())
+        .into_iter()
+        .filter(|c| c.name == "Second Test Traders")
+        .collect();
+    assert_eq!(companies.len(), 2);
+    let folder = Some(data.path().to_path_buf());
+    let mut form = GroupFormScreen::create(data.path().to_path_buf(), folder, &companies);
+    form.set_start(&typed(from));
+    form.toggle();
+    form.move_by(1);
+    form.toggle();
+    let ctx = new_ctx();
+    let _ = frame(&mut form, &ctx, Vec::new());
+    let _ = frame(&mut form, &ctx, vec![Event::Text("Twins".to_owned())]);
+    assert_eq!(form.name(), "Twins");
+    let hold = ledgerly_app::shell::hold_file_jobs();
+    let _ = frame(&mut form, &ctx, vec![press(Key::S, Modifiers::COMMAND)]);
+    let _ = frame(&mut form, &ctx, Vec::new());
+    let _ = frame(&mut form, &ctx, Vec::new());
+    assert_eq!(form.refusal(), None, "the job has not answered");
+    drop(hold);
+    let start = Instant::now();
+    while form.refusal().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(30), "no refusal");
+        std::thread::sleep(Duration::from_millis(5));
+        let _ = frame(&mut form, &ctx, Vec::new());
+    }
+    let said = form.refusal().unwrap();
+    assert!(said.contains("Second Test Traders"), "{said}");
+    let _ = frame(&mut form, &ctx, vec![Event::Text("X".to_owned())]);
+    assert_eq!(form.name(), "TwinsX");
 }
