@@ -65,3 +65,24 @@ fn two_rates_that_round_a_paisa_short_are_entered_and_add_up() {
     let taxable: Vec<Paise> = invoice.items.iter().map(|i| i.taxable).collect();
     assert_eq!(taxable, vec![Paise::new(10_015), Paise::new(20_071)]);
 }
+
+// derived: a voucher whose tax lines are taken off posts no tax, so it holds no tax details either
+// (the tax on a voucher is worked out from its own lines, never taken from who sends it).
+#[test]
+fn a_block_sent_with_no_tax_line_is_not_kept() {
+    let (_dir, mut api) = company_file();
+    let mut sale = note_of(BaseVoucherKind::Sales, KA_BUYER, Some(29), 1, 100_000);
+    let built = ok(api.invoice_gst(&sale));
+    // Party 1,000.00 against sales 1,000.00: the CGST and SGST of 90.00 each are left out.
+    let mut lines = built.ledger_lines.clone();
+    lines.retain(|l| l.ledger != CGST && l.ledger != SGST);
+    lines[0].amount.amount = Paise::new(100_000);
+    for bill in &mut lines[0].bills {
+        bill.amount.amount = Paise::new(100_000);
+    }
+    sale.ledger_lines = lines.into();
+    sale.gst = Some(Box::new(built.stored));
+    sale.number = Some("INV/0001".into());
+    let posted = ok(api.execute(Command::PostVoucher(sale))).posted.unwrap();
+    assert_eq!(posted.gst, None);
+}

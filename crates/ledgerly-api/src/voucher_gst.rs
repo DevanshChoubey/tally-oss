@@ -575,7 +575,7 @@ pub(crate) fn with_gst_imported(
 }
 
 /// Whether `v` is the voucher saved under its id, with no stored GST block, changed in nothing
-/// the GST depends on (date, supply date, party, place of supply, stock lines, ledger lines): a
+/// the GST depends on (date, supply date, reference date, party, place of supply, stock lines, ledger lines): a
 /// narration or reference altered on a voucher the check could not store a block for (an imported
 /// one) is kept as it is (round s78). Any change to those goes through the normal check.
 pub(crate) fn unchanged_without_block(v: &Voucher, books: &Books) -> bool {
@@ -586,6 +586,7 @@ pub(crate) fn unchanged_without_block(v: &Voucher, books: &Books) -> bool {
         && v.gst.is_none()
         && saved.date == v.date
         && saved.rare.supply_date == v.rare.supply_date
+        && saved.reference_date == v.reference_date
         && saved.party == v.party
         && saved.place_of_supply == v.place_of_supply
         && saved.inventory_lines == v.inventory_lines
@@ -612,6 +613,13 @@ fn check_gst(
     else {
         return Ok((v, None));
     };
+    // A voucher that posts no tax carries none: a block with tax the caller sent along (the one
+    // of lines since taken off) would be reported though the books do not hold it. The block of an
+    // invoice that charges none (an export under bond) has no lines and stays.
+    if v.gst.as_ref().is_some_and(|g| !g.lines.is_empty()) && typed_tax_lines(&v, books).is_empty()
+    {
+        v.gst = None;
+    }
     let typed = typed_tax_lines(&v, books);
     // An imported voucher that posts no tax is still compared, so that the import report names a
     // taxable one (round s79).
