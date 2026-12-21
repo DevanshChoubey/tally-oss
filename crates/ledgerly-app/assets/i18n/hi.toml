@@ -3302,6 +3302,7 @@ name = "हिन्दी"
 "payroll.multi.row" = "पंक्ति {row}: {reason}"  # unsourced
 "payroll.multi.foot" = "सभी पंक्तियाँ एक साथ सहेजी जाती हैं, या कोई नहीं। Esc से सूची पर लौटें।"  # unsourced
 "payroll.process.journal" = "जर्नल"  # unsourced
+"payroll.process.typed" = "शून्य माने गए: {heads}। इनकी राशि हर वाउचर के लिए टाइप की जाती है, जो यह स्क्रीन अभी नहीं कर सकती; इन्हें दर्ज करने के लिए महीने को ledgerly payroll process --values से प्रोसेस करें।"  # unsourced
 "payroll.process.post" = "वेतन पोस्ट करें"  # unsourced
 "payroll.process.posted" = "वाउचर {number} इंजन से पोस्ट हुआ।"  # unsourced
 "payroll.process.nothing" = "पोस्ट करने को कुछ नहीं: इंजन ने इस प्रक्रिया का कोई वाउचर नहीं दिया।"  # unsourced
