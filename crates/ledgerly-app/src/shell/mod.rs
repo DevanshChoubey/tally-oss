@@ -98,7 +98,7 @@ pub use gateway::GatewayScreen;
 pub use stack::{ScreenStack, StackChange, Tabs};
 pub use welcome::{FileJobsHold, hold_file_jobs};
 pub use welcome::{WelcomeScreen, company_from_form};
-pub(crate) use welcome::{hand_over, spawn_file_job};
+pub(crate) use welcome::{hand_over, spawn_file_job, spawn_worded_job};
 
 /// Height of the top bar, in points (`design/mock-v2/index.html:80`, `grid-template-rows: 48px`).
 pub const TOP_BAR_HEIGHT: f32 = 48.0;

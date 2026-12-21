@@ -125,6 +125,26 @@ fn bad_file_name(name: &str) -> bool {
 }
 
 impl GroupFormScreen {
+    /// The form for a new group, or for the group in `file`, with the companies of the picker's list
+    /// and the data folder as candidates. It reads those files, so it runs on a file job.
+    ///
+    /// # Errors
+    /// [`GroupError::File`] when the group's file cannot be read.
+    pub(crate) fn open(
+        dir: PathBuf,
+        folder: Option<PathBuf>,
+        file: Option<PathBuf>,
+    ) -> Result<Self, GroupError> {
+        let companies = companies_for_group(&dir, folder.as_deref());
+        Ok(match file {
+            None => Self::create(dir, folder, &companies),
+            Some(file) => {
+                let group = GroupCompany::load(&file)?;
+                Self::alter(dir, folder, file, &group, &companies)
+            }
+        })
+    }
+
     /// A form for a new group. `companies` are the companies the picker knows; `dir` is the
     /// picker's list folder and `folder` the data folder the group file is written to.
     #[must_use]
@@ -279,9 +299,16 @@ impl GroupFormScreen {
         self.job = None;
         match answer {
             Ok(Saved::Done) => self.saved = true,
-            Ok(Saved::Failed(fail)) => self.error = Some(fail),
-            Err(why) => self.error = Some(Fail::Text(why)),
+            Ok(Saved::Failed(fail)) => self.refuse(fail),
+            Err(why) => self.refuse(Fail::Text(why)),
         }
+    }
+
+    /// Shows why the save job stopped. The fields were not drawn while it ran, so egui took the
+    /// keyboard from the one that had it; the field is given it again when it is drawn.
+    fn refuse(&mut self, fail: Fail) {
+        self.error = Some(fail);
+        self.focused = None;
     }
 
     fn take_keys(&mut self, ui: &egui::Ui) -> Option<Want> {
@@ -537,8 +564,7 @@ impl Screen for GroupFormScreen {
 
 /// The candidates the picker offers a new group: the companies of the picker's list and the data
 /// folder, A to Z.
-#[must_use]
-pub fn companies_for_group(dir: &Path, folder: Option<&Path>) -> Vec<RecentCompany> {
+fn companies_for_group(dir: &Path, folder: Option<&Path>) -> Vec<RecentCompany> {
     let listed = recent::load(dir).unwrap_or_default();
     recent::switch_list(folder, listed)
 }

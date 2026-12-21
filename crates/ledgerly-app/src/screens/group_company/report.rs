@@ -20,6 +20,7 @@ use ledgerly_model::Scenario;
 use super::period::{Edit, PeriodEdit};
 use super::words;
 use crate::i18n::{Tr, lit};
+use crate::screens::report_view::export_file_name_as;
 use crate::shell::{KeyHint, spawn_file_job};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
@@ -38,11 +39,13 @@ pub enum Shown {
         group: String,
         /// The first day of the period and the last.
         period: (ledgerly_core::Date, ledgerly_core::Date),
-        /// The column headings.
+        /// The column headings. The first is the word "Particulars" in English, put in the
+        /// language on screen when it is drawn; the others are the report's own.
         heads: Vec<String>,
         /// The rows: the label, then one text per column.
         rows: Vec<Vec<String>>,
-        /// The totals row, one text per column, or none.
+        /// The totals row, one text per column, or none. The first is the word "Total" in English,
+        /// put in the language on screen when it is drawn.
         totals: Vec<String>,
         /// The notes under the table.
         notes: Vec<String>,
@@ -220,8 +223,10 @@ fn cell_text(cell: &Cell) -> String {
     }
 }
 
+/// The table for `report`. It runs on a file job, where the language on screen is not known, so its
+/// own words stay in English here and [`GroupReportScreen::draw_table`] translates them.
 fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
-    let mut heads = vec![lit("Particulars")];
+    let mut heads = vec!["Particulars".to_owned()];
     heads.extend(report.columns.iter().map(|c| c.label.clone()));
     let rows = report
         .rows
@@ -236,7 +241,7 @@ fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
     let totals = if report.totals.is_empty() {
         Vec::new()
     } else {
-        let mut line = vec![lit("Total")];
+        let mut line = vec!["Total".to_owned()];
         line.extend(report.totals.iter().map(cell_text));
         line
     };
@@ -294,12 +299,9 @@ fn run_export(
         Ok(params) => params,
         Err(why) => return Exported::Stopped(Stopped::Text(why)),
     };
-    let extension = match format {
-        ExportFormat::Csv => "csv",
-        ExportFormat::Xlsx => "xlsx",
-        ExportFormat::Pdf => "pdf",
-    };
-    let target = file.with_file_name(format!("{} {}.{extension}", group.name, kind.title()));
+    // The title holds a slash (Profit & Loss A/c), and the group's name is whatever its file says.
+    let title = format!("{} {}", group.name, kind.title());
+    let target = file.with_file_name(export_file_name_as(&title, format));
     match group.export_typed(&params, layout, format, &target) {
         Ok(GroupExport::Written) => Exported::Written(target.display().to_string()),
         Ok(GroupExport::Refused(refused)) => Exported::Stopped(Stopped::Group(refused)),
@@ -343,14 +345,13 @@ impl GroupReportScreen {
     }
 
     /// The company switch (F3) on top of this screen: the companies and the group companies of the
-    /// data folder, with `open_now` marked when a company is open.
+    /// data folder, with `open_now` marked when a company is open. They are read on a file job.
     fn switch_screen(&self, open_now: Option<&Path>) -> crate::screens::start::StartScreen {
-        let listed = crate::recent::load(&self.dir).unwrap_or_default();
-        let entries = crate::recent::switch_list(self.folder.as_deref(), listed);
-        crate::screens::start::StartScreen::new(self.dir.clone(), entries)
-            .for_switch(open_now)
-            .with_group_folder(self.folder.clone())
-            .with_folder(self.folder.clone())
+        crate::screens::start::StartScreen::switch_reading(
+            self.dir.clone(),
+            self.folder.clone(),
+            open_now.map(Path::to_path_buf),
+        )
     }
 
     /// Adds up the report again for the report and layout chosen.
@@ -732,7 +733,8 @@ impl GroupReportScreen {
                         .striped(true)
                         .num_columns(heads.len())
                         .show(ui, |ui| {
-                            for head in heads {
+                            for (col, head) in heads.iter().enumerate() {
+                                let head = own_word(head, col);
                                 ui.label(
                                     RichText::new(head).size(TEXT_META).strong().color(t.text_3),
                                 );
@@ -750,8 +752,10 @@ impl GroupReportScreen {
                                 ui.end_row();
                             }
                             for (col, text) in totals.iter().enumerate() {
-                                let text =
-                                    RichText::new(text).size(TEXT_BODY).strong().color(t.text);
+                                let text = RichText::new(own_word(text, col))
+                                    .size(TEXT_BODY)
+                                    .strong()
+                                    .color(t.text);
                                 cell(ui, text, col > 0);
                             }
                             ui.end_row();
@@ -825,6 +829,13 @@ impl GroupReportScreen {
             self.folder.as_deref(),
         )))
     }
+}
+
+/// The text of a heading or of the totals row in column `col`: the first is the screen's own word, in
+/// the language on screen; the others are the report's (figures, and headings that can be a
+/// member's name) and are drawn as they are.
+fn own_word(text: &str, col: usize) -> String {
+    if col == 0 { lit(text) } else { text.to_owned() }
 }
 
 /// One grid cell: a figure is right-aligned.

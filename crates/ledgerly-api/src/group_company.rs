@@ -22,7 +22,7 @@
 //!   last report is in the next one. The member is opened for reading only: its file is not
 //!   migrated, not put in another journal mode and not written;
 //! - a member that is missing, protected with a password, made by a newer version, damaged, in
-//!   need of the upgrade on open, using security control (a group cannot sign in to it), or whose
+//!   use by another program, in need of the upgrade on open, using security control (a group cannot sign in to it), or whose
 //!   books begin after the dates asked, refuses the report and is named. A report is never shown
 //!   with a member left out;
 //! - the dates asked must not be before the group's start date, nor before any member's books
@@ -55,6 +55,8 @@ pub enum MemberFault {
     Missing,
     /// The company file cannot be read.
     Unreadable,
+    /// Another program holds the company file.
+    InUse,
     /// The company is protected with a password.
     Protected,
     /// The company was made by a newer version.
@@ -76,6 +78,10 @@ impl MemberFault {
         match self {
             MemberFault::Missing => "its company file cannot be found".to_owned(),
             MemberFault::Unreadable => "its company file cannot be read".to_owned(),
+            MemberFault::InUse => {
+                "its company file is in use by another program; close it there and try again"
+                    .to_owned()
+            }
             MemberFault::Protected => {
                 "it is protected with a password, and a group company cannot open it".to_owned()
             }
@@ -546,6 +552,8 @@ fn why_store(error: &StoreError) -> MemberFault {
         StoreError::Io { .. } => MemberFault::Unreadable,
         StoreError::Encrypted(_) | StoreError::VaultRefused(_) => MemberFault::Protected,
         StoreError::SchemaTooNew { .. } => MemberFault::Newer,
+        StoreError::Sqlite(_) if error.is_in_use() => MemberFault::InUse,
+        StoreError::Sqlite(_) if error.is_unreachable() => MemberFault::Unreadable,
         StoreError::NotACompanyFile(_)
         | StoreError::Sqlite(_)
         | StoreError::Unsupported { .. }
@@ -626,5 +634,32 @@ fn check_books(api: &Api, member: &GroupMember, params: &ReportParams) -> Result
         }),
         Ok(Outcome::Value(_) | Outcome::Unsupported(_)) => Ok(()),
         Err(error) => Err(member_fault(member, MemberFault::Other(error.to_string()))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::ffi;
+
+    use super::*;
+
+    #[test]
+    fn only_a_corrupt_file_is_said_to_be_damaged() {
+        // derived: SQLite's result codes (<https://www.sqlite.org/rescode.html>): BUSY and LOCKED
+        // are conflicts with another connection, CANTOPEN and IOERR say the file could not be
+        // opened or read, and CORRUPT and NOTADB that its content is wrong.
+        for (code, fault) in [
+            (ffi::SQLITE_BUSY, MemberFault::InUse),
+            (ffi::SQLITE_LOCKED, MemberFault::InUse),
+            (ffi::SQLITE_CANTOPEN, MemberFault::Unreadable),
+            (ffi::SQLITE_IOERR, MemberFault::Unreadable),
+            (ffi::SQLITE_PERM, MemberFault::Unreadable),
+            (ffi::SQLITE_CORRUPT, MemberFault::Damaged),
+            (ffi::SQLITE_NOTADB, MemberFault::Damaged),
+        ] {
+            let error =
+                StoreError::Sqlite(rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+            assert_eq!(why_store(&error), fault, "SQLite code {code}");
+        }
     }
 }

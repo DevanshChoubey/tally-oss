@@ -474,6 +474,35 @@ fn a_damaged_member_refuses_the_report_and_is_named() {
 }
 
 #[test]
+fn a_member_held_by_another_program_is_in_use_and_not_damaged() {
+    // derived: another connection holds Beta's file with an exclusive lock (the rollback journal
+    // is used, as a WAL file is read past its writer), so nobody can read it until it is released;
+    // the file is sound, and once the lock is gone the group's report comes. The refusal takes the
+    // store's busy timeout of 5 seconds.
+    let (_dir, group, paths) = group_of_two();
+    let holder = rusqlite::Connection::open(&paths[1]).unwrap();
+    let mode: String = holder
+        .pragma_update_and_check(None, "journal_mode", "DELETE", |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "delete");
+    holder.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let typed = group
+        .report_typed(&params(ReportKind::TrialBalance), MemberLayout::Total)
+        .unwrap();
+    assert_eq!(
+        typed,
+        GroupReport::Refused(GroupRefusal::Member {
+            member: "Beta Traders".to_owned(),
+            fault: MemberFault::InUse,
+        })
+    );
+    holder.execute_batch("ROLLBACK").unwrap();
+    drop(holder);
+    let report = ok(group.report(&params(ReportKind::TrialBalance), MemberLayout::Total));
+    assert_eq!(report.totals, vec![dr(210_000), cr(210_000)]);
+}
+
+#[test]
 fn dates_before_the_group_or_a_members_books_and_other_reports_are_refused() {
     let (dir, group, _paths) = group_of_two();
     let early = ReportParams {
