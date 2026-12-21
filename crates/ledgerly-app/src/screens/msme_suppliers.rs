@@ -4,32 +4,36 @@
 //!
 //! One row for each entry: the supplier, the day the entry starts, the enterprise class, the Udyam
 //! number, whether the supplier is a trader and the days agreed in writing. Alt+C opens a new
-//! entry, Enter opens the entry on the cursor, Ctrl+A saves, Alt+D deletes the open entry. An
+//! entry, Enter opens the entry on the cursor, Ctrl+A saves, Alt+D deletes the open entry. The
+//! supplier, the class and the trade are picked from lists ([`crate::ui::pick`]); Enter moves from
+//! field to field ([`crate::ui::form`]), and on the last one saves. An
 //! entry holds until the next one of the same supplier starts, so a change of class is a new entry
 //! and the older bills keep the class they had.
 //!
 //! The facts are the user's to state. Nothing is filled in: a question left empty stays
 //! unanswered, and the reports refuse the bills that depend on it.
 
-use egui::{Key, Modifiers, Ui};
+use egui::{Id, Key, Modifiers, RichText, Ui};
 use ledgerly_api::Api;
 use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome};
 use ledgerly_model::{Books, EnterpriseClass, MsmeFact, MsmeHistory};
 
 use crate::i18n::{t, tf};
 use crate::screen::{AppCtx, KeyHint, Screen, ScreenAction};
-use crate::screens::currencies::{field, refusal};
+use crate::screens::currencies::refusal;
 use crate::screens::home::draw::{split, title};
 use crate::screens::voucher_entry::{format_entry_date, parse_entry_date};
 use crate::screens::wire::{Done, Latest};
-use crate::theme::TEXT_BODY;
+use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::{card, card_flush};
+use crate::ui::form::{self, FormKey, Stop};
 use crate::ui::format::date as day;
 use crate::ui::icon::Icon;
 use crate::ui::mock_table::{self, Width};
 use crate::ui::note::{NoteKind, note_with_icon};
 use crate::ui::page_head::page_head_with;
+use crate::ui::pick::{self, PickOption};
 use crate::ui::{a11y, para_text, tokens};
 use crate::worker::ApiWorker;
 
@@ -58,6 +62,8 @@ pub struct EntryRow {
 pub struct Read {
     /// Every entry, by supplier name and then by date.
     pub entries: Vec<EntryRow>,
+    /// The ledgers under Sundry Creditors and Sundry Debtors, by name.
+    pub parties: Vec<PickOption<LedgerId>>,
     /// The company's first financial year, for dates typed without a year.
     pub fy: FinancialYear,
 }
@@ -73,21 +79,21 @@ pub enum MsmeState {
     Failed(String),
 }
 
-/// The entry form's typed text.
+/// The entry form's choices and typed text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EntryForm {
     /// The entry being altered: its supplier and the day it starts. `None` for a new one.
     pub altering: Option<(LedgerId, Date)>,
-    /// The supplier, by ledger name.
-    pub supplier: String,
+    /// The supplier's ledger; `None` until one is picked.
+    pub supplier: Option<LedgerId>,
     /// The day the entry starts.
     pub from: String,
-    /// Micro, small, medium or none.
-    pub class: String,
+    /// The enterprise class; `None` until one is picked.
+    pub class: Option<EnterpriseClass>,
     /// The Udyam number; empty when it is not known.
     pub udyam: String,
-    /// Yes or No; empty while not answered.
-    pub trader: String,
+    /// Whether the supplier is a trader; `None` while not answered.
+    pub trader: Option<bool>,
     /// The days agreed in writing; empty when none are.
     pub agreed_days: String,
 }
@@ -108,7 +114,6 @@ pub struct MsmeSuppliersScreen {
     started: bool,
     selected: usize,
     form: Option<EntryForm>,
-    focus_first: bool,
     form_error: Option<String>,
     job: Latest<Changed>,
     note: Option<(NoteKind, String)>,
@@ -138,7 +143,6 @@ impl MsmeSuppliersScreen {
             started: false,
             selected: 0,
             form: None,
-            focus_first: false,
             form_error: None,
             job: Latest::default(),
             note: None,
@@ -231,29 +235,29 @@ impl MsmeSuppliersScreen {
         }
     }
 
-    fn open(&mut self, form: EntryForm) {
+    fn open(&mut self, ctx: &egui::Context, form: EntryForm) {
         self.form = Some(form);
         self.form_error = None;
-        self.focus_first = true;
+        form::focus_first(ctx, form_id());
     }
 
     /// Alt+C: a new entry, for the supplier on the cursor when there is one.
-    fn open_new(&mut self) {
-        let supplier = self
-            .entries()
-            .get(self.selected)
-            .map_or_else(String::new, |e| e.name.clone());
-        self.open(EntryForm {
-            supplier,
-            ..EntryForm::default()
-        });
+    fn open_new(&mut self, ctx: &egui::Context) {
+        let supplier = self.entries().get(self.selected).map(|e| e.ledger);
+        self.open(
+            ctx,
+            EntryForm {
+                supplier,
+                ..EntryForm::default()
+            },
+        );
     }
 
     /// Enter: the entry on the cursor.
-    fn open_alter(&mut self) {
+    fn open_alter(&mut self, ctx: &egui::Context) {
         if let Some(row) = self.entries().get(self.selected) {
             let form = form_of(row);
-            self.open(form);
+            self.open(ctx, form);
         }
     }
 
@@ -267,12 +271,14 @@ impl MsmeSuppliersScreen {
             return;
         };
         match fact_of(&form, read.fy) {
-            Ok(fact) => {
+            Ok((ledger, fact)) => {
+                let name = party_name(read, ledger);
+                let out = form.altering.map(|(_, from)| from);
                 self.form_error = None;
                 self.job.start(worker, move |api: &mut Api| Changed {
-                    name: form.supplier.trim().to_owned(),
+                    name,
                     deleted: false,
-                    result: save_entry(api, &form, fact),
+                    result: replace(api, ledger, out, Some(fact)),
                 });
             }
             Err(why) => self.form_error = Some(tf("currencies.not_saved", &[("why", &why)])),
@@ -281,15 +287,16 @@ impl MsmeSuppliersScreen {
 
     /// Alt+D: takes the open entry off its supplier.
     fn delete(&mut self, worker: &ApiWorker) {
-        let Some(form) = self.form.clone() else {
+        let (Some(form), MsmeState::Ready(read)) = (&self.form, &self.state) else {
             return;
         };
         let Some((ledger, from)) = form.altering else {
             return;
         };
+        let name = party_name(read, ledger);
         self.form_error = None;
         self.job.start(worker, move |api: &mut Api| Changed {
-            name: form.supplier,
+            name,
             deleted: true,
             result: replace(api, ledger, Some(from), None),
         });
@@ -299,9 +306,12 @@ impl MsmeSuppliersScreen {
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
         if let Some(form) = &self.form {
             let altering = form.altering.is_some();
+            // An open list keeps the first Esc for itself.
+            let listing = pick::focused_list_open(ui.ctx());
+            let past_last = form::keys(ui, form_id()) == FormKey::PastLast;
             let asked = ui.input_mut(|i| Asked {
-                save: i.consume_key(Modifiers::COMMAND, Key::A),
-                close: i.consume_key(Modifiers::NONE, Key::Escape),
+                save: i.consume_key(Modifiers::COMMAND, Key::A) || past_last,
+                close: !listing && i.consume_key(Modifiers::NONE, Key::Escape),
                 delete: altering && i.consume_key(Modifiers::ALT, Key::D),
             });
             self.act(asked, worker);
@@ -321,9 +331,9 @@ impl MsmeSuppliersScreen {
             )
         });
         if new {
-            self.open_new();
+            self.open_new(ui.ctx());
         } else if alter {
-            self.open_alter();
+            self.open_alter(ui.ctx());
         }
         if down {
             let last = self.entries().len().saturating_sub(1);
@@ -365,7 +375,7 @@ impl MsmeSuppliersScreen {
             },
         );
         if new {
-            self.open_new();
+            self.open_new(ui.ctx());
         }
         if let Some((kind, text)) = &self.note {
             icon_note(ui, *kind, text);
@@ -375,7 +385,6 @@ impl MsmeSuppliersScreen {
         let mut asked = Asked::default();
         let state = &self.state;
         let selected = self.selected;
-        let focus = std::mem::take(&mut self.focus_first);
         let error = self.form_error.as_deref();
         let form = &mut self.form;
         split(
@@ -384,7 +393,7 @@ impl MsmeSuppliersScreen {
             |ui| {
                 card(ui, |ui| {
                     if let Some(form) = form.as_mut() {
-                        asked = draw_form(ui, form, error, focus);
+                        asked = draw_form(ui, form, state, error);
                         return;
                     }
                     title(ui, &t("msme.about.title"));
@@ -420,7 +429,35 @@ fn read_all(api: &mut Api) -> Result<Read, String> {
         (a.name.as_str(), a.ledger, a.fact.from).cmp(&(b.name.as_str(), b.ledger, b.fact.from))
     });
     let fy = FinancialYear::containing(books.company.fy_start).map_err(|e| e.to_string())?;
-    Ok(Read { entries, fy })
+    // The same ledgers take credit terms: those under Sundry Creditors and Sundry Debtors.
+    let parties = match api.credit_terms().map_err(|e| e.to_string())? {
+        Outcome::Value(rows) => rows
+            .into_iter()
+            .map(|r| PickOption::new(r.terms.ledger, r.party))
+            .collect(),
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    Ok(Read {
+        entries,
+        parties,
+        fy,
+    })
+}
+
+/// The name of the ledger `id`, which an entry keeps when it is no longer under a party group.
+fn party_name(read: &Read, id: LedgerId) -> String {
+    read.parties
+        .iter()
+        .find(|p| p.value == id)
+        .map(|p| &p.name)
+        .or_else(|| {
+            read.entries
+                .iter()
+                .find(|e| e.ledger == id)
+                .map(|e| &e.name)
+        })
+        .cloned()
+        .unwrap_or_default()
 }
 
 fn books_of(api: &Api) -> Result<Books, String> {
@@ -434,16 +471,11 @@ fn books_of(api: &Api) -> Result<Books, String> {
 fn form_of(row: &EntryRow) -> EntryForm {
     EntryForm {
         altering: Some((row.ledger, row.fact.from)),
-        supplier: row.name.clone(),
+        supplier: Some(row.ledger),
         from: format_entry_date(row.fact.from),
-        class: row.fact.class.word().to_owned(),
+        class: Some(row.fact.class),
         udyam: row.fact.udyam.clone().unwrap_or_default(),
-        trader: match row.fact.trader {
-            Some(true) => "Yes",
-            Some(false) => "No",
-            None => "",
-        }
-        .to_owned(),
+        trader: row.fact.trader,
         agreed_days: row
             .fact
             .agreed_days
@@ -451,19 +483,14 @@ fn form_of(row: &EntryRow) -> EntryForm {
     }
 }
 
-/// The entry the form gives.
+/// The supplier and the entry the form gives.
 ///
 /// # Errors
-/// The reason when a field is not in its form.
-pub fn fact_of(f: &EntryForm, fy: FinancialYear) -> Result<MsmeFact, String> {
+/// The reason when nothing is picked where a choice is needed, or a field is not in its form.
+pub fn fact_of(f: &EntryForm, fy: FinancialYear) -> Result<(LedgerId, MsmeFact), String> {
+    let supplier = f.supplier.ok_or_else(|| t("msme.err.supplier"))?;
     let from = parse_entry_date(&f.from, fy).map_err(|e| e.to_string())?;
-    let class = EnterpriseClass::from_word(&f.class).ok_or_else(|| t("msme.err.class"))?;
-    let trader = match f.trader.trim().to_ascii_lowercase().as_str() {
-        "" => None,
-        "yes" | "y" => Some(true),
-        "no" | "n" => Some(false),
-        _other => return Err(t("msme.err.trader")),
-    };
+    let class = f.class.ok_or_else(|| t("msme.err.class"))?;
     let days = f.agreed_days.trim();
     let agreed_days = if days.is_empty() {
         None
@@ -471,28 +498,14 @@ pub fn fact_of(f: &EntryForm, fy: FinancialYear) -> Result<MsmeFact, String> {
         Some(days.parse().map_err(|_| t("msme.err.days"))?)
     };
     let udyam = f.udyam.trim().to_ascii_uppercase();
-    Ok(MsmeFact {
+    let fact = MsmeFact {
         from,
         class,
         udyam: (!udyam.is_empty()).then_some(udyam),
-        trader,
+        trader: f.trader,
         agreed_days,
-    })
-}
-
-/// Saves the form's entry: a new one is added, an altered one takes the place of what it was.
-fn save_entry(api: &mut Api, form: &EntryForm, fact: MsmeFact) -> Result<(), String> {
-    let name = form.supplier.trim();
-    let books = books_of(api)?;
-    let mut named = books.masters.ledgers.values().filter(|l| l.name == name);
-    let (Some(ledger), None) = (named.next(), named.next()) else {
-        return Err(tf("msme.err.supplier", &[("name", name)]));
     };
-    match form.altering {
-        Some((before, _)) if before != ledger.id => Err(t("msme.err.moved")),
-        Some((_, from)) => replace(api, ledger.id, Some(from), Some(fact)),
-        None => replace(api, ledger.id, None, Some(fact)),
-    }
+    Ok((supplier, fact))
 }
 
 /// Takes the entry of `ledger` that starts on `out` off and puts `fact` in.
@@ -601,7 +614,75 @@ fn icon_note(ui: &mut Ui, kind: NoteKind, text: &str) {
     });
 }
 
-fn draw_form(ui: &mut Ui, f: &mut EntryForm, error: Option<&str>, focus: bool) -> Asked {
+/// The form its fields are walked under ([`crate::ui::form`]).
+fn form_id() -> Id {
+    Id::unique("msme-entry-form")
+}
+
+fn label(ui: &mut Ui, text: &str) {
+    let ink = tokens(ui).text_2;
+    ui.label(RichText::new(text).size(TEXT_META).color(ink));
+}
+
+fn hint(ui: &mut Ui, key: &str) {
+    let ink = tokens(ui).text_3;
+    ui.label(RichText::new(t(key)).size(TEXT_META).color(ink));
+    ui.add_space(10.0);
+}
+
+/// One labelled line of the form with its hint under it.
+fn text_line(ui: &mut Ui, key: &str, text: &mut String, hint_key: &str) {
+    let name = t(key);
+    label(ui, &name);
+    let edit = form::line(text).desired_width(ui.available_width());
+    let response = a11y::text_edit(ui, &name, edit);
+    form::register(ui.ctx(), form_id(), response.id, Stop::Line);
+    hint(ui, hint_key);
+}
+
+/// One labelled field of the form picked from `options`, `empty` while nothing is.
+fn pick_line<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    key: &str,
+    current: &mut Option<T>,
+    options: &[PickOption<T>],
+    empty: &str,
+    hint_key: &str,
+) {
+    let name = t(key);
+    label(ui, &name);
+    let width = ui.available_width();
+    let id = Id::unique(("msme-entry", key));
+    pick::pick(ui, form_id(), id, &name, width, current, options, empty);
+    hint(ui, hint_key);
+}
+
+fn draw_supplier(ui: &mut Ui, f: &mut EntryForm, state: &MsmeState) {
+    let MsmeState::Ready(read) = state else {
+        return;
+    };
+    if let Some((ledger, _)) = f.altering {
+        // An altered entry stays with its supplier.
+        label(ui, &t("msme.supplier"));
+        ui.label(para_text(
+            &party_name(read, ledger),
+            TEXT_BODY,
+            tokens(ui).text,
+        ));
+        ui.add_space(10.0);
+        return;
+    }
+    pick_line(
+        ui,
+        "msme.supplier",
+        &mut f.supplier,
+        &read.parties,
+        &t("msme.pick.supplier"),
+        "msme.hint.supplier",
+    );
+}
+
+fn draw_form(ui: &mut Ui, f: &mut EntryForm, state: &MsmeState, error: Option<&str>) -> Asked {
     let altering = f.altering.is_some();
     title(
         ui,
@@ -611,19 +692,36 @@ fn draw_form(ui: &mut Ui, f: &mut EntryForm, error: Option<&str>, focus: bool) -
             "msme.new.title"
         }),
     );
-    // An altered entry stays with its supplier, so the keyboard starts on its date.
-    let start = usize::from(altering);
-    let fields: [(&mut String, &str, &str); 6] = [
-        (&mut f.supplier, "msme.supplier", "msme.hint.supplier"),
-        (&mut f.from, "msme.from", "msme.hint.from"),
-        (&mut f.class, "msme.class", "msme.hint.class"),
-        (&mut f.udyam, "msme.udyam", "msme.hint.udyam"),
-        (&mut f.trader, "msme.trader", "msme.hint.trader"),
-        (&mut f.agreed_days, "msme.agreed", "msme.hint.agreed"),
-    ];
-    for (at, (text, label, hint)) in fields.into_iter().enumerate() {
-        field(ui, &t(label), text, &t(hint), focus && at == start);
-    }
+    draw_supplier(ui, f, state);
+    text_line(ui, "msme.from", &mut f.from, "msme.hint.from");
+    let classes = EnterpriseClass::ALL.map(|c| PickOption::new(c, class_label(c)));
+    pick_line(
+        ui,
+        "msme.class",
+        &mut f.class,
+        &classes,
+        &t("msme.pick.class"),
+        "msme.hint.class",
+    );
+    text_line(ui, "msme.udyam", &mut f.udyam, "msme.hint.udyam");
+    // Not answered is a choice of its own, so an answer can be taken back.
+    let answers = [
+        (None, "msme.trader.open"),
+        (Some(true), "msme.yes"),
+        (Some(false), "msme.no"),
+    ]
+    .map(|(answer, key)| PickOption::new(answer, t(key)));
+    let mut trader = Some(f.trader);
+    pick_line(
+        ui,
+        "msme.trader",
+        &mut trader,
+        &answers,
+        "",
+        "msme.hint.trader",
+    );
+    f.trader = trader.flatten();
+    text_line(ui, "msme.agreed", &mut f.agreed_days, "msme.hint.agreed");
     if let Some(error) = error {
         icon_note(ui, NoteKind::Bad, error);
         ui.add_space(8.0);
