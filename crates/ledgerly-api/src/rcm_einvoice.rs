@@ -134,7 +134,7 @@ fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty), String>
         .iter()
         .find(|r| r.effective_from <= v.date && r.gstin.as_str() == gstin)
         .ok_or("the company has no GST registration in force on the purchase's date")?;
-    if reg.composition {
+    if reg.composition_on(v.date) {
         return Err(
             "the company is a composition taxpayer, and no source read says whether its \
              reverse-charge invoices are e-invoices"

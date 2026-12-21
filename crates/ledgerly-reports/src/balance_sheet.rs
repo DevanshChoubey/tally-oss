@@ -42,8 +42,8 @@
 //! Any other ledger without a group is corrupt input and an error.
 //!
 //! Opening balances may be unbalanced (spec invariant 4). The difference is an explicit
-//! [`RowKind::Difference`] row on the short side, so both totals agree. Opening stock is not
-//! absorbed there. The one form of opening stock this report takes is the opening balance of a
+//! [`RowKind::Difference`] row on the short side, so both totals agree. Opening stock entered by
+//! hand is the opening balance of a
 //! ledger under Stock-in-Hand (the accounting product's way of entering stock by hand: create a
 //! Stock-in-Hand ledger and enter the opening stock amount as its opening balance, TallyPrime
 //! help "Stock Items - FAQ", <https://help.tallysolutions.com/stock-items-faq/>, read
@@ -54,8 +54,12 @@
 //! profit = - (net debit of every income and expense ledger) + closing stock - opening stock
 //! ```
 //!
-//! Books with item opening stock (an item with an opening quantity and rate) stay `Unsupported`:
-//! the item's value would be both an opening stock and part of the injected closing valuation.
+//! The opening stock of the stock items (an item's opening quantity and rate, round s110) is on no
+//! ledger. It is deducted from the profit in the same way, at the value the profit and loss takes
+//! as its opening stock, and counts among the opening balances on the asset side, so the
+//! difference in opening balances is what the ledgers and the items together leave (the
+//! `opening_stock` module has the working). Opening stock on both a Stock-in-Hand ledger and an
+//! item is one stock entered twice and is `Unsupported`.
 //! Postings that do not balance among themselves are corrupt input and an error, never absorbed.
 //!
 //! Bills and ledgers in a foreign currency (round s26) are shown at their value at the Standard
@@ -74,8 +78,8 @@
 //!   adding a voucher that moves stock (the closing stock given is the actual stock);
 //! * a primary group with no nature that holds a non-zero balance;
 //! * closing stock being `Unsupported`;
-//! * books with item opening stock (an item with a non-zero opening quantity and rate), a stock
-//!   movement dated before `books_begin`, or a ledger under the Stock-in-Hand group that is
+//! * an item whose opening stock its method cannot value, opening stock on both an item and a
+//!   Stock-in-Hand ledger, a stock movement dated before `books_begin`, or a ledger under the Stock-in-Hand group that is
 //!   posted to or has a credit opening balance: the profit would be overstated, or the stock
 //!   counted twice, with no visible sign because the opening difference row absorbs the gap.
 //!
@@ -282,6 +286,9 @@ fn sheet(
         return Ok(unsupported);
     }
     let held = supported!(stock_in_hand_opening(books)?);
+    // On no ledger, so it joins the opening balances here (`opening_stock`).
+    let items = supported!(crate::opening_stock::items(books)?);
+    let opening_net = opening_net.checked_add(items)?;
     // The opening stock is deducted from the profit, so the ledgers that hold it are not also an
     // asset: the closing stock row stands for the stock on hand.
     let mut walked = balances;
@@ -302,7 +309,7 @@ fn sheet(
         Figures {
             opening_net,
             stock: &stock,
-            opening_stock: held,
+            opening_stock: held.checked_add(items)?,
             forex_dr: forex,
         },
         keep,
@@ -383,27 +390,10 @@ pub(crate) fn under_stock_in_hand(books: &Books, group: Option<GroupId>) -> bool
 
 /// Books whose stock cannot be folded into the profit correctly.
 ///
-/// The profit row is `-(income and expense net) + closing stock - opening stock`. Item opening
-/// stock, or stock moved before the books begin, would need an opening stock the engine does not
-/// get for them (the item's value would also sit inside the closing valuation); the opening
-/// difference row would hide the error, so the report says `Unsupported` instead. The opening
-/// balance of a Stock-in-Hand ledger is the supported opening stock ([`stock_in_hand_opening`]).
+/// The profit row is `-(income and expense net) + closing stock - opening stock`. Stock moved
+/// before the books begin is in the closing valuation and in no opening stock; the opening
+/// difference row would hide the error, so the report says `Unsupported` instead.
 fn unsupported_stock_books<T>(books: &Books) -> Option<Outcome<T>> {
-    for item in books.masters.stock_items.values() {
-        let valued = item
-            .opening
-            .iter()
-            .any(|o| !o.qty.0.is_zero() && !o.rate.0.is_zero());
-        if valued {
-            return Some(Outcome::unsupported(
-                "balance sheet: opening stock",
-                format!(
-                    "item '{}' has opening stock; the profit row would be overstated by its value",
-                    item.name
-                ),
-            ));
-        }
-    }
     if let Some(m) = books
         .stock_moves
         .iter()
@@ -428,7 +418,11 @@ fn unsupported_stock_books<T>(books: &Books) -> Option<Outcome<T>> {
 /// Items - FAQ", <https://help.tallysolutions.com/stock-items-faq/>, and "Accounting - FAQ",
 /// <https://help.tallysolutions.com/tally-prime/accounting-and-inventory/accounting-faq/>, both
 /// read 2026-11-25). So a posting to such a ledger, or a credit opening balance, is
-/// `Unsupported`: it is not stock on hand when the books began.
+/// `Unsupported`: it is not stock on hand when the books began. So is an opening balance beside
+/// stock items with opening stock of their own: a company that values its items has no use for the
+/// ledger's figure (Stock Valuation FAQ, <https://help.tallysolutions.com/stock-valuation-faq/>,
+/// read 2026-12-21: such a ledger "should have impact on the financial reports" only with
+/// Integrate Accounts and Inventory off), and adding both would count the stock twice.
 pub(crate) fn stock_in_hand_opening(books: &Books) -> Result<Outcome<Paise>, ReportError> {
     let mut total = Paise::ZERO;
     for ledger in books.masters.ledgers.values() {
@@ -451,6 +445,17 @@ pub(crate) fn stock_in_hand_opening(books: &Books) -> Result<Outcome<Paise>, Rep
                 format!(
                     "ledger '{}' under Stock-in-Hand has a credit opening balance; stock on hand cannot be a credit",
                     ledger.name
+                ),
+            ));
+        }
+        if !opening.is_zero()
+            && let Some(item) = crate::opening_stock::first_valued(books)
+        {
+            return Ok(Outcome::unsupported(
+                "opening stock entered twice",
+                format!(
+                    "ledger '{}' under Stock-in-Hand has an opening balance and stock item '{}' has opening stock, so the opening stock would be counted twice; remove the ledger's opening balance, or the items' opening stock",
+                    ledger.name, item.name
                 ),
             ));
         }
@@ -971,8 +976,10 @@ fn walk_primaries(
 /// The figures [`build_report`] adds beside the group tree.
 #[derive(Clone, Copy)]
 struct Figures<'a> {
+    /// The net of the ledgers' opening balances and the items' opening stock.
     opening_net: Paise,
     stock: &'a StockTotal,
+    /// Opening stock, on ledgers and on items.
     opening_stock: Paise,
     forex_dr: Paise,
 }
@@ -1040,7 +1047,7 @@ fn add_figure_rows(
     } = figures;
     let provisional = stock.provisional.as_deref();
     // Cumulative profit as a debit-positive figure: income and expense net, less closing stock,
-    // plus the opening stock held on Stock-in-Hand ledgers.
+    // plus the opening stock held on Stock-in-Hand ledgers and on stock items.
     let profit_dr = st
         .profit_net
         .checked_sub(stock.value)?

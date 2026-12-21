@@ -1133,3 +1133,31 @@ fn non_resident_codes_follow_the_annexures() {
         Outcome::Value("1")
     );
 }
+
+/// S110: interest and fee on a Form 26Q challan. F26Q version 7.8, CD fields: 25 interest, 27
+/// "Income Tax + Surcharge + Cess + Interest + Fee + Others", 34 "Mention value as provided in
+/// field no. 25", 39 the fee under s.234E; none may hold a fraction (tinpan.proteantech.in, read
+/// 2026-12-21). derived: 2,000 of tax, 60 of interest and 100 of fee are a deposit of 2,160, which
+/// BH field 47 repeats.
+#[test]
+fn a_26q_challan_carries_its_interest_and_fee() {
+    let d = date!(2025 - 05 - 10);
+    let h = header(StatementForm::Form26Q, 2025);
+    let mut c = challan(vec![row("94C", "01", d)], date!(2025 - 08 - 05));
+    c.interest = Paise::new(6_000);
+    c.fee = Paise::new(10_000);
+    let got = lines(StatementForm::Form26Q, &h, &[c.clone()]);
+    let field = |line: usize, n: usize| got[line].split('^').nth(n - 1).unwrap().to_string();
+    assert_eq!(
+        [22, 25, 26, 27, 34, 35, 39].map(|n| field(2, n)),
+        [
+            "2000.00", "60.00", "0.00", "2160.00", "60.00", "0.00", "100.00"
+        ]
+    );
+    assert_eq!(field(1, 47), "2160.00");
+    c.interest = Paise::new(6_050);
+    assert!(matches!(
+        write_statement(&h, &[c]),
+        Ok(Outcome::Unsupported(_))
+    ));
+}

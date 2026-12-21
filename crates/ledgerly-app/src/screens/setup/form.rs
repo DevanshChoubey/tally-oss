@@ -594,6 +594,7 @@ pub fn build_company(form: &CompanyForm, features: Features) -> Result<Company, 
                 // derived: the registration is taken to apply from the first day of the year.
                 effective_from: form.fy_start,
                 composition: false,
+                type_changes: Vec::new(),
             };
             (vec![registration], Some(pan))
         }

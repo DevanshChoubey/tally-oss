@@ -49,6 +49,11 @@ pub struct StockMove {
     /// moves (the actual stock; a post-dated move counts from its date); `Optional` moves are
     /// carried by the store's projection for a scenario and are never counted as actual stock.
     pub status: VoucherStatus,
+    /// The goods came back from a customer: the move of a credit note or a rejection in. They
+    /// come back at cost, so `value` (the note's selling price) is not a cost and valuation takes
+    /// the move as a negative outward, never as a purchase (`ledgerly_stock::avg`).
+    #[serde(default)]
+    pub customer_return: bool,
 }
 
 /// The read model every pure domain function consumes.

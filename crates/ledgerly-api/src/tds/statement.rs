@@ -19,7 +19,9 @@ use ledgerly_tds::statement::{
 };
 use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime, TcsNature};
 
+use super::deposit::{statement_problem, sums};
 use super::masters::DeductorDetails;
+use super::payment::Challan;
 
 use super::TaxKind;
 use super::reports::{AbroadDetail, DeducteeRow, RowNature};
@@ -82,6 +84,14 @@ const WHERE: &str = "The deductor's name, address, PIN code and PAN are in the c
 
 fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Outcome::unsupported("Statement file", reason)
+}
+
+/// Whether every deduction `challan` pays is a row of this file.
+fn all_in_file(challan: &Challan, rows: &[DeducteeRow]) -> bool {
+    challan
+        .covers
+        .iter()
+        .all(|c| rows.iter().any(|r| r.voucher == c.voucher))
 }
 
 impl Api {
@@ -198,14 +208,32 @@ impl Api {
                 };
                 return Ok(refused(format!("payment {}: enter {what}", ch.payment.0)));
             };
+            let late = self.late_deposit_of(&books, &paid.challan, challan_date)?;
+            let label = ch.payment.0.to_string();
+            if let Some(why) = statement_problem(&label, &paid.challan, late.as_ref())? {
+                return Ok(refused(why));
+            }
+            let deposit = sums(&paid.challan)?;
+            let charged = !deposit.interest.is_zero() || !deposit.fee.is_zero();
+            if charged && !all_in_file(&paid.challan, &data.deductees) {
+                return Ok(refused(format!(
+                    "payment {label} holds interest or a fee and pays deductions that are not all \
+                     in this file (of another quarter, or to parties in and outside India), so \
+                     each file would claim the whole of it; pay each file's deductions by a \
+                     payment of its own"
+                )));
+            }
             challans.push((
                 ch.payment,
                 StatementChallan {
                     // The deposit as per the challan (CD field 12 or 27, BH field 47), the whole
                     // payment even when part of it is for another quarter.
-                    amount: paid.amount,
-                    interest: Paise::ZERO,
-                    fee: Paise::ZERO,
+                    amount: deposit
+                        .tax
+                        .checked_add(deposit.rounding)
+                        .map_err(ledgerly_tds::TdsError::from)?,
+                    interest: deposit.interest,
+                    fee: deposit.fee,
                     bsr_code: bsr.clone(),
                     challan_number: number.clone(),
                     date: challan_date,
@@ -220,13 +248,17 @@ impl Api {
             BTreeMap::new()
         };
         for r in &data.deductees {
+            let nature = match r.nature {
+                RowNature::Tds(n) => Some(n),
+                RowNature::Tcs(_) => None,
+            };
             let covering: Vec<(VoucherId, Paise)> = payments
                 .iter()
                 .flat_map(|p| {
                     p.challan
                         .covers
                         .iter()
-                        .filter(|c| c.voucher == r.voucher)
+                        .filter(|c| c.voucher == r.voucher && c.pays(nature))
                         .map(|c| (p.payment, c.amount))
                 })
                 .collect();

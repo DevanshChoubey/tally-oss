@@ -14,12 +14,14 @@
 //!
 //! * [`Api::gstr1_json`] writes JSON only when every in-period voucher is `Ready` or `NotRelevant`.
 //!   A voucher in any other bucket is left out of the tables, so the JSON would be a wrong return:
-//!   the answer is `Unsupported`, naming the vouchers (rule A1).
+//!   the answer is `Unsupported`, naming the vouchers (rule A1). So is a Table 12 row below zero.
 //! * [`Api::gstr3b_with_pack`] refuses a period with a purchase dated in it when the pack has no
 //!   usable `itc.blocked.*` entry on that purchase's time of supply. Without them, credit under
 //!   CGST Act s.17(5) cannot be ruled out, and the working would claim it.
 
-use ledgerly_core::{Gstin, Outcome, Period, Unsupported};
+use std::collections::BTreeMap;
+
+use ledgerly_core::{Gstin, Outcome, Period, Unsupported, VoucherId};
 use ledgerly_gst::advance_book::{AdvanceTables, advance_tables};
 use ledgerly_gst::gstr1::{
     EcoTables, build_gstr1_hsn_split, build_gstr1_with_documents, ecommerce_tables,
@@ -30,6 +32,7 @@ use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::gstr1_sections::hsn_below_zero;
 
 pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnGap, HsnSplit};
 pub use ledgerly_gst::gstr3b::{
@@ -98,8 +101,26 @@ pub(crate) fn bundled_pack() -> Result<RulePack, ApiError> {
         .merge(&load_pack(BUNDLED_RCM_PACK)?)?)
 }
 
+/// A voucher as the user knows it: its type, number and date, never the internal id of the company
+/// file (engineering rule B3, round s110).
+fn voucher_name(books: &Books, id: VoucherId) -> String {
+    let Some(v) = books.vouchers.get(&id) else {
+        return "a voucher no longer in the books".to_owned();
+    };
+    let kind = books
+        .masters
+        .voucher_types
+        .get(&v.type_id)
+        .map_or("", |t| t.name.as_str());
+    let name = match v.number.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => format!("{kind} voucher {n} dated {}", v.date),
+        None => format!("{kind} voucher with no number dated {}", v.date),
+    };
+    name.trim_start().to_owned()
+}
+
 /// Why a return is not complete, as an `Unsupported` that names the vouchers left out.
-fn incomplete(ret: &Gstr1Return) -> Option<Unsupported> {
+fn incomplete(ret: &Gstr1Return, books: &Books) -> Option<Unsupported> {
     if let Some(u) = ret.advances.refusal("GSTR-1 JSON: advances received") {
         return Some(u);
     }
@@ -124,8 +145,8 @@ fn incomplete(ret: &Gstr1Return) -> Option<Unsupported> {
         .filter(|b| !is_settled(b.bucket))
         .map(|b| {
             format!(
-                "voucher {}: {}",
-                b.voucher.0,
+                "{}: {}",
+                voucher_name(books, b.voucher),
                 b.reason.as_deref().unwrap_or("no reason was given")
             )
         })
@@ -258,6 +279,25 @@ impl Api {
         Ok(build_gstr1_hsn_split(books, gstin, period, pack)?)
     }
 
+    /// The vouchers of `ret` as the user knows them: type, number and date. A
+    /// [`BucketedVoucher`] holds the internal id alone, which no screen or message shows.
+    ///
+    /// # Errors
+    /// [`ApiError::Stale`] after a saved change whose reload failed.
+    pub fn gstr1_voucher_names(
+        &self,
+        ret: &Gstr1Return,
+    ) -> Result<BTreeMap<VoucherId, String>, ApiError> {
+        let Outcome::Value(books) = self.cached_books()? else {
+            return Ok(BTreeMap::new());
+        };
+        Ok(ret
+            .buckets
+            .iter()
+            .map(|b| (b.voucher, voucher_name(books, b.voucher)))
+            .collect())
+    }
+
     /// The GSTR-1 JSON for `gstin` and `period`, using the bundled rate pack.
     ///
     /// The JSON is written only when the return is complete ([`Gstr1Return::is_complete`]).
@@ -289,7 +329,11 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             Outcome::Value(ret) => ret,
         };
-        if let Some(u) = incomplete(&ret) {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if let Some(u) = incomplete(&ret, books) {
             return Ok(Outcome::Unsupported(u));
         }
         // From the May 2025 return period Table 12 is written as its two tabs; before it the
@@ -297,19 +341,14 @@ impl Api {
         match self.gstr1_hsn_split_with_pack(gstin, period, pack)? {
             Outcome::Value(split) => {
                 if let Some(gap) = split.b2b_gaps.iter().chain(&split.b2c_gaps).next() {
-                    // The voucher by its number, never its internal id.
-                    let number = match self.cached_books()? {
-                        Outcome::Value(books) => books
-                            .vouchers
-                            .get(&gap.voucher)
-                            .and_then(|v| v.number.clone()),
-                        Outcome::Unsupported(_) => None,
-                    };
-                    let reason = match number {
-                        Some(n) => format!("{n}: {}", gap.reason),
-                        None => gap.reason.clone(),
-                    };
-                    return Ok(Outcome::unsupported("GSTR-1 JSON", reason));
+                    return Ok(Outcome::unsupported(
+                        "GSTR-1 JSON",
+                        format!("{}: {}", voucher_name(books, gap.voucher), gap.reason),
+                    ));
+                }
+                if let Some(why) = hsn_below_zero(&split.b2b).or_else(|| hsn_below_zero(&split.b2c))
+                {
+                    return Ok(Outcome::unsupported("GSTR-1 JSON", why));
                 }
                 Ok(Outcome::Value(
                     ledgerly_gst_formats::gstr1::gstr1_to_json_with_hsn_tabs(
@@ -317,9 +356,12 @@ impl Api {
                     )?,
                 ))
             }
-            Outcome::Unsupported(_) if period.from() < ledgerly_gst::gstr1::HSN_SPLIT_FROM => Ok(
-                Outcome::Value(ledgerly_gst_formats::gstr1::gstr1_to_json(&ret.gstr1)?),
-            ),
+            Outcome::Unsupported(_) if period.from() < ledgerly_gst::gstr1::HSN_SPLIT_FROM => {
+                Ok(match hsn_below_zero(&ret.gstr1.hsn) {
+                    Some(why) => Outcome::unsupported("GSTR-1 JSON", why),
+                    None => Outcome::Value(ledgerly_gst_formats::gstr1::gstr1_to_json(&ret.gstr1)?),
+                })
+            }
             // The one combined table is not the layout of these periods, so nothing is written.
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }

@@ -94,6 +94,7 @@ fn company() -> Company {
             state: state(),
             effective_from: date!(2025 - 04 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),

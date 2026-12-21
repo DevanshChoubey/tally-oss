@@ -26,7 +26,7 @@ use ledgerly_model::{Books, Voucher};
 use super::cover::{advance_in_use_reason, bills_using};
 use super::{
     Stripped, TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, shape_of,
-    stored_advance_tds, stored_tcs_working, stored_tds_working, strip_duty_lines, tcs_shape,
+    stored_advance_tds, stored_tcs_working, stored_tds_workings, strip_duty_lines, tcs_shape,
 };
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -176,7 +176,7 @@ impl Api {
         // whose sums count towards a year's total can have been counted by a later voucher; any
         // other voucher to the party is altered as any voucher is.
         let carries = |v: &Voucher| {
-            stored_tds_working(v).is_some()
+            stored_tds_workings(v).is_some()
                 || stored_tcs_working(v).is_some()
                 || v.ledger_lines.iter().any(|l| {
                     matches!(tds.get(&l.ledger), Some(TdsLedgerRole::Duty { .. }))
@@ -226,7 +226,7 @@ impl Api {
             .filter(|v| v.ledger_lines.iter().any(|l| parties.contains(&l.ledger)))
             .filter(|v| {
                 // A TDS working counts the year's earlier sums; a TCS working only at receipt.
-                stored_tds_working(v).is_some()
+                stored_tds_workings(v).is_some()
                     || (stored_tcs_working(v).is_some() && is_receipt(books, v))
             })
             .map(name_of)

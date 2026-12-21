@@ -98,6 +98,7 @@ fn mv(
         qty_out: Qty(d(qty_out)),
         value,
         status: ledgerly_model::VoucherStatus::Regular,
+        customer_return: false,
     }
 }
 

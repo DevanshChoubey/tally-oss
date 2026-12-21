@@ -40,12 +40,21 @@
 //!   negative closing quantity carries no value and no rate. The history is always replayed from
 //!   the start, so that first date may fall in an earlier year than the period, and every later
 //!   period stays Provisional (never silently final).
+//! * Goods a customer returns ([`StockMove::customer_return`]) come back at cost: a return is a
+//!   negative outward ([`crate::avg`], "Goods returned by customers", gives the sources). What was
+//!   issued is then sales less returns, so the layers left are the latest purchases. A return
+//!   puts back, at the front, the pieces of layers issued last, at the cost they left at; that
+//!   gives the same layers as issuing the net quantity, and goods sold in an earlier year come
+//!   back at the cost of that year's layers. It covers a shortfall first: the units issued last
+//!   had no layer. A return larger than everything the books issued has units the books never
+//!   had a cost for: they stand at the front, before every purchase, and while any of them is
+//!   left they are valued at the item's standard cost, or refused when it has none.
 //! * Moves dated after the period end are dropped before validation, so a malformed later move is
 //!   not reported by this period's valuation.
 //!
 //! Not supported, returned as [`StockError::Invalid`] instead of a number: an item whose valuation
-//! method is not FIFO, a move of another item, negative quantities or values, a move that both
-//! receives and issues, a movement with a value but no quantity, and a voucher that both receives
+//! method is not FIFO, a move of another item, negative quantities or values, returned goods with
+//! no cost (above), a move that both receives and issues, a movement with a value but no quantity, and a voucher that both receives
 //! and issues the item (godown transfer, stock journal), whose cost basis FIFO cannot know here.
 //! A dedicated `StockError::Unsupported` variant is requested in `docs/interface-requests.md`
 //! (T4); until the wave reviewer adds it these cases use `Invalid`.
@@ -58,13 +67,15 @@ use ledgerly_core::{
 };
 use ledgerly_model::{OpeningStock, StockItem, StockMove, ValuationMethod};
 
+use crate::other_methods::returned_goods_rate;
 use crate::{ProvisionalReason, StockError, StockValuation, ValuationStatus};
 
 /// An unconsumed cost layer.
 #[derive(Debug, Clone, Copy)]
 struct Layer {
     qty: Decimal,
-    value: Paise,
+    /// What it cost; `None` for goods a customer returned that the books never issued.
+    value: Option<Paise>,
 }
 
 fn invalid(field: &str, reason: impl Into<String>) -> StockError {
@@ -96,8 +107,27 @@ fn partial_cost(value: Paise, used: Decimal, left: Decimal) -> Result<Paise, Sto
     Ok(round_rupees_to_paise(rupees, RoundingRule::HalfUpToPaise)?)
 }
 
-/// Consumes `qty` from the oldest layers and returns the quantity no layer could supply.
-fn consume(layers: &mut VecDeque<Layer>, qty: Decimal) -> Result<Decimal, StockError> {
+/// Takes `qty`, less than the whole, off `layer` and returns it as a layer of its own.
+fn split(layer: &mut Layer, qty: Decimal) -> Result<Layer, StockError> {
+    let value = match layer.value {
+        None => None,
+        Some(whole) => {
+            let cost = partial_cost(whole, qty, layer.qty)?;
+            layer.value = Some(whole.checked_sub(cost)?);
+            Some(cost)
+        }
+    };
+    layer.qty = dec_sub(layer.qty, qty)?;
+    Ok(Layer { qty, value })
+}
+
+/// Consumes `qty` from the oldest layers, puts what it took on `issued`, and returns the quantity
+/// no layer could supply.
+fn consume(
+    layers: &mut VecDeque<Layer>,
+    issued: &mut Vec<Layer>,
+    qty: Decimal,
+) -> Result<Decimal, StockError> {
     let mut remaining = qty;
     while remaining > Decimal::ZERO {
         let Some(front) = layers.front_mut() else {
@@ -105,11 +135,10 @@ fn consume(layers: &mut VecDeque<Layer>, qty: Decimal) -> Result<Decimal, StockE
         };
         if front.qty <= remaining {
             remaining = dec_sub(remaining, front.qty)?;
+            issued.push(*front);
             layers.pop_front();
         } else {
-            let cost = partial_cost(front.value, remaining, front.qty)?;
-            front.value = front.value.checked_sub(cost)?;
-            front.qty = dec_sub(front.qty, remaining)?;
+            issued.push(split(front, remaining)?);
             remaining = Decimal::ZERO;
         }
     }
@@ -134,7 +163,7 @@ fn opening_layer(o: &OpeningStock) -> Result<Option<Layer>, StockError> {
     let value = round_rupees_to_paise(rupees, RoundingRule::HalfUpToPaise)?;
     Ok(Some(Layer {
         qty: o.qty.0,
-        value,
+        value: Some(value),
     }))
 }
 
@@ -175,31 +204,76 @@ fn validate(item: &StockItem, m: &StockMove) -> Result<bool, StockError> {
 /// Running state of one item's FIFO replay.
 struct Book {
     layers: VecDeque<Layer>,
+    /// The pieces of layers issued and not returned, latest last.
+    issued: Vec<Layer>,
     shortfall: Decimal,
     first_negative: Option<Date>,
     year: Option<FinancialYear>,
 }
 
 impl Book {
-    /// Total quantity and value of the layers.
-    fn totals(&self) -> Result<(Decimal, Paise), StockError> {
+    /// Quantity and value of the layers with a cost, and the quantity without one.
+    fn totals(&self) -> Result<(Decimal, Paise, Decimal), StockError> {
         let mut qty = Decimal::ZERO;
         let mut value = Paise::ZERO;
+        let mut no_cost = Decimal::ZERO;
         for layer in &self.layers {
-            qty = dec_add(qty, layer.qty)?;
-            value = value.checked_add(layer.value)?;
+            match layer.value {
+                Some(cost) => {
+                    qty = dec_add(qty, layer.qty)?;
+                    value = value.checked_add(cost)?;
+                }
+                None => no_cost = dec_add(no_cost, layer.qty)?,
+            }
         }
-        Ok((qty, value))
+        Ok((qty, value, no_cost))
     }
 
-    /// Merges all layers into one at `value / qty` (year-end collapse of annual FIFO).
+    /// Merges the layers with a cost into one at `value / qty` (year-end collapse of annual
+    /// FIFO). Returned goods with no cost stay apart, in front.
     fn collapse(&mut self) -> Result<(), StockError> {
         if self.layers.len() < 2 {
             return Ok(());
         }
-        let (qty, value) = self.totals()?;
+        let (qty, value, no_cost) = self.totals()?;
         self.layers.clear();
-        self.layers.push_back(Layer { qty, value });
+        if !no_cost.is_zero() {
+            self.layers.push_back(Layer {
+                qty: no_cost,
+                value: None,
+            });
+        }
+        if !qty.is_zero() {
+            self.layers.push_back(Layer {
+                qty,
+                value: Some(value),
+            });
+        }
+        Ok(())
+    }
+
+    /// Takes `qty` back from a customer: a negative outward (module docs).
+    fn take_back(&mut self, qty: Decimal) -> Result<(), StockError> {
+        let cover = self.shortfall.min(qty);
+        self.shortfall = dec_sub(self.shortfall, cover)?;
+        let mut left = dec_sub(qty, cover)?;
+        while left > Decimal::ZERO {
+            let Some(last) = self.issued.last_mut() else {
+                self.layers.push_front(Layer {
+                    qty: left,
+                    value: None,
+                });
+                break;
+            };
+            if last.qty <= left {
+                left = dec_sub(left, last.qty)?;
+                self.layers.push_front(*last);
+                self.issued.pop();
+            } else {
+                self.layers.push_front(split(last, left)?);
+                left = Decimal::ZERO;
+            }
+        }
         Ok(())
     }
 
@@ -217,18 +291,20 @@ impl Book {
     /// Applies one validated movement.
     fn apply(&mut self, m: &StockMove) -> Result<(), StockError> {
         self.enter_year(m.date)?;
-        if m.qty_out.0.is_zero() {
+        if m.customer_return && m.qty_out.0.is_zero() {
+            self.take_back(m.qty_in.0)?;
+        } else if m.qty_out.0.is_zero() {
             self.layers.push_back(Layer {
                 qty: m.qty_in.0,
-                value: m.value,
+                value: Some(m.value),
             });
             if self.shortfall > Decimal::ZERO {
                 let cover = self.shortfall.min(m.qty_in.0);
-                consume(&mut self.layers, cover)?;
+                consume(&mut self.layers, &mut self.issued, cover)?;
                 self.shortfall = dec_sub(self.shortfall, cover)?;
             }
         } else {
-            let unmet = consume(&mut self.layers, m.qty_out.0)?;
+            let unmet = consume(&mut self.layers, &mut self.issued, m.qty_out.0)?;
             if unmet > Decimal::ZERO {
                 self.shortfall = dec_add(self.shortfall, unmet)?;
                 self.first_negative.get_or_insert(m.date);
@@ -295,6 +371,7 @@ pub fn fifo(
 
     let mut book = Book {
         layers: VecDeque::new(),
+        issued: Vec::new(),
         shortfall: Decimal::ZERO,
         first_negative: None,
         year: None,
@@ -308,8 +385,16 @@ pub fn fifo(
         book.apply(m)?;
     }
 
-    let (layer_qty, value) = book.totals()?;
-    let qty = dec_sub(layer_qty, book.shortfall)?;
+    let (cost_qty, cost_value, no_cost) = book.totals()?;
+    let value = if no_cost.is_zero() {
+        cost_value
+    } else {
+        let rupees = returned_goods_rate(item, period.to())?
+            .checked_mul(no_cost)
+            .ok_or(StockError::Money(MoneyError::Overflow))?;
+        cost_value.checked_add(round_rupees_to_paise(rupees, RoundingRule::HalfUpToPaise)?)?
+    };
+    let qty = dec_sub(dec_add(cost_qty, no_cost)?, book.shortfall)?;
 
     let rate = if qty > Decimal::ZERO {
         Some(Rate(

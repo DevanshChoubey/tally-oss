@@ -21,10 +21,11 @@ mod s25_tds_fixture;
 
 use ledgerly_api::Api;
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{DeductorDetails, GovernmentDetails, StatementContact};
 use ledgerly_api::tds::rules::DeductorOffice;
 use ledgerly_api::tds::statement::StatementOptions;
-use ledgerly_core::{Clock, Outcome, Pan, StateCode, VoucherId};
+use ledgerly_core::{Clock, Outcome, Paise, Pan, StateCode, VoucherId};
 use ledgerly_model::{Address, Company};
 use ledgerly_tds::statement::GovernmentCategory;
 use s25_tds_fixture::*;
@@ -105,6 +106,15 @@ fn paid_file(details: &DeductorDetails) -> (tempfile::TempDir, Api) {
     post(&mut api, payment);
     api.set_challan(VoucherId(2), "2400118", "00061", date!(2025 - 11 - 05))
         .unwrap();
+    // The payment is late (round s110): nothing for interest is on this challan.
+    let answered = DepositDetails {
+        interest: Some(Paise::ZERO),
+        ..DepositDetails::default()
+    };
+    assert_eq!(
+        api.set_deposit(VoucherId(2), &answered).unwrap(),
+        Outcome::Value(())
+    );
     api.set_clock(Clock::Fixed(datetime!(2025-11-10 10:00 UTC)));
     (dir, api)
 }

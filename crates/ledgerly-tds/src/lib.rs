@@ -10,6 +10,7 @@
 //! * [`non_resident`]: the deduction on a sum paid to a non-resident (1961 s.195; 2025
 //!   s.393(2) Table Sl. 17).
 //! * [`due`]: the date the deducted or collected tax is due for deposit.
+//! * [`interest`]: the interest on tax deposited after it.
 //! * [`statement`]: the quarterly statement as the text file the validation utility reads.
 //!
 //! Every function answers with a value, [`Outcome::Unsupported`](ledgerly_core::Outcome) or a
@@ -19,6 +20,7 @@ pub mod collect;
 pub mod deduct;
 pub mod due;
 mod error;
+pub mod interest;
 pub mod nature;
 pub mod non_resident;
 pub mod pack;
@@ -35,6 +37,7 @@ pub use deduct::{
 };
 pub use due::{DeductorOffice, deposit_due_date, government_deposit_due_date};
 pub use error::TdsError;
+pub use interest::{LateInterest, late_payment_interest};
 pub use nature::{DeducteeType, DeductorStatus, PayeeAge, TcsNature, TdsNature};
 pub use non_resident::{
     NonResidentAnswers, NonResidentIncome, NonResidentInput, NonResidentWorking, SurchargeBand,

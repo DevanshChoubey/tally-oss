@@ -83,6 +83,18 @@ pub enum EngineError {
         /// Amount being settled.
         settling: Paise,
     },
+    /// A bill reference on a voucher already in the books cannot be applied, so the bills of its
+    /// ledger cannot be worked out until that voucher is corrected (round s110). The voucher
+    /// being entered is not at fault.
+    #[error(
+        "{voucher} has a bill reference that cannot be applied ({source}); correct that voucher first"
+    )]
+    StoredBillReference {
+        /// The voucher at fault, by type, number and date.
+        voucher: String,
+        /// What is wrong with its reference.
+        source: Box<EngineError>,
+    },
     /// The voucher number is too long for the document rules.
     #[error("number '{number}' is longer than {max} characters")]
     NumberTooLong {

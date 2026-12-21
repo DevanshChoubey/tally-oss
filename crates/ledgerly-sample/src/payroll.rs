@@ -364,6 +364,8 @@ fn employee(
             eps_number: String::new(),
             joined: factory.then_some(date!(2026 - 04 - 01)),
             relieved: None,
+            eps_joined: None,
+            outside_eps_confirmed: false,
         },
         esi: EsiDetails {
             esi_number: if factory {

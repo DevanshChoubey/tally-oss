@@ -43,6 +43,10 @@
 //! Moves dated after the end of the period are dropped first, so a purchase or note after the
 //! date valued never takes part (`ValuationMoves` holds every move of the books).
 //!
+//! Goods a customer returns (a credit note, a rejection in) are not a place: they came back at
+//! cost, as a negative outward ([`crate::avg`]), so they are no purchase the goods can have come
+//! from.
+//!
 //! # Price cuts
 //!
 //! A debit note line with an amount and no quantity. The Stock Items FAQ
@@ -103,9 +107,12 @@ impl<'a> ItemReturns<'a> {
     }
 }
 
+/// The field of a refusal whose reason is a whole sentence naming the item, shown as it is.
+pub const REFUSED_FIELD: &str = "stock return";
+
 fn refuse(reason: String) -> StockError {
     StockError::Invalid {
-        field: "stock return".to_owned(),
+        field: REFUSED_FIELD.to_owned(),
         reason,
     }
 }
@@ -511,7 +518,7 @@ fn keep_two(found: Vec<Place>, moves: &[StockMove]) -> Vec<Place> {
     let latest = moves
         .iter()
         .enumerate()
-        .filter(|(_, m)| !m.qty_in.0.is_zero())
+        .filter(|(_, m)| !m.qty_in.0.is_zero() && !m.customer_return)
         .max_by_key(|(_, m)| (m.date, m.voucher))
         .map(|(index, _)| index);
     let mut kept = Vec::new();

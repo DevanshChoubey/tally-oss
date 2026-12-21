@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use ledgerly_api::ApiError;
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::deposit::{DepositDetails, LateDeposit};
 use ledgerly_api::tds::masters::{
     DeductorDetails, ReceiptCollection, TcsLedgerRole, TcsRoleChoice, TcsSurchargeAnswer,
     TdsLedgerRole, TdsRoleChoice,
@@ -183,6 +184,8 @@ pub struct PayRequest {
     pub date: Date,
     /// How the payment leaves the bank (round s32).
     pub instrument: ledgerly_api::PaymentInstrument,
+    /// What the challan deposits beside the tax (round s110).
+    pub deposit: Option<DepositDetails>,
 }
 
 impl PayRequest {
@@ -233,6 +236,10 @@ pub struct TdsData {
     pub pending: Outcome<Vec<PendingDeduction>>,
     /// The stat payment the engine drafts for `request`, not posted.
     pub draft: Option<Outcome<Voucher>>,
+    /// What `draft` comes to in interest when it is dated after a due date.
+    pub draft_late: Option<LateDeposit>,
+    /// The same for each stat payment that is late.
+    pub late: BTreeMap<VoucherId, LateDeposit>,
     /// What `draft` was made for.
     pub request: Option<PayRequest>,
     /// Ledger names.
@@ -443,6 +450,37 @@ pub(super) fn fetch(api: &Api, tax: TaxKind, today: Date, request: Option<PayReq
     }
 }
 
+/// What the draft and each stat payment come to in interest, where they are late.
+#[allow(
+    clippy::type_complexity,
+    reason = "the two fields of TdsData it fills, side by side"
+)]
+fn late_payments(
+    api: &Api,
+    draft: Option<&Outcome<Voucher>>,
+    payments: &Outcome<Vec<StatPayment>>,
+) -> Result<(Option<LateDeposit>, BTreeMap<VoucherId, LateDeposit>), String> {
+    let draft_late = match draft {
+        Some(Outcome::Value(v)) => api.late_deposit_of_draft(v).map_err(|e| e.to_string())?,
+        Some(Outcome::Unsupported(_)) | None => None,
+    };
+    let mut late = BTreeMap::new();
+    if let Outcome::Value(list) = payments {
+        for p in list {
+            if let Outcome::Value(Some(l)) =
+                api.late_deposit(p.payment).map_err(|e| e.to_string())?
+            {
+                late.insert(p.payment, l);
+            }
+        }
+    }
+    Ok((draft_late, late))
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "one call for each part of the screen"
+)]
 fn gather(
     api: &Api,
     tax: TaxKind,
@@ -491,11 +529,20 @@ fn gather(
     let (year, quarter) = last_quarter(today);
     let draft = match &request {
         Some(r) => Some(
-            api.stat_payment_draft(tax, r.from, r.to, &r.paid_from(), r.date, VoucherId(0))
-                .map_err(|e| e.to_string())?,
+            api.stat_payment_draft_with(
+                tax,
+                (r.from, r.to),
+                &r.paid_from(),
+                r.date,
+                VoucherId(0),
+                r.deposit.clone(),
+            )
+            .map_err(|e| e.to_string())?,
         ),
         None => None,
     };
+    let payments = api.stat_payments(tax).map_err(|e| e.to_string())?;
+    let (draft_late, late) = late_payments(api, draft.as_ref(), &payments)?;
     Ok(TdsFeed::Ready(Box::new(TdsData {
         tax,
         company,
@@ -516,10 +563,12 @@ fn gather(
             TaxKind::Tcs => None,
         },
         roles: roles(api, tax, &names, year_of(today))?,
-        payments: api.stat_payments(tax).map_err(|e| e.to_string())?,
+        payments,
         banks,
         pending: api.pending_deductions(tax).map_err(|e| e.to_string())?,
         draft,
+        draft_late,
+        late,
         request,
         names,
         numbers,
@@ -547,13 +596,13 @@ pub(super) fn post_payment(
         .map_or(Some(1), |id| id.0.checked_add(1))
         .ok_or_else(|| "no free voucher id is left".to_owned())?;
     let draft = match api
-        .stat_payment_draft(
+        .stat_payment_draft_with(
             tax,
-            request.from,
-            request.to,
+            (request.from, request.to),
             &request.paid_from(),
             request.date,
             VoucherId(next),
+            request.deposit.clone(),
         )
         .map_err(|e| e.to_string())?
     {
@@ -782,20 +831,27 @@ fn save_tcs_abroad(
     }
 }
 
-/// Enters the challan details on a stat payment; `Err` holds why they were refused.
+/// Enters the challan details on a stat payment and, when given, what the challan deposits beside
+/// the tax; `Err` holds why they were refused.
 pub(super) fn reconcile(
     api: &mut Api,
     payment: VoucherId,
     details: &ChallanDetails,
+    deposit: Option<&DepositDetails>,
 ) -> Result<(), String> {
-    match api
+    if let Outcome::Unsupported(u) = api
         .reconcile_challan(payment, details)
         .map_err(|e| e.to_string())?
     {
-        Outcome::Value(()) => {
-            crate::shell::submit::note_changed();
-            Ok(())
-        }
-        Outcome::Unsupported(u) => Err(unsupported_text(&u)),
+        return Err(unsupported_text(&u));
     }
+    crate::shell::submit::note_changed();
+    if let Some(deposit) = deposit
+        && let Outcome::Unsupported(u) = api
+            .set_deposit(payment, deposit)
+            .map_err(|e| e.to_string())?
+    {
+        return Err(unsupported_text(&u));
+    }
+    Ok(())
 }

@@ -67,6 +67,7 @@ fn mv(v: u64, on: Date, item: StockItemId, qty_in: i64, qty_out: i64, paise: i64
         qty_out: Qty(d(qty_out)),
         value: Paise::new(paise),
         status: ledgerly_model::VoucherStatus::Regular,
+        customer_return: false,
     }
 }
 
@@ -183,8 +184,9 @@ fn dip_below_zero_then_recovering_is_provisional() {
 
 #[test]
 fn closing_negative_is_an_error_not_a_number() {
-    // pending: how a negative closing quantity is valued has no provenance (R3 open question 3),
-    // so the function must refuse rather than invent a number.
+    // derived: nothing was ever bought or opened with, so no rate exists for the 10 sold and the
+    // function must refuse rather than invent a number. (With a rate the value is negative and
+    // provisional since round s110: `s110_below_zero.rs`.)
     let moves = vec![mv(1, date!(2026 - 04 - 05), ITEM, 0, 10, 0)];
     let e = average_cost(&item(&[]), &moves, period()).unwrap_err();
     assert!(matches!(e, StockError::Invalid { .. }), "{e:?}");

@@ -84,7 +84,8 @@
 //! * **Rule 42(1)(i) second proviso** (no turnover: E/F of the last tax period with turnover,
 //!   read 2026-12-08) is worked out only when that period's E and F are given
 //!   ([`CommonCreditInputs::last_period_turnover`]). The real-estate formulas of Rules 42(3)-(6)
-//!   and 43(2)-(5), and Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
+//!   and 43(2)-(5) are in [`crate::real_estate_credit`]. Rule 43's Te (Tr is undefined in the
+//!   text read) is `Unsupported`.
 //! * **Re-availing** under Rule 37(2) ([`rule37_reavail`]): the rule gives the entitlement but no
 //!   return or period for taking it and no word on part payments; see the Rule 37(2) item above.
 //! * **Interest** under Rule 42(2)(a): the rate is a notified one and the rule gives no day
@@ -97,6 +98,7 @@
 
 use crate::GstError;
 use crate::gstr3b::Gstr3bTaxAmounts;
+use crate::voucher_label::voucher_label;
 use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, Period};
 use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, Voucher, VoucherStatus};
 use time::macros::date;
@@ -643,7 +645,7 @@ pub fn rule42_annual_recomputation(
         return Ok(Outcome::unsupported(
             what,
             "Rule 42(2) does not apply to services of para 5(b) of Schedule II; Rule 42(3) \
-             does, and its formula is not worked out",
+             does, project by project on carpet area, and is worked out on its own",
         ));
     }
     let final_credit = match rule42_common_credit(&i.year)? {
@@ -950,8 +952,8 @@ pub fn unpaid_invoice_from_bills<'a>(
             return Ok(Outcome::unsupported(
                 BILLS_RULE,
                 format!(
-                    "voucher {} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
-                    v.id.0
+                    "{} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
+                    voucher_label(v)
                 ),
             ));
         }
@@ -1033,9 +1035,9 @@ fn settlement(
     let settles = match (r.kind, r.amount.side) {
         (BillRefKind::OnAccount, DrCr::Dr) => {
             return Err(format!(
-                "voucher {} debits the supplier on account, tied to no bill, so it may or may not \
+                "{} debits the supplier on account, tied to no bill, so it may or may not \
                  pay this invoice",
-                v.id.0
+                voucher_label(v)
             ));
         }
         (BillRefKind::OnAccount, DrCr::Cr) => return Ok(None),
@@ -1050,8 +1052,8 @@ fn settlement(
     };
     if !settles {
         return Err(format!(
-            "voucher {} adds to bill {bill}, so the invoice's value with tax is not the bill's",
-            v.id.0
+            "{} adds to bill {bill}, so the invoice's value with tax is not the bill's",
+            voucher_label(v)
         ));
     }
     match kind {
@@ -1073,9 +1075,9 @@ fn settlement(
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Err(format!(
-            "bill {bill} is settled by voucher {}, a {kind:?} voucher; whether that is payment \
+            "bill {bill} is settled by {}, a {kind:?} voucher; whether that is payment \
              under Rule 37 was not read",
-            v.id.0
+            voucher_label(v)
         )),
     }
 }
