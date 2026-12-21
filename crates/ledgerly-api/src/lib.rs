@@ -57,6 +57,8 @@ mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+#[cfg(test)]
+mod import_cancel_tests;
 mod import_watch;
 mod insert_voucher;
 mod invoice_forex;
@@ -169,7 +171,7 @@ pub use group_company::{
 };
 pub use gst_filing::GstFiling;
 pub use gstr9::{gstr9_text, gstr9_to_put_right};
-pub use insert_voucher::{InsertionPreview, duplicate_of};
+pub use insert_voucher::{InsertionPreview, duplicate_in, duplicate_of};
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,

@@ -557,7 +557,7 @@ impl Api {
         if let Some(u) = crate::tds::voucher::caught_up_guard(cmd, books) {
             return Ok(Outcome::Unsupported(u));
         }
-        if let Some(u) = crate::payroll::posting_guard(cmd, books)? {
+        if let Some(u) = crate::payroll::posting_guard(self, cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }
         if let Some(u) = self.irn_kind_guard(cmd, books)? {
@@ -567,6 +567,51 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         self.matched_voucher_guard(cmd, books)
+    }
+
+    /// [`Api::voucher_guards`] for a voucher an import overwrites (round s110). The import states a
+    /// cancellation as an alteration, so one that cancels a voucher asks what cancelling it here
+    /// asks. Here the user decides, with the voucher in view, to cancel an invoice whose IRN or
+    /// e-way bill is active or a voucher whose tax a challan paid; an import does not decide that,
+    /// so each refuses it. Cancelled here first, the voucher is no change for the import.
+    pub(crate) fn import_guards(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Outcome<Vec<ledgerly_model::BankMatch>>, ApiError> {
+        if let Command::AlterVoucher(after) = cmd
+            && after.status == ledgerly_model::VoucherStatus::Cancelled
+            && let Some(before) = books.vouchers.get(&after.id)
+            && crate::bank_voucher::leaves_the_books(before, after)
+        {
+            if let Outcome::Unsupported(u) =
+                self.voucher_guards(&Command::CancelVoucher(after.id), books)?
+            {
+                return Ok(Outcome::Unsupported(u));
+            }
+            let status = self.edoc_events_of(after.id)?;
+            let why = if let Some(ewb) = status.active_ewb() {
+                Some(format!(
+                    "its e-way bill {} is active; cancel it on the e-way bill portal and record \
+                     that first",
+                    ewb.ewb_no
+                ))
+            } else if let Some(irn) = status.irn.as_ref().filter(|_| status.irn_active()) {
+                Some(format!(
+                    "its IRN {} is active; cancel the IRN on the IRP and record that first",
+                    irn.irn
+                ))
+            } else {
+                crate::tds::voucher::paid_by(books, before)
+            };
+            if let Some(reason) = why {
+                return Ok(Outcome::unsupported(
+                    "cancelling a voucher by an import",
+                    reason,
+                ));
+            }
+        }
+        self.voucher_guards(cmd, books)
     }
 
     /// [`Api::plan`] on `books` with `numbers` in place of the cached ones: the checks a command

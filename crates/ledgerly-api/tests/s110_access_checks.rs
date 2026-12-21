@@ -171,6 +171,12 @@ fn payroll_and_tds_are_reports_a_level_can_be_denied() {
     denied("attendance", api.attendance_sheet(from, to, None));
     denied("salary tax", api.salary_tax_payments());
     let _shown = api.stat_payments(TaxKind::Tds).unwrap();
+    // provenance: derived: the level is denied payroll and not TDS, so the outstandings are shown,
+    // and their line on salary's tax says it is not.
+    let o = ok(api.tds_outstandings(TaxKind::Tds, to));
+    let salary = why(&o.salary);
+    assert!(salary.contains("not shown to you"), "{salary}");
+    assert!(salary.contains("Asha (Desk level) may not"), "{salary}");
 
     let (_dir, api) = signed_in(vec![full(tds)], Vec::new());
     denied("TDS outstanding", api.tds_outstandings(TaxKind::Tds, to));

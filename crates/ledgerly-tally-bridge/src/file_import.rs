@@ -172,6 +172,7 @@ impl StockItemPlan {
             dropped: Vec::new(),
             reverse_charge: Some(self.item.reverse_charge),
             priced: !self.item.gst_history.is_empty(),
+            gst_unread: None,
         };
         let object = format!("stock item '{}'", created.name);
         let batches = plan
@@ -580,9 +581,6 @@ fn keep_unsaid(m: &ImportMaster, before: &StockItem, after: &mut StockItem) -> O
     if after.hsn.is_none() {
         after.hsn.clone_from(&before.hsn);
     }
-    if after.gst_history.is_empty() {
-        after.gst_history.clone_from(&before.gst_history);
-    }
     if !says("COSTINGMETHOD") {
         after.valuation = before.valuation;
     }
@@ -643,8 +641,15 @@ fn stock_item_step(
                 ));
             }
             let mut after = plan.item;
-            let mut dropped = plan.dropped;
-            dropped.extend(keep_unsaid(m, before, &mut after));
+            // What was kept is said also when the file then changes nothing.
+            let mut kept: Vec<String> = keep_unsaid(m, before, &mut after).into_iter().collect();
+            let (rates, note) = crate::kept_here::rates(
+                &before.gst_history,
+                after.gst_history,
+                plan.gst_unread.as_deref(),
+            );
+            after.gst_history = rates;
+            kept.extend(note);
             after.id = before.id;
             after.standard_costs.clone_from(&before.standard_costs);
             after.alt_unit = before.alt_unit;
@@ -661,10 +666,16 @@ fn stock_item_step(
                 after.tally.clone_from(&before.tally);
             }
             if after == *before {
-                return ignore(
-                    "a stock item of this name exists and the file changes nothing in it",
-                );
+                return Ok(MasterPlan {
+                    step: MasterStep::Ignore(
+                        "a stock item of this name exists and the file changes nothing in it"
+                            .to_owned(),
+                    ),
+                    dropped: kept,
+                });
             }
+            let mut dropped = plan.dropped;
+            dropped.extend(kept);
             Ok(MasterPlan {
                 step: MasterStep::AlterStockItem(after),
                 dropped,

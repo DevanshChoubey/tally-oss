@@ -26,7 +26,8 @@ use ledgerly_core::{
     DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, Books, ForexTarget, LedgerLine, LineForex, Voucher, VoucherStatus,
+    BaseVoucherKind, Books, ForexTarget, LedgerLine, LineForex, TaxLedgerKind, Voucher,
+    VoucherStatus,
 };
 use ledgerly_tds::{
     DeducteeType, DeductionStatus, EarlierCredit, LowerCertificate, NonResidentAnswers,
@@ -43,7 +44,7 @@ mod several;
 
 use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
-pub(crate) use alter::caught_up_guard;
+pub(crate) use alter::{caught_up_guard, paid_by};
 pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, move_credit, shift_credit};
 pub(crate) use several::readable_workings;
@@ -222,6 +223,54 @@ fn strip_duty_lines(
     } else {
         Stripped::CannotRework
     })
+}
+
+/// `voucher` as it was before saving worked its TDS and TCS out: the duty lines given back to the
+/// line they came off or were added to, and the workings and the answers about an advance
+/// dropped. A copy of a voucher starts from this, and saving it works the tax out for the copy.
+/// A tax line entered by hand, with no working, stays. `Unsupported` when the line to give a tax
+/// back to cannot be told.
+pub(crate) fn before_tax(
+    books: &Books,
+    mut voucher: Voucher,
+) -> Result<Outcome<Voucher>, ApiError> {
+    for (key, kind, tax, side) in [
+        (TDS_WORKING_KEY, TaxLedgerKind::Tds, "TDS", DrCr::Cr),
+        (TCS_WORKING_KEY, TaxLedgerKind::Tcs, "TCS", DrCr::Dr),
+    ] {
+        if voucher.rare.extra.remove(key).is_none() {
+            continue;
+        }
+        let is_duty = |l: LedgerId| {
+            let ledger = books.masters.ledgers.get(&l);
+            ledger.and_then(|l| l.tax).is_some_and(|t| t.kind == kind)
+        };
+        if !voucher.ledger_lines.iter().any(|l| is_duty(l.ledger)) {
+            continue;
+        }
+        let raised: Vec<usize> = voucher
+            .ledger_lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.amount.side == side && !is_duty(l.ledger))
+            .map(|(i, _)| i)
+            .collect();
+        let [raised] = raised[..] else {
+            return unsupported(
+                &format!("copying a voucher with {tax}"),
+                format!(
+                    "The {tax} on it cannot be taken back off: which line it changed cannot be \
+                     told. Enter the new voucher by itself."
+                ),
+            );
+        };
+        if let Some(refused) = strip_duty_lines(&mut voucher, &is_duty, raised, side)?.refusal(tax)
+        {
+            return Ok(refused);
+        }
+    }
+    voucher.rare.extra.remove(ADVANCE_TDS_KEY);
+    Ok(Outcome::Value(voucher))
 }
 
 /// Adds `delta` to the party line's amount on its own side (negative lowers it), and to its one

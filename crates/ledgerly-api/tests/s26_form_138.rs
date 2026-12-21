@@ -471,6 +471,11 @@ fn a_salary_whose_tax_is_paid_is_not_cancelled_before_the_payment() {
     assert!(why.contains("salary tax payment"), "{why}");
     refusal(api.execute(Command::DeleteVoucher(VoucherId(9101))));
     value(api.execute(Command::CancelVoucher(VoucherId(9301))));
+    // May's tax counts what April paid and deducted, so May goes first.
+    let why = refusal(api.execute(Command::CancelVoucher(VoucherId(9101))));
+    assert!(why.contains("Salary, May 2026"), "{why}");
+    refusal(api.execute(Command::DeleteVoucher(VoucherId(9101))));
+    value(api.execute(Command::CancelVoucher(VoucherId(9102))));
     value(api.execute(Command::CancelVoucher(VoucherId(9101))));
 }
 

@@ -175,8 +175,8 @@ pub fn backup_to(store: &SqliteStore, dir: &Path, clock: Clock) -> Result<PathBu
 /// `target` is removed again and the backup is left untouched.
 ///
 /// # Errors
-/// [`StoreError::Io`] when `target` exists (kind `AlreadyExists`) or a file cannot be read or
-/// written; [`StoreError::NotACompanyFile`] and [`StoreError::SchemaTooNew`] as for
+/// [`StoreError::Io`] when `target` or a `-wal` or `-journal` file beside it exists (kind
+/// `AlreadyExists`) or a file cannot be read or written; [`StoreError::NotACompanyFile`] and [`StoreError::SchemaTooNew`] as for
 /// [`SqliteStore::open`]; [`StoreError::Encoding`] when the backup fails `integrity_check`, or
 /// when the restored file's newest event differs from the backup's (for example because events
 /// were only in the backup's `-wal` file, which is not copied); [`StoreError::Sqlite`] when
@@ -194,6 +194,7 @@ pub fn restore_from(backup: &Path, target: &Path) -> Result<SqliteStore, StoreEr
         return Err(StoreError::Encrypted(backup.display().to_string()));
     }
     check_integrity(backup)?;
+    refuse_side_files(target)?;
     // Reserve the target atomically; fails when it exists, so no other file is touched.
     drop(
         std::fs::OpenOptions::new()
@@ -429,6 +430,22 @@ fn remove_if_present(path: &Path) -> Result<(), StoreError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(source) => Err(io_error(path, source)),
     }
+}
+
+/// Refuses a target beside which SQLite's side files of another company are left: that company's
+/// file was moved away without them. SQLite would read their changes into the restored file, and a
+/// failed restore would remove them, though they may hold the last changes of the moved one.
+fn refuse_side_files(target: &Path) -> Result<(), StoreError> {
+    for suffix in ["-wal", "-journal"] {
+        let side = with_suffix(target, suffix);
+        if side.exists() {
+            return Err(io_error(
+                &side,
+                std::io::Error::from(std::io::ErrorKind::AlreadyExists),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Best-effort removal of a half-restored company file and its WAL side files.
@@ -975,6 +992,7 @@ pub fn restore_vault_verified(
     }
     // The copy is opened, never the backup: opening an older file upgrades it in place.
     let bytes = std::fs::read(backup).map_err(|source| io_error(backup, source))?;
+    refuse_side_files(target)?;
     write_new(target, &bytes)?;
     let opened = SqliteStore::open_vault(target, secret)
         .and_then(|restored| checked(&restored).map(|report| (restored, report)));

@@ -721,7 +721,7 @@ impl Api {
     }
 
     /// Why a pull again cannot be written: it alters a voucher in a way the voucher screen refuses
-    /// ([`Api::voucher_guards`]), such as making an invoice with an active IRN another kind of
+    /// ([`Api::import_guards`]), such as making an invoice with an active IRN another kind of
     /// document, or a ledger in a way its screen does: an opening balance that its opening bills no
     /// longer add up to (round s110). The whole pull is one change, so one such object refuses it,
     /// as a voucher in a locked period does.
@@ -748,7 +748,7 @@ impl Api {
             let Event::VoucherAltered { after, .. } = event else {
                 continue;
             };
-            let reason = match self.voucher_guards(&Command::AlterVoucher(after.clone()), &books) {
+            let reason = match self.import_guards(&Command::AlterVoucher(after.clone()), &books) {
                 Ok(Outcome::Value(_)) => continue,
                 Ok(Outcome::Unsupported(u)) => format!("{}: {}", u.what, u.reason),
                 Err(e @ ApiError::Gst(_)) => e.to_string(),

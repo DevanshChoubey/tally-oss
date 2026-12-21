@@ -20,7 +20,9 @@ use ledgerly_api::tds::rules::TdsNature;
 use ledgerly_api::tds::voucher::{ADVANCE_TDS_KEY, AdvanceTds};
 use ledgerly_api::{Api, ApiError, Books, BooksChange, Command};
 use ledgerly_core::{Outcome, SignedAmount, VoucherId};
-use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Voucher};
+use ledgerly_model::{
+    BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, GstRegistration, Voucher,
+};
 use s25_tds_fixture::*;
 use time::macros::date;
 
@@ -177,6 +179,36 @@ fn a_change_that_does_not_touch_the_payment_does_not_stop_it() {
     assert!(other.catch_up().unwrap());
     assert!(!other.catch_up().unwrap(), "nothing more");
     assert_eq!(books(&other), books(&app));
+}
+
+#[test]
+fn a_return_answer_or_the_keys_chosen_elsewhere_do_not_stop_it() {
+    // derived: the payment is 40,000 to a deductee: 8,000 at 20%. Whether the company pays tax as
+    // an e-commerce operator and which keys the screens use are in none of its figures.
+    let (_dir, mut app, mut other, role) = two_programs();
+    app.set_tds_ledger_role(CONSULTANT_NO_PAN, Some(&role))
+        .unwrap();
+    let gstin = ledgerly_core::Gstin::parse("27AABCF1234E1Z6").unwrap();
+    let mut company = books(&app).company;
+    company.registrations = vec![GstRegistration {
+        gstin: gstin.clone(),
+        state: company.state,
+        effective_from: company.books_begin,
+        composition: false,
+        type_changes: Vec::new(),
+    }];
+    let done = app.alter_company(&company);
+    assert!(matches!(done, Ok(Outcome::Value(()))), "{done:?}");
+    let v = worked(&app, advance(true));
+    assert!(other.catch_up().unwrap());
+    assert_eq!(
+        other.set_pays_as_operator(&gstin, Some(false)).unwrap(),
+        Outcome::Value(())
+    );
+    company.keyboard_preset = Some("classic".to_owned());
+    let done = other.alter_company(&company);
+    assert!(matches!(done, Ok(Outcome::Value(()))), "{done:?}");
+    assert_8000(&posted(app.execute(Command::PostVoucher(v))));
 }
 
 #[test]
