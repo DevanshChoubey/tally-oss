@@ -918,7 +918,7 @@ mod data {
         /// State and its code" of an unregistered recipient. The State is the one the tax is worked
         /// out by. `None` for a party outside India and one with no State.
         pub(super) fn party_state(&self) -> Result<Option<String>, PrintError> {
-            let Some(details) = self.party()?.party.as_ref() else {
+            let Some(details) = self.party()?.party_on(self.v.date) else {
                 return Ok(None);
             };
             if details.registration == RegistrationType::Overseas {

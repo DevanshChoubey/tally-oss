@@ -2849,11 +2849,7 @@ fn add_reverse_charge(
 /// Whether the document of a reverse-charge purchase is the supplier's invoice: a registered
 /// supplier issues one, while the recipient invoices an unregistered one's supply (s.31(3)(f)).
 fn invoiced_by_registered_supplier(v: &Voucher, masters: &Masters) -> bool {
-    let party = v
-        .party
-        .and_then(|id| masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref());
-    match party.map(|p| p.registration) {
+    match masters.party_of_supply(v).map(|p| p.registration) {
         Some(RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez) => {
             true
         }
