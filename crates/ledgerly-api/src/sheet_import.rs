@@ -699,6 +699,28 @@ fn file_error(path: &Path, reason: impl Into<String>) -> ApiError {
     }
 }
 
+/// How many empty lines of `bytes` begin at `at`, where the reader stands after a record.
+fn empty_lines(bytes: &[u8], at: u64) -> usize {
+    let at = usize::try_from(at).unwrap_or(usize::MAX);
+    let mut rest = bytes.get(at..).unwrap_or_default();
+    if at == 0 {
+        rest = rest.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(rest);
+    } else if bytes.get(..at).is_some_and(|b| b.ends_with(b"\r")) {
+        // The second half of the record's own line end.
+        rest = rest.strip_prefix(b"\n").unwrap_or(rest);
+    }
+    let mut lines = 0usize;
+    while let Some(after) = rest
+        .strip_prefix(b"\r\n")
+        .or_else(|| rest.strip_prefix(b"\n"))
+        .or_else(|| rest.strip_prefix(b"\r"))
+    {
+        lines = lines.saturating_add(1);
+        rest = after;
+    }
+    lines
+}
+
 fn read_csv(path: &Path, bytes: &[u8]) -> Result<Rows, ApiError> {
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
@@ -708,6 +730,10 @@ fn read_csv(path: &Path, bytes: &[u8]) -> Result<Rows, ApiError> {
     for record in reader.records() {
         let record =
             record.map_err(|e| file_error(path, format!("not a readable CSV file: {e}")))?;
+        // The reader passes over an empty line, which is a row of the sheet all the same: the
+        // header row and the row of every exception are counted with it (round s110).
+        let at = record.position().map_or(0, csv::Position::byte);
+        rows.extend((0..empty_lines(bytes, at)).map(|_| Vec::new()));
         rows.push(record.iter().map(|c| Cell::Text(c.to_owned())).collect());
     }
     Ok(rows)
