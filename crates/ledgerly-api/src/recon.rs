@@ -184,6 +184,51 @@ pub(crate) fn filed_on(records: &[AuditRecord], gstin: &Gstin, period: Period) -
     })
 }
 
+/// The last IMS action recorded for the document `number` of the supplier `ctin` in the statement
+/// of a GSTIN and period.
+fn action_in_force(
+    records: &[AuditRecord],
+    (gstin, period): (&Gstin, Period),
+    ctin: &str,
+    number: &str,
+) -> Option<ImsAction> {
+    records.iter().rev().find_map(|r| match &r.event {
+        Event::ImsActionRecorded {
+            gstin: g,
+            period_start,
+            supplier_gstin,
+            doc_number,
+            action,
+        } if same_gstin(g, gstin.as_str())
+            && *period_start == period.from()
+            && same_gstin(supplier_gstin, ctin)
+            && doc_number == number =>
+        {
+            Some(shown(*action))
+        }
+        Event::MasterCreated(_)
+        | Event::MasterAltered { .. }
+        | Event::MasterDeleted(_)
+        | Event::VoucherPosted(_)
+        | Event::VoucherAltered { .. }
+        | Event::VoucherCancelled { .. }
+        | Event::VoucherDeleted { .. }
+        | Event::SettingChanged { .. }
+        | Event::PeriodLocked { .. }
+        | Event::StatementImported(_)
+        | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
+        | Event::AiProposalRecorded(_)
+        | Event::BankStatementStored { .. }
+        | Event::Gstr2bImported { .. }
+        | Event::ImsActionRecorded { .. }
+        | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
+        | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_) => None,
+    })
+}
+
 impl Api {
     /// Reads and keeps a 2B file for `period`, replacing an earlier file of the same period.
     /// Returns the number of documents in the file. Nothing is kept when the file is refused.
@@ -284,41 +329,7 @@ impl Api {
             let Some((ctin, doc)) = documents.get(entry.line.portal_index) else {
                 continue;
             };
-            let action = records.iter().rev().find_map(|r| match &r.event {
-                Event::ImsActionRecorded {
-                    gstin: g,
-                    period_start,
-                    supplier_gstin,
-                    doc_number,
-                    action,
-                } if same_gstin(g, gstin.as_str())
-                    && *period_start == period.from()
-                    && same_gstin(supplier_gstin, ctin)
-                    && *doc_number == doc.number =>
-                {
-                    Some(shown(*action))
-                }
-                Event::MasterCreated(_)
-                | Event::MasterAltered { .. }
-                | Event::MasterDeleted(_)
-                | Event::VoucherPosted(_)
-                | Event::VoucherAltered { .. }
-                | Event::VoucherCancelled { .. }
-                | Event::VoucherDeleted { .. }
-                | Event::SettingChanged { .. }
-                | Event::PeriodLocked { .. }
-                | Event::StatementImported(_)
-                | Event::MatchConfirmed(_)
-                | Event::MatchRemoved(_)
-                | Event::AiProposalRecorded(_)
-                | Event::BankStatementStored { .. }
-                | Event::Gstr2bImported { .. }
-                | Event::ImsActionRecorded { .. }
-                | Event::Gstr3bFiled { .. }
-                | Event::DuplicateDismissed { .. }
-                | Event::AiActivityRecorded(_)
-                | Event::EDocRecorded(_) => None,
-            });
+            let action = action_in_force(&records, (gstin, period), ctin, &doc.number);
             rows.push(Gstr2bRow {
                 supplier_gstin: (*ctin).to_owned(),
                 supplier_name: supplier_name(&view, &data, ctin),
