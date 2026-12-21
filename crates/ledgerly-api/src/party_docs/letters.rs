@@ -138,12 +138,30 @@ fn company_name(c: &Company) -> String {
         .to_owned()
 }
 
-/// The parts every letter shares, with `middle` between the two texts of the wording.
+/// The company's GSTINs on `on`, the last day the letter speaks of: a registration that starts
+/// later is not the company's yet, and one GSTIN kept as two entries (regular, then composition)
+/// is one registration.
+fn gstin_lines(company: &Company, on: Date) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in company
+        .registrations
+        .iter()
+        .filter(|r| r.effective_from <= on)
+    {
+        let line = format!("GSTIN: {}", r.gstin.as_str());
+        if !out.contains(&line) {
+            out.push(line);
+        }
+    }
+    out
+}
+
+/// The parts every letter shares, with `on` the last day it speaks of and `middle` between the two texts of the wording.
 fn letter(
     books: &Books,
     party: &Ledger,
     kind: PartyDocKind,
-    date_line: String,
+    (date_line, on): (String, Date),
     wording: &PartyDocWording,
     values: &[(&str, String)],
     middle: Vec<LetterBlock>,
@@ -159,9 +177,7 @@ fn letter(
             .map(|(_, v)| v.clone()),
     };
     let mut company_lines = address_lines(&company.address, Some(company.state));
-    for r in &company.registrations {
-        company_lines.push(format!("GSTIN: {}", r.gstin.as_str()));
-    }
+    company_lines.extend(gstin_lines(company, on));
     if let Some(pan) = &company.pan {
         company_lines.push(format!("PAN: {}", pan.as_str()));
     }
@@ -300,7 +316,10 @@ pub(super) fn statement(
         books,
         party,
         PartyDocKind::Statement,
-        format!("{} to {}", dmy(period.from()), dmy(period.to())),
+        (
+            format!("{} to {}", dmy(period.from()), dmy(period.to())),
+            period.to(),
+        ),
         wording,
         &[
             ("from", dmy(period.from())),
@@ -474,7 +493,7 @@ pub(super) fn reminder(
         books,
         party,
         PartyDocKind::Reminder,
-        format!("As on {}", dmy(on)),
+        (format!("As on {}", dmy(on)), on),
         wording,
         &[
             ("as_on", dmy(on)),
@@ -517,7 +536,7 @@ pub(super) fn confirmation(
         books,
         party,
         PartyDocKind::Confirmation,
-        format!("As on {day}"),
+        (format!("As on {day}"), on),
         wording,
         &[
             ("as_on", day.clone()),
