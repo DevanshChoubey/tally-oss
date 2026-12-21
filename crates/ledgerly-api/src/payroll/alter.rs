@@ -20,6 +20,7 @@
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
 use ledgerly_model::{Books, Voucher};
 use ledgerly_payroll::Process;
+use ledgerly_payroll::masters::StatutoryType;
 
 use super::vouchers::{PayrollFill, posted_payroll, stored_payroll};
 use crate::error::ApiError;
@@ -147,6 +148,67 @@ fn kept(stored: &Voucher, draft: &Voucher, narration: &str) -> Voucher {
     v.ledger_lines.clone_from(&draft.ledger_lines);
     v.rare.extra.clone_from(&draft.rare.extra);
     v
+}
+
+/// Why the salary voucher `id` is not cancelled or deleted, naming what to cancel first: a posted
+/// contribution of the same month for one of its employees, or a later salary of the tax year
+/// whose income tax counts what this one paid and deducted. A contribution, and a voucher already
+/// cancelled, hold nothing.
+pub(super) fn worked_from_refusal(
+    api: &Api,
+    books: &Books,
+    id: VoucherId,
+) -> Result<Option<ledgerly_core::Unsupported>, ApiError> {
+    let Some(stored) = books
+        .vouchers
+        .get(&id)
+        .filter(|v| v.status != ledgerly_model::VoucherStatus::Cancelled)
+    else {
+        return Ok(None);
+    };
+    let Some(record) = stored_payroll(stored)?.filter(|r| r.process == Process::Salary) else {
+        return Ok(None);
+    };
+    let year = ledgerly_payroll::income_tax::tax_year(record.from);
+    let heads = api.pay_heads_for_checks()?;
+    let paid = |e| record.workings.iter().any(|w| w.employee == e);
+    let taxed = |w: &ledgerly_payroll::PayWorking| {
+        w.lines.iter().any(|l| {
+            heads
+                .get(&l.pay_head)
+                .is_some_and(|h| h.statutory == Some(StatutoryType::IncomeTax))
+        })
+    };
+    let first: Vec<String> = posted_payroll(books)?
+        .into_iter()
+        .filter(|p| p.voucher != id)
+        .filter(|p| {
+            let r = &p.record;
+            let contribution = r.from == record.from && r.process != Process::Salary;
+            let later = r.process == Process::Salary
+                && r.from > record.from
+                && ledgerly_payroll::income_tax::tax_year(r.from) == year;
+            r.workings
+                .iter()
+                .any(|w| paid(w.employee) && (contribution || later && taxed(w)))
+        })
+        .map(|p| {
+            format!(
+                "{} ({}, {} {})",
+                p.number.unwrap_or_else(|| p.voucher.0.to_string()),
+                p.record.process.label(),
+                p.record.from.month(),
+                p.record.from.year()
+            )
+        })
+        .collect();
+    Ok((!first.is_empty()).then(|| ledgerly_core::Unsupported {
+        what: "Payroll voucher".to_owned(),
+        reason: format!(
+            "the posted payroll vouchers {} were worked from this salary; cancel them first",
+            first.join(", ")
+        ),
+    }))
 }
 
 /// Why `stored`, a payroll voucher of `process` for the month from `from` paying `employees`,
