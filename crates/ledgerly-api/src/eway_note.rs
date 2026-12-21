@@ -393,7 +393,10 @@ fn note_json(
     let who = format!("Delivery note {number}");
     match v.status {
         VoucherStatus::Cancelled => return Err(format!("{who} is cancelled")),
-        VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => {}
+        VoucherStatus::Optional => {
+            return Err(format!("{who}: {}", crate::einvoice::OPTIONAL));
+        }
+        VoucherStatus::Regular | VoucherStatus::PostDated => {}
     }
     let desc = description_of(movement, &who)?;
     let (seller, buyer) = note_parties(books, v, &who)?;

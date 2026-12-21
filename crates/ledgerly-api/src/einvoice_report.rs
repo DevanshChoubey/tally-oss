@@ -246,7 +246,12 @@ impl Api {
                     (EInvoiceSection::Mismatch, status.qr_mismatch.join("; "))
                 }
                 (Some(irn), None) => (EInvoiceSection::IrnGenerated, irn.irn.clone()),
-                (None, _) if v.status == VoucherStatus::Cancelled => continue,
+                // Neither is in the books, so neither is waiting for an IRN.
+                (None, _)
+                    if matches!(v.status, VoucherStatus::Cancelled | VoucherStatus::Optional) =>
+                {
+                    continue;
+                }
                 (None, _) => match self.einvoice_document(v.id)? {
                     Outcome::Value(_) => (EInvoiceSection::Pending, String::new()),
                     Outcome::Unsupported(u) => (EInvoiceSection::MissingInformation, u.reason),
