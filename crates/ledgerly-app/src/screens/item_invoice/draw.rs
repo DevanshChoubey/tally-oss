@@ -1347,9 +1347,11 @@ impl ItemInvoiceScreen {
     /// (index.html:2029-2033): every box reads as plain text until the keyboard is on it, the
     /// party is followed by its GSTIN and badge, and there is no "Party GSTIN" or e-Invoice cell.
     ///
-    /// A purchase: row one Supplier (two columns), Supplier bill no., Bill date; row two Purchase
-    /// ledger, Place of supply, Date. The mock has no Date; the voucher still has one, so it sits
-    /// in the free cell. A note: row one Party (two columns), Date, Place of supply; row two the
+    /// A purchase: row one Supplier bill no., Bill date, Supplier (two columns), in the order the
+    /// keyboard goes (TallyPrime asks "Supplier Invoice No." and its date before "Party A/c name":
+    /// help.tallysolutions.com/gst-purchases-tally/, read 2026-12-21); row two Purchase ledger,
+    /// Place of supply, Date. The mock has no Date; the voucher still has one, so it sits in the
+    /// free cell. A note: row one Party (two columns), Date, Place of supply; row two the
     /// invoice it is against, its date and the sales or purchase ledger. The mock's Reason box is
     /// not drawn: the voucher has nowhere to keep it (see `design/PARITY-GAPS.md`).
     #[expect(
@@ -1418,30 +1420,6 @@ impl ItemInvoiceScreen {
         let mut note_field = |name: &'static str, rect: Rect| fields.push((name, rect));
         sheet::head(ui, |ui, total| {
             sheet::head_row(ui, |ui| {
-                // As voucher: the party is line 1 of the table, not a head box.
-                if mode != InvoiceMode::AsVoucher {
-                    received_in_field(ui, total, received.as_deref());
-                    let label = party_caption(kind, received.is_some());
-                    let shown = sheet::fld(
-                        ui,
-                        total,
-                        2,
-                        |ui| sheet::caption(ui, label, None),
-                        |ui| {
-                            let s = spec("party", label, Field::Party, "type to search");
-                            party_inline(
-                                ui,
-                                cx,
-                                &s,
-                                &mut self.draft.party_text,
-                                masters,
-                                party,
-                                gst,
-                            );
-                        },
-                    );
-                    note_field(label, shown.response.rect);
-                }
                 if purchase {
                     let label = kind.reference_label();
                     let shown = sheet::fld(
@@ -1482,7 +1460,32 @@ impl ItemInvoiceScreen {
                         );
                         note_field(label, shown.response.rect);
                     }
-                } else {
+                }
+                // As voucher: the party is line 1 of the table, not a head box.
+                if mode != InvoiceMode::AsVoucher {
+                    received_in_field(ui, total, received.as_deref());
+                    let label = party_caption(kind, received.is_some());
+                    let shown = sheet::fld(
+                        ui,
+                        total,
+                        2,
+                        |ui| sheet::caption(ui, label, None),
+                        |ui| {
+                            let s = spec("party", label, Field::Party, "type to search");
+                            party_inline(
+                                ui,
+                                cx,
+                                &s,
+                                &mut self.draft.party_text,
+                                masters,
+                                party,
+                                gst,
+                            );
+                        },
+                    );
+                    note_field(label, shown.response.rect);
+                }
+                if !purchase {
                     let shown = sheet::fld(
                         ui,
                         total,

@@ -2451,9 +2451,9 @@ function plainInvoiceSheet(kind){
     <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" value="Asha Stores" autocomplete="off"></div>
     <div class="fld"><label>Sales ledger</label><div class="ro">Sales</div></div>
     <div class="fld"><label for="v-ref">Buyer's order no.</label><input id="v-ref" class="flow" value=""></div></div>`
-   :vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Mehta Wholesale</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">MW/2211</div></div>
+   :vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">MW/2211</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Mehta Wholesale</div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchase</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`);
   const cols=`<th class="n">#</th><th>Item</th><th style="width:90px" class="num">Qty</th>${sale?'<th style="width:60px">Unit</th>':''}<th style="width:120px" class="num">Rate</th><th style="width:140px" class="num">Amount</th>`;
@@ -3015,7 +3015,7 @@ function billNeedsReview(){
     <div class="taxbox"><div class="taxrow" data-f="total"><span class="lab">Printed total ${tag('total')}</span><span class="num">80,240.00</span></div><div class="taxrow"><span class="lab">Printed tax</span><span class="meta">Not read</span></div><div class="taxrow"><span class="lab">Engine total</span><span class="t2">Shown when the engine makes the voucher</span></div></div></div>`;
   const checks=[['bad','9 values read from the bill need review: confirm each against the photo.'],['ok','17 Nov 2026 is after the lock date.']];
   return proposal({kind:'Draft purchase voucher',by:'the bill reader',src:[srcChip('camera','IMG_2041.png, page 1'),srcChip('cpu','OCR on this computer')],conf:1,body,checks,blocked:'Confirm each value read from the bill.',why:'Fix the red items first.',editKey:'Enter',status:'open',after:''}); }
-function manualPurchase(){return `<div class="card vsheet"><div class="vhead"><div class="fld span2"><label>Supplier</label><input placeholder="Type a supplier name or GSTIN"></div><div class="fld"><label>Supplier bill no.</label><input></div><div class="fld"><label>Bill date</label><input></div></div>
+function manualPurchase(){return `<div class="card vsheet"><div class="vhead"><div class="fld"><label>Supplier bill no.</label><input></div><div class="fld"><label>Bill date</label><input></div><div class="fld span2"><label>Supplier</label><input placeholder="Type a supplier name or GSTIN"></div></div>
   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody><tr class="active"><td class="n">1</td><td><input placeholder="Item"></td><td><input class="num"></td><td><input class="num"></td><td></td></tr></tbody></table>
   <div class="vfoot"><div class="meta">Tax and totals appear as you type, computed by the engine.</div><div class="taxbox"><div class="taxrow"><span class="lab">Invoice total</span><span class="t2">No lines yet</span></div></div></div></div>`}
 
@@ -5457,9 +5457,9 @@ function rcmPurchase(dated,f12){
     :'time of supply under reverse charge (set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date)';
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn primary" data-cmd="save" ${dated||!marked?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0457</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0457</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
     <div class="fld"><label>Applicable for Reverse Charge ${kb('F12')}</label><div class="ro">${rc} <span class="t2">${from}</span></div></div>
@@ -5486,9 +5486,9 @@ function rcmItemPurchase(){
   const it=ITEM.hdpe32, nc='—';
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
@@ -5514,9 +5514,9 @@ function noTaxPurchase(){
   const taxable=R(10000);
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0460</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0460</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
@@ -5542,9 +5542,9 @@ function inputCreditPurchase(reason){
   const words={blocked:'Input credit: not allowed on this line (blocked credit)',time:'Input credit: not allowed on this line (time limit passed)',place:'Input credit: not allowed on this line (supply received in another State)'};
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Patil Services</div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">PS/0231</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">PS/0231</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Patil Services</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
@@ -5568,9 +5568,9 @@ function inputCreditItemPurchase(){
   const it=ITEM.hdpe32, iv=ITEM.bv50;
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
@@ -5607,9 +5607,9 @@ SCREENS.purchase = {title:'Purchase',default:'default',
      <td class="num">${qty?qty:`<span style="color:var(--bad)">blank</span>`}</td><td class="num">${inr(rate)}</td><td class="num">${it?it.gst+'%':''}</td><td class="num">${amt?inr(amt):''}</td></tr>`}).join('');
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `${AI_IN_RELEASE?`<button class="btn" data-cmd="more">Bill photo ${kb('Ctrl+Alt+O')}</button>`:''}<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
-    <div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">NST/1150</div></div>
+  ${vsheetOpen(`<div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">NST/1150</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}

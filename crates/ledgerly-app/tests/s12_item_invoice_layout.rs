@@ -267,10 +267,13 @@ fn heads(s: &ItemInvoiceScreen) -> Vec<&'static str> {
 }
 
 #[test]
-fn a_purchase_head_is_supplier_bill_no_bill_date_then_ledger_and_place() {
-    // provenance: index.html:1992-1998. Row one: Supplier (two columns), Supplier bill no., Bill
-    // date. Row two: Purchase ledger, Place of supply. There is no "Party GSTIN" box: the GSTIN
-    // is written after the supplier's name.
+fn a_purchase_head_is_bill_no_bill_date_supplier_then_ledger_and_place() {
+    // provenance: the order TallyPrime asks a purchase in, "Supplier Invoice No." and its date,
+    // then "Party A/c name", then "Purchase ledger" (help.tallysolutions.com/gst-purchases-tally/,
+    // read 2026-12-21), which the keyboard already followed; the mock's purchase states draw it so
+    // (round s110; before, Supplier was drawn first). Row one: Supplier bill no., Bill date,
+    // Supplier (two columns). Row two: Purchase ledger, Place of supply. There is no "Party GSTIN"
+    // box: the GSTIN is written after the supplier's name.
     let b = books();
     let mut s = open(&b, T_PURCHASE);
     draw(&mut s, &b);
@@ -285,14 +288,14 @@ fn a_purchase_head_is_supplier_bill_no_bill_date_then_ledger_and_place() {
         (supplier.width() - (2.0 * unit + 16.0)).abs() < 1.0,
         "{supplier:?}"
     );
-    assert!((bill.min.x - (supplier.max.x + 16.0)).abs() < 1.0);
     assert!((date.min.x - (bill.max.x + 16.0)).abs() < 1.0);
+    assert!((supplier.min.x - (date.max.x + 16.0)).abs() < 1.0);
     assert!((supplier.min.y - bill.min.y).abs() < 0.5 && (bill.min.y - date.min.y).abs() < 0.5);
     assert!(
         ledger.min.y > supplier.max.y,
         "the second row is under the first"
     );
-    assert!((ledger.min.x - supplier.min.x).abs() < 0.5);
+    assert!((ledger.min.x - bill.min.x).abs() < 0.5);
     assert!((place.min.x - (ledger.max.x + 16.0)).abs() < 1.0);
     assert!(s.field_rect("Party GSTIN").is_none());
 }
