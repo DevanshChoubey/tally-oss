@@ -179,16 +179,16 @@ fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
             ));
         }
     }
-    match &params.scenario {
-        Scenario::Actual => {}
-        Scenario::Including(statuses) => {
-            if !statuses.is_empty() {
-                return Some(Outcome::unsupported(
-                    "outstanding: scenario with optional or other vouchers",
-                    "open bills are defined over regular and post-dated vouchers only",
-                ));
-            }
-        }
+    let actual = match &params.scenario {
+        Scenario::Actual => true,
+        Scenario::Including(statuses) => statuses.is_empty(),
+        Scenario::WithTypes(types) => types.is_empty(),
+    };
+    if !actual {
+        return Some(Outcome::unsupported(
+            "outstanding: scenario with optional or other vouchers",
+            "open bills are defined over regular and post-dated vouchers only",
+        ));
     }
     let ReportFilter {
         ledgers: _,

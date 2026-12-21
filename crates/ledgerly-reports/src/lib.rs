@@ -25,6 +25,8 @@ pub mod print_text;
 pub mod profit_loss;
 pub mod ratios;
 pub mod registers;
+pub mod row_filter;
+pub mod scenario;
 mod stock_reason;
 pub mod stock_summary;
 pub mod trial_balance;
