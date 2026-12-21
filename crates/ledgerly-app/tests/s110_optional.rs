@@ -75,15 +75,19 @@ impl Desk {
         screen: &mut dyn Screen,
         key: Option<(Key, Modifiers)>,
     ) -> (ScreenAction, Vec<String>) {
+        // Pressed and let go: a key still down would make the next press of it a repeat, and a
+        // held key does not turn a mark on and off.
         let events = key
-            .map(|(key, modifiers)| Event::Key {
-                key,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers,
-            })
             .into_iter()
+            .flat_map(|(key, modifiers)| {
+                [true, false].map(|pressed| Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                })
+            })
             .collect();
         let input = RawInput {
             events,

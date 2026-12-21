@@ -365,20 +365,26 @@ fn gather_supplier(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> Sup
     }
 }
 
-/// The GSTIN of the registration the purchase of `on` belongs to: the only one of the company,
-/// when it is in force that day. For a company with several GSTINs the answer is the reason there
-/// is none: these documents show the address of the registration (Rules 46 and 52) and are
-/// numbered for it, and the company keeps one address (round s110).
+/// The GSTIN of the registration the purchase of `on` belongs to: the only one of the company in
+/// force that day, so a GSTIN taken later leaves the documents of earlier purchases as they were.
+/// With several in force, or only one whose address is not kept, the answer is the reason there is
+/// none: these documents show the address of the registration (Rules 46 and 52) and are numbered
+/// for it, and the company keeps one address, of its first GSTIN (round s110).
 ///
 /// # Errors
 /// The words that say why no single GSTIN can be named.
 pub fn registration_on(company: &Company, on: Date) -> Result<String, String> {
-    match company.registrations.as_slice() {
-        [only] if only.effective_from <= on => Ok(only.gstin.to_string()),
-        [] | [_] => Err(format!(
+    let in_force: Vec<_> = company
+        .registrations
+        .iter()
+        .filter(|r| r.effective_from <= on)
+        .collect();
+    match in_force.as_slice() {
+        [] => Err(format!(
             "a GSTIN of the company in force on {on} (none is, or the date it takes effect is later)"
         )),
-        [_, _, ..] => Err(
+        [only] if company.registrations.first() == Some(*only) => Ok(only.gstin.to_string()),
+        [_, ..] => Err(
             "the address of each of the company's several GSTINs, which the document must show (this document is made for a company with one GSTIN only)"
                 .to_owned(),
         ),
