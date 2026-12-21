@@ -1050,7 +1050,7 @@ impl Api {
             month: time::macros::date!(2027 - 03 - 01),
             salary_to_date: salary,
             salary_this_month: Paise::ZERO,
-            fixed_this_month: Paise::ZERO,
+            projected: Paise::ZERO,
             leaving: e.resigned,
             previous_salary,
             professional_tax: pt,

@@ -37,7 +37,7 @@ fn year(regime: TaxRegime, salary: i64) -> TaxInput {
         month: date!(2027 - 03 - 01),
         salary_to_date: rs(salary),
         salary_this_month: Paise::ZERO,
-        fixed_this_month: Paise::ZERO,
+        projected: Paise::ZERO,
         leaving: None,
         previous_salary: Paise::ZERO,
         professional_tax: Paise::ZERO,
@@ -194,12 +194,12 @@ fn the_nps_contribution_is_projected_for_the_months_left() {
     let w = work(&TaxInput {
         month: date!(2026 - 04 - 01),
         salary_this_month: rs(1_50_000),
-        fixed_this_month: rs(1_50_000),
+        projected: rs(1_50_000 * 11),
         nps: NpsInput {
             contribution_this_month: rs(10_000),
-            contribution_fixed: rs(10_000),
+            contribution_projected: rs(10_000 * 11),
             salary_this_month: rs(1_00_000),
-            salary_fixed: rs(1_00_000),
+            salary_projected: rs(1_00_000 * 11),
             ..NpsInput::default()
         },
         ..year(NEW, 0)

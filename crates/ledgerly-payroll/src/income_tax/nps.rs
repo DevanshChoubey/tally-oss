@@ -21,7 +21,7 @@
 
 use ledgerly_core::{Decimal, Outcome, Paise, RoundingRule, round_rupees_to_paise};
 
-use super::{add, months_of, overflow, rs};
+use super::{add, overflow, rs};
 use crate::error::PayrollError;
 use crate::masters::TaxRegime;
 
@@ -32,14 +32,14 @@ pub struct NpsInput {
     pub contribution_to_date: Paise,
     /// This month's contribution.
     pub contribution_this_month: Paise,
-    /// The part of it projected for each month left.
-    pub contribution_fixed: Paise,
+    /// The estimated contributions of all the months left.
+    pub contribution_projected: Paise,
     /// Basic pay and dearness allowance of earlier months this tax year.
     pub salary_to_date: Paise,
     /// This month's basic pay and dearness allowance.
     pub salary_this_month: Paise,
-    /// The part of it projected for each month left.
-    pub salary_fixed: Paise,
+    /// The estimated basic pay and dearness allowance of all the months left.
+    pub salary_projected: Paise,
     /// Whether the employer also contributes to the employee's provident fund.
     pub employer_pf: bool,
 }
@@ -67,21 +67,19 @@ pub(super) fn year(
     n: &NpsInput,
     pay: Paise,
     regime: TaxRegime,
-    months_left: u8,
 ) -> Result<Outcome<NpsYear>, PayrollError> {
     let what = "Income Tax";
-    let total = |to_date: Paise, month: Paise, fixed: Paise| {
-        add(add(to_date, month)?, months_of(fixed, months_left)?)
-    };
+    let total =
+        |to_date: Paise, month: Paise, projected: Paise| add(add(to_date, month)?, projected);
     let contribution = total(
         n.contribution_to_date,
         n.contribution_this_month,
-        n.contribution_fixed,
+        n.contribution_projected,
     )?;
     if contribution.is_zero() {
         return Ok(Outcome::Value(NpsYear::default()));
     }
-    let salary = total(n.salary_to_date, n.salary_this_month, n.salary_fixed)?;
+    let salary = total(n.salary_to_date, n.salary_this_month, n.salary_projected)?;
     if salary.is_zero() {
         return Ok(Outcome::unsupported(
             what,

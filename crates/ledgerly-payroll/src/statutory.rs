@@ -20,8 +20,9 @@ use crate::compute::{PayInput, PayLine, days_in_month};
 use crate::error::PayrollError;
 use crate::esi::{EsiInput, esi_shares};
 use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds, tax_year};
-use crate::masters::{Calculation, IncomeType, PayHead, PayHeadType, StatutoryType};
+use crate::masters::{Calculation, PayHead, PayHeadType, StatutoryType};
 use crate::pf::{PfInput, pf_shares};
+use crate::projection::project;
 use crate::pt::{PtInput, professional_tax};
 
 /// Income tax already accounted for this tax year, before the month being worked.
@@ -294,12 +295,14 @@ pub fn income_tax(
             ));
         }
     }
-    let mut fixed = Paise::ZERO;
-    let mut pt_this_month = Paise::ZERO;
     let to_date = &input.statutory.tax_to_date;
+    let projection = project(input, lines)?;
+    let mut pt_this_month = Paise::ZERO;
     let mut nps = NpsInput {
         contribution_to_date: to_date.employer_nps,
+        contribution_projected: projection.nps,
         salary_to_date: to_date.nps_salary,
+        salary_projected: projection.nps_salary,
         employer_pf: input.details.lines.iter().any(|l| {
             input.heads.get(&l.pay_head).is_some_and(|h| {
                 employer(h)
@@ -315,20 +318,11 @@ pub fn income_tax(
         let Some(h) = input.heads.get(&l.pay_head) else {
             continue;
         };
-        if h.kind == PayHeadType::Earnings && h.income == IncomeType::Fixed {
-            fixed = fixed.checked_add(l.amount)?;
-        }
         if employer_nps(h) {
             nps.contribution_this_month = nps.contribution_this_month.checked_add(l.amount)?;
-            if h.income == IncomeType::Fixed {
-                nps.contribution_fixed = nps.contribution_fixed.checked_add(l.amount)?;
-            }
         }
         if h.kind == PayHeadType::Earnings && h.nps_salary {
             nps.salary_this_month = nps.salary_this_month.checked_add(l.amount)?;
-            if h.income == IncomeType::Fixed {
-                nps.salary_fixed = nps.salary_fixed.checked_add(l.amount)?;
-            }
         }
         if h.statutory == Some(StatutoryType::ProfessionalTax) {
             pt_this_month = pt_this_month.checked_add(l.amount)?;
@@ -348,10 +342,13 @@ pub fn income_tax(
         month: input.from,
         salary_to_date: to_date.salary,
         salary_this_month: earnings,
-        fixed_this_month: fixed,
+        projected: projection.pay,
         leaving: e.resigned,
         previous_salary,
-        professional_tax: to_date.professional_tax.checked_add(pt_this_month)?,
+        professional_tax: to_date
+            .professional_tax
+            .checked_add(pt_this_month)?
+            .checked_add(projection.professional_tax)?,
         tax_to_date: to_date.tax_deducted,
         previous_tax,
         nps,
@@ -360,10 +357,16 @@ pub fn income_tax(
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
     let amount = round(w.monthly, head.rounding)?;
+    let mut working = tax_working(&w, to_date.tax_deducted.checked_add(previous_tax)?);
+    if projection.held_at_current {
+        working.push_str(
+            "; pay by the day, by production or typed in the voucher is taken at this month's amount for the months left",
+        );
+    }
     Ok(Outcome::Value(StatutoryAmount {
         amount,
         wages: w.total_income,
-        working: tax_working(&w, to_date.tax_deducted.checked_add(previous_tax)?),
+        working,
     }))
 }
 

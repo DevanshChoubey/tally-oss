@@ -196,18 +196,22 @@ fn rupees(p: Paise) -> Decimal {
     p.to_rupees()
 }
 
-fn mul(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
+pub(crate) fn mul(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
     a.checked_mul(b)
         .ok_or(PayrollError::Money(ledgerly_core::MoneyError::Overflow))
 }
 
-fn div(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
+pub(crate) fn div(a: Decimal, b: Decimal) -> Result<Decimal, PayrollError> {
     a.checked_div(b)
         .ok_or(PayrollError::Money(ledgerly_core::MoneyError::Overflow))
 }
 
 /// The slab holding `base`, among the revision in force on `on`.
-fn slab_for(revisions: &[crate::masters::SlabRevision], on: Date, base: Paise) -> Option<Slab> {
+pub(crate) fn slab_for(
+    revisions: &[crate::masters::SlabRevision],
+    on: Date,
+    base: Paise,
+) -> Option<Slab> {
     let revision = revisions
         .iter()
         .filter(|r| r.from <= on)
@@ -219,16 +223,19 @@ fn slab_for(revisions: &[crate::masters::SlabRevision], on: Date, base: Paise) -
         .copied()
 }
 
-struct Worked {
+pub(crate) struct Worked {
     /// Amounts so far, by pay head.
-    amounts: BTreeMap<LedgerId, Paise>,
+    pub(crate) amounts: BTreeMap<LedgerId, Paise>,
     /// Earnings so far.
-    earnings: Paise,
+    pub(crate) earnings: Paise,
     /// The wages the PF Account head was worked on.
-    pf_gross: Option<Paise>,
+    pub(crate) pf_gross: Option<Paise>,
 }
 
-fn base_of(compute: &ComputeOn, worked: &Worked) -> Result<Outcome<Paise>, PayrollError> {
+pub(crate) fn base_of(
+    compute: &ComputeOn,
+    worked: &Worked,
+) -> Result<Outcome<Paise>, PayrollError> {
     match compute {
         ComputeOn::CurrentEarningsTotal => Ok(Outcome::Value(worked.earnings)),
         ComputeOn::PfGross => match worked.pf_gross {

@@ -37,7 +37,7 @@ fn input(month: Date, regime: TaxRegime) -> TaxInput {
         month,
         salary_to_date: Paise::ZERO,
         salary_this_month: Paise::ZERO,
-        fixed_this_month: Paise::ZERO,
+        projected: Paise::ZERO,
         leaving: None,
         previous_salary: Paise::ZERO,
         professional_tax: Paise::ZERO,
@@ -51,7 +51,7 @@ fn input(month: Date, regime: TaxRegime) -> TaxInput {
 fn monthly(month: Date, regime: TaxRegime, salary: i64) -> TaxInput {
     TaxInput {
         salary_this_month: rs(salary),
-        fixed_this_month: rs(salary),
+        projected: rs(salary * i64::from(months_left(month))),
         ..input(month, regime)
     }
 }

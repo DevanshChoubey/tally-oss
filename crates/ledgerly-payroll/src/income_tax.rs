@@ -34,8 +34,8 @@
 //!   contribution: the sources are in the modules [`surcharge`], [`no_pan`] and [`nps`].
 //!
 //! The estimate ("Projected" in the product's help): the taxable salary of earlier months,
-//! this month's, this month's fixed pay heads for each month left in the year, and salary from
-//! other employers. The month's tax is the year's tax less what was deducted (here and by other
+//! this month's, the fixed pay of each month left in the year or up to the leaving date
+//! (`projection.rs`), and salary from other employers. The month's tax is the year's tax less what was deducted (here and by other
 //! employers), spread evenly over this month and the months left, and never below nil.
 //!
 //! Not built (Unsupported): tax years before 2025-26 and after 2026-27; non-residents (what part
@@ -102,13 +102,14 @@ pub struct TaxInput {
     pub salary_to_date: Paise,
     /// This month's taxable salary.
     pub salary_this_month: Paise,
-    /// This month's fixed taxable pay, projected for each month left.
-    pub fixed_this_month: Paise,
+    /// The estimated taxable pay of all the months left after this one
+    /// ([`months_left_until`] counts them).
+    pub projected: Paise,
     /// The date the employee leaves, when that is on record.
     pub leaving: Option<Date>,
     /// Salary from other employers this tax year.
     pub previous_salary: Paise,
-    /// Professional tax deducted this tax year, this month included.
+    /// Professional tax of the tax year: deducted, this month's, and the months left.
     pub professional_tax: Paise,
     /// Tax deducted in earlier months.
     pub tax_to_date: Paise,
@@ -165,14 +166,6 @@ fn rs(r: i64) -> Decimal {
 
 fn add(a: Paise, b: Paise) -> Result<Paise, PayrollError> {
     Ok(a.checked_add(b)?)
-}
-
-fn months_of(a: Paise, months: u8) -> Result<Paise, PayrollError> {
-    Ok(Paise::new(
-        a.get()
-            .checked_mul(i64::from(months))
-            .ok_or_else(overflow)?,
-    ))
 }
 
 /// Rounds to the nearest ten rupees, five or more rupees going up (s.516).
@@ -296,15 +289,14 @@ pub fn monthly_tds(input: &TaxInput) -> Result<Outcome<TaxWorking>, PayrollError
         ));
     }
     let months_left = months_left_until(input.month, input.leaving);
-    let projected = months_of(input.fixed_this_month, months_left)?;
     let pay = add(
         add(
             add(input.salary_to_date, input.salary_this_month)?,
-            projected,
+            input.projected,
         )?,
         input.previous_salary,
     )?;
-    let nps = match nps::year(&input.nps, pay, input.regime, months_left)? {
+    let nps = match nps::year(&input.nps, pay, input.regime)? {
         Outcome::Value(n) => n,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
