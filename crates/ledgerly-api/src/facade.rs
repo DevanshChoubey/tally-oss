@@ -358,6 +358,9 @@ impl Api {
     ///   succeeded but the books could not be reloaded. In the second case the change is saved
     ///   and the next command reloads the books.
     pub fn execute(&mut self, cmd: Command) -> Result<Outcome<CommandResult>, ApiError> {
+        if let Some(u) = self.pay_head_ledger_guard(&cmd)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         self.execute_with(cmd, None, |_| Vec::new())
     }
 

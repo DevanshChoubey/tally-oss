@@ -29,7 +29,8 @@ use ledgerly_api::Api;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::TdsLedgerRole;
 use ledgerly_api::tds::rules::{DeductorStatus, TdsNature};
-use ledgerly_core::Outcome;
+use ledgerly_core::{Outcome, SignedAmount, VoucherId};
+use ledgerly_model::BaseVoucherKind;
 use s25_tds_fixture::*;
 use time::macros::date;
 
@@ -657,4 +658,66 @@ fn a_certificate_for_another_period_is_kept_beside_the_new_one() {
         assert_ne!(bad.status.code(), Some(0));
     }
     assert_eq!(numbers(), ["1111AA111A", "3333CC333C"]);
+}
+
+#[test]
+fn a_tax_payment_does_not_take_a_deleted_vouchers_id() {
+    // provenance: derived — the deduction is 1, two like payments are 3 and 4. The answer that
+    // these are no duplicates is kept under their ids (rule D-02), and 4 is deleted, so the tax
+    // payment is 4 + 1 = 5. August's tax is 700.00, as above.
+    let (dir, mut api) = tds_file();
+    for v in [
+        journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 35_000),
+        voucher(
+            3,
+            BaseVoucherKind::Payment,
+            date!(2025 - 08 - 11),
+            vec![
+                line(SCRAP_BUYER, SignedAmount::dr(rs(500))),
+                line(BANK, SignedAmount::cr(rs(500))),
+            ],
+        ),
+        voucher(
+            4,
+            BaseVoucherKind::Payment,
+            date!(2025 - 08 - 12),
+            vec![
+                line(SCRAP_BUYER, SignedAmount::dr(rs(500))),
+                line(BANK, SignedAmount::cr(rs(500))),
+            ],
+        ),
+    ] {
+        let v = if v.id == VoucherId(1) {
+            applied(&api, v)
+        } else {
+            v
+        };
+        post(&mut api, v);
+    }
+    assert_eq!(
+        api.mark_not_duplicate(VoucherId(3), VoucherId(4), date!(2025 - 09 - 04))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    let gone = api.execute(ledgerly_api::Command::DeleteVoucher(VoucherId(4)));
+    assert!(matches!(gone, Ok(Outcome::Value(_))), "{gone:?}");
+    drop(api);
+    let paid = stdout(&ledgerly(&[
+        "tds",
+        "pay",
+        &path_of(&dir),
+        "--tax",
+        "tds",
+        "--from",
+        "2025-08-01",
+        "--to",
+        "2025-08-31",
+        "--bank",
+        "State Bank",
+        "--mode",
+        "neft",
+        "--date",
+        "2025-09-05",
+    ]));
+    assert!(paid.contains("posted\t5\t700.00"), "{paid}");
 }

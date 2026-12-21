@@ -637,26 +637,16 @@ fn gather(
     })))
 }
 
-/// The stat payment for `request`, with the next free voucher id.
+/// The stat payment for `request`. Its id is 0, so the engine numbers it when it is posted: only
+/// the engine knows which deleted voucher's id is still taken (round s110).
 fn drafted(api: &Api, tax: TaxKind, request: &PayRequest) -> Result<Voucher, String> {
-    let books = match api.books().map_err(|e| e.to_string())? {
-        Outcome::Value(b) => b,
-        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
-    };
-    // The engine keeps the id a voucher is posted with, so the payment takes the next free one.
-    let next = books
-        .vouchers
-        .keys()
-        .next_back()
-        .map_or(Some(1), |id| id.0.checked_add(1))
-        .ok_or_else(|| "no free voucher id is left".to_owned())?;
     match api
         .stat_payment_draft_with(
             tax,
             (request.from, request.to),
             &request.paid_from(),
             request.date,
-            VoucherId(next),
+            VoucherId(0),
             request.deposit.clone(),
         )
         .map_err(|e| e.to_string())?
