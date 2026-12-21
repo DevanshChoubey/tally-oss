@@ -29,7 +29,7 @@
 //! * s.16(5) (inserted by s.118 of the Finance (No. 2) Act 2024): "notwithstanding" (4), for
 //!   documents of 2017-18 to 2020-21, credit in any return filed up to 30 November 2021.
 //! * s.16(6) (same insertion), the extended limit after a revoked cancellation of registration,
-//!   is not decided here: a registration's history is not an input.
+//!   is in [`crate::revoked_cancellation`], over the limit worked out here.
 //! * s.16(2) second proviso (as substituted w.e.f. 1.10.2023, Notification 28/2023-CT) and Rule
 //!   37(1) (substituted w.e.f. 01.10.2022 by Notification 19/2022-CT; "whether wholly or partly",
 //!   "or reverse" and "proportionate to the amount not paid" inserted w.e.f. the same day by

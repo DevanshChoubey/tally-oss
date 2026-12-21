@@ -13,8 +13,8 @@
 
 use egui::{Frame, Margin, Rect, Sense, Ui, vec2};
 use ledgerly_api::{
-    Api, BillStatus, GstFiling, Gstr3bTaxAmounts, ReavailedBill, Reavailing, UnpaidBill,
-    UnpaidBillsWorking,
+    Api, BillStatus, ExtendedCredit, GstFiling, Gstr3bTaxAmounts, ReavailedBill, Reavailing,
+    UnpaidBill, UnpaidBillsWorking,
 };
 use ledgerly_core::{Date, Gstin, LedgerId, Outcome, Paise, Period, StateCode};
 use ledgerly_model::Books;
@@ -602,6 +602,50 @@ fn chip(ui: &mut Ui, text: &str) {
         });
 }
 
+/// The s.16(6) lines of the rules card: the bills whose credit can be taken later because a
+/// cancelled registration was restored, one line per day and return period, and the bills where
+/// that is not known. Empty when no cancellation bears on a bill.
+fn revocation_lines(w: &UnpaidBillsWorking, tr: &Tr) -> Vec<String> {
+    let mut lines: Vec<(Result<ExtendedCredit, &str>, Vec<String>)> = Vec::new();
+    for b in &w.bills {
+        let found = match &b.credit_after_revocation {
+            Outcome::Value(None) => continue,
+            Outcome::Value(Some(more)) => Ok(*more),
+            Outcome::Unsupported(u) => Err(u.reason.as_str()),
+        };
+        let name = b
+            .invoice
+            .clone()
+            .or_else(|| b.invoice_date.map(|d| crate::ui::format::date_in(d, tr)))
+            .unwrap_or_default();
+        match lines.iter_mut().find(|(f, _)| *f == found) {
+            Some((_, names)) => names.push(name),
+            None => lines.push((found, vec![name])),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(found, names)| {
+            let bills = names.join(", ");
+            match found {
+                Ok(more) => tr.tf(
+                    "unpaid.rule.revoked",
+                    &[
+                        ("bills", &bills),
+                        ("date", &crate::ui::format::date_in(more.until, tr)),
+                        ("from", &crate::ui::format::date_in(more.period_from, tr)),
+                        ("to", &crate::ui::format::date_in(more.period_to, tr)),
+                    ],
+                ),
+                Err(reason) => tr.tf(
+                    "unpaid.rule.revoked_unknown",
+                    &[("bills", &bills), ("reason", reason)],
+                ),
+            }
+        })
+        .collect()
+}
+
 /// The rules card under the table.
 fn draw_rules(ui: &mut Ui, w: &UnpaidBillsWorking, tr: &Tr) {
     let limits: Vec<Date> = w
@@ -634,16 +678,15 @@ fn draw_rules(ui: &mut Ui, w: &UnpaidBillsWorking, tr: &Tr) {
         ui.set_min_width(ui.available_width());
         title(ui, &tr.t("unpaid.rule.title"));
         let t = tokens(ui);
-        for (i, line) in [
+        let mut lines = vec![
             tr.t("unpaid.rule.reverse"),
             tr.t("unpaid.rule.count"),
             tr.t("unpaid.rule.reverse_charge"),
             limit_line,
-            tr.t("unpaid.rule.reclaim"),
-        ]
-        .iter()
-        .enumerate()
-        {
+        ];
+        lines.extend(revocation_lines(w, tr));
+        lines.push(tr.t("unpaid.rule.reclaim"));
+        for (i, line) in lines.iter().enumerate() {
             if i > 0 {
                 ui.add_space(6.0);
             }

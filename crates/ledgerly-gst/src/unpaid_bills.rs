@@ -20,7 +20,9 @@
 //! * **The s.16(4) limit** of each bill's credit: 30 November after its financial year ends, or
 //!   the day the annual return was furnished when that is recorded and comes first
 //!   ([`UnpaidBill::credit_latest_by`]). A bill whose credit was taken too late carries no
-//!   claimable credit ([`crate::return_facts`]), so it is not listed.
+//!   claimable credit ([`crate::return_facts`]), so it is not listed. The later day s.16(6) allows
+//!   once a cancelled registration is restored is added from the cancellations of the GSTIN
+//!   ([`UnpaidBillsWorking::apply_cancellations`]).
 //!
 //! # Not decided
 //!
@@ -53,6 +55,7 @@ use crate::itc_conditions::{
 };
 use crate::pack::RulePack;
 use crate::return_facts::ReturnFacts;
+use crate::revoked_cancellation::ExtendedCredit;
 
 /// Where one bill stands under the 180-day rule on `today`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +93,10 @@ pub struct UnpaidBill {
     /// The last day the credit can be taken (s.16(4)). When no annual return is recorded for the
     /// bill's year, one furnished earlier would end the time earlier.
     pub credit_latest_by: Outcome<Date>,
+    /// The later day s.16(6) allows after a cancelled registration was restored, unless the
+    /// annual return was furnished before the cancellation. `None` when it allows none, and until
+    /// [`UnpaidBillsWorking::apply_cancellations`] is given the cancellations.
+    pub credit_after_revocation: Outcome<Option<ExtendedCredit>>,
     /// Where the bill stands, or why that is not known.
     pub status: Outcome<BillStatus>,
 }
@@ -431,6 +438,7 @@ fn row(
                 "the supplier's invoice date is not entered",
             ),
         },
+        credit_after_revocation: Outcome::Value(None),
         status,
     }
 }

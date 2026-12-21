@@ -23,6 +23,7 @@ pub mod rcm;
 pub mod rcm_documents;
 pub mod recon2b;
 pub mod return_facts;
+pub mod revoked_cancellation;
 pub mod rule37_period;
 pub mod rule42_report;
 pub mod rule42_text;
