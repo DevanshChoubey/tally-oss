@@ -1484,9 +1484,17 @@ impl TdsScreen {
                 return;
             }
         };
+        let shown = if let TdsFeed::Ready(data) = &self.feed
+            && data.request.as_ref() == Some(&request)
+        {
+            data.draft.clone().and_then(Outcome::value)
+        } else {
+            None
+        };
         let (tax, tr) = (self.tax, self.tr.clone());
         self.action.start(worker, move |api| {
-            fetch::post_payment(api, tax, &request, challan.as_ref()).map(|(number, paid)| {
+            let paid = fetch::post_payment(api, tax, &request, challan.as_ref(), shown.as_ref());
+            paid.map(|(number, paid)| {
                 tr.tf(
                     "tds.pay.posted",
                     &[

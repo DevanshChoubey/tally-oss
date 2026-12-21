@@ -325,6 +325,7 @@ fn ctrl_p_after_a_save_previews_the_invoice_and_esc_closes_it() {
         recent_dir: None,
         reset_to_home: false,
         books_serial: 0,
+        books_at: None,
         opening: None,
         shared: None,
         joined: None,

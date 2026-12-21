@@ -1037,9 +1037,8 @@ pub fn new_currency(f: &NewForm) -> Result<Currency, String> {
     })
 }
 
-/// Drafts the forex adjustment journal on `date` against the ledger `name` and posts it; its
-/// number, or why nothing was posted.
-fn post_adjustment(api: &mut Api, date: Date, name: &str) -> Result<String, String> {
+/// The forex adjustment journal on `date` against the ledger `name`, or why there is none.
+fn draft_adjustment(api: &Api, date: Date, name: &str) -> Result<ledgerly_model::Voucher, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(u.reason),
@@ -1060,19 +1059,24 @@ fn post_adjustment(api: &mut Api, date: Date, name: &str) -> Result<String, Stri
             ));
         }
     };
-    let draft = match api
+    match api
         .forex_adjustment_draft(date, ledger)
         .map_err(|e| e.to_string())?
     {
-        Outcome::Value(Some(draft)) => draft,
-        Outcome::Value(None) => {
-            return Err(tf(
-                "currencies.err.nothing_to_adjust",
-                &[("date", &day(date))],
-            ));
-        }
-        Outcome::Unsupported(u) => return Err(u.reason),
-    };
+        Outcome::Value(Some(draft)) => Ok(draft),
+        Outcome::Value(None) => Err(tf(
+            "currencies.err.nothing_to_adjust",
+            &[("date", &day(date))],
+        )),
+        Outcome::Unsupported(u) => Err(u.reason),
+    }
+}
+
+/// Drafts the forex adjustment journal on `date` against the ledger `name` on the newest books and
+/// posts it; its number, or why nothing was posted.
+fn post_adjustment(api: &mut Api, date: Date, name: &str) -> Result<String, String> {
+    let draft =
+        crate::shell::stand::draft_on_newest(api, None, |api| draft_adjustment(api, date, name))?;
     match api
         .execute(Command::PostVoucher(draft))
         .map_err(|e| e.to_string())?

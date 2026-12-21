@@ -18,6 +18,7 @@ use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
 use super::employee_form::{date_text, parse_date};
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest};
+use crate::shell::stand::draft_on_newest;
 
 /// The salary tax payment form, as typed and chosen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -309,7 +310,8 @@ impl SalaryTaxTab {
         ))
     }
 
-    /// Asks the engine for the draft of the payment form's request when it changed.
+    /// Asks the engine for the draft of the payment form's request when it or the books
+    /// changed.
     pub(super) fn follow(
         &mut self,
         banks: &[(LedgerId, String)],
@@ -323,7 +325,8 @@ impl SalaryTaxTab {
             self.previewed = None;
             return;
         };
-        if self.preview.is_pending() || self.previewed.as_ref().map(|p| &p.0) == Some(&request) {
+        let asked = self.previewed.as_ref().map(|p| &p.0) == Some(&request);
+        if self.preview.is_pending() || (asked && !self.preview.is_stale()) {
             return;
         }
         self.previewed = Some((request.clone(), None));
@@ -426,9 +429,14 @@ impl SalaryTaxTab {
                     Ok(r) => r,
                     Err(reason) => return Some((not_posted(&reason, tr), true)),
                 };
+                let shown = self
+                    .previewed
+                    .as_ref()
+                    .filter(|(asked, _)| *asked == request)
+                    .and_then(|(_, total)| total.as_ref()?.as_ref().ok().copied());
                 let tr = tr.clone();
                 self.action.start(worker, move |api| {
-                    post(api, &request)
+                    post(api, &request, shown)
                         .map(|(number, paid)| {
                             tr.tf(
                                 "payroll.tax.posted",
@@ -644,9 +652,8 @@ fn draft_total(
     Ok((draft, paid))
 }
 
-/// Posts the payment of `request` with the next free voucher id. Returns the posted voucher's
-/// name and the amount credited to the bank, or why nothing was posted.
-fn post(api: &mut Api, request: &PayRequest) -> Result<(String, Paise), String> {
+/// The payment of `request` with the next free voucher id, and the amount on its bank line.
+fn next_draft(api: &Api, request: &PayRequest) -> Result<(ledgerly_model::Voucher, Paise), String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(refusal(&u)),
@@ -658,7 +665,25 @@ fn post(api: &mut Api, request: &PayRequest) -> Result<(String, Paise), String> 
         .next_back()
         .map_or(Some(1), |id| id.0.checked_add(1))
         .ok_or_else(|| "no free voucher id is left".to_owned())?;
-    let (draft, _) = draft_total(api, request, VoucherId(next))?;
+    draft_total(api, request, VoucherId(next))
+}
+
+/// Posts the payment of `request`, drafted again on the newest books. Nothing is posted when it
+/// comes out differently now, or not at the amount `shown` on the form (round s110). Returns the
+/// posted voucher's name and the amount credited to the bank, or why nothing was posted.
+fn post(
+    api: &mut Api,
+    request: &PayRequest,
+    shown: Option<Paise>,
+) -> Result<(String, Paise), String> {
+    let draft = draft_on_newest(api, None, |api| {
+        let (draft, paid) = next_draft(api, request)?;
+        if shown.is_some_and(|shown| shown != paid) {
+            let changed = ledgerly_api::BooksChange::Figures;
+            return Err(ledgerly_api::ApiError::BooksChanged(changed).to_string());
+        }
+        Ok(draft)
+    })?;
     let result = match api
         .execute(Command::PostVoucher(draft))
         .map_err(|e| e.to_string())?

@@ -156,11 +156,14 @@ impl TdsCard {
         tr.t(&self.key_for("key"))
     }
 
-    /// Asks the engine whether TDS and TCS are enabled (once) and, while the card is open, for
-    /// the working of `draft` whenever it differs from what was asked last. `true` while a call
+    /// Asks the engine whether TDS and TCS are enabled (once, and
+    /// again when the books changed) and, while the card is open, for the working of `draft`
+    /// whenever it or the books differ from what was asked last. `true` while a call
     /// is out.
     pub(crate) fn drive(&mut self, worker: &ApiWorker, draft: Option<Voucher>) -> bool {
-        if self.enabled.is_none() && !self.enabled_call.is_pending() {
+        if (self.enabled.is_none() || self.enabled_call.is_stale())
+            && !self.enabled_call.is_pending()
+        {
             self.enabled_call.start(worker, |api| Enabled {
                 tds: api
                     .deductor_details(TaxKind::Tds)
@@ -186,7 +189,11 @@ impl TdsCard {
                 Done::Lost => Answer::Refused("the engine stopped before it answered".to_owned()),
             });
         }
-        if self.open && !self.call.is_pending() && draft.is_some() && draft != self.asked {
+        if self.open
+            && !self.call.is_pending()
+            && draft.is_some()
+            && (draft != self.asked || self.call.is_stale())
+        {
             self.asked.clone_from(&draft);
             if let Some(v) = draft {
                 self.call.start(worker, move |api| working(api, &v));

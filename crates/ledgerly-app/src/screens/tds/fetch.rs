@@ -22,6 +22,7 @@ use ledgerly_model::{ReservedGroup, Voucher};
 use time::Month;
 
 use crate::screens::wire::unsupported_text;
+use crate::shell::stand::draft_on_newest;
 
 /// The first list of the role form: what the ledger is for the tax.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -527,14 +528,8 @@ fn gather(
     })))
 }
 
-/// Posts the stat payment for `request` and, when given, fills its challan. Returns the posted
-/// voucher's number and the amount credited to the bank, or why nothing was posted.
-pub(super) fn post_payment(
-    api: &mut Api,
-    tax: TaxKind,
-    request: &PayRequest,
-    challan: Option<&ChallanInput>,
-) -> Result<(String, Paise), String> {
+/// The stat payment for `request`, with the next free voucher id.
+fn drafted(api: &Api, tax: TaxKind, request: &PayRequest) -> Result<Voucher, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
@@ -546,7 +541,7 @@ pub(super) fn post_payment(
         .next_back()
         .map_or(Some(1), |id| id.0.checked_add(1))
         .ok_or_else(|| "no free voucher id is left".to_owned())?;
-    let draft = match api
+    match api
         .stat_payment_draft(
             tax,
             request.from,
@@ -557,9 +552,23 @@ pub(super) fn post_payment(
         )
         .map_err(|e| e.to_string())?
     {
-        Outcome::Value(v) => v,
-        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
-    };
+        Outcome::Value(v) => Ok(v),
+        Outcome::Unsupported(u) => Err(unsupported_text(&u)),
+    }
+}
+
+/// Posts the stat payment for `request`, drafted again on the newest books, and, when given, fills
+/// its challan; nothing is posted when it is not the payment `shown` any more (round s110).
+/// Returns the posted voucher's number and the amount credited to the bank, or why nothing was
+/// posted.
+pub(super) fn post_payment(
+    api: &mut Api,
+    tax: TaxKind,
+    request: &PayRequest,
+    challan: Option<&ChallanInput>,
+    shown: Option<&Voucher>,
+) -> Result<(String, Paise), String> {
+    let draft = draft_on_newest(api, shown, |api| drafted(api, tax, request))?;
     let result = match api
         .execute(Command::PostVoucher(draft))
         .map_err(|e| e.to_string())?

@@ -437,6 +437,7 @@ fn app_with(books: Books) -> AppCtx {
         recent_dir: None,
         reset_to_home: false,
         books_serial: 0,
+        books_at: None,
         opening: None,
         shared: None,
         joined: None,

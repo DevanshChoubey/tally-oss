@@ -3247,6 +3247,10 @@ impl ItemInvoiceScreen {
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };
+        if self.extras.follow_books(ctx) {
+            // The tax was worked out on the books as they were.
+            self.forget_answers();
+        }
         if let Some((voucher, mut ticket)) = self.computing.take() {
             match compute::settle(&mut ticket) {
                 Some(reply) => {
@@ -3288,6 +3292,19 @@ impl ItemInvoiceScreen {
             .drive(worker, self.computed_voucher(&books.masters))
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+    }
+
+    /// The books changed: the tax is asked for again, and an alteration is checked again to give
+    /// the stored invoice back. What was typed stays.
+    fn forget_answers(&mut self) {
+        self.computing = None;
+        self.requested = None;
+        self.answer = None;
+        self.tax_questions.clear();
+        if let Some(a) = self.alteration.as_mut() {
+            a.checking = None;
+            a.faithful = None;
         }
     }
 
@@ -3448,12 +3465,23 @@ impl ItemInvoiceScreen {
                 .map(Command::CreateBatch)
                 .collect();
             if self.alteration.is_some() {
-                self.posting = Some(submit::send_alteration_with(worker, batches, voucher));
+                self.posting = Some(submit::send_alteration_from(
+                    worker,
+                    batches,
+                    voucher,
+                    self.extras.gate.stand(),
+                ));
                 self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
                 return;
             }
             let shown = self.extras.number_shown(&voucher);
-            self.posting = Some(submit::send_shown_voucher(worker, batches, voucher, shown));
+            self.posting = Some(submit::send_voucher_from(
+                worker,
+                batches,
+                voucher,
+                shown,
+                self.extras.gate.stand(),
+            ));
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
         }
     }

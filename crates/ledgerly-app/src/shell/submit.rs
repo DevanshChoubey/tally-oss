@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ledgerly_api::{Api, Books, Command, CommandResult, SavedVoucher};
 use ledgerly_core::{Outcome, Unsupported, VoucherId};
 
+use super::stand::{Saving, Stand};
 use crate::worker::{ApiWorker, Poll, Ticket};
 
 /// The answer to one command, as a screen needs it.
@@ -170,8 +171,8 @@ pub(crate) fn change_count() -> u64 {
 /// The answer to a books fetch.
 #[derive(Debug)]
 pub enum BooksReply {
-    /// A copy of the books as the store holds them now.
-    Loaded(Box<Books>),
+    /// A copy of the books as the store holds them now, and where they stand.
+    Loaded(Box<Books>, ledgerly_api::BooksHead),
     /// The books cannot be read in this build. The text says why. No figure is drawn from them.
     Unsupported(Unsupported),
     /// The books could not be read. The text says why.
@@ -183,7 +184,7 @@ pub enum BooksReply {
 #[must_use]
 pub fn fetch_books(worker: &ApiWorker) -> Ticket<BooksReply> {
     worker.run(|api| match api.books() {
-        Ok(Outcome::Value(books)) => BooksReply::Loaded(Box::new(books)),
+        Ok(Outcome::Value(books)) => BooksReply::Loaded(Box::new(books), api.head()),
         Ok(Outcome::Unsupported(unsupported)) => BooksReply::Unsupported(unsupported),
         Err(e) => BooksReply::Failed(e.to_string()),
     })
@@ -257,36 +258,84 @@ pub fn send_shown_voucher(
     voucher: ledgerly_model::Voucher,
     shown: Option<String>,
 ) -> Ticket<CommandReply> {
+    send_voucher_from(worker, before, voucher, shown, &Stand::default())
+}
+
+/// [`send_shown_voucher`] from a screen whose voucher was worked out on the books of `stand`: what
+/// was saved elsewhere since is read first, and when it touches the voucher nothing is saved and
+/// the reply says what changed (round s110).
+#[must_use]
+pub fn send_voucher_from(
+    worker: &ApiWorker,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+    shown: Option<String>,
+    stand: &Stand,
+) -> Ticket<CommandReply> {
     // A number the user typed is theirs, not the next one.
     let shown = shown.filter(|_| voucher.number.is_none());
+    let saving = Saving::new(stand);
     worker.run(move |api| {
-        let voucher = match api.apply_tax_at_source(voucher) {
-            Ok(Outcome::Value(v)) => v,
-            Ok(Outcome::Unsupported(unsupported)) => {
-                return CommandReply::Unsupported(unsupported);
-            }
-            Err(e) => return CommandReply::Failed(e.to_string()),
-        };
-        let mut last = CommandReply::Failed("nothing to send".to_owned());
-        for cmd in before.into_iter().chain([Command::PostVoucher(voucher)]) {
-            last = match api.execute_shown(cmd, shown.as_deref()) {
-                Ok(Outcome::Value(result)) => {
-                    if result.receipt.is_some() {
-                        note_changed();
-                    }
-                    if let Some(voucher) = &result.posted {
-                        note_saved(api, voucher.id);
-                    }
-                    CommandReply::Booked(Box::new(result))
-                }
-                Ok(Outcome::Unsupported(unsupported)) => {
-                    return CommandReply::Unsupported(unsupported);
-                }
-                Err(e) => return CommandReply::Failed(e.to_string()),
-            };
-        }
-        last
+        voucher_job(api, before, voucher, shown.as_deref(), &saving).unwrap_or_else(|reply| reply)
     })
+}
+
+/// The job [`send_voucher_from`] runs on the worker. `Err` is the reply of a save that stopped.
+fn voucher_job(
+    api: &mut Api,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+    shown: Option<&str>,
+    saving: &Saving,
+) -> Result<CommandReply, CommandReply> {
+    saving.look_again(api, &voucher)?;
+    let worked = api.apply_tax_at_source(voucher);
+    let voucher = answer(api, worked, saving)?;
+    run_before(api, before, &voucher, saving)?;
+    let posted = api.execute_shown(Command::PostVoucher(voucher), shown);
+    let result = answer(api, posted, saving)?;
+    if result.receipt.is_some() {
+        note_changed();
+    }
+    if let Some(voucher) = &result.posted {
+        note_saved(api, voucher.id);
+    }
+    saving.saved(api);
+    Ok(CommandReply::Booked(Box::new(result)))
+}
+
+/// The value of `outcome`, or the reply that stops the save.
+fn answer<T>(
+    api: &Api,
+    outcome: Result<Outcome<T>, ledgerly_api::ApiError>,
+    saving: &Saving,
+) -> Result<T, CommandReply> {
+    match outcome {
+        Ok(Outcome::Value(value)) => Ok(value),
+        Ok(Outcome::Unsupported(unsupported)) => Err(CommandReply::Unsupported(unsupported)),
+        Err(e) => Err(saving.refused(api, &e)),
+    }
+}
+
+/// Runs the commands a voucher needs first (its new batches). What another program saved while they
+/// ran is looked at too: `voucher` was worked out before them.
+fn run_before(
+    api: &mut Api,
+    before: Vec<Command>,
+    voucher: &ledgerly_model::Voucher,
+    saving: &Saving,
+) -> Result<(), CommandReply> {
+    if before.is_empty() {
+        return Ok(());
+    }
+    let since = api.head();
+    for cmd in before {
+        let done = api.execute(cmd);
+        if answer(api, done, saving)?.receipt.is_some() {
+            note_changed();
+        }
+    }
+    saving.look_since(api, since, voucher)
 }
 
 /// Sends the alteration of a saved voucher (round s32): `AlterVoucher` for `voucher`, whose id is
@@ -308,57 +357,58 @@ pub fn send_alteration_with(
     before: Vec<Command>,
     voucher: ledgerly_model::Voucher,
 ) -> Ticket<CommandReply> {
-    worker.run(move |api| alteration_job(api, before, voucher))
+    send_alteration_from(worker, before, voucher, &Stand::default())
 }
 
-/// The job [`send_alteration_with`] runs on the worker: the commands in `before`, then the
+/// [`send_alteration_with`] from a screen whose voucher was opened on the books of `stand`, held as
+/// [`send_voucher_from`] holds a new one (round s110).
+pub fn send_alteration_from(
+    worker: &ApiWorker,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+    stand: &Stand,
+) -> Ticket<CommandReply> {
+    let saving = Saving::new(stand);
+    worker.run(move |api| alteration_job(api, before, voucher, &saving))
+}
+
+/// The job [`send_alteration_from`] runs on the worker: the commands in `before`, then the
 /// alteration of `voucher` (its TDS or TCS worked out again first), noting what was saved.
 pub fn alteration_job(
     api: &mut ledgerly_api::Api,
     before: Vec<Command>,
     voucher: ledgerly_model::Voucher,
+    saving: &Saving,
 ) -> CommandReply {
+    alter(api, before, voucher, saving).unwrap_or_else(|reply| reply)
+}
+
+fn alter(
+    api: &mut Api,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+    saving: &Saving,
+) -> Result<CommandReply, CommandReply> {
     let id = voucher.id;
-    {
-        // The tax is worked out first, so that a refusal leaves nothing written.
-        let voucher = match api.apply_tax_at_source_altered(voucher) {
-            Ok(Outcome::Value(v)) => v,
-            Ok(Outcome::Unsupported(unsupported)) => {
-                return CommandReply::Unsupported(unsupported);
-            }
-            Err(e) => return CommandReply::Failed(e.to_string()),
+    saving.look_again(api, &voucher)?;
+    // The tax is worked out first, so that a refusal leaves nothing written.
+    let worked = api.apply_tax_at_source_altered(voucher);
+    let voucher = answer(api, worked, saving)?;
+    run_before(api, before, &voucher, saving)?;
+    let altered = api.execute(Command::AlterVoucher(voucher));
+    let result = answer(api, altered, saving)?;
+    // An unchanged voucher gives no event and no receipt: nothing was altered, so nothing is
+    // noted.
+    if result.receipt.is_some() {
+        note_changed();
+        let note = match api.saved_voucher(id) {
+            Ok(Outcome::Value(saved)) => VoucherNote::Altered(Box::new(saved)),
+            Ok(Outcome::Unsupported(_)) | Err(_) => VoucherNote::SavedUnread(id),
         };
-        for cmd in before {
-            match api.execute(cmd) {
-                Ok(Outcome::Value(result)) => {
-                    if result.receipt.is_some() {
-                        note_changed();
-                    }
-                }
-                Ok(Outcome::Unsupported(unsupported)) => {
-                    return CommandReply::Unsupported(unsupported);
-                }
-                Err(e) => return CommandReply::Failed(e.to_string()),
-            }
-        }
-        match api.execute(Command::AlterVoucher(voucher)) {
-            Ok(Outcome::Value(result)) => {
-                // An unchanged voucher gives no event and no receipt: nothing was altered, so
-                // nothing is noted.
-                if result.receipt.is_some() {
-                    note_changed();
-                    let note = match api.saved_voucher(id) {
-                        Ok(Outcome::Value(saved)) => VoucherNote::Altered(Box::new(saved)),
-                        Ok(Outcome::Unsupported(_)) | Err(_) => VoucherNote::SavedUnread(id),
-                    };
-                    note_voucher(note);
-                }
-                CommandReply::Booked(Box::new(result))
-            }
-            Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
-            Err(e) => CommandReply::Failed(e.to_string()),
-        }
+        note_voucher(note);
     }
+    saving.saved(api);
+    Ok(CommandReply::Booked(Box::new(result)))
 }
 
 /// Checks a ticket without blocking. `None` while the command is still running.

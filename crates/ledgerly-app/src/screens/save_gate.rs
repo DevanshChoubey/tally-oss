@@ -11,6 +11,7 @@ use ledgerly_core::Outcome;
 use ledgerly_model::Voucher;
 
 use crate::screens::wire::unsupported_text;
+use crate::shell::stand::Stand;
 use crate::ui::button::{ButtonKind, button_icon};
 use crate::ui::icon::Icon;
 use crate::worker::{ApiWorker, Poll, Ticket};
@@ -81,9 +82,16 @@ pub(crate) struct SaveGate {
     held: Option<(Voucher, u64)>,
     shown: Gate,
     ticket: Option<(Voucher, u64, Ticket<Gate>)>,
+    /// The books the voucher was begun on.
+    stand: Stand,
 }
 
 impl SaveGate {
+    /// The books the voucher on the screen was begun on, which its save goes out with.
+    pub(crate) fn stand(&self) -> &Stand {
+        &self.stand
+    }
+
     /// The Save button's state as last worked out.
     pub(crate) fn shown(&self) -> &Gate {
         &self.shown
