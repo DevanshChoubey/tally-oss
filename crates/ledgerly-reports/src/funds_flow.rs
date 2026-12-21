@@ -17,7 +17,7 @@
 //! Balance Sheet on that date (debit positive), so it is exactly what that statement shows. The
 //! day before the books begin has no balance sheet; working capital then is the opening balances
 //! of the ledgers under those two groups (a Stock-in-Hand ledger's opening balance is the opening
-//! stock).
+//! stock) and the opening stock of the stock items where the Stock-in-Hand group stands.
 //!
 //! The pages do not list the summary's lines, so they are derived from the balance sheet
 //! equation: every balance sheet group other than the two working capital groups moves funds. A
@@ -130,7 +130,8 @@ fn under(books: &Books, group: Option<GroupId>, target: GroupId) -> bool {
     false
 }
 
-/// The opening balances of the ledgers under `group` (debit positive).
+/// The opening balances of the ledgers under `group` (debit positive), with the items' opening
+/// stock when the Stock-in-Hand group is under it.
 fn opening_of(books: &Books, group: Option<GroupId>) -> Result<Got, ReportError> {
     let Some(group) = group else {
         return Ok(Ok(Fig::of(Paise::ZERO)));
@@ -139,6 +140,14 @@ fn opening_of(books: &Books, group: Option<GroupId>) -> Result<Got, ReportError>
     for ledger in books.masters.ledgers.values() {
         if under(books, ledger.group, group) {
             total = total.checked_add(ledger.opening.to_signed()?)?;
+        }
+    }
+    let holds_stock = reserved(books, ReservedGroup::StockInHand)
+        .is_some_and(|stock| under(books, Some(stock), group));
+    if holds_stock {
+        match crate::opening_stock::items(books)? {
+            Outcome::Value(items) => total = total.checked_add(items)?,
+            Outcome::Unsupported(u) => return Ok(Err(u)),
         }
     }
     Ok(Ok(Fig::of(total)))

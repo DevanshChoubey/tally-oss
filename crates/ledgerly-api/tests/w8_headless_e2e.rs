@@ -16,10 +16,11 @@
 //!   Every voucher in this test is far below any threshold, so the threshold does not change a
 //!   figure here. The credit-note treatment `net` does change the HSN row; that row is only as
 //!   good as the fixture. Both stay pending until a person checks the rule pack.
-//! * The credit note brings the returned item back into stock at its own invoice value, because
-//!   the engine takes the inward value from the line amount. The average-cost closing value
-//!   (Rs 6,187.50) therefore depends on that input and on the engine's average-cost formula.
-//!   The page for a sales return does not say how Tally values returned stock. Pending.
+//! * The credit note brings the returned item back into stock at cost, not at its own invoice
+//!   value (round s110: a customer's return is a negative outward, `ledgerly_stock::avg`, pages
+//!   read 2026-12-21; until then it was a receipt at 1,500 and stock closed at Rs 6,187.50). The
+//!   average-cost closing value is Rs 6,000.00. No page states a return's value in words, so it is
+//!   not verified against a release.
 
 #![allow(
     clippy::unwrap_used,
@@ -530,7 +531,7 @@ fn july_sales() -> Vec<Voucher> {
             vec![item(3, 1_500, 4_500, SALES)],
         ),
         // One unit returned by the buyer of voucher 9: taxable 1,500; IGST 270; note 1,770.
-        // The stock comes back at 1,500 (the line amount is the inward value; see module note).
+        // The stock comes back at cost, not at the note's 1,500 (see module note).
         invoice(
             13,
             BaseVoucherKind::CreditNote,
@@ -706,8 +707,8 @@ fn check_trial_balance(tb: &Report) {
 }
 
 /// Derived. Closing stock is 6 units. The average-cost pool holds 10 units bought at 1,000
-/// (10,000), 5 at 1,000 (5,000) and the returned unit at 1,500 (1,500): value 16,500 over 16
-/// units. Closing value = 6 x 16,500 / 16 = 6,187.50.
+/// (10,000) and 5 at 1,000 (5,000): value 15,000 over 15 units. The returned unit is not in the
+/// pool: it is one unit less issued. Closing value = 6 x 15,000 / 15 = 6,000.
 ///
 /// Decided behaviour (owner instruction 2026-11-21, "take how tally does"): Tally's Balance Sheet
 /// shows each group as one amount (screenshot in <https://help.tallysolutions.com/balance-sheet-tally/>,
@@ -719,7 +720,7 @@ fn check_trial_balance(tb: &Report) {
 ///
 /// Liabilities: capital 499,000 + Current Liabilities (supplier 8,700 + output tax 2,250 - input
 /// IGST 2,700 = 8,250) = Cr 507,250. Assets: cash 31,770 + bank 447,000 + buyer 7,620 + karnataka
-/// customer 2,360 + stock 6,187.50 = 494,937.50, plus the loss of 12,312.50 shown on the asset
+/// customer 2,360 + stock 6,000 = 494,750, plus the loss of 12,500 shown on the asset
 /// side = Dr 507,250.
 fn check_balance_sheet(bs: &Report) {
     assert_eq!(
@@ -731,17 +732,17 @@ fn check_balance_sheet(bs: &Report) {
     );
 }
 
-/// Derived. Gross profit = sales 12,500 + closing stock 6,187.50 - purchases 15,000 = 3,687.50.
-/// Net profit = gross 3,687.50 + interest 7,000 - rent 19,000 - electricity 4,000 = a loss of
-/// 12,312.50, shown negative. Paise: 368,750 and -1,231,250.
+/// Derived. Gross profit = sales 12,500 + closing stock 6,000 - purchases 15,000 = 3,500.
+/// Net profit = gross 3,500 + interest 7,000 - rent 19,000 - electricity 4,000 = a loss of
+/// 12,500, shown negative. Paise: 350,000 and -1,250,000.
 fn check_profit_and_loss(pl: &Report) {
     assert_eq!(
         row_cells(pl, "Gross profit"),
-        Some(vec![Cell::Signed(Paise::new(368_750))])
+        Some(vec![Cell::Signed(Paise::new(350_000))])
     );
     assert_eq!(
         row_cells(pl, "Net profit"),
-        Some(vec![Cell::Signed(Paise::new(-1_231_250))])
+        Some(vec![Cell::Signed(Paise::new(-1_250_000))])
     );
 }
 
