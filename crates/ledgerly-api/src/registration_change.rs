@@ -8,18 +8,25 @@
 //! - A change to regular is on any day (Rule 6).
 //! - Changes are recorded in date order, each after the books begin; the type on the day the books
 //!   begin is the registration's own, in the company details.
-//! - No sale, purchase or note of the registration, or with no GSTIN recorded, may be dated, or supplied, on or after the change: it was entered
-//!   under the other type, with or without tax accordingly. The change is recorded first.
+//! - No sale, purchase or note of the registration, or with no GSTIN recorded, may be dated, or
+//!   supplied, on or after the change: it was entered under the other type, with or without tax accordingly. The change is recorded first.
 //!
-//! Only the last change can be removed, under the last rule.
+//! - No period of a GSTR-1 or GSTR-3B marked filed, nor a year whose annual return is, may turn
+//!   from regular to composition, whether it has vouchers or was a nil return: a person paying tax
+//!   under s.10 furnishes neither (CGST Act s.37(1) and s.39(1)), so the company was regular then.
+//!
+//! Only the last change can be removed, under the last two rules.
 
-use ledgerly_core::{Date, Gstin, Outcome};
+use ledgerly_core::{Date, FinancialYear, Gstin, Outcome};
 use ledgerly_gst::registration_type::type_word;
-use ledgerly_model::{Books, Company, GstTypeChange, Voucher, VoucherStatus, registration_for};
+use ledgerly_model::{
+    Books, Company, GstRegistration, GstTypeChange, Voucher, VoucherStatus, registration_for,
+};
 use time::Month;
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::gst_filing::GstFiling;
 
 const WHAT: &str = "Change of registration type";
 
@@ -103,13 +110,83 @@ impl Api {
                 format!("{gstin} is not a registration of this company"),
             ));
         };
+        let before = registration.clone();
         let starts_as = registration.composition;
         if let Err(reason) = edit(&books, &mut registration.type_changes, starts_as) {
+            return Ok(Outcome::unsupported(WHAT, reason));
+        }
+        let after = registration.clone();
+        if let Some(reason) = self.filed_as_regular(&before, &after)? {
             return Ok(Outcome::unsupported(WHAT, reason));
         }
         self.commit_company(&books.company, &company)?;
         Ok(Outcome::Value(()))
     }
+
+    /// Why `after` cannot replace the registration `before`: a return of a regular taxpayer is
+    /// recorded as filed for a time that `after` makes composition. `None` when there is none.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read; [`ApiError::BadSetting`] for a
+    /// record this build cannot read.
+    pub(crate) fn filed_as_regular(
+        &self,
+        before: &GstRegistration,
+        after: &GstRegistration,
+    ) -> Result<Option<String>, ApiError> {
+        let turns = |day: Date| !before.composition_on(day) && after.composition_on(day);
+        for f in self.all_gstr1_filed()? {
+            if f.gstin == before.gstin && (turns(f.period.from()) || turns(f.period.to())) {
+                return Ok(Some(format!(
+                    "GSTR-1 of {} to {} is recorded as filed, and only a regular taxpayer files \
+                     it, so the registration cannot be composition then; if the record is wrong, \
+                     withdraw it first",
+                    f.period.from(),
+                    f.period.to()
+                )));
+            }
+        }
+        let months = match self.gst_filing()? {
+            Some(GstFiling::Quarterly) => 3,
+            Some(GstFiling::Monthly) | None => 1,
+        };
+        for start in self.return_facts(&before.gstin)?.gstr3b_filed.keys() {
+            let last = last_day(*start, months)?;
+            if turns(*start) || turns(last) {
+                return Ok(Some(format!(
+                    "GSTR-3B of {start} to {last} is marked filed, and only a regular taxpayer \
+                     files it, so the registration cannot be composition then"
+                )));
+            }
+        }
+        for year in self.annual_returns_filed(&before.gstin)?.keys() {
+            let year = FinancialYear::april(*year).map_err(ledgerly_gst::GstError::from)?;
+            let end = year.end().map_err(ledgerly_gst::GstError::from)?;
+            if turns(year.start) || turns(end) {
+                return Ok(Some(format!(
+                    "the annual return of {} is recorded as filed for a regular registration; if \
+                     the record is wrong, take it back first",
+                    year.label()
+                )));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// The last day of the return period of `months` months that starts on `start`.
+fn last_day(start: Date, months: u8) -> Result<Date, ApiError> {
+    let mut last = start;
+    for _ in 0..months {
+        let end =
+            Date::from_calendar_date(last.year(), last.month(), last.month().length(last.year()));
+        last = end
+            .ok()
+            .and_then(Date::next_day)
+            .ok_or(ledgerly_core::PeriodError::OutOfRange)
+            .map_err(ledgerly_gst::GstError::from)?;
+    }
+    Ok(last.previous_day().unwrap_or(last))
 }
 
 /// Why a change from `from` cannot follow `types`.

@@ -157,6 +157,9 @@ fn an_advance_that_includes_gst_is_refused_naming_the_payment() {
         Outcome::Unsupported(u) => {
             assert!(u.what.contains("GST"), "{u:?}");
             assert!(u.what.contains('7'), "{u:?}");
+            // Saving works the tax out again, so a deduction typed by hand would be refused too.
+            assert!(!u.reason.contains("by hand"), "{u:?}");
+            assert!(u.reason.contains("bill first"), "{u:?}");
         }
         other @ Outcome::Value(_) => panic!("{other:?}"),
     }

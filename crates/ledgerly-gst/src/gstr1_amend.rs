@@ -355,6 +355,11 @@ pub fn amendment_tables(
             "Table 12 of this return also takes the difference of each invoice and note amended in 9A and 9C; the Table 12 shown does not have it.".to_owned(),
         );
     }
+    if !out.amendments.is_empty() {
+        out.notes.push(
+            "The GSTR-3B worked out here does not have the change in tax these rows make; the user guide has the tax paid in the period of the amendment on the differential liability, so add it there.".to_owned(),
+        );
+    }
     Ok(Outcome::Value(out))
 }
 
@@ -496,7 +501,7 @@ fn compare_documents(
         let Some(is_now) = current.get(id).copied() else {
             let small = now.small.contains(id);
             moved |= small;
-            found.issue(Some(*id), gone(books, gstin, filed, small));
+            found.issue(Some(*id), gone(books, gstin, filed, found.period, small));
             continue;
         };
         if is_now == filed {
@@ -555,10 +560,19 @@ fn name(d: &FiledDocument) -> String {
 }
 
 /// Why a filed document that is no longer a document of the period cannot be amended.
-fn gone(books: &Books, gstin: &Gstin, filed: &FiledDocument, small: bool) -> String {
+fn gone(
+    books: &Books,
+    gstin: &Gstin,
+    filed: &FiledDocument,
+    period: Period,
+    small: bool,
+) -> String {
     let how = match books.vouchers.get(&filed.voucher) {
         None => "is no longer in the books".to_owned(),
         Some(v) if v.status == VoucherStatus::Cancelled => "is cancelled in the books".to_owned(),
+        Some(v) if v.status == VoucherStatus::Optional => {
+            "is marked optional, so the books leave it out".to_owned()
+        }
         Some(v)
             if v.rare
                 .gst_registration
@@ -567,6 +581,10 @@ fn gone(books: &Books, gstin: &Gstin, filed: &FiledDocument, small: bool) -> Str
         {
             "now records another GSTIN of the company".to_owned()
         }
+        Some(v) if !small && !period.contains(crate::gstr1::reported_on(v)) => format!(
+            "is of {} in the books now, so the return of that period reports it a second time: put its date back",
+            crate::gstr1::reported_on(v)
+        ),
         Some(_) if small => {
             "now belongs in the totals of Table 7, so Table 10 is held back too".to_owned()
         }

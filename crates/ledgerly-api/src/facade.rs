@@ -566,6 +566,9 @@ impl Api {
         if let Some(u) = self.optional_guard(cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }
+        if let Some(u) = self.filed_date_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         self.matched_voucher_guard(cmd, books)
     }
 

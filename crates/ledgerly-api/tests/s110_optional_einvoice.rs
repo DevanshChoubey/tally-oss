@@ -13,7 +13,7 @@
 
 mod s23_fixture;
 
-use ledgerly_api::{Command, EInvoiceSection};
+use ledgerly_api::{Command, EInvoiceSection, parse_ewb_response};
 use ledgerly_core::{Outcome, VoucherId};
 use ledgerly_model::{BaseVoucherKind, VoucherStatus};
 use s23_fixture::{KA_BUYER, company_file, note_of, ok, save_note};
@@ -49,6 +49,14 @@ fn an_optional_sale_waits_for_no_irn_until_it_is_made_regular() {
         )
         .unwrap();
     assert!(matches!(recorded, Outcome::Unsupported(_)), "{recorded:?}");
+    let bill = parse_ewb_response(
+        r#"{"ewayBillNo":191008688443,"ewayBillDate":"05/10/2026 03:18:00 PM","validUpto":"06/10/2026 11:59:00 PM","alert":""}"#,
+    )
+    .unwrap();
+    match api.record_ewb(id, &bill).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("optional"), "{}", u.reason),
+        Outcome::Value(()) => panic!("an e-way bill for an optional sale"),
+    }
 
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!("no books")

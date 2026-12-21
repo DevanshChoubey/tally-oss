@@ -25,9 +25,9 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, Bucket, Command, InterStateRecipient};
-use ledgerly_core::{FinancialYear, LedgerId, Outcome, Paise, Period, VoucherId};
+use ledgerly_core::{FinancialYear, LedgerId, Outcome, Paise, Period, SignedAmount, VoucherId};
 use ledgerly_gst_formats::gstr1::{ItemTax, RecipientId};
-use ledgerly_model::{BaseVoucherKind, ReservedGroup, Voucher, VoucherMode};
+use ledgerly_model::{BaseVoucherKind, LedgerLine, LineRare, ReservedGroup, Voucher, VoucherMode};
 use s23_fixture::{
     BUYER_GSTIN, COMPANY, MH_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, invoice, items,
     note_of, ok, plain, save_note, state,
@@ -209,4 +209,37 @@ fn a_cash_sale_that_names_a_registered_buyer_waits_for_its_ledger() {
         let three_b = ok(api.gstr3b(&gstin, october()));
         assert_eq!(three_b.inter_state_supplies, Outcome::Value(Vec::new()));
     }
+}
+
+// Cash is no supplier: it has no registration to set, and the reason says what to do instead.
+#[test]
+fn a_purchase_with_cash_as_the_party_asks_for_the_supplier() {
+    let (_dir, mut api) = company_file();
+    let cash = cash(&api);
+    let line = |ledger, amount| LedgerLine {
+        ledger,
+        amount,
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
+        rare: LineRare::new(),
+    };
+    let bought = Voucher {
+        number: Some("PB/1".into()),
+        reference: Some("B-1".into()),
+        reference_date: Some(date!(2026 - 10 - 05)),
+        inventory_lines: items(10, 500_000, PURCHASE).into(),
+        ..invoice(
+            BaseVoucherKind::Purchase,
+            VoucherMode::ItemInvoice,
+            cash,
+            Some(29),
+            vec![
+                line(PURCHASE, SignedAmount::dr(Paise::new(500_000))),
+                line(cash, SignedAmount::cr(Paise::new(500_000))),
+            ],
+        )
+    };
+    ok(api.execute(Command::PostVoucher(bought)));
+    let told = format!("{:?}", api.gstr3b(&gstin_of(COMPANY), october()).unwrap());
+    assert!(told.contains("`Cash`, which is no supplier"), "{told}");
 }

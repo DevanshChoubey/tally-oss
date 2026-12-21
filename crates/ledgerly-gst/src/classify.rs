@@ -818,7 +818,7 @@ fn classify_inward(
     let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "classification of a purchase from a ledger without party details",
-            "the supplier's registration is not on the party ledger; add it",
+            crate::stray_outward::supplier_unknown(masters, party),
         );
     };
     match details.registration {
