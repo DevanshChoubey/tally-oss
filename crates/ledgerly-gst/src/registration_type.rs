@@ -177,6 +177,44 @@ pub fn note_across_change(books: &Books, note: &Voucher) -> Option<String> {
     })
 }
 
+/// Why sale `v` has no document here: it is dated on the other side of a change of type from the
+/// supply it is for; `None` for any other voucher.
+///
+/// The tax follows the day of the supply. A supply made under composition carries none, and the
+/// tax invoice is for the supplies made after the withdrawal (Rule 6(2): "shall issue tax invoice
+/// for every taxable supply made thereafter"), so its document is a bill of supply (s.31(3)(c)). A
+/// supply made while regular bears tax under s.9, and s.31(1) has its tax invoice issued "before
+/// or at the time of" removal or delivery of the goods; for one issued after the option for
+/// composition took effect, s.31(3)(c) has whoever is "paying tax under the provisions of section
+/// 10" issue a bill of supply, and no text read says which of the two it then is.
+#[must_use]
+pub fn invoice_across_change(books: &Books, v: &Voucher) -> Option<String> {
+    let base = books.masters.voucher_types.get(&v.type_id)?.base;
+    let supplied = v.rare.supply_date.filter(|d| *d != v.date)?;
+    if base != BaseVoucherKind::Sales {
+        return None;
+    }
+    let r =
+        changed(&books.company).find(|r| r.composition_on(supplied) != r.composition_on(v.date))?;
+    Some(if r.composition_on(supplied) {
+        format!(
+            "it is for a supply of {supplied}, when the registration was composition, so it is a \
+             bill of supply with no tax: a tax invoice is for the supplies made after the change \
+             to regular (CGST Rules, rule 6(2)). A composition taxpayer's bill of supply is not \
+             made here"
+        )
+    } else {
+        format!(
+            "it is dated {}, when the registration is composition, for a supply of {supplied}, \
+             when it was regular: the supply bears tax, but whoever pays tax under section 10 \
+             issues a bill of supply (CGST Act s.31(3)(c)), and no source read says which document \
+             this is. The tax invoice for goods is due by their removal or delivery (s.31(1)): \
+             if it was issued then, give it that date",
+            v.date
+        )
+    })
+}
+
 /// Why a sale under composition cannot be counted: it is set against an advance received while
 /// the company was regular, on which tax may have been paid already; `None` when it is not.
 pub(crate) fn sale_against_regular_advance(books: &Books, sale: &Voucher) -> Option<String> {

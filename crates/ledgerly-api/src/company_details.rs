@@ -10,7 +10,8 @@
 //! - the state changes only while no voucher carries GST: it decides between central plus state
 //!   tax and integrated tax, and every return is worked out from it;
 //! - the type a registration started as (regular or composition) changes only while no voucher
-//!   carries GST: every return is worked out from it. A change from a later day is recorded by
+//!   carries GST: every return is worked out from it; and never to composition over a period whose
+//!   GSTR-1 or GSTR-3B is marked filed. A change from a later day is recorded by
 //!   [`crate::Api::record_registration_change`], never here;
 //! - a feature in use cannot be switched off, so no screen hides what the books hold.
 //!
@@ -45,6 +46,14 @@ impl Api {
         }
         if let Some(reason) = refusal(&books, company) {
             return Ok(Outcome::unsupported("Company details", reason));
+        }
+        for old in &books.company.registrations {
+            let new = company.registrations.iter().find(|r| r.gstin == old.gstin);
+            if let Some(new) = new
+                && let Some(reason) = self.filed_as_regular(old, new)?
+            {
+                return Ok(Outcome::unsupported("Company details", reason));
+            }
         }
         self.commit_company(&books.company, company)?;
         Ok(Outcome::Value(()))
