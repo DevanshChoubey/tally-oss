@@ -2349,26 +2349,9 @@ impl Api {
             };
             self.run_one(at, Command::CreateGroup(group), summary)?;
         }
-        for (at, mut cmd) in commands {
+        // A voucher has no id yet: the command gives it one ([`crate::taken_ids`]).
+        for (at, cmd) in commands {
             self.import_steps();
-            if let Command::PostVoucher(v) = &mut cmd {
-                let books = match self.books()? {
-                    Outcome::Value(b) => b,
-                    Outcome::Unsupported(u) => {
-                        summary.exceptions.push(unreadable(at, &u));
-                        continue;
-                    }
-                };
-                let last = books.vouchers.keys().next_back().map_or(0, |k| k.0);
-                let Some(next) = last.checked_add(1) else {
-                    summary.exceptions.push(SheetException {
-                        row: at,
-                        reason: "the books hold no free voucher number".to_owned(),
-                    });
-                    continue;
-                };
-                v.id = VoucherId(next);
-            }
             self.run_one(at, cmd, summary)?;
         }
         Ok(())

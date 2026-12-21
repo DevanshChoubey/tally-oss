@@ -3,7 +3,7 @@
 //!
 //! [`import_company`] runs one full pull ([`crate::pull::pull`]: masters in dependency order, then
 //! vouchers in windows, with every raw response captured to disk first), maps the result with
-//! [`crate::mapping::map_with_warnings`], and aligns the voucher types with the company that
+//! [`crate::mapping::map_above`], and aligns the voucher types with the company that
 //! Ledgerly creates. It returns the events to commit, the warnings and the counts. It writes
 //! nothing to a company file: committing the events is the caller's job (`ledgerly-api` commits
 //! them as `Actor::Import`).
@@ -74,7 +74,7 @@ use ledgerly_tally_xml::vouchers::{TVoucher, parse_vouchers_xml};
 use thiserror::Error;
 
 use crate::TallyTransport;
-use crate::mapping::{MapError, map_onto, map_with_warnings};
+use crate::mapping::{MapError, UsedIds, map_above, map_onto};
 use crate::pull::{
     PullError, PullPlan, PullResult, PullWarning, PullWatch, VoucherBatch, pull_watched,
 };
@@ -269,12 +269,21 @@ pub fn import_company(
     capture_dir: &Path,
     cancel: &CancelToken,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
-    import_company_watched(t, company, range, capture_dir, cancel, &PullWatch::new())
+    let used = UsedIds::default();
+    import_company_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        used,
+        &PullWatch::new(),
+    )
 }
 
 /// [`import_company`] that keeps `watch` up to date while it reads (round s47): the counts of
 /// [`pull_watched`], then [`crate::pull::PullCounts::outside_checked`] once the check for
-/// vouchers outside the period is done.
+/// vouchers outside the period is done. New ledgers and vouchers are numbered above `used`.
 ///
 /// # Errors
 /// As [`import_company`].
@@ -284,6 +293,7 @@ pub fn import_company_watched(
     range: Period,
     capture_dir: &Path,
     cancel: &CancelToken,
+    used: UsedIds,
     watch: &PullWatch,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
     let _span = tracing::info_span!("tally_import").entered();
@@ -296,7 +306,7 @@ pub fn import_company_watched(
         PullPlan::default(),
         watch,
     )?;
-    let mut imported = match map_first(&pulled)? {
+    let mut imported = match map_first(&pulled, used)? {
         Outcome::Value(imported) => imported,
         Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
@@ -325,8 +335,21 @@ pub fn import_export_file(
     file: &str,
     range: Period,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
+    import_export_file_above(bytes, file, range, UsedIds::default())
+}
+
+/// [`import_export_file`] with new ledgers and vouchers numbered above `used`.
+///
+/// # Errors
+/// As [`import_export_file`].
+pub fn import_export_file_above(
+    bytes: &[u8],
+    file: &str,
+    range: Period,
+    used: UsedIds,
+) -> Result<Outcome<ImportedTally>, ImportError> {
     let (pulled, outside) = read_export(bytes, file, range)?;
-    let mut imported = match map_first(&pulled)? {
+    let mut imported = match map_first(&pulled, used)? {
         Outcome::Value(imported) => imported,
         Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
@@ -335,7 +358,18 @@ pub fn import_export_file(
     Ok(Outcome::Value(imported))
 }
 
-/// [`import_export_file`] for books pulled before: mapped over `base` as [`repull_company`] does.
+/// The books a pull again goes into.
+#[derive(Debug, Clone, Copy)]
+pub struct Onto<'a> {
+    /// The books.
+    pub base: &'a Books,
+    /// Their lock date.
+    pub lock: Option<Date>,
+    /// The ids that new ledgers and vouchers must stay above besides those in `base`.
+    pub used: UsedIds,
+}
+
+/// [`import_export_file`] for books pulled before: mapped over `onto` as [`repull_company`] does.
 ///
 /// # Errors
 /// As [`import_export_file`].
@@ -343,11 +377,10 @@ pub fn repull_export_file(
     bytes: &[u8],
     file: &str,
     range: Period,
-    base: &Books,
-    lock: Option<Date>,
+    onto: Onto<'_>,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
     let (pulled, outside) = read_export(bytes, file, range)?;
-    let mut imported = match map_again(&pulled, base, lock)? {
+    let mut imported = match map_again(&pulled, onto)? {
         Outcome::Value(imported) => imported,
         Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
@@ -459,12 +492,12 @@ fn read_export(
 
 /// The mapping half of a first import: the pulled masters and vouchers mapped, the openings set,
 /// the voucher types aligned, with the pull's, the mapping's and the openings' warnings.
-fn map_first(pulled: &PullResult) -> Result<Outcome<ImportedTally>, ImportError> {
+fn map_first(pulled: &PullResult, used: UsedIds) -> Result<Outcome<ImportedTally>, ImportError> {
     let (masters, openings) = match split_openings(&pulled.masters) {
         Ok(split) => split,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
-    let mut mapped = match map_with_warnings(&masters, &pulled.vouchers) {
+    let mut mapped = match map_above(&masters, &pulled.vouchers, used) {
         Ok(mapped) => mapped,
         Err(MapError::Unsupported { what, reason }) => {
             return Ok(Outcome::Unsupported(Unsupported {
@@ -498,8 +531,8 @@ fn map_first(pulled: &PullResult) -> Result<Outcome<ImportedTally>, ImportError>
 }
 
 /// Pulls `company` again into books that were pulled from it before (see [`crate::repull`]):
-/// like [`import_company`], but the export is mapped over `base` and compared with it, so only
-/// what changed is in the events. `lock` is the books' lock date.
+/// like [`import_company`], but the export is mapped over `onto` and compared with it, so only
+/// what changed is in the events.
 ///
 /// # Errors
 /// As [`import_company`].
@@ -509,8 +542,7 @@ pub fn repull_company(
     range: Period,
     capture_dir: &Path,
     cancel: &CancelToken,
-    base: &Books,
-    lock: Option<Date>,
+    onto: Onto<'_>,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
     repull_company_watched(
         t,
@@ -518,8 +550,7 @@ pub fn repull_company(
         range,
         capture_dir,
         cancel,
-        base,
-        lock,
+        onto,
         &PullWatch::new(),
     )
 }
@@ -529,18 +560,13 @@ pub fn repull_company(
 ///
 /// # Errors
 /// As [`repull_company`].
-#[expect(
-    clippy::too_many_arguments,
-    reason = "repull_company's arguments and the watch; a struct would only rename them"
-)]
 pub fn repull_company_watched(
     t: &dyn TallyTransport,
     company: &str,
     range: Period,
     capture_dir: &Path,
     cancel: &CancelToken,
-    base: &Books,
-    lock: Option<Date>,
+    onto: Onto<'_>,
     watch: &PullWatch,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
     let _span = tracing::info_span!("tally_repull").entered();
@@ -553,7 +579,7 @@ pub fn repull_company_watched(
         PullPlan::default(),
         watch,
     )?;
-    let mut imported = match map_again(&pulled, base, lock)? {
+    let mut imported = match map_again(&pulled, onto)? {
         Outcome::Value(imported) => imported,
         Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
@@ -568,18 +594,21 @@ pub fn repull_company_watched(
     Ok(Outcome::Value(imported))
 }
 
-/// The mapping half of a pull again: the pulled masters and vouchers mapped over `base` and
+/// The mapping half of a pull again: the pulled masters and vouchers mapped over `onto` and
 /// compared with it, with the warnings.
-fn map_again(
-    pulled: &PullResult,
-    base: &Books,
-    lock: Option<Date>,
-) -> Result<Outcome<ImportedTally>, ImportError> {
+fn map_again(pulled: &PullResult, onto: Onto<'_>) -> Result<Outcome<ImportedTally>, ImportError> {
+    let Onto { base, lock, used } = onto;
     let (masters, openings) = match split_openings(&pulled.masters) {
         Ok(split) => split,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
-    let mut mapped = match map_onto(&masters, &pulled.vouchers, &base.masters, &base.vouchers) {
+    let mut mapped = match map_onto(
+        &masters,
+        &pulled.vouchers,
+        &base.masters,
+        &base.vouchers,
+        used,
+    ) {
         Ok(mapped) => mapped,
         Err(MapError::Unsupported { what, reason }) => {
             return Ok(Outcome::Unsupported(Unsupported {

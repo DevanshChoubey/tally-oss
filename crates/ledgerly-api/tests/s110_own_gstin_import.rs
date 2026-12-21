@@ -15,10 +15,13 @@
 
 use std::fmt::Debug;
 
-use ledgerly_api::{Api, ApiError, Command, ImportSummary, VoucherBehaviour, XmlImport};
-use ledgerly_core::{Clock, CompanyId, Gstin, Outcome, StateCode};
+use ledgerly_api::{Api, ApiError, Command, CreatedId, ImportSummary, VoucherBehaviour, XmlImport};
+use ledgerly_core::{
+    Clock, CompanyId, Gstin, LedgerId, Outcome, Paise, SignedAmount, StateCode, VoucherId,
+};
 use ledgerly_model::{
-    Address, Company, EntityKind, Features, GstRegistration, NegativeStockPolicy, Voucher,
+    Address, BaseVoucherKind, Company, EnterpriseClass, EntityKind, Features, GstRegistration,
+    LedgerLine, MsmeFact, MsmeHistory, NegativeStockPolicy, Voucher, VoucherMode, VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -275,4 +278,143 @@ fn a_pull_says_how_many_vouchers_name_no_gstin() {
             "{summary}"
         );
     }
+}
+
+/// Enters two equal payments of 100.00, says that they are no duplicate and deletes the second,
+/// whose id that answer still names. Returns the id.
+fn answered_and_deleted(api: &mut Api) -> VoucherId {
+    let books = ok(api.books());
+    let named = |name: &str| {
+        let mut all = books.masters.ledgers.values();
+        all.find(|l| l.name == name).unwrap().id
+    };
+    let payment = books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == BaseVoucherKind::Payment)
+        .unwrap()
+        .id;
+    let line = |ledger: LedgerId, amount: SignedAmount| LedgerLine {
+        rare: ledgerly_model::LineRare::new(),
+        ledger,
+        amount,
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
+    };
+    let amount = Paise::new(10_000);
+    let mut ids = Vec::new();
+    for on in [date!(2026 - 12 - 01), date!(2026 - 12 - 03)] {
+        let v = Voucher {
+            id: VoucherId(0),
+            type_id: payment,
+            number: None,
+            rare: ledgerly_model::VoucherRare::new(),
+            date: on,
+            status: VoucherStatus::Regular,
+            mode: VoucherMode::AsVoucher,
+            party: None,
+            place_of_supply: None,
+            reverse_charge: false,
+            reference: None,
+            reference_date: None,
+            narration: "refund".into(),
+            ledger_lines: vec![
+                line(named("Buyer"), SignedAmount::dr(amount)),
+                line(named("Till"), SignedAmount::cr(amount)),
+            ]
+            .into(),
+            inventory_lines: Vec::new().into(),
+            gst: None,
+            tally: None,
+        };
+        ids.push(ok(api.execute(Command::PostVoucher(v))).posted.unwrap().id);
+    }
+    ok(api.mark_not_duplicate(ids[0], ids[1], date!(2026 - 12 - 21)));
+    ok(api.execute(Command::DeleteVoucher(ids[1])));
+    ids[1]
+}
+
+/// Enters a creditor with facts kept under its id, those of a micro enterprise, and
+/// deletes it. Returns the id.
+fn micro_and_deleted(api: &mut Api) -> LedgerId {
+    let books = ok(api.books());
+    let mut all = books.masters.ledgers.values();
+    // Under Sundry Debtors, a party.
+    let mut supplier = all.find(|l| l.name == "Buyer").unwrap().clone();
+    supplier.id = LedgerId(0);
+    "Old Supplier".clone_into(&mut supplier.name);
+    supplier.tally = None;
+    supplier.reserved = None;
+    let id = match ok(api.execute(Command::CreateLedger(supplier))).created {
+        Some(CreatedId::Ledger(id)) => id,
+        other => panic!("{other:?}"),
+    };
+    let micro = MsmeHistory::new(vec![MsmeFact {
+        from: date!(2026 - 04 - 01),
+        class: EnterpriseClass::Micro,
+        udyam: Some("UDYAM-KR-00-0000001".to_owned()),
+        trader: Some(false),
+        agreed_days: Some(30),
+    }])
+    .unwrap();
+    ok(api.set_msme_supplier(id, &micro));
+    ok(api.execute(Command::DeleteLedger(id)));
+    id
+}
+
+/// The source with one more receipt, of 11 May, and one more ledger.
+fn grown_source(dir: &tempfile::TempDir) -> std::path::PathBuf {
+    let path = source(dir, None);
+    let first = receipt(None);
+    let second = first
+        .replace("v-1", "v-2")
+        .replace("R1", "R2")
+        .replace("20260510", "20260511");
+    let xml = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace(&first, &format!("{first}{second}"))
+        .replace(
+            "<VOUCHERTYPE NAME=",
+            "<LEDGER NAME=\"New Supplier\"><GUID>l-new</GUID><ALTERID>1</ALTERID>\
+             <NAME>New Supplier</NAME><PARENT>Sundry Creditors</PARENT>\
+             <OPENINGBALANCE>0</OPENINGBALANCE></LEDGER><VOUCHERTYPE NAME=",
+        );
+    std::fs::write(&path, xml).unwrap();
+    path
+}
+
+// derived: what was stated of one supplier (MSMED Act s.2(n)) and of one pair of payments was stated
+// of no other. A pull again numbers its new ledger and voucher itself, and must not give them the
+// ids of the deleted ones that those facts are kept under.
+#[test]
+fn a_pull_again_gives_no_deleted_id_that_something_names() {
+    let (dir, mut api) = company(&[KARNATAKA]);
+    pull(&dir, &mut api, None);
+    let voucher = answered_and_deleted(&mut api);
+    let ledger = micro_and_deleted(&mut api);
+    let prepared = ok(api.prepare_tally_export_file(&grown_source(&dir)));
+    ok(api.commit_prepared_import(prepared));
+    let books = ok(api.books());
+    assert_eq!(books.vouchers.len(), 3, "two receipts and a payment");
+    assert!(books.vouchers.get(&voucher).is_none());
+    let mut all = books.masters.ledgers.values();
+    let new = all.find(|l| l.name == "New Supplier").unwrap().id;
+    assert_ne!(new, ledger);
+    assert_eq!(api.msme_suppliers().unwrap().get(&new), None);
+}
+
+// derived: as above, for the vouchers of a file. The receipt already pulled is matched by its GUID
+// and left as it is; the one of 11 May is new.
+#[test]
+fn a_file_gives_no_deleted_voucher_id_that_something_names() {
+    let (dir, mut api) = company(&[KARNATAKA]);
+    pull(&dir, &mut api, None);
+    let voucher = answered_and_deleted(&mut api);
+    let only_new = XmlImport::Transactions(VoucherBehaviour {
+        overwrite_same_guid: false,
+    });
+    let said = ok(api.import_tally_xml_file(only_new, &grown_source(&dir)));
+    assert_eq!((said.created, said.errors), (1, 0), "{said}");
+    assert!(ok(api.books()).vouchers.get(&voucher).is_none());
 }
