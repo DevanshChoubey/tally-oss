@@ -754,10 +754,11 @@ impl Sum {
         };
         let column = if let Some(column) = kept {
             column
-        } else if self.value.is_zero() {
+        } else if self.value.is_zero() && !self.provisional {
             return Ok(vec![Cell::Empty, Cell::Empty]);
         } else {
-            // Liabilities are the first column, assets the second.
+            // Liabilities are the first column, assets the second. A nil that is provisional is
+            // shown, so its mark is not lost; it goes where the sheet puts a nil, with the assets.
             usize::from(!self.value.is_negative())
         };
         let cell = self.amount_cell(self.value)?;

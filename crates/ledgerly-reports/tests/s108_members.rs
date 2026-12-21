@@ -582,6 +582,53 @@ fn a_provisional_figure_makes_the_sum_provisional_with_its_reason() {
     );
 }
 
+#[test]
+fn a_provisional_profit_that_nets_to_nil_keeps_its_mark() {
+    // derived: Alpha's profit Cr 500.00 is provisional (average cost), Beta's loss is Dr 500.00:
+    // nil, still provisional, on the assets side as a nil has no credit. Sides: Alpha Capital Cr
+    // 100.00 + 500.00 = 600.00 = Current Assets; Beta Capital Cr 900.00 = 400.00 + 500.00. Group:
+    // Capital 1,000.00 = Current Assets 600.00 + 400.00 (the members' 600.00 + 900.00 less the 500.00
+    // set off on each side).
+    let provisional = Cell::Provisional {
+        amount: SignedAmount::cr(Paise::new(50_000)),
+        reason: "average cost".to_owned(),
+    };
+    let mut first = sheet_member(
+        "Alpha",
+        cr(10_000),
+        dr(60_000),
+        Cell::Empty,
+        vec![cr(60_000), dr(60_000)],
+    );
+    first.report.rows[2].cells = vec![provisional, Cell::Empty];
+    let second = sheet_member(
+        "Beta",
+        cr(90_000),
+        dr(40_000),
+        dr(50_000),
+        vec![cr(90_000), dr(90_000)],
+    );
+    let report = value(
+        consolidate(
+            &params(ReportKind::BalanceSheet),
+            &[first, second],
+            MemberLayout::Total,
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        cells_of(&report, "Profit & Loss A/c"),
+        [
+            Cell::Empty,
+            Cell::Provisional {
+                amount: SignedAmount::dr(Paise::ZERO),
+                reason: "average cost".to_owned()
+            }
+        ]
+    );
+    assert_eq!(report.totals, vec![cr(100_000), dr(100_000)]);
+}
+
 /// The twelve rows of a profit and loss account of one member, the three worded by sign given
 /// first; `figures` are the cells of the ten rows that hold one.
 fn pnl_member(name: &str, words: [&str; 3], figures: [Cell; 10]) -> MemberReport {
