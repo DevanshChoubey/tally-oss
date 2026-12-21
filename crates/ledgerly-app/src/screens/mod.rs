@@ -33,6 +33,7 @@ pub mod masters;
 pub(crate) mod number_box;
 pub mod order_outstanding;
 pub(crate) mod paid_from;
+pub mod party_docs;
 pub mod payroll;
 pub mod physical_stock;
 pub mod price_levels;
