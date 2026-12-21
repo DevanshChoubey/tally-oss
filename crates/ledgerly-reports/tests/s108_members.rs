@@ -573,11 +573,14 @@ fn profit_and_loss_columns_read_each_members_wording_once() {
 
 #[test]
 fn two_rows_with_one_place_in_a_member_refuse_naming_the_member() {
+    // The second Cash stands inside Beta's Current Assets (after Cash and Debtors, before Capital
+    // Account), so both have the place Current Assets > Cash. After Capital it would be Capital
+    // Account > Cash, another place.
     let mut members = tb_members();
-    members[1]
-        .report
-        .rows
-        .push(line("Cash", 1, RowKind::Ledger, vec![dr(100), Cell::Empty]));
+    members[1].report.rows.insert(
+        3,
+        line("Cash", 1, RowKind::Ledger, vec![dr(100), Cell::Empty]),
+    );
     let refused = refusal(
         consolidate(
             &params(ReportKind::TrialBalance),
