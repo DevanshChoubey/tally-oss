@@ -2042,6 +2042,7 @@ name = "हिन्दी"
 "edoc.done.saved_einvoice" = "{number} का ई-चालान JSON, EwbDtls में भाग B के साथ, {path} में सहेजा गया। यहाँ से कुछ नहीं भेजा जाता।"  # s23
 "edoc.done.saved_ewb" = "{number} का ई-वे बिल JSON {path} में सहेजा गया। इसे ई-वे बिल पोर्टल पर अपलोड करें; यहाँ से कुछ नहीं भेजा जाता।"  # s23
 "edoc.not_saved" = "सहेजा नहीं गया: {reason}। कुछ नहीं लिखा गया।"  # s23
+"edoc.debit_no_ewb" = "नहीं बनाया गया: डेबिट नोट {number} के साथ माल नहीं जाता, इसलिए इसका ई-वे बिल नहीं होता।"  # unsourced
 "edoc.not_written" = "सहेजा नहीं गया: \"{path}\" लिखा नहीं जा सका ({error})।"  # s23
 "edoc.err.blank" = "{field} ख़ाली है"  # s23
 "edoc.err.time" = "{field} dd-mm-yyyy hh:mm के रूप में समय नहीं है"  # s23

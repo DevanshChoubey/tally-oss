@@ -137,8 +137,8 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, Decimal, Gstin, Hsn, MoneyError, Outcome, Paise, Period, Qty, Rate, RoundingRule,
-    StateCode, Uin, Unsupported, VoucherId, round_rupees_to_paise,
+    Date, Decimal, Gstin, Hsn, LedgerId, MoneyError, Outcome, Paise, Period, Qty, Rate,
+    RoundingRule, StateCode, Uin, Unsupported, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_gst_formats::gstr1::{
     B2bInvoice, B2bInvoiceType, B2bParty, B2clGroup, B2clInvoice, B2csKind, B2csRow, CdnrNote,
@@ -449,6 +449,7 @@ macro_rules! sup {
 
 mod debit;
 mod ecommerce;
+pub use self::debit::customer_debit_invoice;
 use self::ecommerce::EcoShare;
 pub use self::ecommerce::{EcoIssue, EcoRow, EcoTables, ecommerce_tables};
 pub(crate) use self::ecommerce::{operator_gstin, supply_of};
@@ -753,6 +754,9 @@ struct Ctx<'a> {
     pack: &'a RulePack,
     rules: &'a RuleSet,
     breakup: &'a GstBreakup,
+    /// Nothing is posted yet, so there is no posted or stored tax to compare: a draft asked about
+    /// through [`customer_debit_invoice`]. Never set for the return itself.
+    unposted: bool,
 }
 
 /// The facts of one invoice or note, before its table is chosen.
@@ -1020,6 +1024,18 @@ fn judge_outward(books: &Books, v: &Voucher, is_note: bool, pack: &RulePack) -> 
         return Ok(Err(s));
     }
     let number = go!(document_number(v));
+    judge_numbered(books, v, is_note, pack, number, false)
+}
+
+/// [`judge_outward`] past the status and number checks; `unposted` as [`Ctx::unposted`].
+fn judge_numbered(
+    books: &Books,
+    v: &Voucher,
+    is_note: bool,
+    pack: &RulePack,
+    number: String,
+    unposted: bool,
+) -> Step<Part> {
     let tos = sup!(time_of_supply(v));
     let rules = sup!(pack.for_time_of_supply(tos));
     let breakup = sup!(compute_voucher_tax(
@@ -1035,6 +1051,7 @@ fn judge_outward(books: &Books, v: &Voucher, is_note: bool, pack: &RulePack) -> 
         pack,
         rules: &rules,
         breakup: &breakup,
+        unposted,
     };
     build_part(&c, number, is_note, &recipient)
 }
@@ -1659,23 +1676,7 @@ fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher,
             "the {word} names no original invoice (its reference is empty): enter the number of the invoice it corrects as the note's reference, because the GSTR-1 table of the note depends on that invoice"
         )));
     };
-    let found: Vec<&'a Voucher> = books
-        .vouchers
-        .values()
-        .filter(|o| {
-            books
-                .masters
-                .voucher_types
-                .get(&o.type_id)
-                .is_some_and(|t| t.base == BaseVoucherKind::Sales)
-                && o.party == note.party
-                && o.status != VoucherStatus::Cancelled
-                && o.number
-                    .as_deref()
-                    .is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
-                && note.reference_date.is_none_or(|d| o.date == d)
-        })
-        .collect();
+    let found = sales_invoices_named(books, note.party, wanted, note.reference_date);
     match found.as_slice() {
         [one] => Ok(one),
         [] => Err(needs(match note.reference_date {
@@ -1691,6 +1692,37 @@ fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher,
             found.len()
         ))),
     }
+}
+
+/// The sales vouchers of `party`, not cancelled, numbered `number` (case and surrounding spaces
+/// ignored) and, when `dated` is given, of that date. Voucher numbers restart each financial year
+/// by default, so there can be more than one: a caller that needs one invoice must not take the
+/// first.
+#[must_use]
+pub fn sales_invoices_named<'a>(
+    books: &'a Books,
+    party: Option<LedgerId>,
+    number: &str,
+    dated: Option<Date>,
+) -> Vec<&'a Voucher> {
+    let number = number.trim();
+    books
+        .vouchers
+        .values()
+        .filter(|o| {
+            books
+                .masters
+                .voucher_types
+                .get(&o.type_id)
+                .is_some_and(|t| t.base == BaseVoucherKind::Sales)
+                && o.party == party
+                && o.status != VoucherStatus::Cancelled
+                && o.number
+                    .as_deref()
+                    .is_some_and(|n| n.trim().eq_ignore_ascii_case(number))
+                && dated.is_none_or(|d| o.date == d)
+        })
+        .collect()
 }
 
 /// The nature of a supply to an SEZ or an export, which a credit note on it must share.
