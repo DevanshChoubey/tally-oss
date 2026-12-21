@@ -80,12 +80,12 @@ fn settle(screen: &mut ReportViewScreen, worker: &ApiWorker) {
 }
 
 fn frames_until(
+    ctx: &egui::Context,
     screen: &mut ReportViewScreen,
     app: &mut AppCtx,
     first: Option<(Key, Modifiers)>,
     done: impl Fn(&ReportViewScreen) -> bool,
 ) {
-    let ctx = egui::Context::default();
     let mut key = first;
     for _ in 0..2000 {
         let events = key
@@ -262,17 +262,24 @@ fn alt_n_on_the_stock_summary_offers_none_and_stock_valuation_methods() {
     // and Stock Valuation Methods; Esc leaves the report as it was, with the nine columns of the
     // summary and its HSN, quantity, unit, cost and value shown.
     let mut app = app_with("s106_list.ledgerly", items());
+    // One context for the whole test: the keyboard focus lives in it.
+    let ctx = egui::Context::default();
     let mut screen = ReportViewScreen::worker(ReportSource::worker(stock_summary())).unwrap();
-    frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
+    frames_until(&ctx, &mut screen, &mut app, None, |s| !s.is_loading());
     let before = screen.shown_report().columns.clone();
-    frames_until(&mut screen, &mut app, Some((Key::N, Modifiers::ALT)), |s| {
-        s.auto_column_list_open()
-    });
+    frames_until(
+        &ctx,
+        &mut screen,
+        &mut app,
+        Some((Key::N, Modifiers::ALT)),
+        |s| s.auto_column_list_open(),
+    );
     assert_eq!(
         screen.auto_column_choices(),
         [AutoColumns::None, AutoColumns::ValuationMethods]
     );
     frames_until(
+        &ctx,
         &mut screen,
         &mut app,
         Some((Key::Escape, Modifiers::NONE)),
@@ -288,28 +295,36 @@ fn choosing_stock_valuation_methods_with_the_keys_adds_the_columns() {
     // chooses it, and the report is run again with a column for each method after the five it
     // had (FIFO and Average Cost: Bolt 500.00, Nut 50.00, total 550.00; see the module notes).
     let mut app = app_with("s106_keys.ledgerly", items());
+    // One context for the whole test: the keyboard focus lives in it.
+    let ctx = egui::Context::default();
     let mut screen = ReportViewScreen::worker(ReportSource::worker(stock_summary())).unwrap();
-    frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
-    frames_until(&mut screen, &mut app, Some((Key::N, Modifiers::ALT)), |s| {
-        s.auto_column_list_open()
-    });
+    frames_until(&ctx, &mut screen, &mut app, None, |s| !s.is_loading());
+    frames_until(
+        &ctx,
+        &mut screen,
+        &mut app,
+        Some((Key::N, Modifiers::ALT)),
+        |s| s.auto_column_list_open(),
+    );
     // Two frames for the field to take the keyboard, then Down, then Enter.
     for _ in 0..2 {
-        frames_until(&mut screen, &mut app, None, |_| true);
+        frames_until(&ctx, &mut screen, &mut app, None, |_| true);
     }
     frames_until(
+        &ctx,
         &mut screen,
         &mut app,
         Some((Key::ArrowDown, Modifiers::NONE)),
         |_| true,
     );
     frames_until(
+        &ctx,
         &mut screen,
         &mut app,
         Some((Key::Enter, Modifiers::NONE)),
         |s| !s.auto_column_list_open(),
     );
-    frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
+    frames_until(&ctx, &mut screen, &mut app, None, |s| !s.is_loading());
     assert_eq!(screen.auto_columns(), AutoColumns::ValuationMethods);
     assert_eq!(screen.shown_report().columns.len(), 8);
     assert_eq!(row(&screen, "Bolt").get(5), Some(&dr(500)));
