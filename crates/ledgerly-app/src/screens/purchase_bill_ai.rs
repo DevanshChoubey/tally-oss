@@ -849,6 +849,7 @@ impl AiBill {
             ui.label(RichText::new(lit("File")).size(TEXT_META).color(t.text_3));
             let response = ui.add(
                 TextEdit::singleline(&mut self.path)
+                    .id_salt("bill-photo-path")
                     .hint_text("~/Bills/IMG_2041.png")
                     .desired_width(f32::INFINITY),
             );

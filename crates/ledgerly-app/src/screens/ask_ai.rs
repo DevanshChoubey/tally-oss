@@ -306,6 +306,7 @@ impl AiAsk {
                     let response = ui.add_enabled(
                         typing,
                         TextEdit::singleline(&mut self.text)
+                            .id_salt("ask-text")
                             .hint_text(lit("Ask about your books, for example: who owes us money?"))
                             .font(FontId::proportional(TEXT_INPUT))
                             .frame(Frame::NONE)

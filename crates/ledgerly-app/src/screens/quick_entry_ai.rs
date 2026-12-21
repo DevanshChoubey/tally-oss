@@ -434,6 +434,7 @@ impl AiEntry {
                     let response = ui.add_enabled(
                         typing,
                         TextEdit::singleline(&mut self.text)
+                            .id_salt("quick-entry-text")
                             .hint_text(hint)
                             .font(FontId::proportional(TEXT_INPUT))
                             .frame(Frame::NONE)

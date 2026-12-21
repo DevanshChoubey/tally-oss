@@ -42,6 +42,39 @@ pub enum FormKey {
 #[derive(Clone, Default)]
 struct Fields {
     stops: Vec<(Id, Stop)>,
+    /// The pass they were drawn in: a form that never calls [`keys`] starts afresh each pass.
+    pass: u64,
+}
+
+/// The field that is to get the keyboard when it is next drawn.
+#[derive(Clone, Copy)]
+enum Wanted {
+    /// The form's first field.
+    First,
+    /// The next field drawn in this pass.
+    Next(u64),
+    /// This field, and then the one after it when there is one.
+    After(Id),
+}
+
+/// The id of the field drawn now under the key `base`: the same in every frame, whatever is drawn
+/// above it. egui numbers a field by what was drawn before it, so a message band that comes or
+/// goes gave every field under it a new id: the keyboard was lost, and what was typed next went
+/// nowhere. Two fields with one key in the same pass (the rows of a grid) are told apart by their
+/// order.
+#[must_use]
+pub fn field_id(ctx: &Context, base: Id) -> Id {
+    let pass = ctx.cumulative_pass_nr();
+    let nth = ctx.data_mut(|d| {
+        let seen = d.get_temp_mut_or_default::<(u64, u32)>(base.with("form-field-nth"));
+        if seen.0 == pass {
+            seen.1 = seen.1.saturating_add(1);
+        } else {
+            *seen = (pass, 0);
+        }
+        seen.1
+    });
+    base.with(("form-field", nth))
 }
 
 fn fields_key(form: Id) -> Id {
@@ -52,30 +85,73 @@ fn drawing_key(form: Id) -> Id {
     form.with("form-fields-drawing")
 }
 
-fn focus_first_key(form: Id) -> Id {
-    form.with("form-focus-first")
+fn wanted_key(form: Id) -> Id {
+    form.with("form-focus-wanted")
+}
+
+/// Gives the keyboard to the first field drawn under the key `base` ([`field_id`]), which may
+/// first be drawn in the next frame.
+pub fn focus_named(ctx: &Context, base: Id) {
+    let id = base.with(("form-field", 0_u32));
+    ctx.memory_mut(|m| m.request_focus(id));
+    ctx.request_repaint();
 }
 
 /// Notes that the field `id` was drawn in `form`, in drawing order. Gives it the keyboard when
-/// [`focus_first`] asked for the form's first field and this is that field.
+/// [`focus_first`] or [`focus_next_of`] asked for it.
 pub fn register(ctx: &Context, form: Id, id: Id, stop: Stop) {
-    let first = ctx.data_mut(|d| {
+    let pass = ctx.cumulative_pass_nr();
+    let take = ctx.data_mut(|d| {
         let drawing = d.get_temp_mut_or_default::<Fields>(drawing_key(form));
+        if drawing.pass != pass {
+            *drawing = Fields {
+                stops: Vec::new(),
+                pass,
+            };
+        }
         drawing.stops.push((id, stop));
-        drawing.stops.len() == 1
+        match d.get_temp::<Wanted>(wanted_key(form)) {
+            Some(Wanted::First) => {
+                d.remove::<Wanted>(wanted_key(form));
+                true
+            }
+            Some(Wanted::Next(asked)) => {
+                d.remove::<Wanted>(wanted_key(form));
+                asked == pass
+            }
+            Some(Wanted::After(before)) if before == id => {
+                d.insert_temp(wanted_key(form), Wanted::Next(pass));
+                true
+            }
+            Some(Wanted::After(_)) | None => false,
+        }
     });
-    if first
-        && ctx
-            .data_mut(|d| d.remove_temp::<bool>(focus_first_key(form)))
-            .is_some()
-    {
+    if take {
         ctx.memory_mut(|m| m.request_focus(id));
     }
 }
 
+/// A check box of `form`, with an id of its own ([`field_id`]), noted for the form's keys.
+pub fn check_box(ui: &mut Ui, form: Id, label: &str, value: &mut bool) -> egui::Response {
+    let id = field_id(ui.ctx(), form.with(label));
+    let response = ui
+        .scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+            ui.checkbox(value, label)
+        })
+        .inner;
+    register(ui.ctx(), form, response.id, Stop::Switch);
+    response
+}
+
 /// Asks that the form's first field get the keyboard the next time it is drawn.
 pub fn focus_first(ctx: &Context, form: Id) {
-    ctx.data_mut(|d| d.insert_temp(focus_first_key(form), true));
+    ctx.data_mut(|d| d.insert_temp(wanted_key(form), Wanted::First));
+}
+
+/// Asks that the field after `id` get the keyboard the next time the form is drawn; `id` itself
+/// when it is the last.
+pub fn focus_next_of(ctx: &Context, form: Id, id: Id) {
+    ctx.data_mut(|d| d.insert_temp(wanted_key(form), Wanted::After(id)));
 }
 
 /// The fields `form` drew in the last whole frame, in order, with their kind. Read between

@@ -58,7 +58,7 @@ pub mod stock;
 pub mod view;
 
 use crate::i18n::Tr;
-use egui::{Align, Key, Layout, Modifiers, RichText, Ui};
+use egui::{Align, Id, Key, Layout, Modifiers, RichText, Ui};
 use ledgerly_core::{Date, LedgerId, Outcome, Period, StockItemId, Unsupported};
 use ledgerly_model::{Books, Features, MasterSnapshot, Masters, NumberingMethod, RegistrationType};
 
@@ -73,6 +73,7 @@ use crate::ui::badge::BadgeKind;
 use crate::ui::button::{ButtonKind, button, button_icon};
 use crate::ui::card::card;
 use crate::ui::empty::empty_state_with_icon;
+use crate::ui::form::Stop;
 use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head;
@@ -427,9 +428,57 @@ struct FormState {
     armed: Option<MasterDraft>,
     /// The form has just opened: its first field takes the keyboard (UX review F-03).
     fresh: bool,
+    /// The field that had the keyboard last, and what kind of field it is. The form gives it back
+    /// after another form was drawn in its place, or after Esc, which egui takes the keyboard on.
+    at: Option<(Id, Stop)>,
+    /// Where the keyboard goes when the form is drawn next.
+    resume: Option<Resume>,
     /// The draft as it was when Enter on the last field asked whether to accept it. A second
     /// Enter there saves it; Esc, or any change, takes the question back.
     accepting: Option<MasterDraft>,
+}
+
+#[derive(Clone, Copy)]
+enum Resume {
+    /// The field it was in.
+    There,
+    /// The field after it: a master was made for it, and it now holds that master.
+    Next,
+}
+
+impl FormState {
+    /// Notes the field that has the keyboard, or gives the keyboard back when the form asked.
+    fn keep_keyboard(&mut self, ctx: &egui::Context) {
+        let form = form_ui::form_id();
+        if std::mem::take(&mut self.fresh) {
+            self.resume = None;
+            crate::ui::form::focus_first(ctx, form);
+            return;
+        }
+        match (self.resume.take(), self.at) {
+            (Some(Resume::Next), Some((id, Stop::Pick))) => {
+                crate::ui::form::focus_next_of(ctx, form, id);
+            }
+            (Some(Resume::There), Some((id, Stop::Pick))) => {
+                crate::ui::pick::focus_closed(ctx, id);
+            }
+            (Some(Resume::There | Resume::Next), Some((id, Stop::Line | Stop::Switch))) => {
+                ctx.memory_mut(|m| m.request_focus(id));
+            }
+            (Some(Resume::There | Resume::Next), None) => {
+                crate::ui::form::focus_first(ctx, form);
+            }
+            (None, _) => {
+                let on = ctx.memory(egui::Memory::focused);
+                let stop = crate::ui::form::stops(ctx, form)
+                    .into_iter()
+                    .find(|(id, _)| Some(*id) == on);
+                if stop.is_some() {
+                    self.at = stop;
+                }
+            }
+        }
+    }
 }
 
 enum Mode {
@@ -852,6 +901,8 @@ impl MastersScreen {
             editing,
             armed: None,
             fresh: true,
+            at: None,
+            resume: None,
             accepting: None,
         }));
     }
@@ -931,7 +982,8 @@ impl MastersScreen {
         if let Mode::Form(form) = std::mem::replace(&mut self.mode, Mode::List) {
             self.sent = Some(form);
         }
-        if let Some(parent) = self.parent.take() {
+        if let Some(mut parent) = self.parent.take() {
+            parent.resume = Some(Resume::Next);
             // The group made from the ledger's Under field: back to the ledger, whose Under
             // takes the group's id when the engine has created it.
             self.mode = Mode::Form(parent);
@@ -1031,11 +1083,15 @@ impl MastersScreen {
             EscState::Confirm => self.mode = Mode::List,
             EscState::Form { dirty, armed } => {
                 if !dirty || armed {
-                    self.mode = self.parent.take().map_or(Mode::List, Mode::Form);
+                    self.mode = self.parent.take().map_or(Mode::List, |mut under| {
+                        under.resume = Some(Resume::There);
+                        Mode::Form(under)
+                    });
                     self.notice = None;
                 } else {
                     if let Mode::Form(f) = &mut self.mode {
                         f.armed = Some(f.draft.clone());
+                        f.resume = Some(Resume::There);
                     }
                     self.notice = Some(Notice::Warn(self.tr.t("masters.notice.unsaved")));
                 }
@@ -1135,9 +1191,10 @@ impl MastersScreen {
 
     /// The engine refused the master sent last: its form comes back with what was typed in it.
     fn master_refused(&mut self) {
-        let Some(form) = self.sent.take() else {
+        let Some(mut form) = self.sent.take() else {
             return;
         };
+        form.resume = Some(Resume::There);
         let under = std::mem::replace(&mut self.mode, Mode::Form(form));
         if std::mem::take(&mut self.awaiting_group)
             && let Mode::Form(under) = under
@@ -1191,6 +1248,7 @@ impl MastersScreen {
                     && f.accepting.take().is_some()
                 {
                     // Esc answers the accept question with No: back to the form, as it was.
+                    f.resume = Some(Resume::There);
                     self.notice = None;
                     return ScreenAction::Stay;
                 }
@@ -1662,9 +1720,7 @@ impl MastersScreen {
                 text: foot,
                 blocked,
             };
-            if std::mem::take(&mut form.fresh) {
-                crate::ui::form::focus_first(ui.ctx(), form_ui::form_id());
-            }
+            form.keep_keyboard(ui.ctx());
             let draft = &mut form.draft;
             // A form with every section on is taller than the window, so it scrolls and Save
             // stays in reach.

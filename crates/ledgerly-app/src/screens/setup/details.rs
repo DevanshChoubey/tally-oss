@@ -255,6 +255,7 @@ fn draw_names(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
             // Enter starts a new line here; Tab moves on.
             let r = ui.add(
                 egui::TextEdit::multiline(&mut d.address)
+                    .id_salt("company-address")
                     .margin(egui::Margin::symmetric(10, 7))
                     .font(egui::FontId::proportional(TEXT_INPUT))
                     .desired_rows(2)

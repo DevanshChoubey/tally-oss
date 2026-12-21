@@ -21,6 +21,7 @@ pub mod recent;
 pub mod release;
 pub mod screens;
 pub mod shell;
+pub mod start_check;
 pub mod theme;
 pub mod theme_pref;
 pub mod ui;

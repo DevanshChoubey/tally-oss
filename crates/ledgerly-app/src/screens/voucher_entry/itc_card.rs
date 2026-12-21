@@ -361,7 +361,11 @@ impl ItcCard {
             .show(ui, |ui| {
                 for ((head, key), text) in HEADS.iter().zip(self.amounts.iter_mut()) {
                     ui.label(para_text(&tr.t(key), TEXT_BODY, colour));
-                    ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
+                    ui.add(
+                        egui::TextEdit::singleline(text)
+                            .id_salt(*key)
+                            .desired_width(120.0),
+                    );
                     let mut candidates: Vec<(&str, LedgerId)> = masters
                         .ledgers
                         .values()
