@@ -41,6 +41,7 @@ use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, VoucherStatus};
 use thiserror::Error;
 
 use super::Notice;
+use super::edoc_card::CardKind;
 use crate::screens::print_job::PrintJob;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_H2, TEXT_META, border_width, shadow_1};
@@ -738,11 +739,22 @@ impl VoucherViewScreen {
         self.print.run_update(ctx.api.as_ref());
         self.tick_export();
         self.tick_detail(ctx.api.as_ref());
-        let delivery_note = ctx
-            .books
-            .as_ref()
-            .is_some_and(|books| is_delivery_note(books, self.id));
-        self.edoc.set_delivery_note(delivery_note);
+        let kind = ctx.books.as_ref().map_or(CardKind::Invoice, |books| {
+            if is_delivery_note(books, self.id) {
+                CardKind::DeliveryNote
+            } else if books
+                .vouchers
+                .get(&self.id)
+                .is_some_and(|v| v.rare.customer_debit_note)
+            {
+                CardKind::DebitNote
+            } else if is_reverse_charge_purchase(books, self.id) {
+                CardKind::SelfInvoice
+            } else {
+                CardKind::Invoice
+            }
+        });
+        self.edoc.set_kind(kind);
         self.edoc.set_note_purpose(
             ctx.books
                 .as_ref()
@@ -753,7 +765,6 @@ impl VoucherViewScreen {
             .books
             .as_ref()
             .is_some_and(|books| is_reverse_charge_purchase(books, self.id));
-        self.edoc.set_self_invoice(rcm);
         self.edoc.tick(ctx.api.as_ref(), self.id);
         if rcm {
             self.rcm.tick(ctx.api.as_ref(), self.id);

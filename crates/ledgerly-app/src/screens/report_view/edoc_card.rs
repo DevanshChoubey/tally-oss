@@ -173,6 +173,16 @@ pub fn edoc_card_view(status: &EDocStatus) -> EDocCardView {
     }
 }
 
+/// The card of a debit note raised on a customer: the invoice's card without the keys that make or
+/// record an e-way bill, as no goods move with it (the mock's `edocKeys` for a debit note).
+#[must_use]
+pub fn edoc_debit_note_view(status: &EDocStatus) -> EDocCardView {
+    let mut view = edoc_card_view(status);
+    view.keys
+        .retain(|(key, _)| key != "Alt+B" && key != "Alt+W");
+    view
+}
+
 /// The keys a delivery note's e-way bill card allows: a note has no IRN, so the card offers only
 /// the e-way bill's keys (the mock's `edocKeys` with the note's state).
 fn note_keys(status: &EDocStatus) -> Vec<(String, String)> {
@@ -418,12 +428,22 @@ enum Read {
     Unavailable(String),
 }
 
+/// The kind of voucher a card is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CardKind {
+    /// A sales invoice or a credit note.
+    Invoice,
+    /// A debit note raised on a customer: it has no e-way bill (round s107).
+    DebitNote,
+    /// A delivery note: its card is the e-way bill's alone (round s88).
+    DeliveryNote,
+    /// A reverse-charge purchase: the card is its recipient's invoice's, with no e-way bill (round
+    /// s110).
+    SelfInvoice,
+}
+
 /// The card's state inside the voucher view.
 #[derive(Debug)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "two say which voucher the card is for, two where its reading and form stand"
-)]
 pub(super) struct EDocCard {
     status: Latest<Result<Outcome<EDocStatus>, String>>,
     read: Read,
@@ -438,11 +458,8 @@ pub(super) struct EDocCard {
     focus_first: bool,
     /// The voucher's number, as the notes name it.
     number: String,
-    /// The voucher is a delivery note: its card is the e-way bill's alone (round s88).
-    for_note: bool,
-    /// The voucher is a reverse-charge purchase: the card is its recipient's invoice's (round
-    /// s110).
-    for_self_invoice: bool,
+    /// Which kind of voucher the card is of.
+    kind: CardKind,
     /// What the delivery note says its goods move for (round s94): where a source maps it to a
     /// sub supply type, the Part B form opens with that one chosen.
     note_purpose: Option<ledgerly_model::DeliveryPurpose>,
@@ -462,8 +479,7 @@ impl Default for EDocCard {
             form: None,
             focus_first: false,
             number: String::new(),
-            for_note: false,
-            for_self_invoice: false,
+            kind: CardKind::Invoice,
             note_purpose: None,
         }
     }
@@ -499,14 +515,9 @@ const FORM_KEYS: [(Key, &str, OpenForm); 5] = [
 ];
 
 impl EDocCard {
-    /// Says whether the voucher is a delivery note, before the card reads its records.
-    pub(super) fn set_delivery_note(&mut self, on: bool) {
-        self.for_note = on;
-    }
-
-    /// Says whether the voucher is a reverse-charge purchase, before the card reads its records.
-    pub(super) fn set_self_invoice(&mut self, on: bool) {
-        self.for_self_invoice = on;
+    /// Says which kind of voucher the card is of, before it reads the records.
+    pub(super) fn set_kind(&mut self, kind: CardKind) {
+        self.kind = kind;
     }
 
     /// Says what the delivery note's goods move for, when the note says.
@@ -573,12 +584,11 @@ impl EDocCard {
     pub(super) fn tick(&mut self, worker: Option<&ApiWorker>, id: VoucherId) {
         match self.status.poll() {
             Some(Done::Ready(Ok(Outcome::Value(s)))) => {
-                self.read = Read::Ready(if self.for_note {
-                    edoc_note_view(&s)
-                } else if self.for_self_invoice {
-                    edoc_self_invoice_view(&s)
-                } else {
-                    edoc_card_view(&s)
+                self.read = Read::Ready(match self.kind {
+                    CardKind::Invoice => edoc_card_view(&s),
+                    CardKind::DebitNote => edoc_debit_note_view(&s),
+                    CardKind::DeliveryNote => edoc_note_view(&s),
+                    CardKind::SelfInvoice => edoc_self_invoice_view(&s),
                 });
             }
             Some(Done::Ready(Ok(Outcome::Unsupported(u)))) => {
@@ -700,7 +710,8 @@ impl EDocCard {
 
     /// The card's keys for voucher `id` numbered `number`. With no form open: Alt+N and Alt+W
     /// read a response file, and Alt+S, Q, B, J and V open a form, each only when the card's
-    /// state (once read) offers it. With a form open: Ctrl+A records, Ctrl+E saves, Esc closes; these are
+    /// state (once read) offers it. A debit note raised on a customer has no e-way bill, so its Alt+B
+    /// and Alt+W only say so. With a form open: Ctrl+A records, Ctrl+E saves, Esc closes; these are
     /// taken before the form's fields are drawn, so a focused field does not take them.
     pub(super) fn handle_keys(
         &mut self,
@@ -719,12 +730,19 @@ impl EDocCard {
         });
         let pressed = |key: Key| ui.input_mut(|i| i.consume_key(Modifiers::ALT, key));
         let offers = |name: &str| offered.iter().any(|k| k == name);
+        if self.kind == CardKind::DebitNote && (pressed(Key::B) || pressed(Key::W)) {
+            self.note = Some(Notice::Error(tf(
+                "edoc.debit_no_ewb",
+                &[("number", number)],
+            )));
+            return;
+        }
         for (key, name, open) in FORM_KEYS {
             if offers(name) && pressed(key) {
                 let mut form = open();
                 if let EDocForm::PartB(part_b) = &mut form {
-                    part_b.for_note = self.for_note;
-                    if self.for_note {
+                    part_b.for_note = self.kind == CardKind::DeliveryNote;
+                    if self.kind == CardKind::DeliveryNote {
                         part_b.sub_supply =
                             ledgerly_api::NoteMovement::from_purpose(self.note_purpose)
                                 .map(|movement| movement.sub_supply);
@@ -738,9 +756,9 @@ impl EDocCard {
         }
         // Alt+N and Alt+W work before the card is read: the API refuses a second IRN or a
         // second active e-way bill itself.
-        let which = if pressed(Key::N) && !self.for_note {
+        let which = if pressed(Key::N) && self.kind != CardKind::DeliveryNote {
             Response::Irn
-        } else if !self.for_self_invoice && pressed(Key::W) {
+        } else if self.kind != CardKind::SelfInvoice && pressed(Key::W) {
             Response::Ewb
         } else {
             return;
@@ -910,7 +928,7 @@ impl EDocCard {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing = vec2(0.0, 6.0);
                     ui.label(
-                        RichText::new(t(if self.for_note {
+                        RichText::new(t(if self.kind == CardKind::DeliveryNote {
                             "edoc.card_title.note"
                         } else {
                             "edoc.card_title"

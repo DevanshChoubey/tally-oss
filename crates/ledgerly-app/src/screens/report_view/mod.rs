@@ -76,8 +76,8 @@ use crate::worker::ApiWorker;
 use crate::{AppCtx, Screen, ScreenAction};
 
 pub use edoc_card::{
-    EDocCardState, EDocCardView, ResponsePicker, edoc_card_view, edoc_note_view,
-    edoc_self_invoice_view,
+    EDocCardState, EDocCardView, ResponsePicker, edoc_card_view, edoc_debit_note_view,
+    edoc_note_view, edoc_self_invoice_view,
 };
 pub use model::{
     DrillTarget, ReportSource, ReportToken, ViewCell, ViewDetail, ViewError, ViewKey, ViewParams,

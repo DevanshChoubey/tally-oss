@@ -25,14 +25,16 @@
 //!
 //! A change to the voucher after its IRN is not blocked: the accounting product moves it to
 //! "Voucher Information Mismatch with QR Code" (e-invoice FAQ above). [`EDocStatus::qr_mismatch`]
-//! names each QR field whose value the voucher no longer has.
+//! names each QR field whose value the voucher no longer has. The one change that is refused is of
+//! the document's kind (a debit note no longer raised on a customer): the voucher would then be no
+//! e-invoice document at all, and its live IRN would leave the report and the card.
 //!
 //! Times without a zone (`AckDt` and the others) are Indian Standard Time, +05:30.
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use ledgerly_core::{Decimal, Outcome, VoucherId};
+use ledgerly_core::{Decimal, Outcome, Unsupported, VoucherId};
 use ledgerly_gst_formats::einvoice::EInvoice;
 use ledgerly_model::edoc::{
     EDocEvent, EwbFromIrp, IrnCancelReason, IrnDocument, IrnRecord, IrnSource,
@@ -42,6 +44,8 @@ use ledgerly_store::Event;
 use serde_json::Value;
 use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 
+use crate::command::Command;
+use crate::einvoice_report::doc_type_word;
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -701,6 +705,44 @@ impl Api {
         Ok(fold(&events))
     }
 
+    /// The refusal of an alteration that would leave a voucher with an active IRN another kind of
+    /// document than the one the IRN was given for (see the module docs), or `None`. A voucher
+    /// already altered so in an older version can still be altered, and altered back.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read.
+    pub(crate) fn irn_kind_guard(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Option<Unsupported>, ApiError> {
+        let Command::AlterVoucher(after) = cmd else {
+            return Ok(None);
+        };
+        let Some(before) = books.vouchers.get(&after.id) else {
+            return Ok(None);
+        };
+        let kind = doc_type_word(books, after);
+        if kind == doc_type_word(books, before) {
+            return Ok(None);
+        }
+        let status = self.edoc_events_of(after.id)?;
+        let Some(irn) = status.irn.as_ref().filter(|_| status.irn_active()) else {
+            return Ok(None);
+        };
+        if kind == Some(irn.document.doc_type.as_str()) {
+            return Ok(None);
+        }
+        Ok(Some(Unsupported {
+            what: "altering a voucher with an active IRN".to_owned(),
+            reason: format!(
+                "{} is registered on the IRP as a {} document under IRN {}, so it has to stay \
+                 one; cancel the IRN on the IRP and record that first",
+                irn.document.doc_no, irn.document.doc_type, irn.irn
+            ),
+        }))
+    }
+
     /// The IRN record `answer` would make for voucher `id`, or why it is refused.
     fn irn_record_for(
         &self,
@@ -742,6 +784,11 @@ impl Api {
             && let Err(why) = check_qr(qr, &json, &answer.irn)
         {
             return Ok(Err(why));
+        }
+        if answer.ewb.is_some()
+            && let Some(why) = self.no_ewb_reason(id)?
+        {
+            return Ok(Err(format!("the IRP's e-way bill: {why}")));
         }
         if let Some(ewb) = &answer.ewb
             && let Err(why) = crate::eway_bill::ewb_number_check(ewb.ewb_no, ewb.generated_at)
