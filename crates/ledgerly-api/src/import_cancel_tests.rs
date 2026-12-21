@@ -1,5 +1,5 @@
 //! Round s110: an import that cancels a voucher asks what cancelling it here asks, and refuses what
-//! only the user may decide.
+//! only the user may decide; and a voucher the guards refuse does not end an import.
 //!
 //! Provenance: `derived`. Each record below holds a receipt of Rs 100 as it was: an IRN registers
 //! it, a challan paid its tax, a match cleared it at the bank. Cancelled by an import it would be
@@ -8,8 +8,11 @@
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
+    clippy::indexing_slicing,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
+
+use std::path::Path;
 
 use ledgerly_core::{
     BankStatementId, Clock, CompanyId, LedgerId, Outcome, Paise, SignedAmount, StateCode, VoucherId,
@@ -19,8 +22,8 @@ use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
     Address, BankMatch, BaseVoucherKind, Company, EntityKind, Features, Ledger, LedgerLine,
-    LineRare, MatchKind, NegativeStockPolicy, ReservedGroup, Voucher, VoucherMode, VoucherRare,
-    VoucherStatus,
+    LineRare, MatchKind, NegativeStockPolicy, ReservedGroup, TaxDetails, TaxLedgerKind, Voucher,
+    VoucherMode, VoucherRare, VoucherStatus,
 };
 use ledgerly_store::Event;
 use time::OffsetDateTime;
@@ -29,7 +32,10 @@ use time::macros::date;
 use crate::payroll::form138::{SALARY_CHALLAN_KEY, SalaryChallan, SalaryCover};
 use crate::tds::TaxKind;
 use crate::tds::payment::{CHALLAN_KEY, Challan, CoveredDeduction};
-use crate::{Api, Command};
+use crate::{
+    AdjustmentKind, AdjustmentReason, Api, Command, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,
+    SheetPlan, XmlImport,
+};
 
 const BANK: LedgerId = LedgerId(101);
 const FEES: LedgerId = LedgerId(102);
@@ -124,17 +130,23 @@ fn payment(key: &str, value: String) -> Event {
     Event::VoucherPosted(v)
 }
 
-/// Why an import may not cancel the receipt once `event` is recorded.
-fn refusal(event: Option<Event>) -> Option<String> {
-    let dir = tempfile::tempdir().unwrap();
+/// A company with a bank and a fees ledger.
+fn open(dir: &Path) -> Api {
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
-    let mut api = Api::create(&dir.path().join("c.ledgerly"), &company(), clock).unwrap();
+    let mut api = Api::create(&dir.join("c.ledgerly"), &company(), clock).unwrap();
     for l in [
         ledger(BANK, "City Bank", ReservedGroup::BankAccounts),
         ledger(FEES, "Fees", ReservedGroup::IndirectIncomes),
     ] {
         api.execute(Command::CreateLedger(l)).unwrap();
     }
+    api
+}
+
+/// Why an import may not cancel the receipt once `event` is recorded.
+fn refusal(event: Option<Event>) -> Option<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = open(dir.path());
     let actor = api.actor().clone();
     let posted = Event::VoucherPosted(receipt(HELD));
     api.commit_as(&[posted], &actor).unwrap();
@@ -242,4 +254,117 @@ fn a_bank_match_refuses() {
     });
     let why = refusal(Some(event)).unwrap();
     assert!(why.contains("statement line 4"), "{why}");
+}
+
+const INPUT_IGST: LedgerId = LedgerId(103);
+
+/// [`open`] with an input IGST ledger and no credit reversed, so no reclaim has room.
+fn nothing_reversed(dir: &Path) -> Api {
+    let mut api = open(dir);
+    let mut igst = ledger(INPUT_IGST, "Input IGST", ReservedGroup::DutiesAndTaxes);
+    igst.tax = Some(TaxDetails {
+        kind: TaxLedgerKind::Igst,
+        rate_percent: None,
+    });
+    api.execute(Command::CreateLedger(igst)).unwrap();
+    api
+}
+
+fn saved(api: &Api) -> usize {
+    match api.books().unwrap() {
+        Outcome::Value(b) => b.vouchers.len(),
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+// derived: of three vouchers the second reclaims Rs 100 of credit and none was reversed, so there is
+// nothing to reclaim: it is listed, and the first and the third are in the books.
+#[test]
+fn a_reclaim_above_what_was_reversed_does_not_end_an_xml_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = nothing_reversed(dir.path());
+    let voucher = |kind: &str, number: &str, debit: &str, marks: &str| {
+        let line = |name: &str, deemed: &str, amount: &str| {
+            format!(
+                "<LEDGERENTRIES.LIST><LEDGERNAME>{name}</LEDGERNAME>\
+                 <ISDEEMEDPOSITIVE>{deemed}</ISDEEMEDPOSITIVE><AMOUNT>{amount}</AMOUNT>\
+                 </LEDGERENTRIES.LIST>"
+            )
+        };
+        format!(
+            "<VOUCHER VCHTYPE=\"{kind}\"><GUID>{number}</GUID><DATE>20260502</DATE>\
+             <VOUCHERTYPENAME>{kind}</VOUCHERTYPENAME><VOUCHERNUMBER>{number}</VOUCHERNUMBER>\
+             {marks}{}{}</VOUCHER>",
+            line(debit, "Yes", "-100.00"),
+            line("Fees", "No", "100.00"),
+        )
+    };
+    let marks = format!(
+        "<{ITC_ADJUSTMENT_KEY}>{}</{ITC_ADJUSTMENT_KEY}>\
+         <{ITC_ADJUSTMENT_REASON_KEY}>{}</{ITC_ADJUSTMENT_REASON_KEY}>",
+        AdjustmentKind::Reclaim.mark(),
+        AdjustmentReason::Other.mark(),
+    );
+    let body = [
+        voucher("Receipt", "R-1", "City Bank", ""),
+        voucher("Journal", "J-1", "Input IGST", &marks),
+        voucher("Receipt", "R-2", "City Bank", ""),
+    ]
+    .concat();
+    let file = dir.path().join("vouchers.xml");
+    std::fs::write(
+        &file,
+        format!(
+            "<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA><TALLYMESSAGE>{body}</TALLYMESSAGE>\
+             </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"
+        ),
+    )
+    .unwrap();
+    let s = match api
+        .import_tally_xml_file(XmlImport::default_transactions(), &file)
+        .unwrap()
+    {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!((s.created, s.errors), (2, 1), "{s}");
+    assert!(s.exceptions[0].object.contains("J-1"), "{s}");
+    assert!(s.exceptions[0].reason.contains("reclaim"), "{s}");
+    assert_eq!(saved(&api), 2);
+}
+
+// derived: the same three as rows 2, 4 and 6 of a sheet.
+#[test]
+fn a_reclaim_above_what_was_reversed_does_not_end_a_sheet_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = nothing_reversed(dir.path());
+    let unnumbered = || {
+        let mut v = receipt(VoucherId(0));
+        v.number = None;
+        v
+    };
+    let mut reclaim = unnumbered();
+    reclaim.type_id = default_voucher_types()
+        .into_iter()
+        .find(|t| t.base == BaseVoucherKind::Journal)
+        .unwrap()
+        .id;
+    reclaim.ledger_lines[0].ledger = INPUT_IGST;
+    for (key, mark) in [
+        (ITC_ADJUSTMENT_KEY, AdjustmentKind::Reclaim.mark()),
+        (ITC_ADJUSTMENT_REASON_KEY, AdjustmentReason::Other.mark()),
+    ] {
+        reclaim.rare.extra.insert(key.to_owned(), mark.to_owned());
+    }
+    let plan = SheetPlan {
+        vouchers: vec![(2, unnumbered()), (4, reclaim), (6, unnumbered())],
+        ..SheetPlan::default()
+    };
+    let s = match api.run_plan(plan).unwrap() {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!((s.created, s.exceptions.len()), (2, 1), "{s:?}");
+    assert_eq!(s.exceptions[0].row, 4);
+    assert_eq!(saved(&api), 2);
 }
