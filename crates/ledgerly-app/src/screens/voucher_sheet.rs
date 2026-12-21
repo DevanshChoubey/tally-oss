@@ -78,13 +78,50 @@ pub fn sheet<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R>
         })
 }
 
-/// The narrowest an item table is drawn: it needs this much to show every figure.
-pub const ITEMS_MIN_WIDTH: f32 = 860.0;
+/// The narrowest an item sheet's head and foot are drawn: the page of the smallest window (800
+/// points) less the sidebar's rail and the page's padding is 692. A line table that needs more says
+/// so itself ([`least_width`]).
+pub const ITEMS_MIN_WIDTH: f32 = 680.0;
+
+/// The width a line table's flexible column keeps.
+const REST_MIN: f32 = 120.0;
+/// A text column at least this wide gives up some of its width when the table is short of room.
+const GIVING: f32 = 150.0;
+/// The share of its width such a column keeps.
+const KEPT: f32 = 0.66;
+
+/// Where a sheet's line tables leave the width they need for the next frame's [`scroll`].
+fn least_id() -> Id {
+    Id::unique("voucher-sheet-least-width")
+}
 
 /// The room a voucher's sheet scrolls in (the mock scrolls its page): down when it is taller than
 /// the window, so its foot is never cut off, and across when the window is narrower than
-/// `min_width` (UX review F-18). The field typed in is scrolled into view.
+/// `min_width` or than its line tables need for their figures (UX review F-18). The field typed in
+/// is scrolled into view.
 pub fn scroll<R>(
+    ui: &mut Ui,
+    min_width: f32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> ScrollAreaOutput<R> {
+    let needed = ui
+        .data_mut(|d| d.remove_temp::<f32>(least_id()))
+        .unwrap_or(0.0);
+    let min_width = min_width.max(needed);
+    let available = ui.available_width();
+    let shown = scroll_at(ui, min_width, add);
+    let now = ui
+        .data(|d| d.get_temp::<f32>(least_id()))
+        .unwrap_or(0.0)
+        .max(min_width);
+    if now > min_width && now > available {
+        ui.ctx().request_repaint();
+    }
+    shown
+}
+
+/// [`scroll`] for a sheet at least `min_width` wide.
+fn scroll_at<R>(
     ui: &mut Ui,
     min_width: f32,
     add: impl FnOnce(&mut Ui) -> R,
@@ -167,9 +204,11 @@ pub fn lock_bar(ui: &mut Ui, bold: &str, before: &str, key: &str, after: &str) {
 }
 
 /// The head: padding all round and a rule under it (`.vhead`). `add` lays out the rows.
+///
+/// In a sheet wider than the window the head keeps to the window's width, so its fields are whole.
 pub fn head<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui, f32) -> R) -> R {
-    let width = ui.available_width();
-    let inner = width - 2.0 * PAD;
+    let full = ui.available_rect_before_wrap();
+    let inner = full.width().min(ui.clip_rect().width()) - 2.0 * PAD;
     let shown = Frame::new()
         .inner_margin(Margin::same(PAD_I))
         .show(ui, |ui| {
@@ -177,7 +216,10 @@ pub fn head<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui, f32) -> R) -> R {
             ui.spacing_mut().item_spacing = vec2(COLUMN_GAP, ROW_GAP);
             add(ui, inner)
         });
-    rule_under(ui, shown.response.rect);
+    rule_under(
+        ui,
+        Rect::from_x_y_ranges(full.x_range(), shown.response.rect.y_range()),
+    );
     shown.inner
 }
 
@@ -317,12 +359,19 @@ pub fn input(ui: &mut Ui, text: &mut String, spec: &InputSpec<'_>) -> Response {
             select_all(ui.ctx(), spec.id, text.chars().count());
         }
     }
+    // A long amount is drawn smaller: a text field cuts what does not fit, and a cut amount reads
+    // as another amount.
+    let size = if spec.numeric {
+        crate::ui::table::figure_size(ui, text, TEXT_INPUT, inner.width())
+    } else {
+        TEXT_INPUT
+    };
     let response = cell.add(
         egui::TextEdit::singleline(text)
             .id(spec.id)
             .frame(Frame::NONE)
             .margin(Margin::ZERO)
-            .font(FontId::proportional(TEXT_INPUT))
+            .font(FontId::proportional(size))
             .text_color(if spec.bad_ink { t.bad } else { t.text })
             .hint_text(
                 RichText::new(crate::i18n::lit(spec.hint))
@@ -356,7 +405,7 @@ pub fn select_when_reached(ui: &Ui, id: Id, text: &str) {
 }
 
 /// Selects the whole of the text field `id`, which holds `chars` characters.
-fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
+pub(crate) fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
     let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
     state
         .cursor
@@ -410,12 +459,45 @@ impl Col {
     }
 }
 
+/// What a column can give up when its table is short of room: a wide text column a third of its
+/// width; a column of figures, a date or a narrow column nothing.
+fn spare(col: &Col) -> f32 {
+    match col.width {
+        Some(w) if !col.numeric && w >= GIVING => w * (1.0 - KEPT),
+        Some(_) | None => 0.0,
+    }
+}
+
+/// The least a sheet holding a line table of `cols` is drawn at, its border included: every figure
+/// column whole, the wide text columns at their narrowest.
+#[must_use]
+pub fn least_width(cols: &[Col]) -> f32 {
+    2.0 + cols
+        .iter()
+        .map(|c| c.width.map_or(REST_MIN, |w| w - spare(c)))
+        .sum::<f32>()
+}
+
 /// The widths of `cols` across `total` points: the fixed ones as given, the rest shared out, none
-/// narrower than `min_rest`.
+/// narrower than `min_rest`. Short of room for that, the wide text columns narrow together; the
+/// columns of figures never do.
 #[must_use]
 pub fn column_widths(cols: &[Col], total: f32, min_rest: f32) -> Vec<f32> {
-    let fixed: f32 = cols.iter().filter_map(|c| c.width).sum();
     let flexible = cols.iter().filter(|c| c.width.is_none()).count();
+    #[expect(clippy::cast_precision_loss, reason = "a handful of columns")]
+    let rest = min_rest * flexible as f32;
+    let short = cols.iter().filter_map(|c| c.width).sum::<f32>() + rest - total;
+    let spares: f32 = cols.iter().map(spare).sum();
+    let share = if spares > 0.0 {
+        (short / spares).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let narrowed: Vec<Option<f32>> = cols
+        .iter()
+        .map(|c| c.width.map(|w| w - spare(c) * share))
+        .collect();
+    let fixed: f32 = narrowed.iter().flatten().sum();
     let share = if flexible == 0 {
         0.0
     } else {
@@ -424,7 +506,7 @@ pub fn column_widths(cols: &[Col], total: f32, min_rest: f32) -> Vec<f32> {
         let n = flexible as f32;
         (left / n).max(min_rest)
     };
-    cols.iter().map(|c| c.width.unwrap_or(share)).collect()
+    narrowed.into_iter().map(|w| w.unwrap_or(share)).collect()
 }
 
 /// The line table (`table.lines`): a heading line on `surface-2`, then `rows` lines, each with a
@@ -441,7 +523,12 @@ pub fn lines(
 ) -> Vec<Rect> {
     let t = tokens(ui);
     let total = ui.available_width();
-    let widths = column_widths(cols, total, 120.0);
+    let widths = column_widths(cols, total, REST_MIN);
+    let least = least_width(cols);
+    ui.data_mut(|d| {
+        let so_far = d.get_temp::<f32>(least_id()).unwrap_or(0.0);
+        d.insert_temp(least_id(), least.max(so_far));
+    });
     let mut heads = Vec::with_capacity(cols.len());
     let (head_rect, _) = ui.allocate_exact_size(vec2(total, HEAD_LINE_HEIGHT), Sense::hover());
     ui.painter().rect_filled(head_rect, 0.0, t.surface_2);
@@ -486,6 +573,24 @@ pub fn lines(
                 Layout::left_to_right(Align::Center)
             };
             let mut child = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
+            // A figure the window's edge would cut reads as another figure: the dots stand for it
+            // until the sheet is scrolled to it. The cell still takes the keyboard, and a field
+            // that has it is scrolled into view.
+            if cols.get(c).is_some_and(|col| col.numeric)
+                && crate::ui::table::cut_by_edge(ui, inner.x_range())
+            {
+                child.set_opacity(0.0);
+                let seen = inner.intersect(ui.clip_rect());
+                if seen.width() > 2.0 * CELL_PAD_X {
+                    ui.painter().text(
+                        seen.center(),
+                        Align2::CENTER_CENTER,
+                        "\u{2026}",
+                        FontId::proportional(TEXT_BODY),
+                        t.text_2,
+                    );
+                }
+            }
             cell(&mut child, row, c);
             x += *w;
         }
@@ -494,11 +599,22 @@ pub fn lines(
 }
 
 /// The foot: padding, a stack on the left and a box of [`FOOT_BOX_WIDTH`] on the right (`.vfoot`).
-/// `add` draws into the left column and the right one.
+/// `add` draws into the left column and the right one. In a sheet wider than the window the foot
+/// stays in the part that shows, so the totals are never cut by the window's edge.
 pub fn foot(ui: &mut Ui, add: impl FnOnce(&mut Ui, &mut Ui)) {
     let width = ui.available_width();
-    let inner = width - 2.0 * PAD;
-    let origin = ui.cursor().min + vec2(PAD, FOOT_PAD_Y);
+    let cursor = ui.cursor().min;
+    let clip = ui.clip_rect();
+    let from = cursor.x.max(clip.left());
+    let to = (cursor.x + width).min(clip.right());
+    // A window too narrow for the two columns leaves the foot where the sheet has it.
+    let (from, shown) = if to - from >= FOOT_LEAST {
+        (from, to - from)
+    } else {
+        (cursor.x, width)
+    };
+    let inner = shown - 2.0 * PAD;
+    let origin = pos2(from + PAD, cursor.y + FOOT_PAD_Y);
     let left_width = inner - FOOT_BOX_WIDTH - PAD;
     let tall = 10_000.0;
     let left_rect = Rect::from_min_size(origin, vec2(left_width, tall));
@@ -519,12 +635,14 @@ pub fn foot(ui: &mut Ui, add: impl FnOnce(&mut Ui, &mut Ui)) {
     );
     add(&mut left, &mut right);
     let bottom = left.min_rect().bottom().max(right.min_rect().bottom()) + FOOT_PAD_Y;
-    let top = ui.cursor().min;
     ui.allocate_rect(
-        Rect::from_min_max(top, pos2(top.x + width, bottom)),
+        Rect::from_min_max(cursor, pos2(cursor.x + width, bottom)),
         Sense::hover(),
     );
 }
+
+/// The least width a foot's two columns are laid out in.
+const FOOT_LEAST: f32 = FOOT_BOX_WIDTH + 260.0;
 
 /// One row of the tax box: the label on the left, the amount on the right (`.taxrow`).
 fn tax_row(ui: &mut Ui, label: &str, value: &str) {

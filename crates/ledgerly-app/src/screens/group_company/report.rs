@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::{
-    Cell, ColumnSpec, Detail, ExportFormat, GroupCompany, GroupError, GroupExport, GroupRefusal,
+    ColumnSpec, Detail, ExportFormat, GroupCompany, GroupError, GroupExport, GroupRefusal,
     GroupReport, MemberLayout, Report, ReportFilter, ReportKind, ReportParams,
 };
 use ledgerly_core::{FinancialYear, Period};
@@ -167,6 +167,8 @@ pub struct GroupReportScreen {
     shown: Option<Shown>,
     stopped: Option<Stopped>,
     selected: usize,
+    /// The keys moved the cursor this frame, so its row is scrolled into view.
+    follow: bool,
     notice: Option<(NoteKind, Said)>,
     written: Option<String>,
 }
@@ -207,22 +209,6 @@ fn params_for(
     })
 }
 
-/// A cell as text, as the engine gave it.
-fn cell_text(cell: &Cell) -> String {
-    match cell {
-        Cell::Amount(a) => format::balance(*a),
-        Cell::Signed(p) => format::amount(*p),
-        Cell::Qty(q) => format::quantity(*q),
-        Cell::Text(s) => s.clone(),
-        Cell::Date(d) => format::date(*d),
-        Cell::Empty => String::new(),
-        Cell::Provisional { amount, reason } => {
-            format!("{} (provisional: {reason})", format::balance(*amount))
-        }
-        Cell::Unsupported(u) => format!("Unsupported: {} ({})", u.what, u.reason),
-    }
-}
-
 /// The table for `report`. It runs on a file job, where the language on screen is not known, so its
 /// own words stay in English here and [`GroupReportScreen::draw_table`] translates them.
 fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
@@ -234,7 +220,7 @@ fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
         .map(|row| {
             let indent = " ".repeat(usize::from(row.depth).saturating_mul(2));
             let mut line = vec![format!("{indent}{}", row.label)];
-            line.extend(row.cells.iter().map(cell_text));
+            line.extend(row.cells.iter().map(super::table::cell_text));
             line
         })
         .collect();
@@ -242,16 +228,22 @@ fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
         Vec::new()
     } else {
         let mut line = vec!["Total".to_owned()];
-        line.extend(report.totals.iter().map(cell_text));
+        line.extend(report.totals.iter().map(super::table::cell_text));
         line
     };
+    let mut notes = report.notes.clone();
+    let cells = report.rows.iter().flat_map(|row| row.cells.iter());
+    notes.extend(super::table::reasons(
+        cells.chain(report.totals.iter()),
+        &report.notes,
+    ));
     Shown::Table {
         group: group.name.clone(),
         period: (period.from(), period.to()),
         heads,
         rows,
         totals,
-        notes: report.notes.clone(),
+        notes,
     }
 }
 
@@ -329,6 +321,7 @@ impl GroupReportScreen {
             shown: None,
             stopped: None,
             selected: 0,
+            follow: false,
             notice: None,
             written: None,
         };
@@ -634,7 +627,9 @@ impl GroupReportScreen {
 
     fn draw_actions(&self, ui: &mut egui::Ui) -> Option<Act> {
         let mut act = None;
-        ui.horizontal(|ui| {
+        // The row wraps: one line of these buttons is wider than a 1280 point window's page.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
             for (kind, key) in [
                 (Kind::TrialBalance, "1"),
                 (Kind::BalanceSheet, "2"),
@@ -728,43 +723,25 @@ impl GroupReportScreen {
                 notes,
                 ..
             } => {
-                egui::ScrollArea::both().show(ui, |ui| {
-                    egui::Grid::new(egui::Id::unique("group_report"))
-                        .striped(true)
-                        .num_columns(heads.len())
-                        .show(ui, |ui| {
-                            for (col, head) in heads.iter().enumerate() {
-                                let head = own_word(head, col);
-                                ui.label(
-                                    RichText::new(head).size(TEXT_META).strong().color(t.text_3),
-                                );
-                            }
-                            ui.end_row();
-                            for (n, line) in rows.iter().enumerate() {
-                                for (col, text) in line.iter().enumerate() {
-                                    let mut text =
-                                        RichText::new(text).size(TEXT_BODY).color(t.text);
-                                    if n == self.selected {
-                                        text = text.strong();
-                                    }
-                                    cell(ui, text, col > 0);
-                                }
-                                ui.end_row();
-                            }
-                            for (col, text) in totals.iter().enumerate() {
-                                let text = RichText::new(own_word(text, col))
-                                    .size(TEXT_BODY)
-                                    .strong()
-                                    .color(t.text);
-                                cell(ui, text, col > 0);
-                            }
-                            ui.end_row();
-                        });
-                });
-                for text in notes {
-                    ui.add_space(6.0);
-                    note(ui, NoteKind::Info, text);
-                }
+                let lines = super::table::Lines {
+                    heads: own_words(heads),
+                    rows,
+                    totals: own_words(totals),
+                };
+                egui::ScrollArea::vertical()
+                    .id_salt("group-report")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let row = super::table::draw(ui, &lines, self.selected);
+                        if let Some(row) = row.filter(|_| self.follow) {
+                            ui.scroll_to_rect(row, None);
+                        }
+                        for text in notes {
+                            ui.add_space(6.0);
+                            note(ui, NoteKind::Info, text);
+                        }
+                        ui.add_space(12.0);
+                    });
             }
         }
     }
@@ -831,22 +808,15 @@ impl GroupReportScreen {
     }
 }
 
-/// The text of a heading or of the totals row in column `col`: the first is the screen's own word, in
-/// the language on screen; the others are the report's (figures, and headings that can be a
-/// member's name) and are drawn as they are.
-fn own_word(text: &str, col: usize) -> String {
-    if col == 0 { lit(text) } else { text.to_owned() }
-}
-
-/// One grid cell: a figure is right-aligned.
-fn cell(ui: &mut egui::Ui, text: RichText, figure: bool) {
-    if figure {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(text);
-        });
-    } else {
-        ui.label(text);
-    }
+/// The texts of the heading or of the totals row: the first is the screen's own word, in the
+/// language on screen; the others are the report's (figures, and headings that can be a member's
+/// name) and are drawn as they are.
+fn own_words(texts: &[String]) -> Vec<String> {
+    texts
+        .iter()
+        .enumerate()
+        .map(|(col, text)| if col == 0 { lit(text) } else { text.clone() })
+        .collect()
 }
 
 impl Screen for GroupReportScreen {
@@ -856,6 +826,17 @@ impl Screen for GroupReportScreen {
 
     fn shows_breadcrumbs(&self) -> bool {
         false
+    }
+
+    fn group_on_show(&self) -> Option<String> {
+        match self.shown.as_ref() {
+            Some(Shown::Table { group, .. }) => Some(group.clone()),
+            // Until its report comes the file's name names it.
+            Some(Shown::Refused(_)) | None => self
+                .file
+                .file_stem()
+                .map(|name| name.to_string_lossy().into_owned()),
+        }
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
@@ -901,7 +882,12 @@ impl Screen for GroupReportScreen {
         if self.export.is_some() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
+        let before = self.selected;
         let keyed = self.take_keys(ui);
+        if let Some(Shown::Table { rows, .. }) = &self.shown {
+            self.selected = self.selected.min(rows.len().saturating_sub(1));
+        }
+        self.follow = self.selected != before;
         let drawn = self.draw(ui);
         match keyed.or(drawn) {
             None => ScreenAction::Stay,

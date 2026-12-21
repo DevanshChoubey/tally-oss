@@ -22,6 +22,7 @@ pub mod esi;
 pub mod income_tax;
 pub mod masters;
 pub mod pf;
+mod projection;
 pub mod pt;
 pub mod statutory;
 pub mod wage_test;

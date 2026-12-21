@@ -410,3 +410,31 @@ fn a_load_with_no_company_open_runs_nothing_and_says_so() {
         Vec::<FigureRow>::new()
     );
 }
+
+#[test]
+fn a_sale_whose_source_gave_another_gstin_is_a_line_to_check() {
+    // provenance: derived (round s110). The Gamma sale (Table 4 under Gamma's GSTIN) with Alpha's
+    // GSTIN kept from its source: it is still Ready, and the first line under the figures says to
+    // check it, with the GSTIN the source gave.
+    let mut api = setup("c4_gst_check.ledgerly", vec![registration(COMPANY, 29)]);
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("the books did not load")
+    };
+    let mut sale = books
+        .vouchers
+        .values()
+        .find(|v| v.party == Some(GAMMA))
+        .unwrap()
+        .clone();
+    let given = gstin_of(ALPHA_GSTIN).to_string();
+    sale.rare
+        .extra
+        .insert("PARTYGSTIN".to_owned(), given.clone());
+    committed(api.execute(Command::AlterVoucher(sale)));
+    let worker = ApiWorker::spawn(api).unwrap();
+    let screen = loaded(&worker);
+    assert_eq!(screen.bucket_count(GstTab::Gstr1, Bucket::Ready), Some(2));
+    let first = &screen.figures(GstTab::Gstr1).unwrap().notes[0];
+    assert!(first.starts_with("Check before filing: "), "{first}");
+    assert!(first.contains(&given), "{first}");
+}

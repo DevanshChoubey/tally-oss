@@ -287,6 +287,16 @@ fn check_given_number(
     check_unique(v, number, vt, books, numbers)
 }
 
+/// Whether the number on `v`, a voucher not posted yet, can be used: the checks [`post_voucher`]
+/// makes of a number it is given (a free number of the type, series and period, and the characters
+/// and length rule 46(b) allows a GST sales invoice). A voucher with no number passes.
+///
+/// # Errors
+/// The [`EngineError`] posting it would give.
+pub fn check_new_number(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    check_given_number(v, type_of(books, v)?, books, false, None)
+}
+
 /// Gives a new voucher its number: allocated for automatic types, required for manual ones.
 fn assign_number(
     mut v: Voucher,

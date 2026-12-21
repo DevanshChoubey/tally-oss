@@ -95,6 +95,9 @@ const LINE_COLS_DISCOUNT: [Col; 10] = [
     Col::num("Amount", 140.0),
 ];
 
+/// The width the narration's caption and its hint need on one line.
+const NARRATION_HINT_W: f32 = 370.0;
+
 /// Where an as-voucher row comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RowAt {
@@ -1836,7 +1839,7 @@ impl ItemInvoiceScreen {
         // The columns drawn, as their numbers in the widest table: Unit only on a sale, the two
         // extra columns only when asked for, HSN and GST only in a company with GST (round s27).
         let gst = self.draft.gst_enabled;
-        let logical: Vec<usize> = (0..LINE_COLS_DISCOUNT.len())
+        let mut logical: Vec<usize> = (0..LINE_COLS_DISCOUNT.len())
             .filter(|&c| match c {
                 2 | 8 => gst,
                 4 => unit,
@@ -1844,6 +1847,18 @@ impl ItemInvoiceScreen {
                 _ => true,
             })
             .collect();
+        // In a narrow window the columns that only repeat the item's own details give way, in this
+        // order (Unit, HSN, the GST rate), so that every amount stays in the window.
+        let room = ui.available_width().min(ui.clip_rect().width()) + 2.0;
+        for extra in [4, 2, 8] {
+            let cols: Vec<Col> = logical
+                .iter()
+                .filter_map(|&c| LINE_COLS_DISCOUNT.get(c).copied())
+                .collect();
+            if sheet::least_width(&cols) > room {
+                logical.retain(|&c| c != extra);
+            }
+        }
         let cols: Vec<Col> = logical
             .iter()
             .filter_map(|&c| LINE_COLS_DISCOUNT.get(c).copied())
@@ -2395,7 +2410,14 @@ impl ItemInvoiceScreen {
                     }
                     InvoiceKind::Sales => {
                         let t = tokens(ui);
-                        ui.horizontal(|ui| {
+                        // In a narrow window the hint wraps rather than run under the totals.
+                        let flow = if ui.available_width() < NARRATION_HINT_W {
+                            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                        } else {
+                            egui::Layout::left_to_right(egui::Align::Center)
+                        };
+                        let line = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+                        ui.allocate_ui_with_layout(line, flow, |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             ui.label(para_text(
                                 &crate::i18n::lit("Narration"),

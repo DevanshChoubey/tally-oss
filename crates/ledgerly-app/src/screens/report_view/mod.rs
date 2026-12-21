@@ -126,6 +126,8 @@ struct PeriodEdit {
     from: String,
     to: String,
     focus_pending: bool,
+    /// The notice on screen says what is wrong with the dates typed here.
+    refused: bool,
 }
 
 /// What the open editor asks for.
@@ -1287,6 +1289,7 @@ impl ReportViewScreen {
             from: numeric_date_text(p.from()),
             to: numeric_date_text(p.to()),
             focus_pending: true,
+            refused: false,
         });
     }
 
@@ -1299,6 +1302,7 @@ impl ReportViewScreen {
             from: day.clone(),
             to: day,
             focus_pending: true,
+            refused: false,
         });
     }
 
@@ -1331,13 +1335,21 @@ impl ReportViewScreen {
                 self.period_edit = None;
                 self.set_period(period);
             }
-            Err(e) => self.fail(format!("Period: {e}")),
+            Err(e) => {
+                if let Some(edit) = self.period_edit.as_mut() {
+                    edit.refused = true;
+                }
+                self.fail(format!("Period: {e}"));
+            }
         }
     }
 
-    /// Closes the period editor without changing anything.
+    /// Closes the period editor without changing anything; what was wrong with the dates typed goes
+    /// with it.
     pub fn cancel_period_edit(&mut self) {
-        self.period_edit = None;
+        if self.period_edit.take().is_some_and(|edit| edit.refused) {
+            self.notice = None;
+        }
     }
 
     fn refresh(&mut self, params: ViewParams) {
@@ -2072,15 +2084,22 @@ impl ReportViewScreen {
         let (mut apply, mut cancel) = (false, false);
         let kind = edit.kind;
         ui.group(|ui| {
-            ui.label(match kind {
+            ui.label(crate::i18n::lit(match kind {
                 EditorKind::Date => "Date (DD-MM-YYYY)",
                 EditorKind::Period => "Period (DD-MM-YYYY)",
-            });
+            }));
             ui.horizontal(|ui| {
-                ui.label(match kind {
+                ui.label(crate::i18n::lit(match kind {
                     EditorKind::Date => "Date",
                     EditorKind::Period => "From",
-                });
+                }));
+                if edit.focus_pending {
+                    // A date typed replaces the one the field was filled with.
+                    for (field, text) in [("from", &edit.from), ("to", &edit.to)] {
+                        let id = base.with(field);
+                        super::voucher_sheet::select_all(ui.ctx(), id, text.chars().count());
+                    }
+                }
                 let from = ui.add(
                     crate::ui::form::line(&mut edit.from)
                         .id(base.with("from"))
@@ -2093,7 +2112,7 @@ impl ReportViewScreen {
                 match kind {
                     EditorKind::Date => {}
                     EditorKind::Period => {
-                        ui.label("To");
+                        ui.label(crate::i18n::lit("To"));
                         ui.add(
                             crate::ui::form::line(&mut edit.to)
                                 .id(base.with("to"))
@@ -2103,8 +2122,11 @@ impl ReportViewScreen {
                 }
             });
             ui.horizontal(|ui| {
-                apply = ui.button("Apply (Enter)").clicked();
-                cancel = ui.button("Cancel (Esc)").clicked();
+                let button = |ui: &mut Ui, words: &str, key: &str, kind: ButtonKind| {
+                    button(ui, &crate::i18n::lit(words), Some(key), kind).clicked()
+                };
+                apply = button(ui, "Apply", "Enter", ButtonKind::Primary);
+                cancel = button(ui, "Cancel", "Esc", ButtonKind::Secondary);
             });
         });
         if apply {
