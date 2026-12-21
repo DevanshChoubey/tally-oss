@@ -326,11 +326,11 @@ fn a_taxable_file_sale_with_no_tax_line_is_named_and_not_counted() {
     );
     let s = import_vouchers(&mut api, dir.path(), &xml);
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
-    // derived: the file posts no CGST and 18 per cent on Rs 10,000.00 gives 90,000 paise of it.
+    // derived: the file posts no CGST and 18 per cent on Rs 10,000.00 gives Rs 900.00 of it.
     assert!(
         s.warnings
             .iter()
-            .any(|n| n.note.contains("CGST of 0 paise") && n.note.contains("90000")),
+            .any(|n| n.note.contains("CGST of Rs 0.00") && n.note.contains("Rs 900.00")),
         "{:?}",
         s.warnings
     );

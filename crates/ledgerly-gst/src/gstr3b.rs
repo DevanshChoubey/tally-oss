@@ -1241,13 +1241,20 @@ fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
         &rules,
         &scope.books.company
     )?);
-    // A voucher with no stored block whose posted tax differs from the computed one (imported or
-    // pulled, round s78) cannot be counted: the working names it rather than show our figure.
+    // A voucher whose posted tax (imported or pulled, round s78) or saved tax (its masters were
+    // changed afterwards, round s110) differs from the computed one cannot be counted: the working
+    // names it rather than show a figure that neither the books nor GSTR-1 hold.
     let charged = crate::posted_tax::charged_breakup(scope.books, v, &breakup)?;
     if let Some(d) = crate::posted_tax::posted_tax_difference(v, masters, &charged)? {
         return Ok(Outcome::Unsupported(Unsupported {
             what: "GSTR-3B".to_owned(),
             reason: format!("{}: {}; it is not counted", label(v), d.describe()),
+        }));
+    }
+    if let Some(d) = crate::posted_tax::stored_tax_difference(v, &charged)? {
+        return Ok(Outcome::Unsupported(Unsupported {
+            what: "GSTR-3B".to_owned(),
+            reason: format!("{}: {}", label(v), d.describe_stored()),
         }));
     }
     let positions = line_positions(v, masters)?;
@@ -1854,9 +1861,9 @@ fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
                 Unsupported {
                     what: "GSTR-3B table 3.2 net of credit notes".to_owned(),
                     reason: format!(
-                        "the credit notes of this period on supplies to {:?} in place {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
-                        key.0,
-                        key.1.get()
+                        "the credit notes of this period on supplies to {} in {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
+                        recipient_words(key.0),
+                        key.1.name()
                     ),
                 },
             );
@@ -2184,6 +2191,15 @@ fn add_zero_rated(
         totals.zero_rated_vouchers.push(id);
     }
     Ok(())
+}
+
+/// A table 3.2 recipient kind as a message says it.
+const fn recipient_words(kind: InterStateRecipient) -> &'static str {
+    match kind {
+        InterStateRecipient::Unregistered => "unregistered persons",
+        InterStateRecipient::Composition => "composition taxpayers",
+        InterStateRecipient::Uin => "UIN holders",
+    }
 }
 
 /// The table 3.2 row (recipient kind and place of supply) an inter-State sale or credit note
