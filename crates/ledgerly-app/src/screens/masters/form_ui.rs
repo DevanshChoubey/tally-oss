@@ -1465,7 +1465,7 @@ fn draw_gst(ui: &mut Ui, g: &mut GstDraft) {
     ui.end_row();
     choose_one(
         ui,
-        1,
+        2,
         "g-itc",
         &crate::i18n::t("masters.field.ineligible_itc"),
         &mut g.ineligible_itc,
@@ -1628,7 +1628,7 @@ fn draw_item_tax_rows(ui: &mut Ui, d: &mut StockItemDraft) {
     ui.end_row();
     choose_one(
         ui,
-        1,
+        2,
         "i-itc",
         &crate::i18n::t("masters.field.ineligible_itc"),
         &mut d.ineligible_itc,

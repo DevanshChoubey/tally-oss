@@ -129,17 +129,72 @@ pub(super) fn tab_strip(ui: &mut Ui, tabs_set: &Tabs, t: &Tokens, tr: &Tr) -> Ve
     cmds
 }
 
+/// What stands for the folded part of a long trail.
+const FOLD: &str = "\u{2026}";
+/// Gap between a crumb and the chevron after it.
+const CRUMB_GAP: f32 = 6.0;
+
+/// The width of the crumb `title` with its chevron and the gaps after both.
+fn crumb_width(ui: &Ui, title: &str, t: &Tokens) -> f32 {
+    let font = egui::FontId::proportional(TEXT_META);
+    let words = ui
+        .painter()
+        .layout_no_wrap(title.to_owned(), font, t.text_2)
+        .size()
+        .x;
+    words + 2.0 * CRUMB_GAP + icon::ICON_SIZE
+}
+
+/// Which crumbs of a trail (their `widths`) are folded into one mark `mark` points wide so the
+/// trail fits `room`: none when it fits, else the fewest after the first. The last crumb always
+/// shows.
+fn folded_crumbs(widths: &[f32], mark: f32, room: f32) -> std::ops::Range<usize> {
+    if widths.len() < 3 || widths.iter().sum::<f32>() <= room {
+        return 0..0;
+    }
+    let first = widths.first().copied().unwrap_or(0.0);
+    let last = widths.len().saturating_sub(1);
+    let mut end = 2;
+    while end < last {
+        let rest: f32 = widths.iter().skip(end).sum();
+        if first + mark + rest <= room {
+            break;
+        }
+        end = end.saturating_add(1);
+    }
+    1..end
+}
+
 /// Breadcrumb trail for the active tab (`.crumbs`: meta size, `text-3`, earlier crumbs in
 /// `text-2` with a chevron after each, 6 points below). Earlier crumbs go back to that screen
 /// when clicked.
+///
+/// The trail stays on one line inside the page: when it is too long the screens after the first
+/// are folded into a "…" that names them in a tooltip and goes back to the last of them, so a long
+/// trail never makes the page, and the figures on it, wider than the window.
 pub(super) fn breadcrumbs(ui: &mut Ui, trail: &[String], t: &Tokens) -> Vec<ChromeCmd> {
     let mut cmds = Vec::new();
+    let widths: Vec<f32> = trail.iter().map(|title| crumb_width(ui, title, t)).collect();
+    let folded = folded_crumbs(&widths, crumb_width(ui, FOLD, t), ui.available_width());
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.x = CRUMB_GAP;
         let last = trail.len().saturating_sub(1);
         for (i, title) in trail.iter().enumerate() {
-            if i == last {
-                ui.label(RichText::new(title).size(TEXT_META).color(t.text_3));
+            if folded.contains(&i) {
+                if i.saturating_add(1) == folded.end {
+                    let names = trail.get(folded.clone()).unwrap_or_default().join("  >  ");
+                    let fold = egui::Label::new(RichText::new(FOLD).size(TEXT_META).color(t.text_2))
+                        .sense(egui::Sense::click());
+                    let fold = ui.add(fold);
+                    a11y::name(ui, &fold, egui::Role::Link, &names);
+                    if fold.on_hover_text(&names).clicked() {
+                        cmds.push(ChromeCmd::PopTo(folded.end));
+                    }
+                    icon::icon(ui, Icon::Chev, t.text_3);
+                }
+            } else if i == last {
+                let here = RichText::new(title).size(TEXT_META).color(t.text_3);
+                ui.add(egui::Label::new(here).truncate());
             } else {
                 let crumb = egui::Label::new(RichText::new(title).size(TEXT_META).color(t.text_2))
                     .sense(egui::Sense::click());
@@ -520,5 +575,18 @@ mod key_bar_fit {
                 assert!(!ra.intersects(*rb), "{a:?} {ra:?} overlaps {b:?} {rb:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_long_trail_folds_the_fewest_crumbs_after_the_first() {
+        // provenance: derived. Four crumbs of 100 and a mark of 30. In 400 all fit. In 340 the
+        // first, the mark and the last two take 330: only the second is folded. In 240 the first,
+        // the mark and the last take 230. In 100 nothing more can go: the last always shows.
+        let crumbs = [100.0; 4];
+        assert_eq!(folded_crumbs(&crumbs, 30.0, 400.0), 0..0);
+        assert_eq!(folded_crumbs(&crumbs, 30.0, 340.0), 1..2);
+        assert_eq!(folded_crumbs(&crumbs, 30.0, 240.0), 1..3);
+        assert_eq!(folded_crumbs(&crumbs, 30.0, 100.0), 1..3);
+        assert_eq!(folded_crumbs(&crumbs[..2], 30.0, 100.0), 0..0);
     }
 }

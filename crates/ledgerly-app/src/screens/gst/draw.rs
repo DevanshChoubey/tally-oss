@@ -12,6 +12,8 @@
 //! and the tiles count rows the engine bucketed. Where the mock shows a figure the engine does not
 //! produce, the row is left out (`design/PARITY-GAPS.md`).
 
+use std::sync::Arc;
+
 use egui::{
     Align, Frame, Layout, Margin, Rect, Response, RichText, ScrollArea, Sense, Stroke, Ui,
     UiBuilder, vec2,
@@ -26,7 +28,7 @@ use super::{
 };
 use crate::ScreenAction;
 use crate::i18n::Tr;
-use crate::screens::home::draw::{split, title};
+use crate::screens::home::draw::{split, split_from, title};
 use crate::screens::wire::unsupported_text;
 use crate::theme::{
     RADIUS_M, RADIUS_XS, SPACE_3, SPACE_6, TEXT_BODY, TEXT_CAP, TEXT_FIG, TEXT_H2, TEXT_META,
@@ -53,6 +55,9 @@ const RECORDS_W: f32 = 76.0;
 const SECTION_STATUS_W: f32 = 136.0;
 /// Width of the Taxable and Tax columns of the GSTR-1 section table.
 const SECTION_AMOUNT_W: f32 = 96.0;
+/// The least width of the GSTR-1 section table beside its card: its four fixed columns and room to
+/// tell the sections apart. Narrower, the card goes under the table.
+const SECTIONS_LEAST_W: f32 = RECORDS_W + 2.0 * SECTION_AMOUNT_W + SECTION_STATUS_W + 150.0;
 /// Width of the amount column of the figures table.
 const AMOUNT_W: f32 = 130.0;
 /// Gap between a label and its source chip.
@@ -213,8 +218,9 @@ impl GstScreen {
         self.draw_tiles(ui, events);
         ui.add_space(SPACE_3);
         let mut side = Vec::new();
-        split(
+        split_from(
             ui,
+            SECTIONS_LEAST_W,
             |ui| {
                 // With the section table on show, the voucher table behind it is folded away
                 // until asked for, so the default view is the mock's (tiles, sections, card).
@@ -313,10 +319,15 @@ impl GstScreen {
                 ],
             );
             let font = egui::FontId::proportional(TEXT_BODY);
-            let left = CellPlace::Left(table::CELL_PAD_X);
             for (pos, section) in self.sections.iter().enumerate() {
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(width, T_ROW_HEIGHT), Sense::click());
+                let label = if section.code == "held" {
+                    section.name.to_owned()
+                } else {
+                    format!("{} {}", section.code, section.name)
+                };
+                let name = wrapped_cell(ui, &label, font.clone(), t.text, cols[0].width());
+                let height = wrapped_height(&name);
+                let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
                 if response.double_clicked() {
                     events.push(UiEvent::OpenSection(pos));
                 } else if response.clicked() {
@@ -329,15 +340,10 @@ impl GstScreen {
                 };
                 table::paint_row(ui, rect, state);
                 let cols = section_columns(rect);
-                let label = if section.code == "held" {
-                    section.name.to_owned()
-                } else {
-                    format!("{} {}", section.code, section.name)
-                };
                 let records = section.records.to_string();
                 let taxable = amount_cell(section.taxable);
                 let tax = amount_cell(section.tax);
-                table::paint_cell_text(ui, cols[0], 1.0, &label, font.clone(), t.text, left);
+                paint_wrapped_cell(ui, cols[0], name, t.text);
                 let right = CellPlace::Right;
                 table::paint_cell_text(ui, cols[1], 1.0, &records, font.clone(), t.text, right);
                 table::paint_cell_text(ui, cols[2], 1.0, &taxable, font.clone(), t.text, right);
@@ -495,14 +501,22 @@ impl GstScreen {
                 let Some(item) = items.get(index) else {
                     continue;
                 };
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(width, T_ROW_HEIGHT), Sense::click());
+                // The engine's reason is what the row is for, so it wraps and is never cut.
+                let reason = wrapped_cell(
+                    ui,
+                    &item.detail,
+                    egui::FontId::proportional(TEXT_BODY),
+                    tokens(ui).text_2,
+                    detail.width(),
+                );
+                let height = wrapped_height(&reason);
+                let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
                 let state = RowState {
                     selected: pos == self.focus,
                     hovered: response.hovered(),
                     sub: false,
                 };
-                paint_exception(ui, rect, item, state, &self.tr);
+                paint_exception(ui, rect, item, reason, state, &self.tr);
                 crate::ui::a11y::name(
                     ui,
                     &response,
@@ -621,8 +635,9 @@ impl GstScreen {
         let visible = self.visible_recon();
         let selected = self.focused_index();
         let mut side = Vec::new();
-        split(
+        split_from(
             ui,
+            RECON_LEAST_W,
             |ui| self.draw_recon_table(ui, rows, &visible, want_scroll, events),
             |ui| {
                 if let Some((index, row)) = selected.and_then(|i| rows.get(i).map(|r| (i, r))) {
@@ -977,6 +992,9 @@ const RECON_STATUS_W: f32 = 138.0;
 const RECON_AMOUNT_W: f32 = 98.0;
 /// Width of the Invoice column.
 const RECON_INVOICE_W: f32 = 86.0;
+/// The least width of the 2B table beside its card: its fixed columns and room for the supplier.
+const RECON_LEAST_W: f32 =
+    RECON_IMS_W + RECON_STATUS_W + 2.0 * RECON_AMOUNT_W + RECON_INVOICE_W + 90.0;
 
 /// The Supplier, Invoice, 2B, Books, Engine status and IMS action cells of a line.
 #[allow(clippy::float_arithmetic, reason = "sharing a line between columns")]
@@ -1269,15 +1287,54 @@ fn exception_name(item: &ExceptionItem) -> String {
     ])
 }
 
-/// One GSTR-1 voucher: its title, the engine's detail and its bucket as a badge.
-fn paint_exception(ui: &mut Ui, rect: Rect, item: &ExceptionItem, state: RowState, tr: &Tr) {
+/// `text` laid out on as many lines as a cell `width` points wide needs.
+#[allow(clippy::float_arithmetic, reason = "a cell less its padding")]
+fn wrapped_cell(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    color: egui::Color32,
+    width: f32,
+) -> Arc<egui::Galley> {
+    let room = (width - 2.0 * table::CELL_PAD_X).max(40.0);
+    ui.painter().layout(text.to_owned(), font, color, room)
+}
+
+/// The height of a row whose tallest cell is `text`: a one-line row keeps the table's own height.
+#[allow(clippy::float_arithmetic, reason = "text and its padding")]
+fn wrapped_height(text: &egui::Galley) -> f32 {
+    if text.rows.len() <= 1 {
+        T_ROW_HEIGHT
+    } else {
+        (text.size().y + 2.0 * ROW_PAD_Y + 1.0).ceil()
+    }
+}
+
+/// Paints a [`wrapped_cell`] at the left of `cell`, centred over the row's rule.
+#[allow(clippy::float_arithmetic, reason = "placing text in a cell")]
+fn paint_wrapped_cell(ui: &Ui, cell: Rect, text: Arc<egui::Galley>, color: egui::Color32) {
+    let y = cell.top() + (cell.height() - 1.0 - text.size().y) / 2.0;
+    ui.painter()
+        .galley(egui::pos2(cell.left() + table::CELL_PAD_X, y), text, color);
+}
+
+/// One GSTR-1 voucher: its title, the engine's `reason` laid out for its cell and its bucket as a
+/// badge.
+fn paint_exception(
+    ui: &mut Ui,
+    rect: Rect,
+    item: &ExceptionItem,
+    reason: Arc<egui::Galley>,
+    state: RowState,
+    tr: &Tr,
+) {
     let t = tokens(ui);
     table::paint_row(ui, rect, state);
     let [voucher, detail, status] = exception_columns(rect);
     let font = egui::FontId::proportional(TEXT_BODY);
     let left = CellPlace::Left(table::CELL_PAD_X);
-    table::paint_cell_text(ui, voucher, 1.0, &item.title, font.clone(), t.text, left);
-    table::paint_cell_text(ui, detail, 1.0, &item.detail, font, t.text_2, left);
+    table::paint_cell_text(ui, voucher, 1.0, &item.title, font, t.text, left);
+    paint_wrapped_cell(ui, detail, reason, t.text_2);
     let cell = status.shrink2(vec2(table::CELL_PAD_X, 0.0));
     let mut child = ui.new_child(
         UiBuilder::new()

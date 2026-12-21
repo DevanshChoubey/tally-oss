@@ -1,0 +1,371 @@
+//! Round s110: at the window sizes people use, a figure is shown whole or not at all. A cut figure
+//! reads as another figure ("Invoice total 5"), which is worse than none.
+//!
+//! provenance: derived. The windows are 1024x700, 1280x800 and 1366x768 points. A figure is whole
+//! when its text is not shortened and lies, left to right, inside both the window and the part of
+//! the page it is drawn in. The amounts looked for are worked out by hand beside each test.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use egui::epaint::ClippedShape;
+use egui::{Context, Pos2, RawInput, Rect, Shape, vec2};
+use ledgerly_api::{Api, Bucket as ApiBucket, GroupCompany, GroupMember, Gstr1Section};
+use ledgerly_app::i18n::Tr;
+use ledgerly_app::screens::group_company::GroupReportScreen;
+use ledgerly_app::screens::gst::{Bucket, ExceptionItem, Feed, GstScreen, GstTab};
+use ledgerly_app::screens::item_invoice::ItemInvoiceScreen;
+use ledgerly_app::shell::{Shell, submit};
+use ledgerly_app::ui::table::is_figure;
+use ledgerly_app::worker::ApiWorker;
+use ledgerly_app::{AppCtx, Screen, ScreenAction};
+use ledgerly_core::{Clock, FinancialYear, Outcome, Paise, VoucherId};
+use time::OffsetDateTime;
+use time::macros::date;
+
+const WINDOWS: [(f32, f32); 3] = [(1024.0, 700.0), (1280.0, 800.0), (1366.0, 768.0)];
+
+/// A painted text.
+struct Painted {
+    text: String,
+    rect: Rect,
+    /// The part of the window it can be seen in.
+    shown: Rect,
+    /// Whether it was shortened to fit.
+    short: bool,
+}
+
+impl Painted {
+    /// Whether all of it can be read, left to right.
+    fn whole(&self) -> bool {
+        !self.short
+            && self.rect.min.x >= self.shown.min.x - 0.5
+            && self.rect.max.x <= self.shown.max.x + 0.5
+    }
+}
+
+fn painted(shapes: &[ClippedShape], window: Rect) -> Vec<Painted> {
+    fn walk(shape: &Shape, shown: Rect, out: &mut Vec<Painted>) {
+        match shape {
+            Shape::Vec(items) => items.iter().for_each(|s| walk(s, shown, out)),
+            Shape::Text(t) => out.push(Painted {
+                text: t.galley.text().to_owned(),
+                rect: t.visual_bounding_rect(),
+                shown,
+                short: t.galley.elided,
+            }),
+            Shape::Noop
+            | Shape::Circle(_)
+            | Shape::Ellipse(_)
+            | Shape::LineSegment { .. }
+            | Shape::Path(_)
+            | Shape::Band(_)
+            | Shape::Rect(_)
+            | Shape::Mesh(_)
+            | Shape::QuadraticBezier(_)
+            | Shape::CubicBezier(_)
+            | Shape::Callback(_) => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in shapes {
+        walk(&clipped.shape, clipped.clip_rect.intersect(window), &mut out);
+    }
+    out.retain(|p| p.rect.is_finite() && !p.text.trim().is_empty());
+    out
+}
+
+fn frame(ctx: &Context, shell: &mut Shell, size: (f32, f32)) -> Vec<Painted> {
+    let window = Rect::from_min_size(Pos2::ZERO, vec2(size.0, size.1));
+    let input = RawInput {
+        screen_rect: Some(window),
+        ..RawInput::default()
+    };
+    let out = ctx.run_ui(input, |ui| shell.show(ui));
+    let texts = painted(&out.shapes, window);
+    out.drop_without_applying_deltas();
+    texts
+}
+
+/// Frames until `ready`, then a few more for the layout to settle; the texts of the last.
+fn settled(
+    ctx: &Context,
+    shell: &mut Shell,
+    size: (f32, f32),
+    what: &str,
+    ready: impl Fn(&[Painted]) -> bool,
+) -> Vec<Painted> {
+    let start = Instant::now();
+    while !ready(&frame(ctx, shell, size)) {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "{size:?}: {what} did not come"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..4 {
+        let _texts = frame(ctx, shell, size);
+    }
+    frame(ctx, shell, size)
+}
+
+fn assert_figures_whole(texts: &[Painted], size: (f32, f32)) {
+    let cut: Vec<String> = texts
+        .iter()
+        .filter(|p| is_figure(&p.text) && !p.whole())
+        .map(|p| format!("{:?} at {:?} in {:?}", p.text, p.rect, p.shown))
+        .collect();
+    assert_eq!(cut, Vec::<String>::new(), "{size:?}: figures are cut");
+}
+
+fn assert_shown(texts: &[Painted], size: (f32, f32), wanted: &str) {
+    assert!(
+        texts.iter().any(|p| p.text == wanted && p.whole()),
+        "{size:?}: {wanted:?} is shown whole"
+    );
+}
+
+fn sample(path: &Path) -> Api {
+    ledgerly_sample::create(path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap()
+}
+
+/// A shell on `root` with the company of `api` open and its books read.
+fn shell_over(ctx: &Context, api: Api, root: Box<dyn Screen>) -> Shell {
+    let mut shell = Shell::new(root);
+    shell.app_ctx_mut().api = Some(ApiWorker::spawn(api).unwrap());
+    submit::note_changed();
+    let start = Instant::now();
+    while shell.app_ctx_mut().books.is_none() {
+        let _texts = frame(ctx, &mut shell, WINDOWS[0]);
+        assert!(start.elapsed() < Duration::from_secs(30), "books arrive");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    shell
+}
+
+// ---- a group's Trial Balance ----------------------------------------------------------------------
+
+#[test]
+fn a_groups_trial_balance_shows_its_credit_column() {
+    // derived: the report has the columns Debit and Credit; both headings, the row of buttons and
+    // every figure are inside the window.
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("first.ledgerly");
+    let second = dir.path().join("second.ledgerly");
+    let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
+    drop(sample(&first));
+    let own = ledgerly_api::peek_company(&first).unwrap();
+    let other = ledgerly_model::Company {
+        name: "Second Test Traders".to_owned(),
+        ..own
+    };
+    drop(Api::create_company(&second, &other, clock).unwrap());
+    let group = GroupCompany {
+        name: "Test Group".to_owned(),
+        members: [first, second]
+            .iter()
+            .map(|path| GroupMember {
+                name: ledgerly_api::peek_company(path).unwrap().name,
+                path: path.clone(),
+            })
+            .collect(),
+        from: date!(2026 - 04 - 01),
+    };
+    let file = dir
+        .path()
+        .join(format!("Test Group.{}", ledgerly_api::GROUP_FILE_EXTENSION));
+    group.save(&file).unwrap();
+    for size in WINDOWS {
+        let ctx = Context::default();
+        let screen = GroupReportScreen::new(file.clone(), dir.path().to_path_buf(), None);
+        let mut shell = Shell::new(Box::new(screen));
+        let texts = settled(&ctx, &mut shell, size, "the report", |texts| {
+            texts.iter().any(|p| p.text == "Particulars")
+        });
+        for wanted in ["Particulars", "Debit", "Credit"] {
+            assert_shown(&texts, size, wanted);
+        }
+        assert!(
+            texts.iter().filter(|p| is_figure(&p.text)).count() > 4,
+            "{size:?}: the rows have figures"
+        );
+        assert_figures_whole(&texts, size);
+        let over: Vec<&str> = texts
+            .iter()
+            .filter(|p| p.rect.max.x > size.0 + 0.5)
+            .map(|p| p.text.as_str())
+            .collect();
+        assert_eq!(over, Vec::<&str>::new(), "{size:?}: past the right edge");
+    }
+}
+
+// ---- the sales invoice ----------------------------------------------------------------------------
+
+#[test]
+fn an_invoice_shows_its_amounts_and_its_total_whole() {
+    // derived in s54_invoice_alter_balance.rs from the sample: SI/0412 is 25 x 3,850.00 =
+    // 96,250.00 and 67 x 505.00 = 33,835.00; with 9% and 9% on 1,30,085.00 and the round off its
+    // total is 1,53,500.00.
+    let dir = tempfile::tempdir().unwrap();
+    for (n, size) in WINDOWS.into_iter().enumerate() {
+        let api = sample(&dir.path().join(format!("{n}.ledgerly")));
+        let Outcome::Value(books) = api.books().unwrap() else {
+            panic!("the sample's books are read")
+        };
+        let id = books
+            .vouchers
+            .values()
+            .find(|v| v.number.as_deref() == Some("SI/0412"))
+            .unwrap()
+            .id;
+        let year = FinancialYear::april(2026).unwrap();
+        let Ok(Outcome::Value(screen)) = ItemInvoiceScreen::alter(&books, id, year) else {
+            panic!("SI/0412 opens for alteration")
+        };
+        let ctx = Context::default();
+        let mut shell = shell_over(&ctx, api, Box::new(screen));
+        let total = |p: &Painted| p.text.trim_start_matches('\u{20B9}').trim() == "1,53,500.00";
+        let texts = settled(&ctx, &mut shell, size, "the invoice's total", |texts| {
+            texts.iter().any(total)
+        });
+        assert!(
+            texts.iter().any(|p| total(p) && p.whole()),
+            "{size:?}: the invoice total is whole"
+        );
+        for wanted in ["96,250.00", "33,835.00", "Amount"] {
+            assert_shown(&texts, size, wanted);
+        }
+        assert_figures_whole(&texts, size);
+    }
+}
+
+// ---- GSTR-1 ---------------------------------------------------------------------------------------
+
+const REASON: &str = "The place of supply is not known: the party has no state and no GSTIN, so \
+                      the tax cannot be split into central and state tax or integrated tax.";
+
+fn gstr1() -> GstScreen {
+    let section = |code, name, taxable, status| Gstr1Section {
+        code,
+        name,
+        records: 12,
+        taxable,
+        tax: None,
+        status,
+        note: None,
+    };
+    let mut s = GstScreen::new("November 2026", None);
+    s.switch_tab(GstTab::Gstr1);
+    s.set_sections(vec![
+        // 12,34,56,78,901 paise are Rs 12,34,56,789.01.
+        section(
+            "4A",
+            "B2B invoices",
+            Some(Paise::new(12_345_678_901)),
+            ApiBucket::Ready,
+        ),
+        section(
+            "12",
+            "HSN summary, B2B supplies",
+            Some(Paise::new(12_345_678_901)),
+            ApiBucket::Ready,
+        ),
+        section("held", "Vouchers held back", None, ApiBucket::NeedsCorrection),
+    ]);
+    s.set_gstr1(Feed::Loaded(vec![ExceptionItem {
+        bucket: Bucket::NeedsCorrection,
+        title: "Voucher 22".to_owned(),
+        detail: REASON.to_owned(),
+        voucher: Some(VoucherId(22)),
+    }]));
+    s
+}
+
+#[test]
+fn gstr1_section_names_figures_and_reasons_are_whole() {
+    for size in WINDOWS {
+        let ctx = Context::default();
+        let mut shell = Shell::new(Box::new(gstr1()));
+        let texts = settled(&ctx, &mut shell, size, "the sections", |_| true);
+        for wanted in [
+            "4A B2B invoices",
+            "12 HSN summary, B2B supplies",
+            "Vouchers held back",
+        ] {
+            assert_shown(&texts, size, wanted);
+        }
+        let amounts = texts
+            .iter()
+            .filter(|p| p.text.contains("12,34,56,789.01") && p.whole())
+            .count();
+        assert_eq!(amounts, 2, "{size:?}: both taxable values are whole");
+        assert_figures_whole(&texts, size);
+
+        let mut open = gstr1();
+        open.show_vouchers(true);
+        let mut shell = Shell::new(Box::new(open));
+        // Tall enough for the voucher table under the sections: only the width matters here.
+        let tall = (size.0, 2000.0);
+        let texts = settled(&ctx, &mut shell, tall, "the vouchers", |_| true);
+        assert_shown(&texts, tall, REASON);
+    }
+}
+
+// ---- the breadcrumbs ------------------------------------------------------------------------------
+
+/// A screen with a long name and one figure at the right edge of its page.
+struct Named(String);
+
+impl Screen for Named {
+    fn title(&self, _tr: &Tr) -> String {
+        self.0.clone()
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, _ctx: &mut AppCtx) -> ScreenAction {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+            ui.label("1,53,500.00");
+        });
+        ScreenAction::Stay
+    }
+}
+
+#[test]
+fn a_long_trail_does_not_push_the_figures_off_the_page() {
+    for size in WINDOWS {
+        let ctx = Context::default();
+        let mut shell = Shell::new(Box::new(Named("Home".to_owned())));
+        let stack = shell.tabs_mut().active_stack_mut().unwrap();
+        for level in 1..=8 {
+            stack.push(Box::new(Named(format!(
+                "Shree Venkateshwara Agricultural Implements, level {level}"
+            ))));
+        }
+        let texts = settled(&ctx, &mut shell, size, "the page", |_| true);
+        assert_shown(&texts, size, "1,53,500.00");
+        assert_shown(&texts, size, "Home");
+        assert_shown(&texts, size, "\u{2026}");
+        assert_shown(
+            &texts,
+            size,
+            "Shree Venkateshwara Agricultural Implements, level 8",
+        );
+    }
+}
+
+// ---- what counts as a figure ----------------------------------------------------------------------
+
+#[test]
+fn figures_are_told_from_words() {
+    // derived: every form an amount, a quantity or a rate is written in, and words that hold digits.
+    for figure in ["1,53,500.00", "\u{20B9}5,67,640.00", "3,000.00 Cr", "18%", "(120.00)", "-5"] {
+        assert!(is_figure(figure), "{figure}");
+    }
+    for words in ["12 HSN summary", "", "Dr", "SI/0412", "14 Nov 2026", "--"] {
+        assert!(!is_figure(words), "{words}");
+    }
+}

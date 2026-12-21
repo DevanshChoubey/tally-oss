@@ -569,12 +569,24 @@ fn tile_card(ui: &mut Ui, view: &KpiView, opens: bool) -> Rect {
             }
             // `.fig small{margin-right:2px}`.
             let gap = if sign.is_some() { 2.0 } else { 0.0 };
-            job.append(
-                digits,
-                gap,
-                TextFormat::simple(bold_font(ui, TEXT_FIG), t.text),
-            );
-            ui.label(job);
+            // A figure stays on one line: broken over two it would read as two figures, so one too
+            // wide for its tile is drawn smaller.
+            let whole = |text: &str, font: FontId| {
+                ui.painter()
+                    .layout_no_wrap(text.to_owned(), font, t.text)
+                    .size()
+                    .x
+            };
+            let beside = gap + sign.map_or(0.0, |s| whole(s, FontId::proportional(RUPEE_SIZE)));
+            let room = (ui.available_width() - beside).max(1.0);
+            let wide = whole(digits, bold_font(ui, TEXT_FIG));
+            let size = if wide > room {
+                (TEXT_FIG * room / wide).floor().max(TEXT_META)
+            } else {
+                TEXT_FIG
+            };
+            job.append(digits, gap, TextFormat::simple(bold_font(ui, size), t.text));
+            ui.add(egui::Label::new(job).extend());
         } else {
             // A muted dash at the figure's size: a later feature, not an error (UX review F-29).
             ui.label(
@@ -612,13 +624,24 @@ fn grid<T>(ui: &mut Ui, items: &[T], per_row: usize, draw: &mut impl FnMut(&mut 
 
 /// Lays two panels side by side as the mock's `.g-main` grid does ([`main_columns`]), or one
 /// below the other when the width is too small.
+pub(crate) fn split(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
+    split_from(ui, 0.0, left, right);
+}
+
+/// [`split`] for a left panel that needs `left_min` points to show its columns whole: narrower
+/// than that, the panels stack.
 #[allow(
     clippy::float_arithmetic,
     reason = "placing the right column after the left"
 )]
-pub(crate) fn split(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
+pub(crate) fn split_from(
+    ui: &mut Ui,
+    left_min: f32,
+    left: impl FnOnce(&mut Ui),
+    right: impl FnOnce(&mut Ui),
+) {
     let width = ui.available_width();
-    if let Some((left_w, right_w)) = main_columns(width) {
+    if let Some((left_w, right_w)) = main_columns(width).filter(|(l, _)| *l >= left_min) {
         let top = ui.cursor().min;
         let height = ui.available_height().max(0.0);
         let column = |x: f32, w: f32| {
