@@ -153,6 +153,32 @@ pub struct PendingDeduction {
     pub due: Outcome<Date>,
 }
 
+/// The last day of the financial year the earliest of `dates` is in, when a later one is past it:
+/// both years' statements would claim the one deposit, and from 1-4-2026 they are statements
+/// under different Acts. `None` when all are in one year.
+pub(crate) fn first_year_end(
+    dates: impl Iterator<Item = Date> + Clone,
+) -> Result<Option<Date>, ApiError> {
+    let (Some(first), Some(last)) = (dates.clone().min(), dates.max()) else {
+        return Ok(None);
+    };
+    let end = FinancialYear::containing(first)
+        .and_then(FinancialYear::end)
+        .map_err(ledgerly_tds::TdsError::from)?;
+    Ok((last > end).then_some(end))
+}
+
+/// The refusal of a payment for deductions on both sides of `end`.
+pub(crate) fn two_years(tax: &str, end: Date) -> Outcome<Voucher> {
+    Outcome::unsupported(
+        "Tax payment for two financial years",
+        format!(
+            "{tax} is pending from before and after {end}, and one challan is for one year; pay \
+             the deductions up to {end} first, then the later ones"
+        ),
+    )
+}
+
 /// Reads a payment's challan; `Err` holds the text that could not be read.
 pub fn stored_challan(voucher: &Voucher) -> Option<Result<Challan, String>> {
     voucher
@@ -448,23 +474,8 @@ impl Api {
                 ),
             ));
         }
-        // The rows are in date order. Both years' statements would claim the one deposit, and from
-        // 1-4-2026 they are statements under different Acts.
-        if let (Some(first), Some(last)) = (covered.first(), covered.last()) {
-            let year = |d: Date| FinancialYear::containing(d).map_err(ledgerly_tds::TdsError::from);
-            let end = year(first.date)?
-                .end()
-                .map_err(ledgerly_tds::TdsError::from)?;
-            if last.date > end {
-                return Ok(Outcome::unsupported(
-                    "Stat payment for two financial years",
-                    format!(
-                        "{} is pending from before and after {end}, and one challan is for one \
-                         year; pay the deductions up to {end} first, then the later ones",
-                        tax.label()
-                    ),
-                ));
-            }
+        if let Some(end) = first_year_end(covered.iter().map(|p| p.date))? {
+            return Ok(two_years(tax.label(), end));
         }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         for p in &covered {
