@@ -46,6 +46,20 @@ fn bank(canvas: &mut Canvas, account: &PayTo) -> Result<(), PrintError> {
     Ok(())
 }
 
+/// The words under the space for a signature when the company set none.
+const SIGNATORY: &str = "Authorised signatory";
+
+/// The company's own words under the space for a signature, else "Authorised signatory": rules
+/// 46(q), 49(h), 53(1A)(i) and 55 ask an invoice, a bill of supply, a note and a challan for the
+/// "signature or digital signature of the supplier or his authorised representative".
+pub(super) fn signatory(own: &Letterhead) -> &str {
+    if own.signatory.trim().is_empty() {
+        SIGNATORY
+    } else {
+        &own.signatory
+    }
+}
+
 /// Prints "For" and the company's name, a space to sign in, and `signatory` under it, against the
 /// right margin and on one page. Prints nothing for an empty `signatory`.
 pub(super) fn signature(
