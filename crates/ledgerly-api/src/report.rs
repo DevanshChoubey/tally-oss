@@ -440,7 +440,8 @@ fn whole_valuations(books: &Books, period: Period) -> Outcome<Vec<StockValuation
 }
 
 /// The period a valuation is computed over. Movements start at the books' first day, so the
-/// period starts there; a date before the books (the opening of a period that starts on the
+/// period starts there, and average cost and FIFO close each financial year of it in turn
+/// (`ledgerly_stock::avg`, "Year ends"); a date before the books (the opening of a period that starts on the
 /// first day) is a single-day period, which holds no movements.
 fn valuation_period(books_begin: Date, as_of: Date) -> Result<Period, PeriodError> {
     if as_of >= books_begin {

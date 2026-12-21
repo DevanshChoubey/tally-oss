@@ -46,6 +46,9 @@
 //! with the same `from` and different rates are ambiguous and refused with
 //! [`StockError::Invalid`]; a negative standard rate is refused too.
 //!
+//! Neither method starts afresh at a year end: the last purchase may be of an earlier year, and
+//! the costing methods page works an annual opening for the FIFO and LIFO methods only.
+//!
 //! # Returned goods with no cost
 //!
 //! Goods a customer returns when the books hold no cost for them (sold before the books began, with
@@ -188,7 +191,7 @@ pub fn last_purchase_cost(
 }
 
 /// The standard rate in force on `as_of`: the entry with the latest `from` on or before it.
-fn standard_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
+pub(crate) fn standard_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
     let latest = item
         .standard_costs
         .iter()
