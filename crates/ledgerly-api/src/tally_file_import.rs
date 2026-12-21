@@ -50,6 +50,7 @@ use ledgerly_tally_bridge::file_import::{
     VoucherPlan, keep_what_the_file_lacks, master_label, master_step, read_masters, read_vouchers,
     voucher_object, voucher_step,
 };
+use ledgerly_tally_bridge::own_gstin::OwnGstins;
 
 use crate::facade::Api;
 use crate::import_watch::{refuses_one, stopped};
@@ -593,10 +594,15 @@ impl Api {
             Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
         };
         self.import_begins(vouchers.len());
+        let mut gstins = OwnGstins::default();
         for v in vouchers {
-            self.import_voucher(v, behaviour, &own, &mut repeats, summary)?;
+            self.import_voucher(v, behaviour, &own, (&mut repeats, &mut gstins), summary)?;
             self.import_steps();
         }
+        let notes = gstins.warnings().into_iter();
+        summary
+            .warnings
+            .extend(notes.map(|w| ImportNote::new(w.place, w.message)));
         Ok(())
     }
 
@@ -606,7 +612,7 @@ impl Api {
         v: &TVoucher,
         behaviour: VoucherBehaviour,
         own: &BTreeMap<String, VoucherId>,
-        repeats: &mut Repeats,
+        (repeats, gstins): (&mut Repeats, &mut OwnGstins),
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
         let object = voucher_object(v);
@@ -665,6 +671,7 @@ impl Api {
                 }
             }
         }
+        gstins.record(&books.company, &mut voucher, held, || object.clone());
         let not_kept = match (held, number) {
             (None, Some(n)) => keep_number(&books, &mut voucher, n),
             (Some(_), _) | (None, None) => None,

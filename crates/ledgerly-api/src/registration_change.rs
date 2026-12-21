@@ -8,8 +8,8 @@
 //! - A change to regular is on any day (Rule 6).
 //! - Changes are recorded in date order, each after the books begin; the type on the day the books
 //!   begin is the registration's own, in the company details.
-//! - No sale, purchase or note may be dated, or supplied, on or after the change: it was entered
-//!   under the other type, with or without tax accordingly. The change is recorded first.
+//! - No sale, purchase or note of the registration, or with no GSTIN recorded, may be dated, or
+//!   supplied, on or after the change: it was entered under the other type, with or without tax accordingly. The change is recorded first.
 //!
 //! - No period of a GSTR-1 or GSTR-3B marked filed, nor a year whose annual return is, may turn
 //!   from regular to composition, whether it has vouchers or was a nil return: a person paying tax
@@ -19,7 +19,9 @@
 
 use ledgerly_core::{Date, FinancialYear, Gstin, Outcome};
 use ledgerly_gst::registration_type::type_word;
-use ledgerly_model::{Books, Company, GstRegistration, GstTypeChange, Voucher, VoucherStatus};
+use ledgerly_model::{
+    Books, Company, GstRegistration, GstTypeChange, Voucher, VoucherStatus, registration_for,
+};
 use time::Month;
 
 use crate::error::ApiError;
@@ -56,7 +58,7 @@ impl Api {
         composition: bool,
     ) -> Result<Outcome<()>, ApiError> {
         self.change_types(gstin, |books, types, starts_as| {
-            record_refusal(books, types, starts_as, from, composition)?;
+            record_refusal(books, gstin, types, starts_as, (from, composition))?;
             types.push(GstTypeChange { from, composition });
             Ok(())
         })
@@ -83,7 +85,7 @@ impl Api {
                 }
                 None => return Err("no change is recorded for this registration".to_owned()),
             }
-            voucher_refusal(books, from)?;
+            voucher_refusal(books, gstin, from)?;
             types.pop();
             Ok(())
         })
@@ -190,10 +192,10 @@ fn last_day(start: Date, months: u8) -> Result<Date, ApiError> {
 /// Why a change from `from` cannot follow `types`.
 fn record_refusal(
     books: &Books,
+    gstin: &Gstin,
     types: &[GstTypeChange],
     starts_as: bool,
-    from: Date,
-    composition: bool,
+    (from, composition): (Date, bool),
 ) -> Result<(), String> {
     if !books.company.features.gst {
         return Err("GST is not enabled for this company".to_owned());
@@ -227,12 +229,21 @@ fn record_refusal(
              financial year (CGST Rules 3(3) and 4(1)), so the change is on 1 April, not {from}"
         ));
     }
-    voucher_refusal(books, from)
+    voucher_refusal(books, gstin, from)
 }
 
 /// Why no change can be made from `from`: a voucher entered under the type there was.
-fn voucher_refusal(books: &Books, from: Date) -> Result<(), String> {
-    match books.vouchers.values().find(|v| rests_on(books, v, from)) {
+fn voucher_refusal(books: &Books, gstin: &Gstin, from: Date) -> Result<(), String> {
+    // A voucher of another GSTIN does not rest on this one's type; one that records none may.
+    let of_this = |v: &Voucher| match registration_for(&books.company, v) {
+        Ok(own) => own.gstin == *gstin,
+        Err(_) => true,
+    };
+    match books
+        .vouchers
+        .values()
+        .find(|v| of_this(v) && rests_on(books, v, from))
+    {
         Some(v) => Err(format!(
             "voucher {} dated {} is on or after {from} and was entered under the other type; \
              cancel it, or move it before that day, then enter it again after the change",

@@ -10,7 +10,7 @@
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 
-use ledgerly_core::Date;
+use ledgerly_core::{Date, Gstin};
 
 use crate::currency::LineForex;
 use crate::delivery_purpose::DeliveryPurpose;
@@ -50,6 +50,10 @@ pub struct RareFields {
     /// document and not a purchase return (round s105). The user states it; it is never guessed
     /// from the party. `false` on every other voucher, and on every purchase return.
     pub customer_debit_note: bool,
+    /// The company's own registration the voucher belongs to (round s110). `None` when nobody
+    /// has said it, which a company with one GSTIN reads as its only one. Read it through
+    /// [`crate::voucher_registration::registration_for`], never on its own.
+    pub gst_registration: Option<Gstin>,
     /// The day the goods or services of a purchase bill were accepted, where it is not the
     /// supplier's invoice date (round s110): the day MSMED Act s.15 counts from, which s.2(b)
     /// makes the day of actual delivery, or the day the supplier removed an objection made in
@@ -71,6 +75,7 @@ impl RareFields {
         delivery_purpose: None,
         ecommerce: None,
         customer_debit_note: false,
+        gst_registration: None,
         acceptance_date: None,
     };
 

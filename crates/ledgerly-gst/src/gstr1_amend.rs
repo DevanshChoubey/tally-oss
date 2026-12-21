@@ -481,7 +481,7 @@ fn compare(
             "Table 8 (nil-rated, exempt and non-GST supplies) differs from what was filed, and GSTR-1 has no table to amend it".to_owned(),
         );
     }
-    let moved_to_small = compare_documents(books, last, &now, &mut found);
+    let moved_to_small = compare_documents(books, gstin, last, &now, &mut found);
     compare_places(last, &now, moved_to_small, &mut found);
     Ok(found)
 }
@@ -489,6 +489,7 @@ fn compare(
 /// Tables 9A and 9C. `true` when a filed document is now in Table 7.
 fn compare_documents(
     books: &Books,
+    gstin: &Gstin,
     last: &LastFiled<'_>,
     now: &PeriodTables,
     found: &mut Found,
@@ -500,7 +501,7 @@ fn compare_documents(
         let Some(is_now) = current.get(id).copied() else {
             let small = now.small.contains(id);
             moved |= small;
-            found.issue(Some(*id), gone(books, filed, found.period, small));
+            found.issue(Some(*id), gone(books, gstin, filed, found.period, small));
             continue;
         };
         if is_now == filed {
@@ -559,12 +560,26 @@ fn name(d: &FiledDocument) -> String {
 }
 
 /// Why a filed document that is no longer a document of the period cannot be amended.
-fn gone(books: &Books, filed: &FiledDocument, period: Period, small: bool) -> String {
+fn gone(
+    books: &Books,
+    gstin: &Gstin,
+    filed: &FiledDocument,
+    period: Period,
+    small: bool,
+) -> String {
     let how = match books.vouchers.get(&filed.voucher) {
         None => "is no longer in the books".to_owned(),
         Some(v) if v.status == VoucherStatus::Cancelled => "is cancelled in the books".to_owned(),
         Some(v) if v.status == VoucherStatus::Optional => {
             "is marked optional, so the books leave it out".to_owned()
+        }
+        Some(v)
+            if v.rare
+                .gst_registration
+                .as_ref()
+                .is_some_and(|held| held != gstin) =>
+        {
+            "now records another GSTIN of the company".to_owned()
         }
         Some(v) if !small && !period.contains(crate::gstr1::reported_on(v)) => format!(
             "is of {} in the books now, so the return of that period reports it a second time: put its date back",

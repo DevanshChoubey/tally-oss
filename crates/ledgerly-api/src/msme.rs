@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
 use ledgerly_engine::credit_limit::takes_credit_terms;
+use ledgerly_gst::registration::registration_books;
 use ledgerly_gst::unpaid_bills::claimable_credit;
-use ledgerly_model::{Books, MsmeHistory, Voucher};
+use ledgerly_model::{Books, MsmeHistory, Voucher, registration_for};
 use ledgerly_reports::msme::year_end::{YearEndInput, msme_year_end};
 use ledgerly_reports::{Report, ReportParams};
 
@@ -130,22 +131,31 @@ pub(crate) fn year_end(
     let facts = api.msme_suppliers()?;
     let pack = bundled_pack()?;
     // What is recorded of the returns decides whether a credit was taken in time (CGST Act
-    // s.16(4)); past its limit it is no credit, and the bill's GST is then a cost.
-    let returns = match books.company.registrations.as_slice() {
-        [one] => Some(api.return_facts(&one.gstin)?),
-        [] | [_, _, ..] => None,
-    };
-    let credit = |v: &Voucher| match returns
-        .as_ref()
-        .map(|facts| claimable_credit(books, &pack, v, facts))
-    {
-        None => Outcome::unsupported(
-            "the input credit of the purchase",
-            "the company does not have exactly one GSTIN, so whose credit its GST is is not known",
-        ),
-        Some(Ok(credit)) => credit,
-        // The bill is refused with the engine's own words rather than the whole report failing.
-        Some(Err(e)) => Outcome::unsupported("the input credit of the purchase", e.to_string()),
+    // s.16(4)); past its limit it is no credit, and the bill's GST is then a cost. Both the
+    // returns and the vouchers are those of one registration (CGST Act s.25(4)).
+    let mut each = Vec::new();
+    for r in &books.company.registrations {
+        let view = registration_books(books, &r.gstin)?;
+        each.push((&r.gstin, api.return_facts(&r.gstin)?, view));
+    }
+    let refused = |reason: String| Outcome::unsupported("the input credit of the purchase", reason);
+    let credit = |v: &Voucher| {
+        let own = match registration_for(&books.company, v) {
+            Ok(own) => &own.gstin,
+            Err(e) => return refused(e.to_string()),
+        };
+        let Some((_, facts, view)) = each.iter().find(|(gstin, ..)| *gstin == own) else {
+            return refused(format!("{own} is not one of the company's registrations"));
+        };
+        match view {
+            Outcome::Unsupported(u) => Outcome::Unsupported(u.clone()),
+            Outcome::Value(view) => match claimable_credit(view, &pack, v, facts) {
+                Ok(credit) => credit,
+                // The bill is refused with the engine's own words rather than the whole report
+                // failing.
+                Err(e) => refused(e.to_string()),
+            },
+        }
     };
     let input = YearEndInput {
         facts: &facts,

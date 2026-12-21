@@ -24,6 +24,7 @@ mod records;
 mod voucher;
 mod voucher_class;
 pub mod voucher_rare;
+pub mod voucher_registration;
 mod voucher_type;
 
 pub mod country;
@@ -78,6 +79,9 @@ pub use voucher::{
 };
 pub use voucher_class::{VoucherClass, VoucherClasses};
 pub use voucher_rare::{RareFields, VoucherRare};
+pub use voucher_registration::{
+    RegistrationError, numbered_per_registration, registration_for, registrations_for,
+};
 pub use voucher_type::{
     BaseVoucherKind, NumberingConfig, NumberingMethod, Renumbering, RestartPeriod, VoucherType,
 };

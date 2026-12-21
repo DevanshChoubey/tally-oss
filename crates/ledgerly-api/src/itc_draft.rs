@@ -17,7 +17,7 @@ use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{GstBreakup, LineSource, LineTax};
 use ledgerly_gst::itc::{itc_eligibility, purchase_line_of};
 use ledgerly_gst::return_facts::{CreditTiming, ReturnFacts, credit_timing};
-use ledgerly_model::{BaseVoucherKind, Books, Taxability, Voucher};
+use ledgerly_model::{BaseVoucherKind, Books, Taxability, Voucher, registrations_for};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -73,8 +73,9 @@ fn is_late(v: &Voucher) -> bool {
 }
 
 impl Api {
-    /// `gst` with no credit figure when the invoice of `v` is late and a cancelled registration
-    /// of the company was restored: s.16(6) may allow the credit, which GSTR-3B works out.
+    /// `gst` with no credit figure when the invoice of `v` is late and the voucher's own
+    /// registration was cancelled and restored: s.16(6) may allow the credit, which GSTR-3B works
+    /// out. The cancellation of another of the company's GSTINs gives it nothing (round s110).
     pub(crate) fn credit_after_restoration(
         &self,
         books: &Books,
@@ -82,7 +83,17 @@ impl Api {
         mut gst: InvoiceGst,
     ) -> Result<InvoiceGst, ApiError> {
         if matches!(gst.eligible_itc, Some(Outcome::Value(_))) && is_late(v) {
-            for r in &books.company.registrations {
+            let own = match registrations_for(&books.company, v) {
+                Ok(own) => own,
+                Err(e) => {
+                    gst.eligible_itc = Some(Outcome::unsupported(
+                        "eligible credit past the s.16(4) time limit",
+                        e.to_string(),
+                    ));
+                    return Ok(gst);
+                }
+            };
+            for r in own {
                 let history = self.registration_cancellations(&r.gstin)?;
                 if history.iter().any(|c| c.revoked_on.is_some()) {
                     gst.eligible_itc = Some(Outcome::unsupported(

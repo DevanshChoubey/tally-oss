@@ -3535,6 +3535,48 @@
    "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."
   },
   {
+   "id": "gst-registrations.one",
+   "kind": "happy",
+   "hash": "screen=gst-registrations&state=one",
+   "title": "GSTINs of the company, one held",
+   "description": "Opened from Company details: the one GSTIN the company holds, and the fields of another. With one GSTIN there is no voucher to record."
+  },
+  {
+   "id": "gst-registrations.refused",
+   "kind": "validation-error",
+   "hash": "screen=gst-registrations&state=refused",
+   "title": "Another GSTIN, refused",
+   "description": "A GSTIN whose check character does not match is not added; the reason is shown and what was typed stays."
+  },
+  {
+   "id": "gst-registrations.added",
+   "kind": "happy",
+   "hash": "screen=gst-registrations&state=added",
+   "title": "Another GSTIN, added",
+   "description": "The company holds two. The vouchers entered before record none, so the count of them is shown with the dates and the GSTIN to record."
+  },
+  {
+   "id": "gst-registrations.counted",
+   "kind": "happy",
+   "hash": "screen=gst-registrations&state=counted",
+   "title": "Old vouchers, counted",
+   "description": "The vouchers of the dates typed are counted before anything changes; Record the GSTIN is on once they are counted and a GSTIN is chosen."
+  },
+  {
+   "id": "gst-registrations.recorded",
+   "kind": "happy",
+   "hash": "screen=gst-registrations&state=recorded",
+   "title": "Old vouchers, recorded",
+   "description": "One audited change recorded the GSTIN on all of them; none is left, so the card is gone."
+  },
+  {
+   "id": "gst.gstr1-stock-journals",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-stock-journals",
+   "title": "GSTR-1, stock journals not checked",
+   "description": "A company with several GSTINs moved goods between godowns in the month. A godown has no State, so the return names the stock journals and says they are not checked."
+  },
+  {
    "id": "invoice-printing.blank",
    "kind": "empty",
    "hash": "screen=invoice-printing&state=blank",

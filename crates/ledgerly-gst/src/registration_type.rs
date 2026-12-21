@@ -52,7 +52,8 @@
 
 use ledgerly_core::{Date, LedgerId, Outcome, Period};
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, Company, GstRegistration, TypeOver, Voucher, VoucherStatus,
+    BaseVoucherKind, BillRefKind, Books, Company, GstRegistration, TypeOver, Voucher,
+    VoucherStatus, registrations_for,
 };
 
 /// The word for a type.
@@ -129,7 +130,8 @@ pub(crate) fn composition_part(
         .and_then(|last| Period::new(quarter.from(), last).map_err(|e| e.to_string()))
 }
 
-/// The registrations of `company` whose type changed at some time.
+/// The registrations of `company` whose type changed at some time. For the books of one
+/// registration ([`crate::registration::registration_books`]) that is the registration itself.
 fn changed(company: &Company) -> impl Iterator<Item = &GstRegistration> {
     company
         .registrations
@@ -144,6 +146,11 @@ fn changed(company: &Company) -> impl Iterator<Item = &GstRegistration> {
 pub fn note_across_change(books: &Books, note: &Voucher) -> Option<String> {
     changed(&books.company).next()?;
     let base = books.masters.voucher_types.get(&note.type_id)?.base;
+    // The note's own registration decides, not another of the company's (round s110).
+    let own = match registrations_for(&books.company, note) {
+        Ok(own) => own,
+        Err(e) => return Some(e.to_string()),
+    };
     let outward = base == BaseVoucherKind::CreditNote
         || (base == BaseVoucherKind::DebitNote && note.rare.customer_debit_note);
     if !outward {
@@ -151,7 +158,7 @@ pub fn note_across_change(books: &Books, note: &Voucher) -> Option<String> {
     }
     let day = note.rare.supply_date.unwrap_or(note.date);
     let original = crate::gstr1::note_original_date(books, note);
-    changed(&books.company).find_map(|r| {
+    own.iter().find_map(|r| {
         let latest = r
             .type_changes
             .iter()
@@ -194,8 +201,11 @@ pub fn invoice_across_change(books: &Books, v: &Voucher) -> Option<String> {
     if base != BaseVoucherKind::Sales {
         return None;
     }
-    let r =
-        changed(&books.company).find(|r| r.composition_on(supplied) != r.composition_on(v.date))?;
+    // One whose registration is not known is refused where the registration is read.
+    let r = ledgerly_model::registration_for(&books.company, v).ok()?;
+    if r.composition_on(supplied) == r.composition_on(v.date) {
+        return None;
+    }
     Some(if r.composition_on(supplied) {
         format!(
             "it is for a supply of {supplied}, when the registration was composition, so it is a \

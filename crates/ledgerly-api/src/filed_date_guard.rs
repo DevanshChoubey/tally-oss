@@ -1,5 +1,5 @@
-//! What stops an invoice or note of a filed GSTR-1 from being dated into another return period
-//! (round s110).
+//! What stops an invoice or note of a filed GSTR-1 from being moved into another return: dated in
+//! another period, or given to another GSTIN of the company (round s110).
 //!
 //! The portal holds the document in the period it was filed in. An amendment changes its details in
 //! a later return but no source read lets one move it to another period, and the return of the new
@@ -34,7 +34,8 @@ impl Api {
             return Ok(None);
         };
         let (was, now) = (reported_on(before), reported_on(after));
-        if was == now {
+        let moved_to = after.rare.gst_registration.as_ref();
+        if was == now && moved_to == before.rare.gst_registration.as_ref() {
             return Ok(None);
         }
         let filed = self.all_gstr1_filed()?;
@@ -42,19 +43,20 @@ impl Api {
             .iter()
             .find(|f| {
                 f.period.contains(was)
-                    && !f.period.contains(now)
+                    && (!f.period.contains(now) || moved_to.is_some_and(|g| *g != f.gstin))
                     && f.tables.documents.iter().any(|d| d.voucher == before.id)
             })
             .map(|f| Unsupported {
-                what: "moving a filed invoice or note to another return period".to_owned(),
+                what: "moving a filed invoice or note to another return".to_owned(),
                 reason: format!(
-                    "voucher {} was filed in GSTR-1 of {} to {}, and the return of {now} would \
-                     report it a second time; keep its date in that period, or cancel it and \
-                     correct the portal, or withdraw the record if that return was not filed",
+                    "voucher {} was filed in GSTR-1 of {} for {} to {}, and another return would \
+                     report it a second time; keep its date in that period and its GSTIN, or \
+                     cancel it and correct the portal, or withdraw the record if that return was not filed",
                     before
                         .number
                         .as_deref()
                         .map_or_else(|| format!("id {}", before.id.0), str::to_owned),
+                    f.gstin,
                     f.period.from(),
                     f.period.to()
                 ),

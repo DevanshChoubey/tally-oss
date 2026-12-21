@@ -62,6 +62,14 @@ fn month_index(date: Date) -> i32 {
         .saturating_add(i32::from(u8::from(date.month())))
 }
 
+/// How many months a return covers.
+fn months_of(filing: Option<GstFiling>) -> i32 {
+    match filing {
+        Some(GstFiling::Quarterly) => 3,
+        Some(GstFiling::Monthly) | None => 1,
+    }
+}
+
 impl Holds {
     /// Reads the audit log and the books.
     pub(crate) fn read(api: &Api, books: &Books) -> Result<Self, ApiError> {
@@ -74,10 +82,11 @@ impl Holds {
                 filed.push(*period_start);
             }
         }
-        let span = match api.gst_filing()? {
-            Some(GstFiling::Quarterly) => 3,
-            Some(GstFiling::Monthly) | None => 1,
-        };
+        let mut span = months_of(api.gst_filing()?);
+        // With several GSTINs, the longest period of any of them (round s110).
+        for r in &books.company.registrations {
+            span = span.max(months_of(api.gst_filing_of(&r.gstin)?));
+        }
         let mut cited = BTreeSet::new();
         for other in books.vouchers.values() {
             if let (Some(party), Some(reference)) = (other.party, other.reference.as_deref()) {

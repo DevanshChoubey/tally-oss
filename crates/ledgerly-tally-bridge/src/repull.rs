@@ -17,7 +17,7 @@
 //!   s110), reserved role and ineligible-credit flag; a voucher type's numbering, abbreviation and
 //!   settings; a unit's UQC; a stock item's date tracking, alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
-//!   voucher's place of supply, reverse charge, reference and reference date when set here (a
+//!   voucher's GSTIN of the company ([`crate::own_gstin`]), its place of supply, reverse charge, reference and reference date when set here (a
 //!   missing one is taken from the export, round s79), its stored GST while what that was worked
 //!   out on is unchanged, and the details no export carries (`kept_here`: its series and dates of
 //!   supply and payment, a line's bank details, bank date and input credit mark, foreign
@@ -45,6 +45,7 @@ use ledgerly_store::Event;
 
 use crate::import::ImportWarning;
 use crate::mapping::{MapError, check_stock, describe_voucher};
+use crate::own_gstin::{OWN_GSTIN_TAG, OwnGstins};
 
 /// The events a pull again commits, and its warnings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,9 +243,13 @@ fn diff_vouchers(
     kept: &mut Vec<ImportWarning>,
 ) -> Result<SharedMap<VoucherId, Voucher>, Unsupported> {
     let mut vouchers = base.vouchers.clone();
+    let mut own = OwnGstins::default();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
-            let after = merged(fin, before, v, kept)?;
+            let mut after = merged(fin, before, v, kept)?;
+            own.record(&base.company, &mut after, Some(before), || {
+                describe_voucher(fin, before)
+            });
             if after != *before {
                 if lock.is_some_and(|until| before.date <= until)
                     && read_differently_only(before, &after)
@@ -269,10 +274,13 @@ fn diff_vouchers(
             }
         } else {
             check_lock(fin, v, lock)?;
+            let mut v = v.clone();
+            own.record(&base.company, &mut v, None, String::new);
             out.push(Event::VoucherPosted(v.clone()));
-            vouchers.insert(*id, v.clone());
+            vouchers.insert(*id, v);
         }
     }
+    kept.extend(own.warnings());
     Ok(vouchers)
 }
 
@@ -295,13 +303,21 @@ fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) ->
 
 /// Whether `after` differs from `before` only in what a newer reading of the same export adds:
 /// that a debit note was raised on a customer, items of one ledger on one line, an item's own cost
-/// centres, and a GSTIN that its party does not have (round s110). A lock on the period must not refuse the
-/// whole pull for that.
+/// centres, a buyer's GSTIN that its party does not have, and which of the company's GSTINs it
+/// belongs to (round s110). A lock on the period must not refuse the whole pull for that.
 fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
     let mut same = after.clone();
     same.rare.customer_debit_note = before.rare.customer_debit_note;
     if !before.rare.extra.contains_key(PARTY_GSTIN_TAG) {
         same.rare.extra.remove(PARTY_GSTIN_TAG);
+    }
+    if before.rare.gst_registration.is_none() && same.rare.gst_registration.is_some() {
+        same.rare.gst_registration = None;
+        if let Some(tag) = before.rare.extra.get(OWN_GSTIN_TAG) {
+            same.rare
+                .extra
+                .with_map(|m| m.insert(OWN_GSTIN_TAG.to_owned(), tag.clone()));
+        }
     }
     same.rare.shrink();
     keep_line_layout(before, &mut same);

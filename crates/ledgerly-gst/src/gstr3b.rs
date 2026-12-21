@@ -274,6 +274,7 @@ use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
+use crate::registration::registration_books;
 use crate::return_facts::{CreditTiming, ReturnFacts, credit_note_timing, credit_timing};
 use crate::rule37_period::rule37_in_period_with_facts;
 use crate::stray_outward::{is_money_ledger, stray_outward};
@@ -898,6 +899,8 @@ pub fn build_gstr3b_with_facts(
     portal: Option<&Gstr3bPortalValues>,
     facts: &ReturnFacts,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
+    let view = supported!(registration_books(books, gstin)?);
+    let books = view.as_ref();
     supported!(check_registration(books, gstin, period)?);
     let scope = Scope {
         books,
@@ -934,23 +937,7 @@ pub fn build_gstr3b_with_facts(
         zero_rated_value: totals.zero_rated_value,
         zero_rated_tax: totals.zero_rated_tax,
         zero_rated_vouchers: totals.zero_rated_vouchers,
-        inter_state_supplies: match totals.inter_state_unsupported {
-            Some(u) => Outcome::Unsupported(u),
-            None => Outcome::Value(
-                totals
-                    .inter_state
-                    .into_iter()
-                    .map(
-                        |((recipient, place_of_supply), (taxable_value, igst))| InterStateSupply {
-                            recipient,
-                            place_of_supply,
-                            taxable_value,
-                            igst,
-                        },
-                    )
-                    .collect(),
-            ),
-        },
+        inter_state_supplies: inter_state(totals.inter_state_unsupported, totals.inter_state),
         inward_exempt: totals.inward_exempt,
         reverse_charge_purchases: totals.reverse_charge_purchases,
         inward_reverse_charge: match &totals.rc_unsupported {
@@ -977,6 +964,28 @@ pub fn build_gstr3b_with_facts(
         working.comparison = Some(compare(&working, portal)?);
     }
     Ok(Outcome::Value(working))
+}
+
+/// Table 3.2 from the sums by recipient kind and place of supply, or why it cannot be read.
+fn inter_state(
+    unsupported: Option<Unsupported>,
+    sums: BTreeMap<(InterStateRecipient, StateCode), (Paise, Paise)>,
+) -> Outcome<Vec<InterStateSupply>> {
+    if let Some(u) = unsupported {
+        return Outcome::Unsupported(u);
+    }
+    Outcome::Value(
+        sums.into_iter()
+            .map(
+                |((recipient, place_of_supply), (taxable_value, igst))| InterStateSupply {
+                    recipient,
+                    place_of_supply,
+                    taxable_value,
+                    igst,
+                },
+            )
+            .collect(),
+    )
 }
 
 /// Table 4 with the journal adjustments of the period: the reclaim is added to 4(A)(5) (and is
@@ -1020,6 +1029,8 @@ fn apply_adjustments(
     Ok(Outcome::Value(t))
 }
 
+/// The registration files GSTR-3B for the period. `books` are one registration's
+/// ([`registration_books`]); books that still hold several are refused.
 pub(crate) fn check_registration(
     books: &Books,
     gstin: &Gstin,

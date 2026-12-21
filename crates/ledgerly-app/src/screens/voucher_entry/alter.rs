@@ -31,6 +31,7 @@ use super::date::format_entry_date;
 use super::draft::{BankText, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label};
 use super::kind::EntryKind;
 use super::refs::RefDraft;
+use crate::screens::gstin_choice::GstinChoice;
 
 /// What the refusals of [`alterable`] are for.
 const WHAT: &str = "altering this voucher on the entry screen";
@@ -133,6 +134,7 @@ pub fn alterable(
         // An altered voucher keeps its stored number (round s38: the box is for new vouchers).
         number_text: String::new(),
         number_prefill: None,
+        registration: GstinChoice::recorded(&books.company, v),
         status: v.status,
     })
 }
@@ -406,6 +408,13 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     out.date = built.date;
     out.status = built.status;
     out.narration = built.narration;
+    if built.rare.gst_registration.is_some()
+        && out.rare.gst_registration != built.rare.gst_registration
+    {
+        out.rare
+            .gst_registration
+            .clone_from(&built.rare.gst_registration);
+    }
     let (mut lines, from) = in_stored_order(&stored.ledger_lines, built.ledger_lines.into_vec());
     // Where each of the draft's bills went, line by line in the new order: a line whose bills are
     // the stored ones takes them in the stored order.
