@@ -406,6 +406,10 @@ impl StockJournalScreen {
     /// Ctrl+A: checks the journal and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         if self.mfg.is_some() {
             match self.manufacture_inputs(masters) {
                 Ok(Some(inputs)) => {

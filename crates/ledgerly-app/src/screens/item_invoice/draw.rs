@@ -2710,58 +2710,64 @@ impl ItemInvoiceScreen {
                 Gate::Open => Gate::Shut(String::new()),
             }
         };
-        page_head_numbered(
-            ui,
-            &title,
-            number.as_deref(),
-            Some(subtitle.as_str()),
-            |ui| {
-                let saved = crate::screens::save_gate::save_button(ui, &gate, save_key.as_deref());
-                if saved {
-                    clicks = Some(Click::Save);
-                }
-                // The head lays buttons out right to left. A sale: More details sits left of
-                // Save and the mode button left of that (index.html:1308). A purchase has "Bill
-                // photo Ctrl+Alt+O" there (index.html:2182); a note has Save alone (index.html:2027).
-                match self.draft.kind {
-                    InvoiceKind::Sales => {
-                        if button(
-                            ui,
-                            &tr.lit("More details"),
-                            Some("Ctrl+I"),
-                            ButtonKind::Secondary,
-                        )
-                        .clicked()
-                        {
-                            clicks = Some(Click::More);
-                        }
-                        // The mode stays in alteration (mock `sales-invoice.alter` has no mode
-                        // button).
-                        if self.alteration.is_none() {
-                            let mode_button =
-                                button(ui, &mode_label, Some("Ctrl+H"), ButtonKind::Secondary);
-                            mode_anchor = Some(mode_button.rect);
-                            if mode_button.clicked() {
-                                clicks = Some(Click::ChangeMode);
+        // The head's buttons wait with the sheet while "Discard?" is asked.
+        ui.add_enabled_ui(!self.confirm_discard, |ui| {
+            page_head_numbered(
+                ui,
+                &title,
+                number.as_deref(),
+                Some(subtitle.as_str()),
+                |ui| {
+                    let saved =
+                        crate::screens::save_gate::save_button(ui, &gate, save_key.as_deref());
+                    if saved {
+                        clicks = Some(Click::Save);
+                    }
+                    // The head lays buttons out right to left. A sale: More details sits left of
+                    // Save and the mode button left of that (index.html:1308). A purchase has "Bill
+                    // photo Ctrl+Alt+O" there (index.html:2182); a note has Save alone (index.html:2027).
+                    match self.draft.kind {
+                        InvoiceKind::Sales => {
+                            if button(
+                                ui,
+                                &tr.lit("More details"),
+                                Some("Ctrl+I"),
+                                ButtonKind::Secondary,
+                            )
+                            .clicked()
+                            {
+                                clicks = Some(Click::More);
+                            }
+                            // The mode stays in alteration (mock `sales-invoice.alter` has no mode
+                            // button).
+                            if self.alteration.is_none() {
+                                let mode_button =
+                                    button(ui, &mode_label, Some("Ctrl+H"), ButtonKind::Secondary);
+                                mode_anchor = Some(mode_button.rect);
+                                if mode_button.clicked() {
+                                    clicks = Some(Click::ChangeMode);
+                                }
                             }
                         }
-                    }
-                    InvoiceKind::Purchase if crate::release::ai_enabled() => {
-                        if button(
-                            ui,
-                            &tr.lit("Bill photo"),
-                            Some("Ctrl+Alt+O"),
-                            ButtonKind::Secondary,
-                        )
-                        .clicked()
-                        {
-                            clicks = Some(Click::BillPhoto);
+                        InvoiceKind::Purchase if crate::release::ai_enabled() => {
+                            if button(
+                                ui,
+                                &tr.lit("Bill photo"),
+                                Some("Ctrl+Alt+O"),
+                                ButtonKind::Secondary,
+                            )
+                            .clicked()
+                            {
+                                clicks = Some(Click::BillPhoto);
+                            }
                         }
+                        InvoiceKind::Purchase
+                        | InvoiceKind::CreditNote
+                        | InvoiceKind::DebitNote => {}
                     }
-                    InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {}
-                }
-            },
-        );
+                },
+            );
+        });
 
         let mut events = Vec::new();
         let mut anchor = None;
@@ -2808,7 +2814,7 @@ impl ItemInvoiceScreen {
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
                     self.draw_ecommerce(ui, masters);
-                    self.draw_customer_debit(ui);
+                    self.draw_customer_debit(ui, masters);
                     self.draw_tax_ledgers(ui, masters);
                     self.draw_lines(ui, base, masters, &mut cx);
                     if self.more_open {

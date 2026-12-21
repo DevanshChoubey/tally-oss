@@ -22,6 +22,7 @@ use ledgerly_model::{
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
+use super::item_gst::{self, ItemGstRow};
 use super::{MasterError, MasterKind};
 
 /// The id a new master carries until the store assigns one on commit.
@@ -388,6 +389,10 @@ pub struct StockItemDraft {
     pub reverse_charge: bool,
     /// "Is ineligible for input credit?": `None` leaves it to the stock group and the company.
     pub ineligible_itc: Option<bool>,
+    /// The dated GST entries (rate and taxability), in the order shown.
+    pub gst: Vec<ItemGstRow>,
+    /// "Correct a past entry": the entries the item was saved with can be edited too.
+    pub gst_correcting: bool,
     /// The Standard Selling Price rows (round s25), in the order shown.
     pub standard_prices: Vec<StandardPriceRow>,
     /// The Standard Cost rows (round s25), in the order shown; the same two cells as the selling
@@ -420,6 +425,8 @@ impl Default for StockItemDraft {
             expiry_dates: false,
             reverse_charge: false,
             ineligible_itc: None,
+            gst: Vec::new(),
+            gst_correcting: false,
             standard_prices: Vec::new(),
             standard_costs: Vec::new(),
         }
@@ -552,6 +559,8 @@ impl MasterDraft {
                     expiry_dates: i.use_expiry_dates,
                     reverse_charge: i.reverse_charge,
                     ineligible_itc: i.ineligible_itc,
+                    gst: item_gst::rows_of(i),
+                    gst_correcting: false,
                     // Shown exactly as stored, so an unchanged row saves the same rate.
                     standard_prices: rate_rows(&i.standard_prices),
                     standard_costs: rate_rows(&i.standard_costs),
@@ -693,7 +702,7 @@ pub fn parse_rupees(field: &str, text: &str) -> Result<Paise, MasterError> {
 }
 
 /// Parses a percentage `0..=100`; empty is `None`.
-fn parse_percent(field: &str, text: &str) -> Result<Option<Rate>, MasterError> {
+pub(super) fn parse_percent(field: &str, text: &str) -> Result<Option<Rate>, MasterError> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
@@ -1583,7 +1592,7 @@ fn build_stock_item(
         unit,
         alt_unit: orig.and_then(|o| o.alt_unit),
         hsn: parse_hsn(&d.hsn)?,
-        gst_history: orig.map_or_default(|o| o.gst_history.clone()),
+        gst_history: item_gst::build(d, books, orig)?,
         valuation: d.valuation,
         batches_enabled: d.batches,
         track_mfg_date: d.batches && d.mfg_date,
