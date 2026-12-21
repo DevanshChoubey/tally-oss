@@ -2328,6 +2328,22 @@ window.HI={
 "Alter group company": "समूह कंपनी बदलें",
 "A group company with this name already exists.": "इस नाम की समूह कंपनी पहले से है।",
 "Saving the group company...": "समूह कंपनी सहेजी जा रही है...",
+"its company file is damaged or is not a company file": "इसकी कंपनी फ़ाइल खराब है या कंपनी फ़ाइल नहीं है",
+"its company file cannot be found": "इसकी कंपनी फ़ाइल नहीं मिल रही",
+"it was made by a newer version of Ledgerly, so update Ledgerly": "यह Ledgerly के नए संस्करण से बनी है, इसलिए Ledgerly को अपडेट करें",
+"it is protected with a password, and a group company cannot open it": "यह पासवर्ड से सुरक्षित है, और समूह कंपनी इसे खोल नहीं सकती",
+"it uses security control, and a group company cannot sign in to it": "यह सुरक्षा नियंत्रण का उपयोग करती है, और समूह कंपनी इसमें साइन इन नहीं कर सकती",
+"its company file cannot be read": "इसकी कंपनी फ़ाइल पढ़ी नहीं जा सकती",
+"Enter a name for the group company.": "समूह कंपनी का नाम लिखें।",
+"Choose at least two member companies.": "कम से कम दो सदस्य कंपनियाँ चुनें।",
+"A company is chosen twice.": "एक कंपनी दो बार चुनी गई है।",
+"A group company's report has one column, or one column for each member. Choose one of them.": "समूह कंपनी की रिपोर्ट में एक स्तंभ होता है, या हर सदस्य का एक स्तंभ। इनमें से एक चुनें।",
+"A group company's reports are not printed yet. Export to CSV or Excel instead.": "समूह कंपनी की रिपोर्टें अभी छापी नहीं जा सकतीं। उसकी जगह CSV या Excel में निर्यात करें।",
+"A group company has the Trial Balance, the Balance Sheet and the Profit & Loss A/c. Open a member company for other reports.": "समूह कंपनी में तलपट, तुलन पत्र और लाभ और हानि खाता हैं। अन्य रिपोर्टों के लिए किसी सदस्य कंपनी को खोलें।",
+"Period (DD-MM-YYYY)": "अवधि (DD-MM-YYYY)",
+"Apply": "लागू करें",
+"Type each date as DD-MM-YYYY.": "हर तिथि DD-MM-YYYY के रूप में लिखें।",
+"The start date is after the end date.": "आरंभ तिथि समाप्ति तिथि के बाद की है।",
 "1 exception": "1 अपवाद",
 "64 letters and digits, dashes optional": "64 अक्षर और अंक, डैश वैकल्पिक",
 "A line in Allow wins over the same facility in Disallow; what neither list names comes from the level in \"Basic facilities of\". Owner and Auditor are fixed.": "अनुमति की पंक्ति उसी सुविधा की अनुमति-नहीं पंक्ति पर भारी पड़ती है; जो किसी सूची में नहीं, वह मूल सुविधाओं वाले स्तर से आता है। मालिक और ऑडिटर तय हैं।",
@@ -3421,6 +3437,122 @@ window.HI={
 "import.file.what_transactions": [
 "Transactions",
 "लेन-देन"
+],
+"s109.group.add.cannot_work_out": [
+"The report of {member} cannot be worked out, so the group's cannot: {reason}",
+"{member} की रिपोर्ट की गणना नहीं हो सकी, इसलिए समूह की भी नहीं हो सकती: {reason}"
+],
+"s109.group.add.no_figure": [
+"The {row} row of {member} has no figure.",
+"{member} की {row} पंक्ति में कोई आँकड़ा नहीं है।"
+],
+"s109.group.add.no_row": [
+"The report of {member} has no {row} row.",
+"{member} की रिपोर्ट में {row} पंक्ति नहीं है।"
+],
+"s109.group.add.no_row_above": [
+"The report of {member} has the row {row} with no row above it to belong to, so its figure cannot be matched.",
+"{member} की रिपोर्ट में पंक्ति {row} के ऊपर कोई पंक्ति नहीं है जिसके अंतर्गत वह आए, इसलिए उसका आँकड़ा मिलाया नहीं जा सकता।"
+],
+"s109.group.add.not_addable": [
+"The row {row} of {member} holds a figure that cannot be added to the others.",
+"{member} की पंक्ति {row} में ऐसा आँकड़ा है जो बाकी के साथ जोड़ा नहीं जा सकता।"
+],
+"s109.group.add.other_columns": [
+"The report of {member} has other columns than the first member's, so the figures cannot be added.",
+"{member} की रिपोर्ट के स्तंभ पहले सदस्य से अलग हैं, इसलिए आँकड़े जोड़े नहीं जा सकते।"
+],
+"s109.group.add.two_rows": [
+"The report of {member} has two rows named {row} in one place, so the figures cannot be matched. Give them different names.",
+"{member} की रिपोर्ट में एक ही स्थान पर {row} नाम की दो पंक्तियाँ हैं, इसलिए आँकड़े मिलाए नहीं जा सकते। उन्हें अलग-अलग नाम दें।"
+],
+"s109.group.before_start": [
+"{group} starts on {from}. Choose dates from then.",
+"{group} की शुरुआत {from} से है। उस दिन से आगे की तिथियाँ चुनें।"
+],
+"s109.group.books_begin": [
+"{member}: its books begin on {begins}, after {day}. Choose dates from then.",
+"{member}: इसकी बही {begins} को शुरू होती है, यानी {day} के बाद। उस दिन से आगे की तिथियाँ चुनें।"
+],
+"s109.group.fault.damaged": [
+"its company file is damaged or is not a company file",
+"इसकी कंपनी फ़ाइल खराब है या कंपनी फ़ाइल नहीं है"
+],
+"s109.group.fault.encoding": [
+"its company file cannot be read: {text}",
+"इसकी कंपनी फ़ाइल पढ़ी नहीं जा सकती: {text}"
+],
+"s109.group.fault.missing": [
+"its company file cannot be found",
+"इसकी कंपनी फ़ाइल नहीं मिल रही"
+],
+"s109.group.fault.newer": [
+"it was made by a newer version of Ledgerly, so update Ledgerly",
+"यह Ledgerly के नए संस्करण से बनी है, इसलिए Ledgerly को अपडेट करें"
+],
+"s109.group.fault.protected": [
+"it is protected with a password, and a group company cannot open it",
+"यह पासवर्ड से सुरक्षित है, और समूह कंपनी इसे खोल नहीं सकती"
+],
+"s109.group.fault.security": [
+"it uses security control, and a group company cannot sign in to it",
+"यह सुरक्षा नियंत्रण का उपयोग करती है, और समूह कंपनी इसमें साइन इन नहीं कर सकती"
+],
+"s109.group.fault.unreadable": [
+"its company file cannot be read",
+"इसकी कंपनी फ़ाइल पढ़ी नहीं जा सकती"
+],
+"s109.group.form.cannot_member": [
+"{path} cannot be a member: {fault}.",
+"{path} सदस्य नहीं बन सकती: {fault}।"
+],
+"s109.group.form.file": [
+"The group company file {path} cannot be used: {reason}",
+"समूह कंपनी की फ़ाइल {path} काम में नहीं ली जा सकती: {reason}"
+],
+"s109.group.form.no_name": [
+"Enter a name for the group company.",
+"समूह कंपनी का नाम लिखें।"
+],
+"s109.group.form.same_name": [
+"Two member companies are named {name}. Rename one of them first.",
+"दो सदस्य कंपनियों का नाम {name} है। पहले उनमें से एक का नाम बदलें।"
+],
+"s109.group.form.starts_before": [
+"The books of {name} begin on {date}. Start the group on or after that day.",
+"{name} की बही {date} को शुरू होती है। समूह को उसी दिन या उसके बाद से शुरू करें।"
+],
+"s109.group.form.too_few": [
+"Choose at least two member companies.",
+"कम से कम दो सदस्य कंपनियाँ चुनें।"
+],
+"s109.group.form.twice": [
+"A company is chosen twice.",
+"एक कंपनी दो बार चुनी गई है।"
+],
+"s109.group.many_columns": [
+"A group company's report has one column, or one column for each member. Choose one of them.",
+"समूह कंपनी की रिपोर्ट में एक स्तंभ होता है, या हर सदस्य का एक स्तंभ। इनमें से एक चुनें।"
+],
+"s109.group.member_fault": [
+"{member}: {fault}.",
+"{member}: {fault}।"
+],
+"s109.group.member_refused": [
+"{member}: {reason}",
+"{member}: {reason}"
+],
+"s109.group.needs_upgrade": [
+"{member}: it was made by an older version and needs to be opened on its own once to bring it up to date.",
+"{member}: यह पुराने संस्करण से बनी है, इसे अद्यतन करने के लिए एक बार अलग से खोलना होगा।"
+],
+"s109.group.not_printed": [
+"A group company's reports are not printed yet. Export to CSV or Excel instead.",
+"समूह कंपनी की रिपोर्टें अभी छापी नहीं जा सकतीं। उसकी जगह CSV या Excel में निर्यात करें।"
+],
+"s109.group.not_this_report": [
+"A group company has the Trial Balance, the Balance Sheet and the Profit & Loss A/c. Open a member company for other reports.",
+"समूह कंपनी में तलपट, तुलन पत्र और लाभ और हानि खाता हैं। अन्य रिपोर्टों के लिए किसी सदस्य कंपनी को खोलें।"
 ]
 }
 };

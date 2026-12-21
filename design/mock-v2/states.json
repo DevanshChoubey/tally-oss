@@ -4683,6 +4683,62 @@
    "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen. In Hindi; figures and names unchanged."
   },
   {
+   "id": "group.period",
+   "kind": "happy",
+   "hash": "screen=group&state=period",
+   "title": "Group report, the period field",
+   "description": "Alt+F2 opens the same From and To field as other reports, filled with the period on screen; Enter applies it, Esc leaves it."
+  },
+  {
+   "id": "group.period-refused",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused",
+   "title": "Group report, a period before the group starts",
+   "description": "Dates before the group starts are refused in words naming the group and the day it starts; no report is shown and the sub-title keeps the dates typed."
+  },
+  {
+   "id": "group.period-refused-member",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused-member",
+   "title": "Group report, a period before a member's books",
+   "description": "A period that ends before a member's books begin is refused, naming the member and the day its books begin."
+  },
+  {
+   "id": "start.switch-groups",
+   "kind": "happy",
+   "hash": "screen=start&state=switch-groups",
+   "title": "Switch company from a group report, groups listed",
+   "description": "F3 on a group's report, or from a company, lists the companies and the group companies; Enter opens either and Esc goes back to where F3 was pressed."
+  },
+  {
+   "id": "hi.group.period",
+   "kind": "happy",
+   "hash": "screen=group&state=period&lang=hi",
+   "title": "Group report, the period field, Hindi",
+   "description": "Alt+F2 opens the same From and To field as other reports, filled with the period on screen; Enter applies it, Esc leaves it. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "hi.group.period-refused",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused&lang=hi",
+   "title": "Group report, a period before the group starts, Hindi",
+   "description": "Dates before the group starts are refused in words naming the group and the day it starts; no report is shown and the sub-title keeps the dates typed. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "hi.group.period-refused-member",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused-member&lang=hi",
+   "title": "Group report, a period before a member's books, Hindi",
+   "description": "A period that ends before a member's books begin is refused, naming the member and the day its books begin. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "hi.start.switch-groups",
+   "kind": "happy",
+   "hash": "screen=start&state=switch-groups&lang=hi",
+   "title": "Switch company from a group report, groups listed, Hindi",
+   "description": "F3 on a group's report, or from a company, lists the companies and the group companies; Enter opens either and Esc goes back to where F3 was pressed. In Hindi; figures and names unchanged."
+  },
+  {
    "id": "sales-invoice.godown-allocation",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=godown-allocation",
