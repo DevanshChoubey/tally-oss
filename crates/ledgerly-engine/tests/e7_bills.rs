@@ -1434,3 +1434,50 @@ fn an_opening_balance_without_bills_is_one_problem_for_its_ledger() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].object, "ledger 'Debtor A'");
 }
+
+#[test]
+fn a_receipt_dated_before_its_bill_stands_alone_until_the_bill_comes() {
+    // provenance: derived — the open amount is the signed sum of what carries the name so far. A
+    // receipt of 400 on 5 June against INV-9 of 10 June for 1,000: on 4 June nothing; from 5 June
+    // 400 Cr, dated by the receipt and with no due date; from 10 June 1,000 - 400 = 600 Dr, the
+    // bill's own. The ledger's balance is the same on each day: 0, 400 Cr, 600 Dr.
+    let bill = invoice(
+        1,
+        date!(2026 - 06 - 10),
+        DEBTOR,
+        BillRefKind::New,
+        "INV-9",
+        rs(1_000),
+    );
+    let early = receipt(
+        2,
+        date!(2026 - 06 - 05),
+        DEBTOR,
+        BillRefKind::Against,
+        "INV-9",
+        rs(400),
+    );
+    let books = with(empty_books(), vec![bill]);
+    assert_eq!(validate_bill_refs(&early, &books), Ok(()));
+    let books = with(books, vec![early]);
+    assert_eq!(bills(&books, date!(2026 - 06 - 04)), Vec::new());
+    let open = |date, open| {
+        vec![OpenBill {
+            ledger: DEBTOR,
+            name: "INV-9".to_string(),
+            date,
+            due: None,
+            open,
+        }]
+    };
+    for day in [date!(2026 - 06 - 05), date!(2026 - 06 - 09)] {
+        assert_eq!(
+            bills(&books, day),
+            open(date!(2026 - 06 - 05), SignedAmount::cr(rs(400)))
+        );
+    }
+    assert_eq!(
+        bills(&books, date!(2026 - 06 - 10)),
+        open(date!(2026 - 06 - 10), SignedAmount::dr(rs(600)))
+    );
+}
