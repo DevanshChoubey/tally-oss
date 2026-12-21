@@ -109,11 +109,7 @@ impl EInvoiceReport {
 
 /// The notification's case for a sale, credit note or debit note to `v`'s party.
 fn case_of(books: &Books, v: &Voucher) -> EInvoiceCase {
-    let reg = v
-        .party
-        .and_then(|p| books.masters.ledgers.get(&p))
-        .and_then(|l| l.party.as_ref())
-        .map(|p| p.registration);
+    let reg = books.masters.party_of_document(v).map(|p| p.registration);
     match reg {
         Some(RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez) => {
             EInvoiceCase::SupplyToRegistered

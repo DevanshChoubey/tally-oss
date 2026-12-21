@@ -80,6 +80,7 @@ fn unregistered(id: LedgerId, name: &str, code: u8) -> Ledger {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..plain(id, name, ReservedGroup::SundryDebtors)
     }
@@ -310,6 +311,7 @@ fn a_note_to_a_uin_holder_is_refused_naming_the_note() {
         price_level: None,
         uin: Some(Uin::parse("2724XYZ00123UN2").unwrap()),
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     create(&mut api, holder);
     let _ = post(&mut api, "DN/0001", customer_note(UIN_HOLDER, 27, 100_000));

@@ -568,8 +568,7 @@ fn party_ids_by_gstin(masters: &Masters, gstin: &Gstin) -> Vec<LedgerId> {
         .filter(|(_, l)| {
             l.party
                 .as_ref()
-                .and_then(|p| p.gstin.as_ref())
-                .is_some_and(|on_file| on_file == gstin)
+                .is_some_and(|p| p.gstins().any(|on_file| on_file == gstin))
         })
         .map(|(id, _)| *id)
         .collect()

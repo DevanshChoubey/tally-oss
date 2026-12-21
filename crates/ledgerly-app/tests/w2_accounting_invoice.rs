@@ -128,6 +128,7 @@ fn setup(name: &str) -> (Api, Books) {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..ledger("Sharma Traders", ReservedGroup::SundryDebtors)
     };

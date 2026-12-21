@@ -129,6 +129,7 @@ fn setup(name: &str, master: Option<bool>) -> (Api, Books) {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..ledger("Patil Services", ReservedGroup::SundryCreditors)
     };
@@ -514,6 +515,7 @@ fn item_setup(name: &str, master: Option<bool>) -> (Api, Books) {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..ledger("Patil Services", ReservedGroup::SundryCreditors)
     };

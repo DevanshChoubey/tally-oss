@@ -508,9 +508,9 @@ impl ItemInvoiceScreen {
         if !outward || (typed && !another) {
             return;
         }
-        let state = party
-            .and_then(|id| masters.ledgers.get(&id))
-            .and_then(|l| l.party.as_ref())
+        let state = self
+            .draft
+            .supply_party(masters, self.fy)
             .and_then(|p| p.state);
         self.draft.place_text = state.map_or_else(String::new, place_label);
         self.filled_place = state.map(place_label);
@@ -519,7 +519,7 @@ impl ItemInvoiceScreen {
     /// Reads from the masters whether the party is one the zero-rated choice is asked for; the
     /// Enter order follows it.
     pub(super) fn read_zero_rated(&mut self, masters: &Masters) {
-        self.zero_rated = zero_rated_party(masters, self.draft.party);
+        self.zero_rated = zero_rated_party(self.draft.supply_party(masters, self.fy).as_deref());
     }
 
     /// Enter on an export field: the shipping bill date is written as `dd-mm-yyyy`, and a port

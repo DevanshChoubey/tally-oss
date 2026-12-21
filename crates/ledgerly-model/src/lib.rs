@@ -19,6 +19,7 @@ mod masters;
 mod msme;
 mod names;
 mod opening_bills;
+pub mod party_registration;
 mod records;
 mod voucher;
 mod voucher_class;
