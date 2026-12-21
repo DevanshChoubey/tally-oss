@@ -22,7 +22,8 @@ Classes:
   engine (`Api::home_gst`). Without a single regular GSTIN, a 2B file or a supported set-off they
   say why instead of a number; zero records gives no IMS card.
 - **DELIBERATE** the GSTR-1 nudge uses the monthly due date, the 11th (CBIC Notification
-  83/2020-Central Tax); QRMP dates are not modelled and no filing record exists.
+  83/2020-Central Tax); QRMP dates are not modelled. A GSTR-1 can be recorded as filed since round
+  s110, but the nudges do not read that record.
 - **FIXED (round s32)** the compare dialog's "Not a duplicate" (button and Alt+D, as the mock's
   `home.nudge-open`): the engine records the decision in the company file (`DuplicateDismissed`,
   listed in the audit trail), rule D-02 skips the pair on Home and in the Review queue from then
@@ -97,6 +98,8 @@ Classes:
   A report with no print layout yet (stock summary, outstandings, registers and the other
   analysis reports) and the reconciliation statement say so and name CSV and XLSX instead
   (`ledgerly-api/tests/p1_print.rs`, `ledgerly-app/tests/w7_report_worker.rs`).
+  Since round s110 a party's overdue bills and its account print as a payment reminder and a
+  statement of account (Alt+L).
 - **DELIBERATE** `screens/audit.rs` (the old auditor window with `TableBuilder`) is not routed by the
   shell: the Audit screen people see is `report_view` with the mock's 34-point rows, so no capture
   uses it. It stays for its own tests.
@@ -144,6 +147,8 @@ Classes:
   the engine values by each item's own method.
 - **DELIBERATE** the trial balance names groups as the engine does ("Capital Account", "Duties & Taxes").
 - **DELIBERATE** a nil balance is blank, not "0.00 Dr"; a figure the engine could not give says why.
+- **NOT BUILT** (round s110) ageing by bill date on the outstanding reports, and a columnar view,
+  an extract and a print layout on the registers.
 
 ## Day book (`day-book.*`)
 
@@ -334,6 +339,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   .../gst-purchase/gst-purchases-tally/, read 2026-12-20) and the pages read say nothing of filling
   them in, so the invoice and the two reverse-charge cards ask, for each head and rate that several
   ledgers fit, and never guess from a name. One ledger for a head is used as before.
+- **FIXED (round s110, not tested locally)** a company with no tax ledger for a head: the invoice
+  names the missing CGST, SGST/UTGST or IGST ledger and creates it after a Yes. A new company
+  starts with none, as the product's user makes them
+  (<https://help.tallysolutions.com/set-up-tax-ledgers-for-gst>, read 2026-12-21).
+- **FIXED (round s110, not tested locally)** a party whose registration is not set was shown as
+  Unregistered (B2C). The invoice now says it is not set and Ctrl+Enter opens the ledger; the
+  returns hold the sale back and name the ledger.
 - **FIXED (round s78)** an imported GST tax ledger keeps its head and rate: the XML import, the live
   pull and the pull again read `TAXTYPE`, `GSTDUTYHEAD` and `RATEOFTAXCALCULATION`
   (`stock::ledger_tax`, where the public sources of the values are listed), `SGST/UTGST` is settled
@@ -394,6 +406,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   pull); one with no rate here (details from its stock group) is created with a note naming the
   flag, and prices nothing until its rate and flag are set; an item the company already holds
   keeps its own flag under Modify with New Data and a pull again.
+  Under Modify with New Data every item field the file leaves out stays (round s110).
 - **FIXED** (round s48) a ledger's GST details from the XML import and live pull. The same page
   (help.tallysolutions.com/what-are-the-changes-in-xml-tags/, read 2026-12-07) lists
   `GSTNatureofTransaction`, `Taxability` and `IsReverseChargeApplicable` among the common GST
@@ -475,6 +488,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   and no date is an exception and no date is assumed. The preview lists the values a ready row
   would set when a GST column is mapped. Not done: an item row sets one history entry, so a later
   rate for an existing item still has to be entered on the item.
+  Since round s110 the list also names opening bills, credit limits, voucher type settings,
+  workings, and records that are no master or voucher.
+  The item form takes it as a new dated row (round s110).
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
@@ -525,8 +541,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   of services is in 3.1.1(ii) only, net of credit notes, and is out of 3.1(a) and 3.2 (GSTN
   advisory on s.9(5), read 2026-12-20); a s.52 sale stays in 3.1(a). 3.1.1(ii) is GSTR-1 Table
   14(b), and a sale or note GSTR-1 does not place refuses the working naming it. NOT BUILT:
-  3.1.1(i) and Table 15 (the operator's own side; the company has no "I am an operator" setting, so
-  nothing refuses and nothing is worked), the portal comparison of 3.1.1(ii), sales of goods under
+  3.1.1(i) and Table 15 (the operator's own side; nothing is worked; since round s110 the company
+  can record that it is an operator, which only GSTR-9 reads), the portal comparison of
+  3.1.1(ii), sales of goods under
   s.9(5) (refused), a credit note that takes 3.1.1(ii) below zero (that field alone is refused),
   and the GSTR-1 file of a month that has Table 14 (no source read gives its keys; the table is on
   the screen). A s.9(5) sale (and a credit note on it) now posts no output tax and debits the party
@@ -546,8 +563,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   place of supply go to 4(D)(2) only, as does a purchase charged CGST and SGST whose place of
   supply is another State. Table 3.2 lists supplies to UIN holders (round s74) and table 5 row (a)
   holds purchases from composition suppliers (round s75).
-- **FIX** what is still open in GSTR-3B tables 4, 5 and 5.1, each our own feature: (1) the s.16(4)
-  limit is not worked out from dates: the user marks the line; (2) the ineligible mark on an
+- **FIX** what is still open in GSTR-3B tables 4, 5 and 5.1, each our own feature: (1) **FIXED
+  (round s110, not tested locally)** the s.16(4) limit is worked out from dates: a purchase whose
+  supplier's invoice is past it goes to 4(D)(2) without a mark, one the dates do not settle is
+  refused by name, and one with no supplier invoice date is counted as in time; (2)
+  the ineligible mark on an
   as-voucher entry, on the payment, receipt and journal screen (it refuses to open a voucher that
   carries one) and in the sheet import, a reason set on a master or the company, and the yes/no
   setting on the group forms; (3) an input credit journal made by hand on a plain journal, or
@@ -611,8 +631,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   paid before the invoice (the rate and the purchase are not known), for a payment on account, and
   for a part payment of a purchase at several rates (no source says which line it settles); the
   Rule 47A last day of a receipt before 1 November 2024 (no limit was read); a company with several
-  GSTINs in force on the purchase's date (a voucher does not record which GSTIN it belongs to). The
-  app captures are not taken.
+  GSTINs in force on the purchase's date (a voucher records its GSTIN since round s110, but these
+  documents do not use it yet). The app captures are not taken.
 - **BUILT, PARTLY** (round s90, not built or tested locally) GSTR-1 Table 13, documents issued: the
   recipient's invoices (row 2) and the payment vouchers (row 7) of reverse-charge purchases are now
   listed, from the numbers the company file holds (round s71 and s89), per GSTIN. The engine reads
@@ -674,8 +694,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (M) or Quarterly (Q); it is never taken as monthly. A bill the books cannot place (no tax line, no
   supplier, a payment that cannot be tied to it, a purchase from a party outside India) is a row
   with the engine's reason. Each bill's
-  s.16(4) limit is 30 November after its financial year, shown with "or the annual return if
-  furnished earlier", because the books do not record the annual return's date. Sources: CGST
+  s.16(4) limit is 30 November after its financial year, or the day the annual return was
+  furnished when that is recorded and earlier (round s110); with none recorded it is still shown
+  with "or the annual return if furnished earlier". Sources: CGST
   Act s.16 and CGST Rules Rule 37 on the CBIC tax information portal, read 2026-11-27.
 - **FIXED (round s30, line corrected round s44)** an app capture of the mock's
   `gst.unpaid-bills-due`: the shot in `examples/s30/mod.rs` pushes the unpaid bills screen on
@@ -683,10 +704,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `design/app-captures/*/gst.unpaid-bills-due.webp` since 29fb30ae; this line was left as FIX.
   Recaptured round s44: the rows match the mock's. Its breadcrumb is "Home > Unpaid bills",
   without the mock's "GST returns" step, as the screen is put on the stack directly.
-- **FIX** the books hold no date for the furnishing of an annual return, so the s.16(4) limit on
-  input credit and the s.34(2) limit on a credit note are 30 November after the year even when the
-  annual return was earlier (`ledgerly_gst::itc_conditions::itc_time_limit` already takes the
-  date). Rule 43 (capital goods) is worked out in `ledgerly_gst::itc_conditions` but no report,
+- **FIXED (round s110, not tested locally)** the day an annual return was furnished is recorded
+  per GSTIN and year (`ledgerly gst-facts annual-return`) and ends the s.16(4) limit on input
+  credit and the s.34(2) limit on a credit note when it is earlier than 30 November. **FIX** no app
+  screen records that day, the answer on s.9(5) operators or a cancelled registration: they are set
+  through the API and the command line. **FIX** Rule 43
+  (capital goods) is worked out in `ledgerly_gst::itc_conditions` but no report,
   screen or journal reason uses it; Rule 42 has them (round s95, below).
 - **NOT BUILT** the 180-day reversal of a supplier ledger that is not bill-wise, of a payment on
   account, and of a bill settled by a debit note or journal: the amount not paid is unknown
@@ -722,8 +745,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   books do not record whether the reversal was filed. Round s68 built the engine (`ledgerly_gst::itc_conditions::rule37_reavail`; Rule 37 read 2026-12-18 on
   taxinformation.cbic.gov.in): credit x payment / value, in each head, never more than was
   reversed, with the earliest return that can carry it.
-- **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
-  registration's history is not an input yet).
+- **BUILT (round s110, not built or tested locally, no capture)** s.16(6), the later limit after a
+  revoked cancellation of registration: thirty days after the revocation order, only for a return
+  of the period from the cancellation to the revocation, and only when the credit was in time on
+  the date of the cancellation order (CBIC Circular 237/31/2024-GST para 1.2, read 2026-12-21). The
+  dates are recorded per GSTIN (`ledgerly cancellation record`). A return only partly within those
+  days is refused where it matters. **FIX** a document dated before 1 April 2021 whose cancellation
+  was ordered after the 30 September following its year is `Unsupported`: the due date of that
+  September return is not held.
 - **FIXED (round s59)** in the engine, the Rule 42(1)(i) second proviso: with no turnover in the
   period, E/F is taken from "the last tax period for which the details of such turnover are
   available, previous to the month" (CGST Rules 2017 r.42, taxinformation.cbic.gov.in, read
@@ -778,10 +807,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   50 purchases) the item is refused. FIFO with one return values every place it could have come
   from in full. The godown and batch summaries still refuse as a whole when any item cannot be
   valued; only the stock summary refuses item by item.
-- **NOT VERIFIED** (round s96) a credit note with items (a sales return) is valued as an inward at
-  the note's amount; the sales-return page gives the quantity but not the value, so that value
-  rests on an earlier choice and is the same open question. The two-way check was not applied to it:
-  an ordinary sales return at the sale price would then refuse books that show a value today. A physical count above the book quantity,
+- **BUILT, NOT VERIFIED** (round s110, not tested locally; was: valued as an inward at the note's
+  amount) goods a customer returns come back at cost, as a negative outward, under every costing
+  method. No page read states the value in words (the sources are in `ledgerly_stock::avg`).
+  A physical count above the book quantity,
   or on the date of another movement, stays refused: the Physical Stock page is silent on both.
 - **BUILT (round s95, not built or tested locally)** the Rule 42 report and entry:
   `ledgerly_gst::rule42_report` (month and year), the screen (Alt+R on GSTR-3B, Y for the year, E to
@@ -802,15 +831,22 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   and on the commentary page gst.taxbykk.com on 2026-12-20, as the official page would not open
   that day. Still open: interest under rule 42(2)(a) has no rate in the
   rule pack, so only the start date is shown; capital goods (rule 43), land, buildings, securities
-  and para 5(b) construction supplies are not told apart; non-GST outward supplies make the working
-  `Unsupported` (E and F not settled); the return due date is not read, the last day is the end of
+  and para 5(b) construction supplies are not told apart; non-GST outward supplies count in E and F
+  (s.2(47) and s.2(112)) less the excise duty and sales tax in their value, which the books do not
+  hold, so the working is `Unsupported`; a period with no shared credit needs no turnover (round
+  s110); the return due date is not read, the last day is the end of
   September.
 - **FIXED (round s95, was: no report or screen shows Rule 42(2)'s annual recomputation)**, the
   note below stays as history: the books hold no T1-T4 split for the year. Round s68 built the engine
   (`ledgerly_gst::itc_conditions::rule42_annual_recomputation`; read 2026-12-18 on
   taxinformation.cbic.gov.in) for 2019-20 on, each head on its own. Interest is `Unsupported`: the
   rule gives no day count or rounding.
-- **FIX** the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
+- **ENGINE ONLY** (round s110, not tested locally) the real-estate formulas of Rules 42(3)-(6) and
+  43(2)-(5) (`ledgerly_gst::real_estate_credit`; read 2026-12-21 in CBIC's rules as amended to 1
+  January 2022 and Notification 16/2019-CT). **NOT BUILT** a screen, a report or an API for them,
+  and the monthly carpet-area E/F of the first provisos to rules 42(1)(i) and 43(1)(g).
+  `Unsupported`: a share that is not whole paise, the amount of interest, and the last return when
+  completion and first occupation fall in different years.
 - **NOT BUILT** Rule 43(1)(g) Te: the formula uses 'Tr', whose defining clause (f) was omitted from
   1 April 2020 (Notification 16/2020-CT); the text read defines it nowhere else, so Te is `Unsupported`.
 
@@ -948,9 +984,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   is not checked. Finance Act 2026 s.154 only adds discounts to s.34(1); sub-section (2) is
   untouched (Gazette extract, cloudfront.net copy). Built: a note on an invoice of an earlier
   financial year counts when dated by 30 November after that year, else the month refuses by name;
-  within a year there is no limit. The note's date is taken as the day of declaration (the return
-  of the month of issue). NOT BUILT: the earlier limit of the annual return's furnishing date (not
-  recorded); a note dated before 1 October 2022 across a year end (the old "September" text);
+  within a year there is no limit. Since round s110 the note counts when the return of its month
+  is furnished by 30 November, not when it is only dated by then (Ministry of Finance release of 4
+  October 2022, gstcouncil.gov.in/sites/default/files/2024-02/pib1865179.pdf, read 2026-12-21): the
+  day the GSTR-3B is marked filed decides, else its due date, else the month refuses by name, so a
+  November note is too late. A recorded annual return ends the limit earlier. NOT BUILT: a note
+  dated before 1 October 2022 across a year end (the old "September" text);
   a note that names no invoice and no date is refused (enter the reference or its date).
 - **BUILT** (round s84) debit notes to suppliers (purchase returns and price cuts) in GSTR-3B. Source
   (tutorial.gst.gov.in GSTR-3B help, read 2026-12-20): 4A(5) is auto-populated "on net basis" from
@@ -1020,15 +1059,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   more than it; two receipts of one party with one advance name that an invoice is set against; a
   net below zero in 3.1(a) (for example an inter-State advance set against an intra-State invoice);
   Table 3.2 before October 2025 for an inter-State advance; the GSTR-1 JSON export (the tables are
-  shown on the screen, but no page read gives the file's keys for 11A and 11B), the annual return
-  and the amendment working for a period that has advances. N.66/2017-CT: only its date of issue is
+  shown on the screen, but no page read gives the file's keys for 11A and 11B), and the annual
+  return for a period that has advances (the amendment working takes them since round s110).
+  N.66/2017-CT: only its date of issue is
   read, so the pack entry is dated from it. Not read: the GST Council PDFs (unreadable here), Rule
   51 and section 12(2) text.
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to
   its invoice, a credit note to an unregistered recipient that cannot be tied to one B2CL or B2CS
   invoice of its party (no reference, no match, several matches without a reference date, another
   place of supply) or that takes a Table 7 row below zero (no source says the portal takes one),
-  amendments (9A, 9C, 10, 11: the books keep no record of what was filed for an earlier period),
+  a screen for the amendments (Tables 9A, 9C, 10 and 11(II) are worked out since round s110, not
+  tested locally, from what was recorded as filed: `ledgerly gstr1-filed record`, `ledgerly export
+  gstr1-amendments`; what is refused is listed below),
   e-commerce Table 15 and 14A/15A, and the JSON file of a month that has Table 11A, 11B or 14 (the
   tables are on the screen; no source read gives their keys). Built and no longer open: a debit
   note stated to be raised on a customer (round s105), advances (round s97), Table 14 (round s99)
@@ -1057,6 +1099,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
+- **NOT BUILT, REFUSED by name** (round s110) in the GSTR-1 amendments: another recipient (the
+  portal's own pages disagree), a document deleted, cancelled or moved to another table after
+  filing, an advance row with nothing left, a change in Table 8 or 14 (Table 14A), a second
+  amendment of a period's Table 7, and a further amendment of a renumbered document. Not built: the
+  amendment tables' keys in the JSON file, and their difference in tax in GSTR-3B, which a note
+  says. A change of HSN code alone after filing is not noticed, because the filed copy does not
+  keep Table 12.
+- **DELIBERATE** (round s110) an invoice recorded as filed cannot be moved to another period or
+  another GSTIN: the later return would report it a second time.
+- **HELD BACK** (round s110) a cash sale whose source voucher gives the buyer's GSTIN: GSTR-1 and
+  GSTR-9 wait for it to be put on the buyer's ledger, and so does Table 3.2 of GSTR-3B. A voucher
+  whose own GSTIN is not one its ledger has is warned about, and the figures follow the ledger.
+  **OPEN** GSTR-3B 3.2 and GSTR-9 do not repeat all of GSTR-1's GSTIN checks.
+- **NOT BUILT** (round s110) GSTR-1A for an invoice left out of GSTR-1; a late invoice of a filed
+  month reported in a later GSTR-1 and GSTR-3B; exempt or nil-rated goods exported or sent to an
+  SEZ.
+- **DELIBERATE** (round s110) GSTR-3B refuses a voucher whose saved tax differs from what its
+  masters now give, naming it. A head's tax shared over several rates goes by the largest fraction,
+  and a note is taxed at the rates of its original document's date; no source read settles the
+  first.
+- **OPEN** (round s110) a sale at a taxable rate with no tax line is reported with the tax worked
+  out, not listed as a mismatch, and the date of a reverse-charge supply under s.14 is not checked
+  at a change of rate.
 - **DELIBERATE** GSTR-9 is worked out for tables 4, 5 and 17 only, in the engine
   (`ledgerly_gst::gstr9`), the API (`Api::gstr9`) and the CLI (`ledgerly export gstr9`), with no
   screen. Sources, all read 2026-11-29 from cbic-gst.gov.in: FORM GSTR-9 in Notification
@@ -1068,18 +1133,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   17 row. The rows are the twelve months' GSTR-1 working added up (4A-4F, 4I, 4J, 5A-5F, 5H, 5I,
   17) with 4G from GSTR-3B 3.1(d); a month GSTR-1 cannot wholly place, books that begin inside the
   year, or a year not yet ended refuse the whole working. Not worked out, each a `#` line with its
-  reason, never a figure: 4G1 and 5C1 when a supply could come through an e-commerce operator
-  (s.9(5); see the FIX line below), and 4H, which adds 4G1; 4G when GSTR-3B cannot work out 3.1(d)
-  of a month; 4K, 4L, 5J and 5K, the amendments made in returns filed, since the books keep no
-  filing record (4B-5F hold the books' figures as amended); and 4M, 4N, 5L, 5M and 5N, which add
+  reason, never a figure: 4G1, and 4H which adds it, until the company records whether it pays tax
+  as an e-commerce operator (`ledgerly gst-facts operator`, round s110; nil when it does not,
+  refused when it does, as Table 15 is not worked out); 5C1 when the months' Table 14(b) cannot be
+  placed, naming the voucher; 4G when GSTR-3B cannot work out 3.1(d)
+  of a month; 4K, 4L, 5J and 5K, the amendments made in returns filed, since GSTR-9 does not read
+  the record of a filed GSTR-1 that round s110 added (4B-5F
+  hold the books' figures as amended); and 4M, 4N, 5L, 5M and 5N, which add
   them. Tables 6 to 16 are figures of returns already filed or of the next year, and 18 is optional
   for FY 2025-26 on (14/2022 as extended by 38/2023, 12/2024, 13/2025 and 05/2026 para 56). No
   screen: no sample company holds a whole ended financial year and the mock has no GSTR-9 state.
   Amounts are to the paisa.
-- **FIX** GSTR-9 rows 4G1 and 5C1 are refused with the words "the books do not record an electronic
+- **FIXED (round s110, not tested locally; see the line above)** GSTR-9 rows 4G1 and 5C1 were
+  refused with the words "the books do not record an electronic
   commerce operator": since round s99 a sale names its operator and section, so 5C1 can be the
   year's Table 14(b) sales, and 4G1 (the operator's own side) needs the "I am an operator" setting
-  the company lacks. The engine's text (`gstr9.rs` `NO_ECO`) and module docs are stale until then.
+  the company lacked. `ledgerly export gstr9` now exits 3 when something in this year's books
+  holds a part back.
 - **DELIBERATE** GSTR-9C: its tables reconcile the annual return with the audited financial
   statements and the auditor's figures, which the books do not hold, so no row can be filled. Round
   s32 audit: its tables need the audited financial statements and the auditor's figures, which the
@@ -1104,6 +1174,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   inventory is not offered stock items (help page "Inventory Information",
   help.tallysolutions.com/docs/te9rel65/Creating_Masters/Inventory_Info/Inventory_Information.htm,
   read 2026-11-25).
+- **DIFFERENT** (round s110) an item's dated GST entries are rows in the item form, not a History
+  screen, and a saved entry changes only with "Correct a past entry" on.
+- **NOT BUILT** (round s110) credit periods in weeks, months or years on opening bills: only days
+  or a date are taken. A bill name with a comma cannot be typed there.
 
 ## Bank reconciliation (`bank.*`)
 
@@ -1119,10 +1193,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   suggestions wait for the assistant.
 - **DELIBERATE** "Reconciliation statement as of 20 Nov 2026" stays over the card: the as-of date is
   the engine's, and the subtitle's month alone would name the wrong day.
+  The date follows the last voucher as vouchers are posted (round s110).
 - **MATCHES** (round s30) the four tiles over the lines, the lines in a card with a rule under each,
   and a suggestion named by its voucher number. **DELIBERATE** the Matched tile counts the lines a
   person has accepted, and says how many more are suggested: the product sets a bank date only when
   the user does, and the mock counts the suggestions as matched.
+  **FIXED (round s110, not tested locally)** Statement closing is the statement's own closing
+  balance and Books the balance of the books on that same day
+  (<https://help.tallysolutions.com/bank-recon-reports/>, read 2026-12-21); the tiles are read
+  again after a voucher is saved, and Matched also counts lines in the books through another
+  statement.
 - **DELIBERATE** the key that changes account is C, not F4, which is Contra in this app.
 - **FIXED (s21 round F)** the assistant's bank suggestions: a line the exact matcher leaves is
   asked about (`Api::bank_ai_suggestions`), with the open vouchers in its direction; the engine
@@ -1269,12 +1349,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (`ledgerly-sample/tests/s32_bank_details.rs`). The other sample companies had the same gap:
   the dollar contra (CT/0022) and the TDS and salary-tax payments now carry an Other
   instrument, not yet cleared (the payments through the drafts' own transaction type, below).
+  Since round s110 a match no longer needs bank details on the voucher's line.
 - **LATER (AI)** `bank.suggested-ledger` (a new ledger for unexplained lines).
 - **LATER (AI)** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model
   version, so the refusal is logged once per line, not on every load (round G, tested; a read
   cancelled or failed on the network or the key is asked again).
 - **DELIBERATE** `bank.default` shows the empty state because the fixture has no statement.
+- **FIXED (round s110, not tested locally)** a line that two overlapping statements both hold is
+  shown as in the books already; a second voucher from it is posted only after "This is another
+  transaction" is ticked (<https://help.tallysolutions.com/faq-banking-tally/>, read 2026-12-21).
+  **DELIBERATE** lines of two files are compared by balance, reference and count per day, and a
+  file with the newest line first is accepted when its running balance proves the order: both are
+  our own rules. **NOT BUILT** finding bank charges already booked twice.
+- **OPEN** `bank.in-books` is drawn in the mock (round s110) and has no app or mock capture.
 
 ## Payment, receipt, contra, journal (`payment.*`, `receipt.*`, `contra.*`, `journal.*`)
 
@@ -1537,9 +1625,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   members are NOT removed (said on every group report), the group holds no books (no voucher,
   master or return), a company here has no base currency of its own so members cannot differ in
   it, each member is opened for reading only at every report (so nothing is stale) and each
-  member's own figures are summed (closing stock included), the dates must not precede the group's
+  member's own figures are summed (closing stock included; in the Trial Balance side by side, so a
+  ledger with a balance on both sides shows both and nothing is set off, round s110),
+  the dates must not precede the group's
   start or a member's books, and a member that is missing, password-protected, newer, damaged, in
-  need of the upgrade on open or under security control (a group cannot sign in) refuses the report
+  use by another program, in need
+  of the upgrade on open or under security control (a group cannot sign in) refuses the report
   naming it. The Profit & Loss A/c's two totals are worked from the members' totals when one makes
   a profit and another a loss. Print of a group report is refused in words; export is CSV and
   XLSX. Screens (second part): the cold-start company picker lists the group files
@@ -1579,14 +1670,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   on English text; `report`, `export` and `consolidate` still give the English `Unsupported` they
   gave. What stays English by decision: a reason from a member's own report (the engine's words,
   shown after the sentence that names the member), the file system's words in a refused file, and
-  the table's column headings and total line, which are drawn from a file job's thread (not
-  translated; a gap of round s108, not changed here). NOT DONE or not verified: the Hindi words
+  the report's own column headings and row names (the words Particulars and Total are translated).
+  NOT DONE or not verified: the Hindi words
   are unsourced like the rest of the file; nothing was built, run or captured from the app.
   Tests: `ledgerly-api/tests/s108_group_company.rs` (typed kinds, added),
   `ledgerly-app/tests/s109_group_period.rs`, `ledgerly-app/tests/s109_group_switch.rs`,
   `ledgerly-app/tests/s109_group_hindi.rs`.
-- **FIX** in the engine, filters and other scenarios than Actual: each is Unsupported with its
-  reason.
+- **PARTLY FIXED** (round s110, not tested locally) in the engine: a scenario by voucher types
+  adds memorandum, reversing journal and optional vouchers to the trial balance, balance sheet,
+  profit and loss, ledger, group and budget reports; the trial balance takes a ledger or group
+  filter and the ledger report a voucher type filter. **STILL UNSUPPORTED**: a reversing journal
+  dated before the report date (its last applicable date is not stored); provisional vouchers that
+  move stock where stock is valued; outstandings, cost centres, cheques, cash flow, stock reports
+  and the day book under such a scenario; filters on the other statements. **NOT BUILT** a scenario
+  master, and a screen to choose a scenario or these filters.
 - **FIXED (round s101, not built or tested locally)** the Auto Column choice Stock Valuation Methods
   on the Profit & Loss A/c and the Balance Sheet (mock `profit-and-loss.methods`,
   `profit-and-loss.methods-refused`, `balance-sheet.methods`). Sources, read 2026-12-20: the Balance
@@ -2121,6 +2218,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   a party ledger has a "Place of Supply (for Outwards)",
   help.tallysolutions.com/india-gst-creating-party-ledgers-for-gst-tally/, read 2026-12-05). On a purchase the
   user chooses it ("Choose the Place of Supply", help.tallysolutions.com/gst-purchases-tally/).
+  Since round s110 a typed place belongs to the party it was typed for: choosing another party of a
+  sale, credit note or customer's debit note fills it again, and a filled one follows the date. A
+  purchase keeps it.
 - **DELIBERATE** while a line is invalid Save is disabled and the error is a red box with an alert
   icon naming the line. The valid lines keep the engine's amount and rate (the engine is asked about
   them alone); the tax box shows dashes, not figures for the half-entered invoice (never a wrong number).
@@ -2156,6 +2256,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** Home rows do not open their proposal; the empty state's "Read a bill" (Ctrl+Alt+O).
 - **DELIBERATE** no optional-voucher list (help page "Display Optional Vouchers",
   help.tallysolutions.com/docs/te9rel66/Reports/MIS_Reports/Display_Optional_Vouchers.htm).
+  Since round s110 a voucher is marked Optional with Ctrl+L on its entry screen and is listed in
+  the Day Book, out of its total; Ctrl+L on its view opens it to be made regular.
 - **DELIBERATE** the mock's `ai-settings.local` and `ai-settings.cloud` states are removed for 1.0.0;
   the screen is `ai-settings.off` only, with the two cards disabled. Their layout returns with the AI.
 - **LATER (AI)** (1.0.x) the cloud panel, the local model rows, per-feature switches and AI event
@@ -2594,7 +2696,10 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   the PDF and print it from its viewer. Sending a PDF to a chosen Windows printer needs a PDF
   renderer we do not have.
 - **NOT BUILT** (round s57, was FIX) a voucher of any other kind than sales, credit note, debit
-  note, payment, receipt, journal, contra and purchase (memorandum and cancelled vouchers, an
+  note, payment, receipt, journal, contra and purchase, and since round s110 a delivery note (as a
+  delivery challan, rule 55) and a sales or purchase order: receipt notes, rejections, stock and
+  manufacturing journals and physical stock are refused by name (so are memorandum
+  and cancelled vouchers, an
   optional credit or debit note and an optional accounting voucher answer Unsupported with the
   reason). Re-read on 2026-12-08: the print page
   (<https://help.tallysolutions.com/print-invoices-reports/>) names one rule, "If the voucher is
@@ -3185,6 +3290,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   are offered.
   An accounting invoice previews as "not printed" with the print crate's own reason (it has no item
   table to lay out), so its type's option opens that answer.
+  When the party already has a bill of a voucher's number, the engine names the new one by the
+  voucher's type and number (round s110).
+- **DELIBERATE** (round s110) one invoice with taxed and exempt items prints as an invoice-cum-bill
+  of supply to an unregistered buyer only (rule 46A); to a registered buyer it is refused, as the
+  CBIC FAQ read (question 66) covers sales to consumers only. A cash sale from Rs 50,000 with no
+  address is refused (rule 46(e)).
+- **DELIBERATE** (round s110) with nothing chosen, an invoice with no IRN prints as "Original for
+  recipient" and is signed "Authorised signatory".
+- **NOT BUILT** (round s110) the declaration of rule 46(s), an address of delivery that differs
+  from the buyer's, receipt and refund vouchers (rules 50 and 51), a delivery challan to a place
+  outside India, with cess or with other charges, and an order with ledger lines. The CGST Rules
+  were read as amended to 1 January 2022; not every later amendment was checked.
 
 ## Accessibility, themes, keys
 
@@ -3199,6 +3316,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **DELIBERATE** the hc focus ring is 3 px (`theme.rs` `focus_width`); zoom is egui's, per session.
 - **DELIBERATE** the keys note keeps the "Keys in use now" line, which is true of the app; the new-tab
   title is "Company setup 2"; the rail stays until it is toggled.
+- **DELIBERATE** (round s110) the bar shown while Alt or Ctrl is held lists only the keys that work
+  on the screen, not the mock's fixed list.
+- **DELIBERATE** (round s110) Post-dated is Ctrl+Shift+T, as Ctrl+T is New tab here, and only a
+  payment, receipt or contra takes it (the product: Ctrl+T, help.tallysolutions.com).
+- **OPEN** (round s110) a very wide table on a small window scrolls sideways with the mouse only.
 
 ## Import (`import.*`)
 
@@ -3217,8 +3339,10 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   was in the books again under No, reading the FAQ's "a duplicate voucher gets created"; that sentence
   is for "Export & Import of voucher in the same company". For a voucher "Exported from one company &
   imported to another company" the FAQ says "The voucher gets imported once irrespective of whether the
-  option is Yes or No" (help.tallysolutions.com/import-data-faq/, read 2026-11-28). This app writes no
-  GUID of its own on a voucher, so every GUID in its books came from another company: with No the voucher
+  option is Yes or No" (help.tallysolutions.com/import-data-faq/, read 2026-11-28). Every GUID
+  kept in its books came from another company; since round s110 this app exports each voucher with
+  an identity taken from its audit record, so its own file is recognised too, in another company
+  and in the one it came from. With No the voucher
   in the books is kept and the file's is ignored, with the reason listed. The duplicate-bill refusals a
   second import used to give are gone with it.
 - **DELIBERATE** with Yes, a voucher from another company imported again overwrites the one in the
@@ -3236,6 +3360,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - Re-importing the same file: every voucher is imported once (above); the FAQ's warning that a file
   imported "again and again" duplicates its transactions (help.tallysolutions.com/import-data-faq/,
   read 2026-11-27) is the same-company case. The file form says so under the GUID choice.
+  A voucher with no known identity that looks like one already in the books is left out, named, and
+  brought in only if the user says so (round s110).
 - **FIXED (round s32)** a voucher type in a masters file is created: its behaviour is the type
   its `PARENT` names ("Select type of voucher", help.tallysolutions.com/voucher-types-tally/, read
   2026-12-06; the live pull's rule), it numbers by hand so each voucher keeps the file's number,
@@ -3342,8 +3468,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   the stock effect of voucher kinds other than sales and purchase are not imported; each is listed
   where it occurs. A file import's "Combine opening balance" for a stock item that exists, and
   "Modify with new data" for one whose opening is in batches, are exceptions. The `CATEGORY` field
-  on a cost-centre master and the ledger's `LEDMAILINGDETAILS.LIST` / `LEDGSTREGDETAILS.LIST`
-  forms were not seen in a sample, so they are not read.
+  on a cost-centre master was not seen in a sample, so it is not read. **NOT VERIFIED**
+  `LEDMAILINGDETAILS.LIST` and `LEDGSTREGDETAILS.LIST` are read as dated lists since round s110;
+  their spelling is derived from the help's field names and was not seen in an export.
 - Fixed in s23: pulling a company again matches what the export holds to the books by GUID, alters
   what changed, creates what is new and commits nothing when nothing differs, after a backup to the
   `Backups` folder beside the company file. The import screen's one-step import (Enter) pulls
@@ -3354,7 +3481,10 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   ("Modify with new data"); party details the export leaves out keep the books' values. A master or
   voucher the export no longer holds is kept, with a warning, and never deleted. A change to a
   locked voucher, or a new voucher type named like a default type of another kind, refuses the
-  whole pull again.
+  whole pull again. Since round s110 a pull again, and an overwrite from a file, keep what no
+  export carries (bank dates, input credit marks, due dates, workings) and are refused when they
+  change the amounts a bank date or a working rests on. They do not cancel a voucher with an active
+  IRN or e-way bill, one whose tax a challan paid, or one matched to the bank.
 - Fixed in s23: after a pull the import screen checks the books against the other program's own
   figures, year by year (April to March from the books' start): its trial balance (the "Trial
   Balance" report, help.tallysolutions.com/sample-xml/, read 2026-11-28), and the closing balance of
@@ -3364,29 +3494,27 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   under the trial balance, balance sheet, profit and loss, party balances and stock; Ctrl+P prints
   every line, matching or not, through the print preview. A field missing from an answer is
   unreadable, never zero. The other program's answers are saved beside the pull's capture.
-- **DELIBERATE** after the first year the trial balance and the profit and loss lines are not
-  compared: the books' trial balance is cumulative from the books' start, while the other program
-  carries last year's profit into Profit & Loss A/c (help.tallysolutions.com/
-  ledgers-and-groups-in-tallyprime/, read 2026-11-27), so the two are not like for like. Lines for
-  Profit & Loss A/c are left out of later years, with a note.
+- **FIXED (round s110, not tested locally; was DELIBERATE)** a later year is compared like the
+  first: income and expense ledgers start at nil and Profit & Loss A/c brings the earlier profit
+  forward (help.tallysolutions.com/ledgers-and-groups-in-tallyprime/, read 2026-12-21). What the
+  other program returns for those ledgers in a later year is assumed, **NOT VERIFIED**.
+  **DELIBERATE** when the books hold stock, the later year's trial balance, Profit & Loss A/c and
+  Stock-in-Hand ledgers are not compared: the check is not given the stock's value.
 - **DELIBERATE** when the other program's ledger closings, added up per primary group, disagree
   with its own trial balance for that group, the ledger sections of that year are not compared:
   its answer is not consistent, so no line of it is trusted.
 - Fixed in s23: the check also works out two figures from the books' own reports. The net profit
-  (first year, no stock on either side) against the other program's income less expenses, added
+  (no stock on either side) against the other program's income less expenses, added
   up from its own ledger closings with Profit & Loss A/c left out; and, for each bill-wise ledger
   under Sundry Debtors or Sundry Creditors, its open bills and on-account amounts in the books'
   bills outstanding against its closing balance in the other program. A posting on a party that
-  names no bill shows as a difference there. What cannot be worked out for a year (a later year,
-  stock held, an opening balance on an income or expense ledger, no bill-wise party) is listed
-  with the reason and does not count, since the lines it comes from are compared in their own
-  sections.
-- **NOT BUILT** one bill-wise party whose opening balance has no opening bills here leaves the
-  whole bill-wise section of the year not compared, not only that party: the books' bills
-  outstanding report refuses as a whole and names the first such ledger. The pull does not read
-  opening bills, so this holds until they are entered here. An opening balance on an income or
-  expense ledger leaves the net profit not compared, as the books' profit and loss account refuses
-  it.
+  names no bill shows as a difference there. What cannot be worked out for a year (stock held, an
+  opening balance on an income or expense ledger, no bill-wise party) is listed with the reason; it
+  is not counted as a difference, and the year says it is not complete (round s110).
+- **FIXED (round s110, not tested locally; was NOT BUILT)** a party whose opening balance has no
+  opening bills here, or with bills in a foreign currency, is listed by name as not compared and
+  the other parties are compared; when every party is such, the section is not compared. An opening
+  balance on an income or expense ledger leaves the net profit not compared and names the ledger.
 - **NOT BUILT** the check does not compare the closing stock value, bills one by one, or GSTR-1,
   and says so on screen and on the printout. A stock item's `ClosingBalance` is a quantity in the
   TDL reference appendix (read 2026-11-28), which has no value method for it and no bill object
@@ -3408,11 +3536,19 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   file states the date of the exported closing balances.
 - **NOT BUILT** the file check does not compare income and expense ledgers, Profit & Loss A/c or
   stock (they are listed as not compared): the help does not say what the option writes for them.
-  The import screen has no file check; it is on the command line only. An exported Trial Balance
+  The import screen has the same check since round s110, cancelled with Esc; its result has no
+  printout (**NOT BUILT**). An exported Trial Balance
   report file is not used: its layout as a file is not documented.
 - **FIXED (round s46)** the import screen's step-by-step wizard: choose a company and the check as
   its reconcile step are connected (see the import screen's lines above). Its map step is built too
   (round s46, under Setup).
+- **NOT BUILT** (round s110) a debit note with stock lines in the XML import and the live pull. A
+  voucher tag the import does not know still makes the voucher read-only. An item whose dated GST
+  rates include an entry that is not taxable has its rates taken only up to that entry.
+- **DELIBERATE** (round s110) two ledgers whose names differ only in capitals are both kept and
+  named.
+- **NOT VERIFIED** (round s110) a unit's GST code is read from the file, or its absence said, but
+  it is not checked against the official list of codes.
 
 ## Users, security and the CA workflow (`security.*`, `ca.*`, card s23)
 
@@ -3449,7 +3585,9 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   items and taxable GST details; rounds s78 and s86: the type of a tax ledger). Whether the other
   program itself accepts the files is `pending`: no capture backs the shape.
 - **DELIBERATE** read back through the import, a voucher of an automatically numbered type is
-  numbered again by the receiving company and keeps the file's number in `VOUCHERNUMBER`, as the
+  numbered again by the receiving company, except a sales invoice, credit note or debit note, which
+  keeps its number when it is free and valid (CGST Rules 46(b) and 53(1A)(c); every changed number
+  is listed with both, round s110), and keeps the file's number in `VOUCHERNUMBER`, as the
   import FAQ says (<https://help.tallysolutions.com/import-data-faq/>).
 - **DELIBERATE** sheet import: a row with a date, type or number starts a voucher and blank ones
   add lines to it (the help names "Ledger Details from Multiple Rows" but does not describe it);
@@ -3474,7 +3612,10 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   template saved for all companies (`ledgerly-api/tests/s32_shared_templates.rs`,
   `ledgerly-app/tests/s32_sheet_templates_all.rs`, mock `ca.sheet-all-companies`).
 - **DELIBERATE** the integrity certificate prints the verifier's result only (PASS or FAIL,
-  events, head hash, checkpoints, problems) and no figure from the books, so it needs no sign-in.
+  events, head hash, checkpoints, events after the last checkpoint, problems, and what a PASS does
+  not prove) and no figure from the books, so it needs no sign-in. The checkpoints are inside the
+  file, so someone who can write the file can rewrite them too; only a head hash kept elsewhere
+  would show that.
 - **DELIBERATE** an encrypted company has a recovery key, printed once when the file is
   encrypted, that opens it and sets a new vault password. The FAQ says the product's vault password
   cannot be recovered; without a key a lost password loses the books.
@@ -3484,9 +3625,15 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   rewrites the whole file, so a large company saves more slowly.
 - **DELIBERATE** encrypting deletes the plain file and its `-wal` and `-shm` files but does not
   overwrite their disk blocks; a copy can remain on the disk until it is reused.
-- **DELIBERATE** two programs cannot write one encrypted file: a save is refused when the file
-  changed since it was opened here, and after a failed save every later change is refused until
-  the company is opened again. A plain file keeps SQLite's own locking.
+- **DELIBERATE** two programs cannot write one encrypted file: since round s110 the first holds a
+  lock beside it (`.vault-lock`) and the second is told the file is in use. A save is still refused
+  when the file changed since it was opened here, and after a failed save every later change is
+  refused until the company is opened again. A plain file keeps SQLite's own locking. **NOT
+  VERIFIED** the lock over a network folder.
+- **OPEN** (round s110) the desktop app does not open a company in a folder it cannot write to; the
+  command line verifies it, reports on it and backs it up.
+- **NOT BUILT** (round s110) a repair when a company's stored tables disagree with its log: the
+  check names the fault and a backup is refused.
 - **FIXED (round s32)** the CLI opens an encrypted file: `--vault-password-stdin` reads the vault
   password as one line of standard input (the first line when `--password-stdin` is given too), and
   `verify` and every company command open the vault with it (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
@@ -3740,7 +3887,9 @@ What is built and where:
   - The columns are not totalled, because the screenshot's totals include those figures.
   - The percentage the screenshot shows beside Actuals is left out, because no page says how it
     is rounded.
-- **Filters and a named scenario on the variance.** These are refused with the reason.
+- **Filters on the variance.** Since round s110 the actuals can be under the scenario asked for
+  and a ledger or group filter is taken; a voucher type or item filter, and any filter on budget
+  columns, are refused with the reason.
 
 ## Captures with no real cause
 
@@ -3749,9 +3898,9 @@ What is built and where:
   wrong picture. Round s31 looked for a real cause of each:
   - `gst.gstr1-unsupported`: the engine refuses GSTR-1 for a period that is not a month or a
     quarter, a company without GST, a composition registration and several registrations. The
-    screen asks only for a month, opens only with GST on, and for several registrations the GST
-    screen itself is refused before the engine is asked (`shell::navigate::gst_screen`); a capture
-    with a second registration showed Home with that refusal. No path reaches the engine's refusal.
+    screen asks only for a month and opens only with GST on. Since round s110 it shows one GSTIN of
+    several at a time; only when one of them is under composition is the screen itself refused
+    before the engine is asked (`shell::navigate::gst_screen`).
   - `gst.gstr1-failed`: the engine fails only on a voucher naming a master that is not in the
     books or a malformed rule pack, which the books and the shipped pack cannot hold.
   - `audit.failed`: the mock's cause, the file open elsewhere, cannot stop a read: company files
@@ -3789,8 +3938,10 @@ Seen in the release binary under a nested X server with an empty config and data
   and ledger vouchers print (`Api::print_report`, `ledgerly-print::pdf::render_report`). Other
   reports (group summary, registers, outstanding, stock summary, audit) say "not supported" with
   the reason; CSV and XLSX export remain.
-- **gap: only sales invoices, credit notes and debit notes print.** Any other voucher, and a
-  voucher with no GST block, says "not supported" with the reason. Reasons come from the print
+- **gap: some vouchers do not print.** Receipt notes, rejections, stock and manufacturing
+  journals, physical stock, memorandums and reversing journals, and an invoice with no GST block,
+  say "not supported" with the reason (delivery notes and orders print since round s110).
+  Reasons come from the print
   crate (`PrintError::Unsupported`), never a blank page.
 - **by design: the UPI QR prints only when the company has a UPI address** (set on the e-Invoice
   screen's settings or with `ledgerly edoc upi-address`); with none, the invoice prints without it.
@@ -3805,7 +3956,8 @@ Seen in the release binary under a nested X server with an empty config and data
 
 ## Hindi UI (card s18, 2026-11-26)
 
-Hindi (`hi`) is set per user from the palette's Language row and applies at once. Every
+Hindi (`hi`) is set per user from the palette's Language row, applies at once and is kept for the
+next start (round s110). Every
 user-visible string of every current screen and state goes through `assets/i18n/{en,hi}.toml`:
 a keyed string (`t`, `tf`) or, for static labels, `lit("English")`, which finds the English phrase
 in `en.toml` and returns the Hindi. Figures, dates and Indian digit grouping come from the
@@ -3849,6 +4001,8 @@ Open, with the reason:
 - **gap: Hindi captures cover eight states** (home, sales invoice, its print preview, masters,
   balance sheet, GSTR-1, bank reconciliation, setup welcome). Other screens are covered by the
   guard test, not by captures.
+- **OPEN** (round s110) the Hindi words added in this round have no source, the one for e-invoice
+  among them.
 
 ## e-Invoice and e-way bill (`balance-sheet.voucher-irn-*`, `ledgerly edoc`, card s23)
 
@@ -3874,8 +4028,9 @@ Open, with the reason:
   the Exported section is NOT BUILT (round s48, relabelled round s57, above).
 - **BUILT, PARTLY REFUSED** (round s107, not built or tested locally) debit note (DBN) e-invoice
   JSON for a debit note raised on a customer (`customer_debit_note`): document type `DBN`, the
-  invoice it raises (its reference and reference date; a date that is not the saved invoice's, or an
-  invoice not in the books with no date, is refused) in `RefDtls.PrecDocDtls`, positive amounts,
+  invoice it raises (found as GSTR-1 finds it: party, number in any case, and the reference date
+  when given; no match, a date that is not the saved invoice's, or a number of two years with no
+  date is refused, round s110) in `RefDtls.PrecDocDtls`, positive amounts,
   the same turnover-date, B2B and buyer rules as an invoice, IRN import (one answer, a bulk row of
   type DBN, the QR code checked on `DocTyp`), the stored QR and Ack on the print, the cancel
   request within 24 hours, the e-invoice report's DBN rows and bulk export, the card on the saved
@@ -3891,7 +4046,8 @@ Open, with the reason:
   `TotAmt` equal to the taxable value; one of GOODS with `Qty` 0 (the schema's minimum), the
   unit's code in `Unit`, `UnitPrice` 0 and the same `TotAmt` (the format check of `TotAmt` against
   `Qty` x `UnitPrice` is skipped for a debit note line with both zero and kept everywhere else); a
-  goods unit with no code is refused. A quantity on the note is refused when it is saved (a price
+  goods unit with no code is refused. A note GSTR-1 leaves out is refused with GSTR-1's reason
+  (round s110). A quantity on the note is refused when it is saved (a price
   rise moves no stock). **NOT BUILT, REFUSED naming the note** an SEZ,
   overseas, reverse-charge, e-commerce operator, deemed export, exempt, nil-rated, non-GST or
   advance line, and an e-way bill (no goods move). A debit note to a supplier is still refused as
@@ -4071,15 +4227,25 @@ Open, with the reason:
   are not built. Tests (seen failing, `s59-seen-failing/api-ewb-14-digits-2027.txt`,
   `api-irp-ewb-14-digits.txt`): `s23_eway_bill.rs::a_14_digit_e_way_bill_number_records_from_1_january_2027`,
   `s23_irn.rs::the_irp_answers_e_way_bill_number_follows_the_1_january_2027_change`.
-- **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
-  distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
-  value is unverified against a public source.
+- **BUILT (round s110, not tested locally)** the distance is kept with the e-way bill, and an
+  extension with a greater remaining distance is refused
+  (<https://help.tallysolutions.com/ewb-extension-distance-error/>, read 2026-12-21; the portal's
+  own page could not be reached). A bill whose distance was never given is not checked. **NOT
+  VERIFIED** the bulk e-way bill JSON's `version` value against a public source.
 - **DELIBERATE** `balance-sheet.voucher-irn-mismatch` is captured with SI/0412 re-dated to 15 Nov
   after its IRN (the mock keeps 14 Nov); a change to a QR code field is what makes the mismatch.
 - **DELIBERATE** a credit note's voucher view has the same e-Invoice card (a credit note is a `CRN`
   e-invoice); the mock's sample has no credit note, so there is no capture of it.
 - **DELIBERATE** the bulk result's rows are numbered as lines of the file, the header being line 1,
   so the first invoice is row 2 (`einvoice.bulk-imported`).
+- **BUILT, PARTLY REFUSED** (round s110, not tested locally) e-invoice JSON for reverse-charge
+  self-invoices (`RCMDOM`, schema version 1.2) from 1 January 2027 (Notifications 04/2026-CT and
+  05/2026-CT, and tutorial.gst.gov.in, read 2026-12-21). **NOT BUILT** import of services
+  (`RCMIMP`), the voluntary window from 15 December 2026 (its advisory was not opened), the QR code
+  on the printed self-invoice, and goods booked on a ledger. **NOT VERIFIED** that the portal
+  accepts version 1.2 files made here.
+- **OPEN** (round s110) an e-invoice is refused when its items' taxes, each rounded, miss the
+  voucher's tax by a paisa: the portal's tolerance was not read.
 
 ## Inventory depth (`sales-invoice.godown-allocation`, `godown-summary.*`, round s25)
 
@@ -4193,8 +4359,10 @@ Destination (Production) side").
   produced cannot later be changed to last purchase cost; the refusal names the journal. In each
   case accepting the entry would leave the closing stock with no figure, which blanks the stock
   summary, the balance sheet and the profit and loss for every item.
-- **DELIBERATE** the negative-stock check is per item: a transfer can leave a godown below zero
-  while the item as a whole stays positive.
+- **FIXED (round s110, not tested locally; was DELIBERATE)** a save that takes an item, or one of
+  its godowns or batches, below zero is asked about, refused or allowed as the company chose,
+  back-dated entries included. **DIFFERENT** refusing is our own choice: the help describes only a
+  warning. Not checked: an item's opening stock lowered later.
 - An additional cost given as a value per ledger is built: it makes the journal a manufacturing
   journal (see "Bills of materials and the manufacturing journal" below). **NOT BUILT** the
   additional cost as a percentage, the "Allow zero-valued transactions" option, stock
@@ -4217,9 +4385,9 @@ Destination (Production) side").
   opens an allocation box per item with a row per godown and batch. The figures are the same.
 - **NOT BUILT** on the screen: the rate filled in from the item's valuation rate (the stock journal
   page <https://help.tallysolutions.com/stock-journal/>, checked 2026-12-01, says the Rate and
-  Amount are prefilled "if you have specified them" without naming the rate, so a filled rate could
-  be the wrong number), and the side of each line on the Day Book's voucher view (it lists the lines
-  without their side).
+  Amount are prefilled "if you have specified them" without naming the rate, so a filled rate
+  could be the wrong number). The Day Book's voucher view shows the side of each line since round
+  s110.
 
 ### Delivery and receipt notes, tracking numbers and rejections (round s25, engine, API and CLI)
 
@@ -4239,8 +4407,10 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   billed and pending. A bill before the goods shows a negative pending quantity until its note
   arrives. Rows with nothing pending are left out.
 - Refused at posting, each with the reason: a tracking number on another kind of voucher (a stock
-  journal, say), an empty number, a number of the other side, another party's number, and a line
-  in another unit than its item's.
+  journal, say), an empty number, a number only the other side has (a note may open its own, round
+  s110), another party's number, a line in another unit than its item's, and more returned than the
+  notes moved by that date, or than the invoice a credit or debit note names (round s110). Not
+  checked: a rejection with no tracking number, and a note whose reference matches no invoice.
 - A purchase against a receipt note's tracking number at another rate revalues the stock of an
   **average cost** item, and a rejection out against the note comes off its inward cost, as the
   average cost page works them (te9rel60 "Average Cost",
@@ -4266,15 +4436,21 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   rejection out with no tracking number at average cost (the stock is not valued: the page's
   rejection is against the note's number).
 - The sales side needs nothing: average cost and FIFO ignore an issue's own value, so a sales
-  invoice at another rate than its delivery note changes no stock value. A Rejection In is valued
-  at its amount, as a credit note's goods are; no page gives its effect on average cost.
+  invoice at another rate than its delivery note changes no stock value. A Rejection In comes back
+  at cost, as a credit note's goods do (round s110); no page gives its effect on average cost.
 - **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's 11
   April entry, which it shows changing nothing): debit notes carry no tracking number here. The
   current pages (<https://help.tallysolutions.com/receipt-note/> and
   <https://help.tallysolutions.com/sales-return-tally/>, checked 2026-12-01) link a credit or debit
   note only by its original invoice and bill-wise reference.
-- **DELIBERATE** last purchase cost takes every receipt (a receipt note and a Rejection In
-  included) as a purchase, as before; no page says which receipts set that cost.
+- **NOT VERIFIED** (round s110) last purchase cost takes every receipt as a purchase except goods
+  a customer returned and goods received free, and uses the opening rate until the first purchase;
+  no page says which receipts set that cost.
+- **NOT VERIFIED** (round s110) average cost is worked year by year; stock below zero is worth the
+  rate times the quantity, marked provisional (FIFO shows it at nothing); and a later year's trial
+  balance shows opening stock on a line of its own. No page read gives these figures.
+  **DELIBERATE** opening stock held both on a Stock-in-Hand ledger and on an item is refused in the
+  profit and loss and the balance sheet, as it would count twice.
 - A note not yet billed moves the closing stock on the profit and loss and the balance sheet and
   posts no entry: the TallyPrime delivery note, receipt note and Purchase Bills Pending pages give
   no accounting entry for it (it shows in the bills pending list).
@@ -4320,7 +4496,8 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   item=NAME,qty=Q,rate=R[,godown=][,batch=][,tracking=][,order=]`, one `--line` per line. A
   note's line takes the note's own number as its Tracking No. unless one is given (the delivery
   note page's default); a rejection's line carries none unless given. The engine's refusal is
-  the message, and nothing is posted then. It prints the voucher id and the number allocated.
+  the message, and nothing is posted then. A value with a comma goes in double quotes (round
+  s110). It prints the voucher id and the number allocated.
 
 ### Physical stock (round s25, engine, API and CLI)
 
@@ -4344,6 +4521,7 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   gives the value it comes in at. The engine refuses it with that reason.
 - **NOT BUILT** a count that shares item and godown with another movement on the same date: no
   page says which is applied first.
+  An optional voucher is not a movement (round s110).
 - The screen (Ctrl+F7, round s25, mock `physical-stock.*`): the date, then per line the item,
   its godown (asked when the company has more than one) and the quantity counted. Book is the
   engine's quantity held at the end of the day before the count (`Api::stock_positions`), and
@@ -4647,13 +4825,18 @@ rate.
   not an individual, or not recorded) on its role (`tds ledger --age`). A senior citizen is a
   resident sixty or more at any time in the year (s.194A(3) Explanation): one whose sixtieth
   birthday is on or before 31 March. An individual or HUF paid by a bank with no age recorded is
-  refused, and so is one whose sixtieth birthday is the next 1 April: whether a person attains an
-  age the day before the anniversary was looked for in the CBDT circulars search
-  (incometaxindia.gov.in/circulars, "anniversary" and "senior citizen", 2026-11-30) and not found.
+  refused. One whose sixtieth birthday is the next 1 April is counted from 31 March since round
+  s110 (CBDT Circular 28/2016 as given in ICAI's study material for 2026-27, chapter 1, read
+  2026-12-21).
   Section codes 94A (Form 26Q) and 1020, 1021, 1022 (Form 140). Whether the company is a buyer is
   answered per financial year on the details form (`tds deductor --buyer-year Y --buyer
   yes|no`); an unanswered year is refused.
-- **DELIBERATE** rent (194-I / 2025 Sl. 2(ii)) is not built. The 1961 proviso (as substituted by
+- **BUILT, PARTLY** (round s110, not tested locally; was DELIBERATE) rent from 1 April 2026 (2025
+  Act s.393(1) Table Sl. 2(ii): 2% on machinery, 10% on land or building, limit Rs 50,000 by the
+  month of the voucher's date). A quarter's rent in one bill may therefore be taxed when each month
+  alone is within the limit. **NOT BUILT** rent before that date (194-I), Sl. 2(i), and two kinds
+  of rent that pass the limit only together. The reasoning below is why it waited. The 1961 proviso
+  (as substituted by
   Act 7 of 2025 from 1-4-2025, footnote 40) excuses rent "credited or paid for a month or part of
   a month" that does not exceed Rs 50,000, and Sl. 2 has the same monthly limit. A voucher does
   not carry the month or months its rent is for: one bill of Rs 1,20,000 for a quarter is Rs
@@ -4791,7 +4974,10 @@ rate.
     income), on a permanent establishment, on a tax residency certificate (s.90(4)) and on the
     treaty's limitation of benefits (Article 29; the synthesised MLI text is listed separately).
     Part II's "other income" is not the treaty's, and neither the books nor the party's answers say
-    which article applies, so a claimed treaty rate stays refused.
+    which article applies, so a claimed treaty rate stays refused. Since round s110 the refusal
+    says how to enter such a tax by hand: on an expense ledger with no nature of payment. A
+    deduction entered so has no row in the return and stops that quarter's statement file. **NOT
+    BUILT** a rate stated by the user for a non-resident (treaty or lower rate).
   - **FIXED (round s58)** the Part II lines for interest, royalty, fees for technical services and
     dividends, from the rates read in round s54 (below) and the codes of the statement file
     formats the user approved (Form 27Q version 7.5, `form27Q-format-v7.5.xls`, sheet "File
@@ -4841,7 +5027,8 @@ rate.
     the s.112A line applies only past Rs 1,25,000 of gains in the year, and the Form 27Q / Form
     144 nature codes (27Q Annexure 8 rows 441-451: 31, 66-72; Form 144 Annexure 9 rows 541-545
     and 550-554: 66-70) turn on which section the gain falls under. A figure worked on the sum
-    paid would be wrong, so it stays refused: deduct by hand.
+    paid would be wrong, so it stays refused: enter it on an expense ledger with no nature of
+    payment, as for a treaty rate above.
   - **FIX** winnings (lotteries, crossword puzzles, card games, horse races, online games) of a
     non-resident: these are deducted under 1961 s.194B, s.194BB and s.194BA (Form 27Q section
     codes 94B, 4BB and 9BA, Annexure 2 rows 285-289; 2025 Act s.393(3) Table Sl. 1 to 3, Form
@@ -4982,9 +5169,8 @@ rate.
       only code A is written.
       Round s32 audit: the file format names the codes; treaty rates are not read (see above): the
       source is public and was not read; reading it and building this waits for a round.
-    - **FIX** a non-resident collectee in Form 27EQ: `--non-resident` with TCS is refused.
-      Round s32 audit: the 27EQ format has the fields: our own feature, not a missing source; it
-      waits for a round.
+    - A non-resident collectee has no separate TCS form: it is a row of Form 27EQ or Form 143. See
+      the statement file of a non-resident collectee below.
     - `tds.statement-27q` is captured since round s31 on the TDS sample's 27Q variant
       (`ledgerly_sample::tds::create_tds_abroad_27q`, books from 1 Apr 2025, a paid Form 27Q row
       in January 2026), with the TDS screen opened as on 15 Apr 2026 so its last quarter is
@@ -5023,10 +5209,36 @@ rate.
   it (the Board's Circular 23/2017 could not be read from the official site), a refund or other
   voucher set against such an advance, two advances with one reference that bills have partly used,
   a bill when the link to an open advance is not known (no bill-wise details, or an On Account
-  part), an advance and bill in two years when working it twice gives two answers, and natures
-  other than the five above.
-- **NOT BUILT** several natures in one voucher, and TDS on an item invoice: refused
-  (`Unsupported`), not split.
+  part), an advance and bill in two years when working it twice gives two answers, an advance to a
+  goods supplier above Rs 50 lakh of the year (within it one is allowed since round s110), and
+  other natures than these.
+- **BUILT, PARTLY REFUSED** (round s110, not tested locally) several natures in one voucher, each
+  worked with its own limit and rate, and TDS on an item (purchase) invoice
+  (<https://help.tallysolutions.com/tds-on-purchase-of-goods-under-section-194q/>, read
+  2026-12-21). Still refused: a contract with its material shown separately (2025 Act Note to Sl.
+  6(i) and s.402(47)(e): the books do not say from whom the material was bought), a purchase
+  return, several natures to a party outside India, a limit crossed only by two natures together,
+  and a foreign currency.
+- **DELIBERATE** (round s110) TDS on a returned bill is not reversed, as the Act has the amount
+  deducted paid (2025 Act s.397(3)(a), read 2026-12-21). **NOT BUILT** its adjustment against the
+  next purchase of goods from the same seller (CBDT Circular 13/2021, read only in ICAI's account
+  of it).
+- **DELIBERATE** (round s110) tax under 194Q found late goes on the original bill and the next bill
+  waits; one challan is for one financial year; and a bill whose tax a later bill caught up is
+  cancelled only after that later bill.
+- **NOT BUILT** (round s110) rows in the statement for sums within the limit (flag Y), and rows
+  with no tax in Forms 27EQ and 143. **NOT VERIFIED** that the file validation utility accepts the
+  nil challan that certificate and transporter rows stand under; the transporter provision was read
+  in ICAI's text, not in the Act.
+- **NOT VERIFIED** (round s110) a party's PAN is taken from its GSTIN when none is typed: no source
+  read says that counts as furnished under s.206AA.
+- **DELIBERATE** (round s110) a deposit is rounded up to the whole rupee and the difference goes to
+  a ledger the user names (s.516 does not settle it). Interest under s.398(3)(a)(ii) is shown by
+  two counts of months and never entered by itself; it is not shown for tax deducted before 1 April
+  2026 or deducted late.
+- **NOT BUILT** (round s110) TDS on a voucher drafted from a bank line, and on imported vouchers: a
+  bank draft that tax would change is refused and is entered on its own screen; an import does not
+  work tax out.
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
@@ -5186,8 +5398,11 @@ rate.
 - **NOT BUILT** the statement file of a Government office in Form 138: its Government fields
   and the section code for Government employees were not read, so the file is refused
   (`s62_government_statement.rs` `the_government_fields_of_form_138_are_not_written`).
-- **FIX** the statement file of a non-resident collectee (Form 27EQ's non-resident fields) and
-  a correction statement: each is refused. Form 27Q and Form 144 are built (above).
+- **DELIBERATE** (round s110, was FIX) the statement file of a non-resident collectee is refused:
+  residence and permanent establishment are recorded, but no official source says whether Form 27EQ
+  field 26 (Form 143 field 28) includes surcharge and cess (searched again 2026-12-21; unofficial
+  guides disagree). **NOT BUILT** a correction statement: it has a format of its own, which could
+  not be opened. Form 27Q and Form 144 are built (above).
   Round s68, a wrong figure closed: TCS on a sale to a buyer outside India was the section's rate
   alone. It now adds the surcharge by the buyer's kind and the year's amounts, and the 4% cess
   (Finance Act 2023, Finance (No. 2) Act 2024 and Finance Act 2025 s.2(8) and (12), Finance Act
@@ -5209,7 +5424,8 @@ rate.
   made (the TCS working keeps none): outside India is refused with the buyer's name, since field
   32 (permanent establishment in India, mandatory with "Y") is not recorded; a country not on
   the list is refused; India or no country stays "N". The collectees' confirmation does not
-  override the address. Recording the permanent-establishment answer and writing "Y" stays FIX
+  override the address. Recording the permanent-establishment answer and writing "Y" was FIX until
+  round s68
   (`ledgerly-api/tests/s63_tcs_collectee_abroad.rs`; 27EQ v6.9 `File Format_R` rows 193-194,
   tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html, read 2026-12-08).
   Nothing else in the 27EQ collectee record turns on field 31 (fields 1-53 and Annexure 8 read).
@@ -5248,7 +5464,8 @@ rate.
   (s.288B speaks of the amount payable, not each deduction).
 - **NOT BUILT** a TAN's letter and digit pattern, and the length of a BSR code and a challan
   number when they are entered: a TAN is checked for ten capital letters and digits, a BSR code
-  and a challan number for digits only. The statement file's sheets give the field sizes (TAN
+  and a challan number for digits only (a salary tax challan's for 7 and 5 digits since round
+  s110). The statement file's sheets give the field sizes (TAN
   10 characters, BSR code 7 and challan serial 5 digits, read 2026-11-30) and the file is refused
   when a value is longer; the sheets do not say whether a shorter one is padded, so entry is not
   checked against them. incometaxindia.gov.in refused the tools for the patterns (403,
@@ -5298,53 +5515,69 @@ Sources, all read 2026-11-30, are cited on each rule in `crates/ledgerly-payroll
 
 The screen's figures are the engine's: the reports read the workings stored on the posted payroll vouchers and are not worked out again.
 
+- Professional tax also covers, since round s110 (India Code, read 2026-12-21; not tested locally): Karnataka from April 2023 (Rs 300 each February from 2026), Telangana from June 2014, Andhra Pradesh from March 2021, Nagaland from February 2013, and Assam from November 2014 to March 2025. Delhi and Uttar Pradesh are nil for 2026-27, which is inferred from the heads of tax in PRS analyses of their budgets, not from a statement of law; Haryana, Rajasthan, Uttarakhand, Himachal Pradesh, Goa and Jammu and Kashmir stay refused.
 - Professional tax for Karnataka and Telangana (read 2026-12-01). Karnataka, from the Commercial Taxes Department's FAQ (<https://ptax.karnataka.gov.in/ptemployer/FAQ>): a monthly gross below Rs 25,000 is exempt from 1-4-2023; Rs 25,000 and above pays Rs 200, and Rs 300 in February 2026 (the page's notice, Notification DPAL 08 SHASANA 2025 of 15-04-2025). Telangana, from the Act's First Schedule entry 1 "as amended upto date" (<https://www.tgct.gov.in/tgportal/AllActs/APPT/APPTSchedule.aspx>): up to Rs 15,000 nil, Rs 15,001 to Rs 20,000 Rs 150, above Rs 20,000 Rs 200, each a month.
 - **NOT BUILT** these professional tax cases, each refused (`Unsupported`):
-  - Karnataka at Rs 25,000 and above before December 2026 (other than February 2026), in a February after 2026, and any month before 1-4-2023. The FAQ gives Rs 200 only as the amount February 2026 replaces and dates no other month. Missing source: the text of the 2025 notification (the FAQ links it only as a PDF, not read).
-  - Telangana before December 2026: the schedule page gives no date from which entry 1 applies. Missing source: the amending notification's date.
-  - Assam: the official rate page (<https://tax.assam.gov.in/content/professional_tax.html>) gives slabs from 15-10-2014 (up to Rs 10,000 nil; to Rs 15,000 Rs 150; to Rs 25,000 Rs 180; Rs 25,000 and more Rs 208). Secondary sources (payroll vendors' pages found by search, 2026-12-01) report notification eCF No. 169350/124 revising the slabs from 1-4-2025, which that page does not show. Missing source: the 2025 notification on an Assam government site.
+  - Karnataka before 1-4-2023.
+  - Telangana before June 2014 and Andhra Pradesh before March 2021. Missing source: the commencement of Act 12 of 2013.
+  - West Bengal from October 2026: Notification 1607-F.T. of 16-9-2026 is reported to replace the slabs and could not be opened.
+  - Nagaland at Rs 9,000 to below Rs 12,000: the Act as printed gives "1870 per mensem", plainly a misprint.
+  - Assam from April 2025, and a wage of exactly Rs 15,000 (the reading does not say which slab holds it): the official rate page (<https://tax.assam.gov.in/content/professional_tax.html>) gives slabs from 15-10-2014 (up to Rs 10,000 nil; to Rs 15,000 Rs 150; to Rs 25,000 Rs 180; Rs 25,000 and more Rs 208). Secondary sources (payroll vendors' pages found by search, 2026-12-01) report notification eCF No. 169350/124 revising the slabs from 1-4-2025, which that page does not show. Missing source: the 2025 notification on an Assam government site.
   - Tamil Nadu: the tax is levied half-yearly by each local body on the half-year's income; only Greater Chennai Corporation's table was read (<https://chennaicorporation.gov.in/gcc/department/revenue/>, from the second half of 2024-25). The employee records a state, not a local body, and the pay head's Period choice is not built (see the pay head line below), so Chennai's table cannot be applied without risking a wrong number elsewhere in the state.
-  - Odisha: the Commercial Tax page (<https://odishatax.gov.in/professional_tax.php>, read 2026-12-01) gives bands of annual income (below Rs 1.6 lakh nil; to Rs 3 lakh Rs 125 a month; above, Rs 200 a month for the first 11 months and Rs 300 for the last), with no date, no rule for which month is the last, and none for estimating the year's income mid-year. Missing source: those rules.
+  - Odisha: the Commercial Tax page (<https://odishatax.gov.in/professional_tax.php>, read 2026-12-01) gives bands of annual income (below Rs 1.6 lakh nil; to Rs 3 lakh Rs 125 a month; above, Rs 200 a month for the first 11 months and Rs 300 for the last), with no date, no rule for which month is the last, and none for estimating the year's income mid-year. Missing source: those rules. The tax is also reported repealed from 1-4-2026 by an ordinance, which was not read.
   - Jharkhand: the Act's schedule (Jharkhand Tax on Professions, Trades, Callings and Employments Act 2011, linked from <https://ctax.jharkhand.gov.in/web/10231/professional-tax-acts>, read 2026-12-01) gives annual bands (up to Rs 3 lakh nil; to Rs 5 lakh Rs 1,200; to Rs 8 lakh Rs 1,800; to Rs 10 lakh Rs 2,100; above Rs 2,500, each a year), deducted from the monthly salary. The copy is the 2011 Bill, and it does not say how the year's tax is split over months or how the year's salary is estimated. Missing source: the in-force schedule and the monthly deduction rule.
   - Meghalaya: the only official text read is a 2012 Gazette notification of the Jaintia Hills Autonomous District Council (<https://megpns.gov.in/gazette/2012/06/14-06-12-IV.pdf>), annual-income bands for that district council from 1-4-2012. Missing source: a state-wide or current schedule and the monthly deduction rule.
   - Kerala: the tax is levied half-yearly by each local body; the only official document read is a Kerala State Audit Department training deck (<https://ksad.kerala.gov.in/wp-content/uploads/2024/11/ProfessionTax.pdf>), not a schedule. Missing source: the local bodies' schedules and the Period deduction.
-  - These were tried on 2026-12-01 and could not be read: Bihar <https://www.biharcommercialtax.gov.in/bweb/download/schedule/PT_Schedule.pdf> (certificate not verifiable); Sikkim <http://www.sikkimtax.gov.in/wp-content/uploads/Professional-Rate-of-tax2.pdf> (self-signed certificate); Madhya Pradesh <https://mptax.mp.gov.in/mpvatweb/download/home/MPCTD_Registration_Checklist&_Rates.pdf> (certificate not verifiable); Nagaland <https://nagalandtax.nic.in/taxrates.asp> and <https://nagalandtax.nic.in/docs/Professional%20Tax%20%20Rate.pdf> (connection reset); Manipur <http://manipurvat.gov.in/professionaltax.asp> (expired certificate); Punjab <https://psdt.punjab.gov.in/docs/FrequentlyAskedQuestionApproved.pdf> (certificate not verifiable); Puducherry <https://lad.py.gov.in/sites/default/files/ladprofessionaltaxrules.pdf> (certificate not verifiable); Tripura <https://taxes.tripura.gov.in/profession_rules> (the rates are only in a linked 2024 notification PDF, not read); Andhra Pradesh <https://apct.gov.in/apportal/AllActs/APPT/APPTSchedule.aspx> (served no schedule). Mizoram: no official page was found. Each is refused.
+  - These were tried on 2026-12-01 and could not be read: Bihar <https://www.biharcommercialtax.gov.in/bweb/download/schedule/PT_Schedule.pdf> (certificate not verifiable); Sikkim <http://www.sikkimtax.gov.in/wp-content/uploads/Professional-Rate-of-tax2.pdf> (self-signed certificate); Madhya Pradesh <https://mptax.mp.gov.in/mpvatweb/download/home/MPCTD_Registration_Checklist&_Rates.pdf> (certificate not verifiable); Manipur <http://manipurvat.gov.in/professionaltax.asp> (expired certificate); Punjab <https://psdt.punjab.gov.in/docs/FrequentlyAskedQuestionApproved.pdf> (certificate not verifiable); Puducherry <https://lad.py.gov.in/sites/default/files/ladprofessionaltaxrules.pdf> (certificate not verifiable); Tripura <https://taxes.tripura.gov.in/profession_rules> (the rates are only in a linked 2024 notification PDF, not read). Mizoram: no official page was found. Each is refused.
   - a Gujarat employee for part of a month, and a Maharashtra employee whose gender is not recorded.
 - **NOT BUILT** these ESI cases:
   - wage months before June 2026: the rounding rule in force before 8-5-2026 was not read;
-  - the exemption for an average daily wage of Rs 176 or less: it is on the ESIC page but not in the rules read;
-  - an insured employee whose wages rise above the ceiling: the Code's version of the repealed s.2(9) continuation was not found.
+  - low pay from piece rates, typed amounts or mixed daily rates, when the rates do not show
+    whether the average daily wage is above Rs 176 (the limit is from ESIC's page; the notification
+    was not opened);
+  - wages above the ceiling when nothing recorded shows that the employee was covered earlier in
+    the contribution period.
 - **NOT BUILT** these PF cases:
   - wage months before April 2026;
   - admin charges before September 2026: the rate then in force was not read;
-  - members who join or leave inside September 2026 (EPFO FAQ Q7 scenarios A and B);
+  - in September 2026, an existing employee who joins the fund or the pension scheme on the 17th,
+    and a joiner or leaver whose wages may reach the ceiling of the part month (EPFO FAQ Q7
+    scenarios A and B);
+  - a member outside the pension scheme on wages up to Rs 25,000 from
+    17-09-2026, until that is confirmed on the employee: G.S.R. 847(E), which is reported to bring
+    such members in, was not opened;
+  - PF below the ceiling, and ESI, when exclusions above half
+    of the pay would have to be added back to wages (Code on Social Security 2020 s.2(88));
   - members aged 58 or over: the EPS rule was not read;
   - contributions on wages above the ceiling.
 - **NOT BUILT** these income tax cases, each refused:
-  - other tax years: the Finance Act 2025 rates were not read;
-  - total income above 50,00,000 (surcharge and marginal relief);
+  - tax years before 2025-26 and after 2026-27;
   - non-residents;
-  - an employee without a PAN: the higher rate was not read;
-  - the regular regime without a date of birth;
-  - exemptions and Chapter VIII deductions (HRA, LTA, declarations);
-  - the employer's NPS contribution;
+  - an employee without a PAN whose average rate is below 20%, or whose tax a
+    rebate makes nil;
+  - the regular regime without a date of birth, on income above Rs 2,50,000;
+  - exemptions and Chapter VIII deductions other than the employer's NPS contribution (HRA, LTA,
+    declarations);
+  - the employer's NPS contribution above 10% in the regular regime, or where it
+    may pass Rs 7,50,000 together with PF; and Form 16, 24Q and Form 138 with one;
   - reimbursements and earnings marked not taxable.
 - **NOT BUILT** employee categories. Missing source: the help pages read do not say how employees are placed under a category or how a category's allocation works.
 - **NOT BUILT** the auto-fill's "User Defined" process, the VPF column of the PF statement (Ledgerly has no voluntary PF pay type), and the ESI statement's "Fixed Wages" column: the help does not say which pay heads it holds.
 - The salary tax payment, its challan and the Form 138 (24Q) statement file for quarters 1 to 3 of 2026-27 (S26; screen: Income tax tab, key 6; CLI: `ledgerly payroll salary-tax-pay`, `salary-challan`, `salary-challans`, `form138`). Alt+C posts a payment voucher that debits the income tax pay head's ledger and credits the bank with the tax still pending on the payroll vouchers of the period (`Api::salary_tax_payment_draft`); Enter types the challan counterfoil on it (BSR code, challan number and date, interest and fee as the challan shows them). The challan is kept apart from S27's TDS stat payment, so Form 26Q/140 and its challan reconciliation never see salary tax. Ctrl+E writes the file from Protean's `Form Number 138-24Q - Q1 to Q3_22072026.xlsx` (version 1.1, read 2026-12-01), laid out by S27's writer (`ledgerly_tds::statement`): one DD row per payroll voucher per employee, under the challan that paid it (the legacy Form 24Q sheet v6.3 says at its PAN reference field that "A deductee may have multiple entries in a Statement"); a row's quarter is its voucher date; the date of deposit (DD field 29) is the challan date. Employees with salary and no tax in the quarter are left out of the file and named on screen.
 - **NOT BUILT** the Q4 file of Form 138 (with Annexure II, the salary details of the year): refused. Missing source: the Q4 layout of Form 138; the format read is "Form Number 138 (24Q) - Q1 to Q3", and the legacy Q4 sheet (24Q v7.5) is the 1961 Act's Form 24Q, whose Annexure II is not taken as Form 138's.
 - **NOT BUILT** these Form 138 cases, each refused (`Unsupported`) with its reason: a challan that deposits a fee (CD field 25 reads both "fees allocation" and "value as provided in field no. 11", the penalty, so the fee cannot be placed); a row with an earning not marked taxable, or a reimbursement, loan or gratuity (DD field 20, "the Amount paid to Employee", is not settled for them); tax not paid by exactly one salary challan, or a payment whose counterfoil is not entered; a government deductor (its AIN, ministry and book-entry details are not recorded); and a date after the day the file is made (general note 7). DD field 29's type column reads DECIMAL 7 while its remark asks for DDMMYYYY; the remark is followed.
-- **DELIBERATE** Form 16 data is refused until the salary for March 2027, or for the month an employee leaves, is posted. Part B of a part year would be a projection, not the year's figure.
+- **DELIBERATE** Form 16 data is refused until the salary for March 2027, or for the month an employee leaves, is posted. Part B of a part year would be a projection, not the year's figure. A month between with pay due and no salary posted, or a salary voucher dated outside the tax year, is refused too (round s110).
+- **DELIBERATE** (round s110) a salary revision or a slab revision dated inside a month is refused, and so is recovering more of a loan or an advance than its ledger shows (the whole ledger, not each employee's part).
 - **DELIBERATE** EDLI and PF admin charges are company figures in the rule pack: the payroll statement of those heads is refused, not split by employee.
 - **DELIBERATE** a statutory pay head (PF, EPS, EDLI, admin charges, ESI, professional tax) must use the statutory calculation, and an income tax head the income-tax slab, so the rate always comes from the rule pack. A pay head that gives such a type any other calculation, such as typed slabs, is refused when it is saved.
 - The Masters tab (key 7) lists, creates, alters and deletes the units (work), employee groups and attendance/production types, with the fields of the help pages (read 2026-11-30): <https://help.tallysolutions.com/create-payroll-units-tally/>, <https://help.tallysolutions.com/payroll-create-employee-group-master-tally/> and <https://help.tallysolutions.com/create-attendance-or-production-types-payroll/>. A delete of a master in use is refused with what uses it.
 - The payroll settings are the Masters tab's first kind: listed read-only, altered with Ctrl+Enter, and recorded with Ctrl+Enter on a company that has none. The form has the help's statutory sections (<https://help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/>, read 2026-11-30): Provident Fund (company code, company account group code, company security code), Employee State Insurance (company code, name of the ESI branch office) and National Pension Scheme (corporate registration number, corporate branch office number), with Ledgerly's PF rate and professional tax registration. Its income tax section shows the company's TDS details (TAN, deductor type, person responsible and designation, then the TAN registration number, income tax circle/ward, branch/division, son/daughter of and the person responsible's PAN, each named "not recorded" when empty) read-only and points to the TDS and TCS screen, where they are recorded once.
 - **NOT BUILT** "Standard working days per month" in the ESI section. The help says it sets the daily wage and the monthly gross for ESI, the calendar period being used when it is blank. The ESI source the engine cites, rule 2(g) of the Social Security (Central) Rules 2026 (average daily wages), does not say how a standard number of working days changes the ESI wage. Missing source: how standard working days change the ESI wage under the 2026 rules.
-- The employees are the Masters tab's fifth kind: listed by name with the group, number, designation and date of joining, created with Alt+C and altered with Ctrl+Enter. The form follows the help's sections (<https://help.tallysolutions.com/payroll-create-employees-tally/> and <https://help.tallysolutions.com/create-employees-with-statutory/>, read 2026-11-30): name, Under (Primary or a group, picked), date of joining; general information (employee number, designation, location, gender, blood group, date of birth, address); "Provide bank details" with A/c No., IFS code, bank name, branch and transaction type; statutory details (PAN or PANAPPLIED, PANINVALID, PANNOTAVBL; Aadhaar; UAN; PF number; EPS account number; date of joining for PF; ESI number; ESI dispensary name; PRAN; applicable tax regime). The form also has the engine's fields that change a figure and that the help pages do not show (member of EPS, person with disability for ESI, professional tax state, resident in India), each picked and never assumed, and the separation fields (date of resignation, reason for leaving, PF date of relieving). The API checks the employee and the form shows its refusal; an untouched alter keeps every field.
+- The employees are the Masters tab's fifth kind: listed by name with the group, number, designation and date of joining, created with Alt+C and altered with Ctrl+Enter. The form follows the help's sections (<https://help.tallysolutions.com/payroll-create-employees-tally/> and <https://help.tallysolutions.com/create-employees-with-statutory/>, read 2026-11-30): name, Under (Primary or a group, picked), date of joining; general information (employee number, designation, location, gender, blood group, date of birth, address); "Provide bank details" with A/c No., IFS code, bank name, branch and transaction type; statutory details (PAN or PANAPPLIED, PANINVALID, PANNOTAVBL; Aadhaar; UAN; PF number; EPS account number; date of joining for PF; ESI number; ESI dispensary name; PRAN; applicable tax regime). The form also has the engine's fields that change a figure and that the help pages do not show (member of EPS, date of joining for EPS, confirmed outside EPS after 17-09-2026, person with disability for ESI, professional tax state, resident in India), each picked and never assumed, and the separation fields (date of resignation, reason for leaving, PF date of relieving). The API checks the employee and the form shows its refusal; an untouched alter keeps every field.
 - The tax regime choices are "Tax regime under section 202" and "Regular tax regime": the same two regimes as the help's, worked by the engine under the Income-tax Act 2025, where the regime is section 202. The help names the first "Tax Regime U/s 115BAC", its section in the Income-tax Act 1961. Only the citation differs, so this is a note, not a gap.
 - **NOT BUILT** the employee's previous employment on the form. The help puts it on separate screens, one per income tax component, and shows the tax deducted fields only in an animated image, so their layout is not sourced. Missing source: the previous employment screens' fields. The previous employment recorded with `ledgerly payroll put` is kept unchanged by an alter.
 - **NOT BUILT** the employee's contact details and passport/visa details. Missing source: the help pages read do not cover these sections.
-- The screen shows the reports and posts the auto-fill's draft for salary or for the PF, ESI or NPS contribution (a click on the "process for" box steps the process, F4 the group). It opens on the open period's month while a group has no salary posted for it, else the month after; its From and To take the period the user types, as the payroll Autofill's "From (blank for beginning)" and "To (blank for end)" (<https://help.tallysolutions.com/salary-process-tally/>, read 2026-11-30), Enter processing it. The engine processes one calendar month at a time and refuses any other period with its reason (`Api::payroll_draft`), shown in place of the figures; the voucher is dated the To.
+- The screen shows the reports and posts the auto-fill's draft for salary or for the PF, ESI or NPS contribution (a click on the "process for" box steps the process, F4 the group). It opens on the open period's month while a group has no salary posted for it, else the month after; its From and To take the period the user types, as the payroll Autofill's "From (blank for beginning)" and "To (blank for end)" (<https://help.tallysolutions.com/salary-process-tally/>, read 2026-11-30), Enter processing it. The engine processes one calendar month at a time and refuses any other period with its reason (`Api::payroll_draft`), shown in place of the figures; the voucher is dated the To. Since round s110 it takes the payroll ledger (Alt+L) and the As User Defined Value amounts of each employee. **NOT BUILT** there: a voucher date other than the month's last day, a narration, Sort by, and the mode of payment when a bank ledger is credited.
 - **NOT BUILT** a blank From or To on the process tab: the page says only "blank for beginning" and "blank for end". Missing source: which beginning and end a blank stands for (the books', the tax year's or the period's); a blank date is refused.
 - The attendance tab (key 3) lists the period's attendance vouchers (number, date, number of lines, narration) beside the attendance sheet, creates one with Alt+C, alters one with Ctrl+Enter and deletes one with Alt+D, after Y. The voucher follows <https://help.tallysolutions.com/create-attendance-or-production-vouchers-payroll-tally/> (read 2026-11-30): the date, then per line the employee and the Attendance/Production Type, each picked from a list, and the Value with its unit (days, or the production type's unit), then the Narration; Ctrl+A saves. Ctrl+F opens Autofill on a new voucher with the help's fields in its order: Type of transaction (Attendance Autofill), Voucher Date (the voucher's, which opens on the last entry date), Employee/Group, Attendance/Production Type, Default Value to Fill and Sort by (Employee Name or Employee Number). As in the help, Autofill is not available in alteration. The number of a new voucher is the API's. Nothing on the form is added up; the attendance sheet's totals are the engine's. The palette row "Create attendance voucher" opens a new voucher.
 - **DELIBERATE** an attendance voucher dated in the month of a posted payroll voucher (salary or a PF, ESI or NPS contribution) that worked one of its employees is neither altered nor deleted, and no new one is saved for such an employee in that month: the posted pay would no longer agree with the attendance it was worked from. The API names the posted vouchers (`Api::put_attendance_voucher`, `Api::delete_attendance_voucher`); cancel them first. A save that changes only the narration, or nothing, is kept. The help does not say what happens to processed salary when its attendance changes.
@@ -5352,9 +5585,9 @@ The screen's figures are the engine's: the reports read the workings stored on t
 - **NOT BUILT** the Employee Category field of Autofill (attendance and payroll): it picks an employee category, and employee categories are not built (see the employee categories line above). Missing source: the same, how employees are placed under a category and how its allocation works are not in the help pages read; the payroll Autofill page (<https://help.tallysolutions.com/salary-process-tally/>, read 2026-11-30) says only that the field is enabled once employees or groups are created under a category.
 - The pay heads are the Masters tab's sixth kind: listed by name with the pay head type, Under and calculation type, created with Alt+C, altered with Ctrl+Enter and deleted with Alt+D. The form has the fields of the help pages in their order (<https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>, <https://help.tallysolutions.com/professional-tax-deduction-pay-head-tally/>, <https://help.tallysolutions.com/payroll-create-loans-and-advances-pay-head-tally/>, <https://help.tallysolutions.com/payroll-employers-eps-contribution-pay-head/> and <https://help.tallysolutions.com/payroll-create-gratuity-pay-head-tally/>, read 2026-11-30), each choice picked from a list. As in the help, the pay head's ledger (Name and Under) is created and altered with it: the API checks the pay head first and writes both in one audited change, so a refused pay head leaves no ledger. A delete is refused while salary details, another pay head's formula or a posted payroll voucher uses the pay head. A statutory pay type whose rates the law fixes (PF, EPS, EDLI, admin charges, ESI, professional tax) shows the rule pack's statement in place of the slabs, and only what the figure is worked on is chosen. The registration number and the name to be displayed in payslip are recorded; the pay slip shows the payslip name.
 - **NOT BUILT** calculation periods other than Months and Days. The attendance page lists the period "such as Days, Months, and so on" and the form offers Months and Days, the two the engine works. Missing source: no page read says what the other periods are or how a period changes the amount.
-- **NOT BUILT** the professional tax pay head's choice of Month or Period. The PT page says a Period-based deduction is worked "once every six months, as applicable in Tamil Nadu"; the rule pack deducts monthly for every state it holds (Maharashtra, Gujarat, West Bengal, Karnataka and Telangana). Tamil Nadu's tax is set by each local body (only Greater Chennai Corporation's half-yearly table was read, see the professional tax lines above). Missing source: the help does not say in which month of the half-year the Period deduction is made or on which months' salary it is worked.
+- **NOT BUILT** the professional tax pay head's choice of Month or Period. The PT page says a Period-based deduction is worked "once every six months, as applicable in Tamil Nadu"; the rule pack deducts monthly for every state it holds (Maharashtra, Gujarat, West Bengal, Karnataka, Telangana, Andhra Pradesh, Nagaland and Assam; nil in Delhi and Uttar Pradesh). Tamil Nadu's tax is set by each local body (only Greater Chennai Corporation's half-yearly table was read, see the professional tax lines above). Missing source: the help does not say in which month of the half-year the Period deduction is made or on which months' salary it is worked.
 - **NOT BUILT** the income tax details of an earning beyond "taxable": the Income Tax Component, the Tax Calculation Basis (On Projected Value or On Actual Value) and "Deduct TDS Across Periods" (No or Yes). Missing source: the help page does not list the income tax components or say how each choice changes the tax.
-- **NOT BUILT** the gratuity pay head's Gratuity Period screen and the gratuity calculation (rechecked 2026-12-01). The help page (<https://help.tallysolutions.com/payroll-create-gratuity-pay-head-tally/>) and the older release's pages (<https://help.tallysolutions.com/article/Tally.ERP9/Payroll/Creating_Gratuity_Pay_head.htm> and <https://help.tallysolutions.com/docs/te9rel49/Payroll/Creating_Gratuity_Pay_head.htm>, read 2026-12-01) name only "Slab Rate details for Gratuity Calculation"; the screen's fields (the period bands, days of salary per year, divisor) appear only in screenshots, and its text names no divisor, rounding or ceiling and does not say which salary the gratuity is worked on (the last drawn salary, or the earnings marked "Use for gratuity"). The statute, the Code on Social Security 2020 Chapter V in force from 21-11-2025, was not readable (indiacode.nic.in, labour.gov.in and incometaxindia.gov.in answered 403; esic.gov.in's copy of the Code is a PDF). Missing source: the slab screen's fields and how the help turns them into an amount, or a readable text of the Code's gratuity section and its rules on wages and the ceiling.
+- **NOT BUILT** the gratuity pay head's Gratuity Period screen and the gratuity calculation (rechecked 2026-12-01). The help page (<https://help.tallysolutions.com/payroll-create-gratuity-pay-head-tally/>) and the older release's pages (<https://help.tallysolutions.com/article/Tally.ERP9/Payroll/Creating_Gratuity_Pay_head.htm> and <https://help.tallysolutions.com/docs/te9rel49/Payroll/Creating_Gratuity_Pay_head.htm>, read 2026-12-01) name only "Slab Rate details for Gratuity Calculation"; the screen's fields (the period bands, days of salary per year, divisor) appear only in screenshots, and its text names no divisor, rounding or ceiling and does not say which salary the gratuity is worked on (the last drawn salary, or the earnings marked "Use for gratuity"). The statute, the Code on Social Security 2020 Chapter V in force from 21-11-2025, was not readable (indiacode.nic.in, labour.gov.in and incometaxindia.gov.in answered 403; esic.gov.in's copy of the Code is a PDF). Missing source: the slab screen's fields and how the help turns them into an amount, or a readable text of the Code's gratuity section and its rules on wages and the ceiling. Salary details refuse a gratuity pay head, since no payroll voucher would hold it (round s110).
 - **NOT BUILT** "Not Applicable" as an attendance pay head's attendance type: the help lists it but does not say how such a head is worked out, so the form offers only the recorded attendance types. Missing source: how the help works an attendance pay head with no attendance type.
 - The salary details are the Masters tab's seventh kind: one row per revision (the owner, group or employee, Effective From and the number of pay heads), created with Alt+C, altered with Ctrl+Enter and deleted with Alt+D. The form follows <https://help.tallysolutions.com/define-salary-structure-for-employees-and-employee-groups/> (read 2026-11-30): the employee group or employee, Effective From, then one line per pay head with a Rate where the calculation type takes one (flat rate, on attendance, on production; the help skips it for "As User Defined Value" and "As Computed Value"). End of List removes a line, Alt+Up and Alt+Down move one, and a new revision copies another owner's latest lines or starts afresh. No amount is shown on the form: the engine works the salary when it is processed. "Define salary details" (Yes/No) on the employee group and employee forms opens the owner's salary details after the save: its latest revision, or a new one. The API checks the lines and the form shows its refusal; an untouched alter keeps every line. A revision is not deleted while a posted payroll voucher pays an employee it covers for a month ending on or after its Effective From: a voucher does not record which revision it was worked from.
 - **NOT BUILT** the help's order of the read-only labels of a salary details line; they are shown in the order Per, Pay Head Type, Calculation Type, Computed On. Missing source: the page's text names only Name, Effective From, Pay Head, Rate and the calculation type; the line's columns are shown only in its animated images (Define-salary-of-employee), whose layout is not text that can be read. Per is Month for a flat rate (the engine pays it for the month whatever the attendance), the attendance pay head's period, or the production type's unit.
@@ -5389,15 +5622,15 @@ Where the review's recommendation touches behaviour, the product's documented be
   - party of a sales or purchase invoice: Sundry Debtors, Sundry Creditors, Cash-in-Hand and Bank Accounts ("Select Cash or Bank for cash sales and the party name for credit sales", <https://help.tallysolutions.com/sales-of-goods-services/>);
   - sales or purchase ledger: the ledgers whose "Inventory values are affected" is on (<https://help.tallysolutions.com/tally-prime/accounting-and-inventory/accounting-faq/>). Our masters keep no such option, so the Sales Accounts or Purchase Accounts group stands for it;
   - Particulars of a payment, receipt or journal: every ledger but Cash and Bank ("Cash or Bank ledger does not appear for selection by default under List of Ledger Accounts", <https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>).
-  A ledger a field does not list at first is offered after the usual ones once something is typed ("start typing Cash or Bank to see the ledger options", same page). The product's "Show More" button is not built; typing does the same.
+  A ledger a field does not list at first is offered after the usual ones once something is typed, except that a sales or purchase ledger field never offers cash, bank, party or tax ledgers (round s110, our own choice) ("start typing Cash or Bank to see the ledger options", same page). The product's "Show More" button is not built; typing does the same.
 - **DELIBERATE (look, F-06)** the ranking: exact, starts with, a word starts with, inside, letters in order; within one, the shorter name first ("sal" lists Sales before Salaries). One ranking (`ui::rank`) serves ledgers, items, states, company types, groups and the master lists.
 - **DELIBERATE (product, F-03)** Enter on the last field of a master form asks "Accept?": Enter again saves, Esc goes back to the form. Ctrl+A saves at once. No help.tallysolutions.com page describing the question was found (search, 2026-12-01); third-party guides to the product describe accepting a master with Yes at the end of the screen, and the coordinator's brief names it as the product's behaviour. Setup's company step continues on Enter at the last field, as the review asks: it is our wizard, with no counterpart in the product.
-- **DELIBERATE (product over review, F-03)** Esc in a master form keeps its round-s9 meaning (leave the form, asking once if it holds changes; the product asks "Quit?") rather than the review's "first Esc leaves the field". In a pick field with its list open, the first Esc closes the list only.
+- **DELIBERATE (product over review, F-03)** Esc in a master form keeps its round-s9 meaning (leave the form, asking once if it holds changes; the product asks "Quit?") rather than the review's "first Esc leaves the field". In a pick field with its list open, the first Esc closes the list only. The other forms that take typing (bills of materials, price lists, budgets, currencies, TDS, payroll and the like) ask before Esc discards it too (round s110).
 - **DELIBERATE (look, F-02, F-03, F-04)** one keyboard model for every form (`ui::form`): Enter next, Shift+Enter previous, Tab and Shift+Tab wrap inside the form, never out to the top bar. A refused Enter keeps the keyboard in the field it refused.
 - **DELIBERATE (look, F-04)** the State pick matches the two-digit GST code and the name ("27", "Mah"). No source shows the product offering a type-ahead here; the review asks for it, and it changes no figure.
 - **DELIBERATE (product over review, F-12)** the palette keeps Enter = open on top and Shift+Enter (and the Switch to key) = replace, for screens as well as records. The review asks that screens replace on Enter. The product's Go To returns to where it was opened and its Switch To does not ("Switch To is same as Go To ... However, user will not be able to go back to the previous place", <https://help.tallysolutions.com/tallyprime-faq/>). A sidebar click, which the product has no counterpart for, takes the review's rule: the tab goes to Home › that screen.
 - **DELIBERATE (product, F-15)** a voucher key pressed on an open voucher (F5 on a journal) switches to that voucher type: at once when the voucher is untouched, after "discard?" when it holds entries. The product opens a type with its key on the voucher screen ("Alt+G (Go To) > Create Voucher > F5 (Payment)", <https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>). The product carries what was typed into the new type where it fits; ours does not carry entries over, so it asks before discarding them. On an invoice, a stock journal, a stock note and a physical stock voucher the key opens the other voucher on top and leaves this one as it is (round s30: F5, F6 and F8 too).
-- **DELIBERATE (product, F-03, round s30)** Alt+C on a voucher opens the master's own create form on top of the voucher, with the typed name in it; saving goes back to the field with the new master picked, and Esc goes back to the field with its text. It works on ledger fields, item fields and, in a stock item's form, on Under and Units: Alt+C is "To create another master on the fly while creating masters and vouchers" (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05). The lists of a voucher end with a "+ Create" row, as the mock draws. **NOT BUILT**: the same key on a voucher's godown box and on a stock note's party, which are made on the masters screen.
+- **DELIBERATE (product, F-03, round s30)** Alt+C on a voucher opens the master's own create form on top of the voucher, with the typed name in it; saving goes back to the field with the new master picked, and Esc goes back to the field with its text. It works on ledger fields, item fields and, in a stock item's form, on Under and Units: Alt+C is "To create another master on the fly while creating masters and vouchers" (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05). The lists of a voucher end with a "+ Create" row, as the mock draws. The same key works on a voucher's godown box and on a stock note's party since round s110 (not tested locally).
 - **DELIBERATE (look, F-09)** Enter on a payment, receipt, contra or journal narration asks "Save? Enter yes · Esc no" (DESIGN.md section 4); Ctrl+A saves at once. No help.tallysolutions.com page describing an accept question at the narration was found (search, 2026-12-01).
 - **DELIBERATE (look, F-16)** the palette lists letters-in-order matches only when nothing matches better: "trial" lists Trial Balance, not "Bill of materials". TB, BS and P&L find their reports.
 - **DELIBERATE (look, F-35)** before a company is open the sidebar draws the rows that need one dimmed and disabled, with the hover text "Open a company first"; Keyboard map, AI and privacy and Company setup stay live, and the footer leaves out "Saved on this computer".
@@ -5489,10 +5722,17 @@ From `ux-review/REPORT.md`, the content, table and number findings.
 - **MATCHES** (F-25) F11 and Alt+K open the open company's details, which can be altered. **DELIBERATE**
   "sources silent" on what a change may not do; ours refuses what would make a saved figure wrong:
   another financial year, another books date once there are vouchers or opening balances, another
-  state or registration type (regular or composition) once vouchers carry GST, and switching off a feature in use.
-- **NOT BUILT** changing between regular and composition in the middle of the books: every return is
-  worked out from the company's one registration type, for every period. The product's own page for it
-  found so far is of its earlier release
+  state, or another registration type for all periods, once vouchers carry GST (a change from a day
+  is recorded on its own, below), and switching off a feature in use.
+- **BUILT, PARTLY** (round s110, not tested locally; was NOT BUILT) changing between regular and
+  composition from a day: each period's returns follow the type in force. **DELIBERATE** a change
+  to composition is refused over a period whose GSTR-1 or GSTR-3B is marked filed, or a year whose
+  annual return is recorded. **NOT BUILT**: a mark of a filed GSTR-3B cannot be taken back, so a
+  wrong one blocks the change; CMP-08 filings are not recorded; the app opens the returns of
+  today's type only, and an earlier CMP-08 is exported from the command line; a composition bill of
+  supply is not printed; and an invoice whose supply and date lie on two sides of the change is
+  refused for print and e-invoice. The product's own page for it found so far is of its earlier
+  release
   (<https://help.tallysolutions.com/article/Tally.ERP9/Tax_India/gst_composition/gst_registration_change.htm>).
 
 ## Round s30: the rest of the UX review, walked in the release build
@@ -5527,8 +5767,14 @@ From `ux-review/REPORT.md`, the content, table and number findings.
 - **MATCHES** two users see the same next voucher number; the first to save gets it, the other is told the
   new number and saves again
   (<https://help.tallysolutions.com/use-voucher-numbering-methods/>, read 2026-12-05).
-- **DELIBERATE** "sources silent" on two users who change the same saved voucher: the second change is
-  worked out again on the newest books and is refused when the engine refuses it there.
+- **DELIBERATE** "sources silent" on two users who change the same saved voucher: the second
+  change is refused and the voucher is opened again, so neither undoes the other (round s110, not
+  tested locally). Masters, company details, settings and payroll masters are checked the same way.
+  A voucher begun before the figures it rests on changed is held once and then goes through.
+- **DELIBERATE** (round s110) a computer that joins holds a whole copy of the books, and the access
+  levels are applied by the program on that computer. Wrong passwords from another computer wait up
+  to five minutes; on the main computer they never do. A secured company that needs an upgrade is
+  upgraded at the first sign-in of a user who may change it.
 - **DELIBERATE** the company file stays on one computer, which shares it (Several computers, from the
   palette or Company details) under an address and a code of 100 random bits; the product reads the files
   over a shared folder, which the file's write-ahead log does not allow. What passes is encrypted with a
@@ -6105,8 +6351,10 @@ beside the mock. What differs:
   Sources read 2026-12-20: tutorial.gst.gov.in GSTR-1 and GSTR-3B pages, the CGST Act text and
   Rules (Rule 53) from cbic-gst.gov.in, the GST Council flyer, and the product's two pages on a
   debit note for a price rise.
-- **NOT BUILT, NAMED** Table 12 (HSN summary) for a debit note: no source read says how a price
-  rise with no quantity is counted, so the table says it needs correction and nothing is guessed.
+- **BUILT** (round s110, not tested locally; was NOT BUILT) Table 12 (HSN summary) is net of
+  credit notes, and a customer's debit note adds its value and tax (FORM GSTR-9, instructions for
+  tables 17 and 18; GSTN advisory of 25 April 2025). **REFUSED** the JSON file of a month where a
+  row falls below zero; the row is shown.
 - **NOT BUILT, REFUSED naming the note** a customer debit note that is an export, SEZ, deemed
   export, nil-rated, exempt or non-GST, to a UIN holder or an overseas party, through an
   e-commerce operator, under reverse charge, in a composition company, not tied to exactly one
@@ -6118,3 +6366,54 @@ beside the mock. What differs:
 - **NOT VERIFIED** the keystroke for the voucher type: Alt+U is Ledgerly's own (F12 is the
   reverse-charge test's); no page read gives the product's key.
 
+## Round s110 (2026-12-21)
+
+What fits no section above. Nothing of this round has been tested yet.
+
+### Several GSTINs in one company
+
+- **BUILT, PARTLY** each GST voucher records its GSTIN, and tax, numbers, GSTR-1, GSTR-3B, GSTR-9,
+  the 2B match and credit are kept per GSTIN (CGST Act s.25(4), read 2026-12-21).
+- **NOT BUILT** the address of a second GSTIN is not kept, so its invoice print, delivery challan,
+  e-invoice and e-way bill are refused (Rule 46(a) needs the address).
+- **REFUSED** for a company with several: CMP-08, the Rule 42 working, the drafted credit
+  adjustment journal, reverse-charge journals, payments and documents, supplies between its own
+  GSTINs (Schedule I para 2), and the GST screen when one GSTIN is under composition.
+- **NOT BUILT** a godown has no State, so a stock journal between two States is not taxed; the
+  returns name the month's stock journals as not checked.
+- **NOT BUILT** a payment or receipt on a GST ledger from a bank line, for such a company: it is
+  entered on the voucher screen. The TDS statement leaves the optional GSTIN field blank.
+- **DELIBERATE** one GST voucher that records no GSTIN holds back the returns of every period until
+  it is recorded.
+- **NOT VERIFIED** the tag `CMPGSTIN`, from the help's list of tags
+  (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21); no export
+  carrying it was seen.
+- **OPEN** no mock state shows the GSTIN row of the entry screens, and the captures of the GSTINs
+  screen are not taken.
+
+### Credit limits per party
+
+- **DELIBERATE** a voucher exactly at the limit is allowed, optional vouchers do not count, an
+  altered voucher is counted once, and an import under the warn choice takes the voucher and says
+  so. The help pages read do not settle these.
+- **DELIBERATE** Enter does not answer the credit question: Y or N does.
+- **NOT BUILT** counting post-dated receipts before their date, limits in a foreign currency,
+  reading limits from an XML file or a pull (the tag has no source), and the limit on the ledger
+  form (it is on the Credit limits screen).
+
+### Dues to micro and small enterprises
+
+- **REFUSED** the year-end disallowance (1961 Act s.43B(h); 2025 Act s.37(2)(g)) of a bill whose
+  TDS is entered by a separate journal, naming the bill.
+- **NOT BUILT** interest under s.16 of the MSMED Act, Form MSME-1, sums of an earlier year allowed
+  on payment, and these facts on the supplier's own ledger form.
+- **NOT VERIFIED** the MSMED Act and s.43B(h) were read in an ICAI reproduction, not the official
+  copy. Traders are left out on ICAI's account of the Ministry's memorandum of 1 September 2021.
+  Judging the supplier's class on the day of acceptance is our own choice.
+
+### Statements of account, reminders and balance confirmations
+
+- **DELIBERATE** the letters are saved as PDF files and not sent, and are in English unless the
+  company words them otherwise.
+- **NOT VERIFIED** the keys (Alt+L, Alt+W, 1 to 3) are Ledgerly's own.
+- **OPEN** the mock has no state for the Statements and letters screen or its Alt+L button.
