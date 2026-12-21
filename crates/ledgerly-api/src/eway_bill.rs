@@ -340,6 +340,7 @@ impl Api {
         id: VoucherId,
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         if let Some(why) = self.no_ewb_reason(id)? {
             return Ok(Outcome::unsupported("e-way bill", why));
         }
@@ -374,6 +375,7 @@ impl Api {
         id: VoucherId,
         transport: &Transport,
     ) -> Result<Outcome<PartBJson>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         if self.issues_einvoice(id)? {
             Ok(self
                 .einvoice_json_with_ewb(id, transport)?
@@ -392,6 +394,7 @@ impl Api {
         id: VoucherId,
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         if let Some(why) = self.no_ewb_reason(id)? {
             return Ok(Outcome::unsupported("e-way bill", why));
         }

@@ -126,6 +126,10 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Rule42Month>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -155,6 +159,10 @@ impl Api {
         gstin: &Gstin,
         fy: FinancialYear,
     ) -> Result<Outcome<Rule42Year>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

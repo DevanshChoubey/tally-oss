@@ -66,7 +66,7 @@ impl Api {
         id: VoucherId,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
-        self.guard_signed_in()?;
+        self.guard_voucher_print(id)?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

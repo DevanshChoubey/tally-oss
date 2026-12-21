@@ -82,6 +82,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the audit log cannot be read.
     pub fn bank_matches(&self, statement: BankStatementId) -> Result<Vec<BankMatch>, ApiError> {
+        self.guard_see(crate::security::Facility::Banking)?;
         let journal = self.journal()?;
         Ok(live_matches(journal.iter().map(|r| &r.event))
             .into_iter()

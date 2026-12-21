@@ -21,6 +21,7 @@ use ledgerly_api::payroll::rules::masters::{
     PayHead, PayrollUnit, SalaryDetails, SalaryOwner,
 };
 use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, FillOrder, PayrollFill};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::{Books, Command};
 use ledgerly_core::{Clock, Decimal, Outcome, Rate, RoundingRule, round_rupees_to_paise};
 use ledgerly_core::{DrCr, LedgerId, Paise, VoucherId};
@@ -780,6 +781,7 @@ fn report_employee(a: &ReportArgs) -> anyhow::Result<EmployeeId> {
 
 fn report(a: &ReportArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
+    api.allow_report(ReportFacility::Payroll, Action::Print)?;
     let group = a.group.map(EmployeeGroupId);
     match a.kind {
         ReportFlag::Slip => {

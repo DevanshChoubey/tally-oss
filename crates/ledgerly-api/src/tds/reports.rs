@@ -224,6 +224,10 @@ impl Api {
         fy_start_year: i32,
         quarter: u8,
     ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         self.return_for(tax, fy_start_year, quarter, false)
     }
 
@@ -237,6 +241,10 @@ impl Api {
         fy_start_year: i32,
         quarter: u8,
     ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         self.return_for(TaxKind::Tds, fy_start_year, quarter, true)
     }
 

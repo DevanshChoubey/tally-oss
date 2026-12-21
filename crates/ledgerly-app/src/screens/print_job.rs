@@ -113,7 +113,11 @@ pub fn write_failure(path: &Path, error: &std::io::Error) -> String {
 /// Writes `bytes` to `path` whole or not at all: a `.part` file, then a rename.
 fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let part = path.with_extension("pdf.part");
-    std::fs::write(&part, bytes).map_err(|e| write_failure(path, &e))?;
+    std::fs::write(&part, bytes).map_err(|e| {
+        // A full disk leaves a part of the document behind, readable by anyone.
+        let _ = std::fs::remove_file(&part);
+        write_failure(path, &e)
+    })?;
     std::fs::rename(&part, path).map_err(|e| {
         let _ = std::fs::remove_file(&part);
         write_failure(path, &e)
