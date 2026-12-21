@@ -3040,6 +3040,7 @@ name = "हिन्दी"
 "voucher.tds.certificate" = "प्रमाणपत्र {number}"  # unsourced
 "voucher.tds.this_bill" = "यह बिल"  # unsourced
 "voucher.tds.year" = "वर्ष में अब तक"  # unsourced
+"voucher.tds.month" = "इस महीने"  # unsourced
 "voucher.tds.caught_up" = "पिछला बिल: {voucher}"  # unsourced
 "voucher.tds.tax" = "कर"  # unsourced
 "voucher.tds.saving_posts" = "सहेजने पर पोस्ट होगा: {lines}।"  # unsourced

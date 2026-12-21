@@ -1625,6 +1625,10 @@ const SALARY_ONLY: &str = "Form 138 carries salary only; its section codes are i
 
 /// The section code of a TDS row (Annexure 2 of F26Q and F140).
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm for each code of the two lists"
+)]
 pub fn tds_section_code(
     form: StatementForm,
     nature: TdsNature,
@@ -1697,6 +1701,15 @@ pub fn tds_section_code(
                 );
             }
         },
+        (StatementForm::Form26Q, TdsNature::RentMachinery | TdsNature::RentLandBuilding) => {
+            return Outcome::unsupported(
+                "Section code",
+                "rent is worked from 1-4-2026, and Form 26Q is for deductions before it",
+            );
+        }
+        // Annexure 2 of Form 140: Sl. 2(ii).D(a) and Sl. 2(ii).D(b).
+        (StatementForm::Form140, TdsNature::RentMachinery) => "1008",
+        (StatementForm::Form140, TdsNature::RentLandBuilding) => "1009",
         (StatementForm::Form138, _) => return Outcome::unsupported("Section code", SALARY_ONLY),
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");

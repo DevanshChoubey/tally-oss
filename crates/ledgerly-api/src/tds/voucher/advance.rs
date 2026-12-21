@@ -163,7 +163,9 @@ fn nature_supported(nature: TdsNature) -> bool {
         TdsNature::Perquisite
         | TdsNature::VirtualDigitalAsset
         | TdsNature::PurchaseOfGoods
-        | TdsNature::Interest => false,
+        | TdsNature::Interest
+        | TdsNature::RentMachinery
+        | TdsNature::RentLandBuilding => false,
     }
 }
 

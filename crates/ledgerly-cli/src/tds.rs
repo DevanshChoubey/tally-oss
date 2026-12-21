@@ -1238,12 +1238,20 @@ fn deductee_type(a: &LedgerArgs) -> Result<DeducteeType, ExitCode> {
         })
 }
 
+/// Says that a code is not one of `codes`, and lists them.
+fn unknown_code(codes: &[&str]) -> String {
+    format!("not a known code; the codes are {}", codes.join(", "))
+}
+
 fn tds_role(
     a: &LedgerArgs,
     current: Option<&TdsLedgerRole>,
 ) -> anyhow::Result<Result<Option<TdsLedgerRole>, ExitCode>> {
     let nature = match a.nature.as_deref().map(TdsNature::from_code) {
-        Some(None) => return Ok(Err(refuse("Nature of payment", "not a known code"))),
+        Some(None) => {
+            let codes = TdsNature::ALL.map(TdsNature::code);
+            return Ok(Err(refuse("Nature of payment", &unknown_code(&codes))));
+        }
         Some(Some(n)) => Some(n),
         None => None,
     };
@@ -1444,7 +1452,10 @@ fn tcs_role(
     current: Option<&TcsLedgerRole>,
 ) -> anyhow::Result<Result<Option<TcsLedgerRole>, ExitCode>> {
     let nature = match a.nature.as_deref().map(TcsNature::from_code) {
-        Some(None) => return Ok(Err(refuse("Nature of goods", "not a known code"))),
+        Some(None) => {
+            let codes = TcsNature::ALL.map(TcsNature::code);
+            return Ok(Err(refuse("Nature of goods", &unknown_code(&codes))));
+        }
         Some(Some(n)) => Some(n),
         None => None,
     };
@@ -1769,7 +1780,12 @@ fn print_tds_working(w: &ledgerly_api::tds::rules::TdsWorking) {
     println!("rate basis\t{}", basis(w.rate_basis, TaxKind::Tds));
     println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
     println!("base\t{}", rupees(w.base));
-    println!("year total\t{}", rupees(w.year_total));
+    let period = if w.nature.limited_by_month() {
+        "month"
+    } else {
+        "year"
+    };
+    println!("{period} total\t{}", rupees(w.year_total));
     println!("tax on bill\t{}", rupees(w.tax_on_bill));
     for c in &w.catch_up {
         println!(

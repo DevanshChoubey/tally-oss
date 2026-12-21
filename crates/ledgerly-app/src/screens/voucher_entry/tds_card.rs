@@ -455,7 +455,14 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, index: usize) {
             ),
         ),
         (tr.t("voucher.tds.this_bill"), amount(w.base)),
-        (tr.t("voucher.tds.year"), amount(w.year_total)),
+        (
+            tr.t(if w.nature.limited_by_month() {
+                "voucher.tds.month"
+            } else {
+                "voucher.tds.year"
+            }),
+            amount(w.year_total),
+        ),
     ];
     if let Some(nr) = &w.non_resident {
         rows.push((tr.t("voucher.tds.income_tax"), amount(nr.income_tax)));

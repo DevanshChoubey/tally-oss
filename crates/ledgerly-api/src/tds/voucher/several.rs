@@ -18,10 +18,11 @@
 //! Refused:
 //!
 //! * an item invoice with some items on a ledger with a nature of payment and others on one
-//!   without, a contract with its material shown separately among them. Whether the material's
-//!   value is left out turns on whose material it was (1961 s.194C(3) and its Explanation, and the
-//!   2025 Act's words in their place). The department's site refused the pages on 2026-12-21, so
-//!   the words were not read and the rule is not built.
+//!   without, a contract with its material shown separately among them. The 2025 Act
+//!   leaves the material's value out only where it was purchased from the customer or its
+//!   associate (Note to Sl. 6(i) and s.402(47)(e), read 2026-12-21 in the Gazette print at
+//!   <https://resource.cdn.icai.org/87647dtc-aps2139-inceome-tax-act-2025.pdf>), and the books do
+//!   not say from whom it was; the 1961 text could not be opened.
 //! * a purchase return or any other item voucher that credits such a ledger: whether the tax
 //!   already deducted is adjusted was not read either (CBDT Circular 13/2021, same site).
 //! * several natures to a party outside India: its details give one kind of income.
