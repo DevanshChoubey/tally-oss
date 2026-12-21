@@ -56,7 +56,7 @@ impl Draft {
                 .map_or_default(|r| r.gstin.as_str().to_owned()),
             state: Some(company.state),
             registration: match company.registrations.first() {
-                Some(r) if r.composition => Registration::Composition,
+                Some(r) if r.latest_composition() => Registration::Composition,
                 Some(_) | None => Registration::Regular,
             },
             books_begin: long_date(company.books_begin),
@@ -118,11 +118,23 @@ impl Draft {
                     state,
                     effective_from: new.books_begin,
                     composition: false,
+                    type_changes: Vec::new(),
                 });
             }
         }
         if let Some(r) = new.registrations.first_mut() {
-            r.composition = self.registration == Registration::Composition;
+            let chosen = self.registration == Registration::Composition;
+            match r.type_changes.last() {
+                None => r.composition = chosen,
+                // The field shows the latest type; the dated changes are not altered here.
+                Some(last) if last.composition == chosen => {}
+                Some(last) => {
+                    return Err(crate::i18n::tf(
+                        "company.type_dated",
+                        &[("date", &long_date(last.from))],
+                    ));
+                }
+            }
         }
         Ok(())
     }

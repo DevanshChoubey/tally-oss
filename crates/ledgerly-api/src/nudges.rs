@@ -13,7 +13,7 @@ use ledgerly_core::{
     Date, DrCr, Gstin, LedgerId, Month, Outcome, Paise, Period, Unsupported, VoucherId,
 };
 use ledgerly_gst::gstr1::Bucket;
-use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, TypeOver, Voucher, VoucherStatus};
 
 use ledgerly_store::Event;
 
@@ -328,8 +328,8 @@ impl Api {
 
     /// The GSTR-1 nudge, when the company has a single regular registration with GST on.
     fn gstr1_due(&self, books: &Books, today: Date) -> Option<Gstr1Due> {
-        let gstin = single_regular_gstin(books)?;
         let (period, due) = gstr1_next_due(today)?;
+        let gstin = single_regular_gstin(books, period)?;
         let needs_correction = match self.gstr1(&gstin, period) {
             Ok(Outcome::Value(ret)) => {
                 let held = |voucher| {
@@ -381,13 +381,15 @@ fn unsettled(bucket: Bucket) -> bool {
     }
 }
 
-/// The GSTIN of the company's one regular registration, when GST is on and there is exactly one.
-pub(crate) fn single_regular_gstin(books: &Books) -> Option<Gstin> {
+/// The GSTIN of the company's one registration, when GST is on, there is exactly one and it is not
+/// composition over the whole of `period`. A period with a change inside is given, so that the
+/// return's own refusal, which names the date, is shown.
+pub(crate) fn single_regular_gstin(books: &Books, period: Period) -> Option<Gstin> {
     if !books.company.features.gst {
         return None;
     }
     match books.company.registrations.as_slice() {
-        [only] if !only.composition => Some(only.gstin.clone()),
+        [only] if only.type_over(period) != TypeOver::Composition => Some(only.gstin.clone()),
         _ => None,
     }
 }

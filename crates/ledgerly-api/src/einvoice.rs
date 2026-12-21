@@ -472,7 +472,7 @@ fn parties(
         .filter(|r| r.effective_from <= v.date)
         .max_by_key(|r| r.effective_from)
         .ok_or("the company has no GST registration in force on the invoice date")?;
-    if reg.composition {
+    if reg.composition_on(v.date) {
         return Err("a composition taxpayer issues no tax invoice".to_owned());
     }
     let seller_name = books

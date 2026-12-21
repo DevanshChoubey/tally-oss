@@ -92,6 +92,7 @@ fn registration(from: Date, composition: bool) -> GstRegistration {
         state: state(KARNATAKA),
         effective_from: from,
         composition,
+        type_changes: Vec::new(),
     }
 }
 
@@ -885,4 +886,165 @@ fn from_october_2026_a_line_with_no_hsn_or_sac_is_unsupported() {
     let b = in_maharashtra(b);
     let w = mh_working(&b, date!(2026 - 10 - 01), CompositionCategory::Manufacturer);
     assert!(reason(&w.outward).contains("HSN"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Round s110: a registration that changes type (the sources are in `registration_type`)
+
+use ledgerly_core::{FinancialYear, Period};
+use ledgerly_gst::compute::compute_voucher_tax;
+use ledgerly_gst::gstr1::build_gstr1;
+use ledgerly_gst::gstr3b::build_gstr3b;
+use ledgerly_gst::gstr9::{Table4Row, build_gstr9};
+use ledgerly_gst::registration_type::note_across_change;
+use ledgerly_model::GstTypeChange;
+
+/// The books, with the registration regular from `on` (it starts as composition).
+fn regular_from(on: Date, vouchers: Vec<Voucher>) -> Books {
+    let mut b = books(vouchers);
+    let registration = b.company.registrations.first_mut().unwrap();
+    registration.type_changes = vec![GstTypeChange {
+        from: on,
+        composition: false,
+    }];
+    b
+}
+
+/// The two sales of [`two_sales`] under composition, and 50,000.00 of taxable goods on 20 Feb.
+fn three_sales() -> Vec<Voucher> {
+    let mut all = two_sales();
+    all.push(sale(3, date!(2026 - 02 - 20), vec![(GOODS, 5_000_000)]));
+    all
+}
+
+fn month(from: Date, to: Date) -> Period {
+    Period::new(from, to).unwrap()
+}
+
+#[test]
+fn cmp_08_of_the_quarter_of_a_withdrawal_covers_the_days_before_it() {
+    // derived: Rule 62(5), the period tax was paid under composition: 1 January to 14 February.
+    // The sales of 10 January (1,00,000.00) and 10 February (20,000.00) are in it, the one of
+    // 20 February is not. Rule 7 sl.1: 0.5% of 1,20,000.00 = 600.00 central tax. Due on the 18th
+    // of the month after the quarter in which the withdrawal falls: 18 April 2026.
+    let b = regular_from(date!(2026 - 02 - 15), three_sales());
+    let w = working(&b, CompositionCategory::Manufacturer);
+    assert_eq!(
+        w.covers,
+        month(date!(2026 - 01 - 01), date!(2026 - 02 - 14))
+    );
+    assert_eq!(w.quarter, month(QUARTER, date!(2026 - 03 - 31)));
+    let Outcome::Value(row) = &w.outward else {
+        panic!("{:?}", w.outward)
+    };
+    assert_eq!(row.value, Paise::new(12_000_000));
+    assert_eq!(row.central, Outcome::Value(Paise::new(60_000)));
+    assert_eq!(row.vouchers, vec![VoucherId(1), VoucherId(2)]);
+    assert_eq!(w.due, Outcome::Value(date!(2026 - 04 - 18)));
+}
+
+#[test]
+fn cmp_08_is_refused_for_a_quarter_that_is_regular_or_turns_composition() {
+    // derived: s.10 taxpayers alone furnish it; a change to composition inside a quarter is not
+    // one Rule 4(1) gives.
+    let build = |b: &Books| {
+        build_cmp08(
+            b,
+            &gstin(),
+            QUARTER,
+            CompositionCategory::Manufacturer,
+            &pack(),
+        )
+        .unwrap()
+    };
+    let b = regular_from(QUARTER, vec![]);
+    assert!(reason(&build(&b)).contains("not a composition one"));
+    let mut b = books(vec![]);
+    b.company.registrations[0].composition = false;
+    b.company.registrations[0].type_changes = vec![GstTypeChange {
+        from: date!(2026 - 02 - 01),
+        composition: true,
+    }];
+    assert!(reason(&build(&b)).contains("2026-02-01"));
+}
+
+#[test]
+fn gstr_1_and_gstr_3b_take_the_type_of_their_month_and_refuse_the_month_of_the_change() {
+    // derived: s.37 and s.39(1) leave out a person paying tax under s.10; the month with the
+    // change is refused, naming the date.
+    let b = regular_from(date!(2026 - 02 - 15), three_sales());
+    let january = month(date!(2026 - 01 - 01), date!(2026 - 01 - 31));
+    let february = month(date!(2026 - 02 - 01), date!(2026 - 02 - 28));
+    let march = month(date!(2026 - 03 - 01), date!(2026 - 03 - 31));
+    let one = |p| build_gstr1(&b, &gstin(), p, &pack()).unwrap();
+    let three_b = |p| build_gstr3b(&b, &gstin(), p, &pack(), None).unwrap();
+    assert!(reason(&one(january)).contains("composition taxpayer"));
+    assert!(reason(&three_b(january)).contains("composition taxpayers"));
+    assert!(reason(&one(february)).contains("2026-02-15"));
+    assert!(reason(&three_b(february)).contains("2026-02-15"));
+    assert!(matches!(one(march), Outcome::Value(_)));
+    assert!(matches!(three_b(march), Outcome::Value(_)));
+}
+
+#[test]
+fn gstr_9_of_the_year_is_for_the_regular_months() {
+    // derived: GST portal FAQ on GSTR-9: a taxpayer who opted out of composition in the year
+    // files it for the period taxed at normal rates. Regular from 1 February: of the three
+    // sales, those of 10 February (exempt, not in 4A) and 20 February (50,000.00) count, and
+    // 18% of 50,000.00 is 4,500.00 central and 4,500.00 State tax.
+    let year = FinancialYear {
+        start: date!(2025 - 04 - 01),
+    };
+    let today = date!(2026 - 06 - 01);
+    let build = |b: &Books| build_gstr9(b, &gstin(), year, today, &pack()).unwrap();
+    let Outcome::Value(w) = build(&regular_from(date!(2026 - 02 - 01), three_sales())) else {
+        panic!("not worked out")
+    };
+    let Some(Outcome::Value(a)) = w.row4(Table4Row::A) else {
+        panic!("{:?}", w.row4(Table4Row::A))
+    };
+    assert_eq!(a.taxable, Paise::new(5_000_000));
+    assert_eq!(a.central, Paise::new(450_000));
+    assert_eq!(a.state_ut, Paise::new(450_000));
+    // A change inside a month refuses the year, naming the date.
+    let refused = build(&regular_from(date!(2026 - 02 - 15), three_sales()));
+    assert!(reason(&refused).contains("2026-02-15"));
+}
+
+#[test]
+fn a_vouchers_tax_takes_the_type_of_its_own_day() {
+    // derived: s.10(4), no tax collected under composition; after the change 18% of 50,000.00.
+    let b = regular_from(date!(2026 - 02 - 15), three_sales());
+    let tax = |id: u64| {
+        let v = b.vouchers.get(&VoucherId(id)).unwrap();
+        let pack = pack();
+        let Outcome::Value(rules) = pack.for_time_of_supply(v.date) else {
+            panic!("no rules")
+        };
+        compute_voucher_tax(v, &b.masters, &rules, &b.company).unwrap()
+    };
+    assert!(reason(&tax(1)).contains("composition"));
+    let Outcome::Value(after) = tax(3) else {
+        panic!("not worked out")
+    };
+    assert_eq!(after.totals.cgst, Paise::new(450_000));
+}
+
+#[test]
+fn a_credit_note_on_a_supply_of_the_other_type_is_held_back() {
+    // derived: s.34(1) gives the note on a tax invoice; the sale of 10 January was a bill of
+    // supply with no tax, the one of 20 February a taxed one.
+    let note = |reference: Option<&str>| {
+        let mut n = credit_note(9, date!(2026 - 03 - 05), GOODS, 100_000);
+        n.reference = reference.map(Into::into);
+        n
+    };
+    let b = regular_from(date!(2026 - 02 - 15), three_sales());
+    let held = note_across_change(&b, &note(Some("1"))).unwrap();
+    assert!(held.contains("2026-01-10"), "{held}");
+    let unknown = note_across_change(&b, &note(None)).unwrap();
+    assert!(unknown.contains("2026-02-15"), "{unknown}");
+    assert_eq!(note_across_change(&b, &note(Some("3"))), None);
+    // With no change recorded nothing is held back.
+    assert_eq!(note_across_change(&books(three_sales()), &note(None)), None);
 }

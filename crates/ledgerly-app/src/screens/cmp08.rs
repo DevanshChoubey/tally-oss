@@ -734,6 +734,7 @@ fn draw_table(ui: &mut Ui, w: &Cmp08Working, tr: &Tr) {
                     for line in reasons {
                         para(ui, &line, TEXT_META, t.bad);
                     }
+                    draw_covers(ui, w, tr);
                     para(
                         ui,
                         &tr.tf("cmp08.note.count", &[("count", &count.to_string())]),
@@ -742,6 +743,18 @@ fn draw_table(ui: &mut Ui, w: &Cmp08Working, tr: &Tr) {
                     );
                 });
         });
+}
+
+/// The days the figures are for, when they are not the whole quarter (a withdrawal inside it).
+fn draw_covers(ui: &mut Ui, w: &Cmp08Working, tr: &Tr) {
+    if w.covers == w.quarter {
+        return;
+    }
+    let day = |d| crate::ui::format::long_date_in(d, tr);
+    let days = [("from", day(w.covers.from())), ("to", day(w.covers.to()))];
+    let named = days.each_ref().map(|(name, text)| (*name, text.as_str()));
+    let text = tr.tf("cmp08.note.part", &named);
+    para(ui, &text, TEXT_META, tokens(ui).text_3);
 }
 
 /// The texts of a row's five cells; a figure not worked out shows a dash and adds its reason.
@@ -957,7 +970,7 @@ impl Screen for Cmp08Screen {
 }
 
 /// The CMP-08 screen for the company's composition registration, on the last quarter that ended
-/// before `today`. `None` when the company has no composition registration, so the regular GST
+/// before `today`. `None` when no registration is composition on `today`, so the regular GST
 /// screen opens instead.
 ///
 /// # Errors
@@ -965,7 +978,7 @@ impl Screen for Cmp08Screen {
 /// composition (the screen cannot choose between them yet), or the quarter cannot be dated.
 pub fn cmp08_screen(books: &Books, today: Date) -> Result<Option<Cmp08Screen>, NavError> {
     let registrations = &books.company.registrations;
-    if !registrations.iter().any(|r| r.composition) {
+    if !registrations.iter().any(|r| r.composition_on(today)) {
         return Ok(None);
     }
     let [only] = registrations.as_slice() else {

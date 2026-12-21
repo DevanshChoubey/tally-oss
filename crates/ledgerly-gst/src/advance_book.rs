@@ -461,6 +461,15 @@ fn share(total: AdvanceTax, done: Paise, whole: Paise) -> Result<AdvanceTax, Gst
     })
 }
 
+/// Whether the registration `gstin` was composition on the voucher's date.
+fn under_composition(books: &Books, gstin: &Gstin, v: &Voucher) -> bool {
+    books
+        .company
+        .registrations
+        .iter()
+        .any(|r| r.gstin == *gstin && r.composition_on(v.date))
+}
+
 fn collect_received(
     books: &Books,
     gstin: &Gstin,
@@ -484,7 +493,15 @@ fn collect_received(
         };
         let taxed = match receipt_problem(books, v, &found) {
             Some(problem) => Err(problem),
-            None => taxed_of(v, supplier, pack)?,
+            None => taxed_of(v, supplier, pack)?.and_then(|taxed| match taxed {
+                Some(_) if under_composition(books, gstin, v) => Err(format!(
+                    "{}: the advance was received while the registration was composition, so no \
+                     tax was paid on it at these rates; how it is adjusted after the change to \
+                     regular is not worked out",
+                    label(v)
+                )),
+                other => Ok(other),
+            }),
         };
         out.push(Received {
             id: v.id,

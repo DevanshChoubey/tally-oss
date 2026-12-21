@@ -20,6 +20,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gst_type;
 mod paid_from;
 mod payroll;
 mod rcm;
@@ -209,6 +210,12 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: rcm::RcmCmd,
+    },
+    /// The type of a GST registration, regular or composition, and its changes from a day.
+    GstType {
+        /// What to do.
+        #[command(subcommand)]
+        what: gst_type::GstTypeCmd,
     },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
     /// their challans, outstandings, the quarterly return data and its statement file.
@@ -570,6 +577,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Rcm { what } => {
             let _span = tracing::info_span!("command", name = "rcm").entered();
             rcm::run(what)
+        }
+        Cmd::GstType { what } => {
+            let _span = tracing::info_span!("command", name = "gst-type").entered();
+            gst_type::run(what)
         }
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();
