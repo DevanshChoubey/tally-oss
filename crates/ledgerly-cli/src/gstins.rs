@@ -39,6 +39,15 @@ pub(crate) enum GstinCmd {
         #[arg(long)]
         composition: bool,
     },
+    /// Take a GSTIN added by mistake off the company. Refused for the first one, and when a
+    /// voucher, a filed return, a GSTR-2B file or another record names it.
+    Remove {
+        /// The company file.
+        file: PathBuf,
+        /// The GSTIN.
+        #[arg(long)]
+        gstin: String,
+    },
     /// Print how many vouchers in a date range carry GST and do not say which GSTIN they belong
     /// to. The returns refuse a company with several GSTINs until none is left.
     Unrecorded(Range),
@@ -103,15 +112,14 @@ pub(crate) fn run(cmd: &GstinCmd) -> anyhow::Result<ExitCode> {
             let gstin = parse_gstin(gstin)?;
             let from = parse_date("--from", from)?;
             let mut api = open_company_for_changes(file)?;
-            Ok(
-                match api.add_gst_registration(&gstin, from, *composition)? {
-                    Outcome::Value(()) => {
-                        println!("added\t{gstin}");
-                        ExitCode::SUCCESS
-                    }
-                    Outcome::Unsupported(u) => refuse(&u.what, &u.reason),
-                },
-            )
+            let done = api.add_gst_registration(&gstin, from, *composition)?;
+            Ok(changed("added", &gstin, done))
+        }
+        GstinCmd::Remove { file, gstin } => {
+            let gstin = parse_gstin(gstin)?;
+            let mut api = open_company_for_changes(file)?;
+            let done = api.remove_gst_registration(&gstin)?;
+            Ok(changed("removed", &gstin, done))
         }
         GstinCmd::Unrecorded(range) => {
             let (from, to) = range.dates()?;
@@ -156,6 +164,17 @@ impl Range {
 /// The GSTIN `text`, as typed after `--gstin`.
 pub(crate) fn parse_gstin(text: &str) -> anyhow::Result<Gstin> {
     Gstin::parse(text.trim()).with_context(|| format!("--gstin: '{text}' is not a GSTIN"))
+}
+
+/// Prints that `gstin` was added or removed, or why not.
+fn changed(word: &str, gstin: &Gstin, done: Outcome<()>) -> ExitCode {
+    match done {
+        Outcome::Value(()) => {
+            println!("{word}\t{gstin}");
+            ExitCode::SUCCESS
+        }
+        Outcome::Unsupported(u) => refuse(&u.what, &u.reason),
+    }
 }
 
 fn counted(word: &str, count: Outcome<usize>) -> ExitCode {
