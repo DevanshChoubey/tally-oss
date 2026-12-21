@@ -895,14 +895,14 @@ impl Screen for PhysicalStockScreen {
 }
 
 impl PhysicalStockScreen {
-    /// Alt+C on an item field: the stock item's own form on top of the voucher; the item it
-    /// creates goes on the line. `true` while the form takes the screen.
+    /// Alt+C on an item or a godown field: the master's own form on top of the voucher; what it
+    /// creates goes in the field. `true` while the form takes the screen.
     fn create_ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> bool {
         if self.create.is_none() {
-            let Some(name) = self.item_to_create(ui) else {
+            let Some(form) = self.master_to_create(ui) else {
                 return false;
             };
-            self.create = Some(Box::new(CreateOnTop::item(&name)));
+            self.create = Some(Box::new(form));
         }
         let Some(form) = self.create.as_mut() else {
             return false;
@@ -927,19 +927,54 @@ impl PhysicalStockScreen {
                 }
             }
             OnTop::Closed(Some(why)) => self.notice = Some(CountNotice::Error(why)),
+            OnTop::Godown(id, name) => {
+                if let CountField::Godown(i) = self.focus
+                    && let Some(row) = self.draft.rows.get_mut(i)
+                {
+                    row.godown = Some(id);
+                    row.godown_text = name;
+                } else if let CountField::SpreadGodown(i, k) = self.focus
+                    && let Some(a) = self.draft.rows.get_mut(i).and_then(|r| r.more.get_mut(k))
+                {
+                    a.godown = Some(id);
+                    a.godown_text = name;
+                }
+                if let Some(books) = ctx.books.as_ref() {
+                    self.submit(&books.masters, self.focus);
+                }
+            }
             OnTop::Open | OnTop::Ledger(..) | OnTop::Closed(None) => {}
         }
         true
     }
 
-    /// The name typed on the item field Alt+C was pressed on.
-    fn item_to_create(&self, ui: &Ui) -> Option<String> {
-        let CountField::Item(i) = self.focus else {
-            return None;
-        };
-        let row = self.draft.rows.get(i).filter(|r| r.item.is_none())?;
+    /// The form of the master the field with the keyboard takes, once Alt+C is pressed on it while
+    /// it holds none; the text typed there is the name.
+    fn master_to_create(&self, ui: &Ui) -> Option<CreateOnTop> {
+        let form = if let CountField::Item(i) = self.focus {
+            self.draft
+                .rows
+                .get(i)
+                .filter(|r| r.item.is_none())
+                .map(|r| CreateOnTop::item(r.item_text.trim()))
+        } else if let CountField::Godown(i) = self.focus {
+            self.draft
+                .rows
+                .get(i)
+                .filter(|r| r.godown.is_none())
+                .map(|r| CreateOnTop::godown(r.godown_text.trim()))
+        } else if let CountField::SpreadGodown(i, k) = self.focus {
+            self.draft
+                .rows
+                .get(i)
+                .and_then(|r| r.more.get(k))
+                .filter(|a| a.godown.is_none())
+                .map(|a| CreateOnTop::godown(a.godown_text.trim()))
+        } else {
+            None
+        }?;
         let pressed = !self.confirm_discard
             && ui.input_mut(|i| self.keymap.consume_action(i, Action::CreateMaster));
-        pressed.then(|| row.item_text.trim().to_owned())
+        pressed.then_some(form)
     }
 }

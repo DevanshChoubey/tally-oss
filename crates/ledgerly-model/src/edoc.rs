@@ -198,6 +198,10 @@ pub struct EwbRecord {
     pub generated_at: OffsetDateTime,
     /// Valid until; `None` while only Part A is filled.
     pub valid_until: Option<OffsetDateTime>,
+    /// The distance the bill was generated with, in kilometres; `None` when it was not given
+    /// (round s110; every older record).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_km: Option<u32>,
 }
 
 /// One change to a voucher's e-invoice or e-way bill, as the user recorded it.
@@ -244,6 +248,10 @@ pub enum EDocEvent {
         from_place: String,
         /// The distance still to travel (`remainingDistance`, km).
         remaining_km: u32,
+        /// The distance the bill was generated with (km), when it was given with the extension
+        /// (round s110).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original_km: Option<u32>,
         /// `validUpto` after the extension.
         valid_until: OffsetDateTime,
     },

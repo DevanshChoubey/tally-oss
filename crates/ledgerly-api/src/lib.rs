@@ -61,6 +61,7 @@ mod maintenance;
 mod manufacture;
 mod migration_check;
 mod nudges;
+mod optional_guard;
 mod paid_from;
 mod party_docs;
 pub mod password;
@@ -140,7 +141,7 @@ pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
 };
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
-pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
+pub use eway_bill::{EwbAnswer, EwbExtension, PartBJson, parse_ewb_response, portal_time};
 pub use eway_note::{NOTE_SUB_SUPPLIES, NoteMovement};
 pub use group_company::{
     BETWEEN_NOTE as GROUP_BETWEEN_NOTE, GROUP_FILE_EXTENSION, GroupCompany, GroupError,

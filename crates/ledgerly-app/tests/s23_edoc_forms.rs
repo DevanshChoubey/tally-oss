@@ -141,6 +141,7 @@ fn an_extension_reads_its_place_distance_and_new_validity() {
         remark: " Truck changed at Hubballi ".to_owned(),
         from_place: "Hubballi".to_owned(),
         remaining_km: "120".to_owned(),
+        original_km: String::new(),
         valid_until: "16-11-2026 23:59".to_owned(),
     };
     let e = form.read().unwrap();
