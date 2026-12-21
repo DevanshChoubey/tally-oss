@@ -73,6 +73,7 @@ impl ItemInvoiceScreen {
         if self.draft.customer_debit() {
             hints.push(KeyHint::new("Alt+U", tr.t("invoice.customer_debit.label")));
         }
+        hints.extend(self.mark_hints(tr));
         hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
         hints.push(KeyHint::new("Esc", tr.lit("Back")));
         hints

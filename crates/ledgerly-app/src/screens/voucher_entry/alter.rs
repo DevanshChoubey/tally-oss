@@ -8,9 +8,10 @@
 //! (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-11-21). The type
 //! of a saved voucher does not change (the engine's own rule, `alter_voucher_with`).
 //!
-//! The screen edits what its draft holds: the date, the narration and the lines with their bill
+//! The screen edits what its draft holds: the date, the Optional or Post-Dated mark (round s110),
+//! the narration and the lines with their bill
 //! references and cost centres. Everything else is kept from the stored voucher: id, number,
-//! series, status, party, references, the bank date and favouring of each line whose ledger stays
+//! series, party, references, the bank date and favouring of each line whose ledger stays
 //! in place (the transaction type, Inst No. and Inst date are in the draft),
 //! and the order of the lines. Saving an untouched voucher gives back the stored voucher exactly,
 //! so the engine records no change.
@@ -132,6 +133,7 @@ pub fn alterable(
         // An altered voucher keeps its stored number (round s38: the box is for new vouchers).
         number_text: String::new(),
         number_prefill: None,
+        status: v.status,
     })
 }
 
@@ -394,7 +396,7 @@ pub(super) fn plain(amount: Paise) -> String {
 }
 
 /// The voucher to send for an alteration of `stored`, from what the draft built: the draft's date,
-/// narration and lines, everything else as stored. Lines keep the stored order where their ledger
+/// mark, narration and lines, everything else as stored. Lines keep the stored order where their ledger
 /// and side are unchanged, and the stored bank date and favouring where the ledger in that place
 /// is the same; a line's bill references keep their stored order when they
 /// are the same references.
@@ -402,6 +404,7 @@ pub(super) fn plain(amount: Paise) -> String {
 pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     let mut out = stored.clone();
     out.date = built.date;
+    out.status = built.status;
     out.narration = built.narration;
     let (mut lines, from) = in_stored_order(&stored.ledger_lines, built.ledger_lines.into_vec());
     // Where each of the draft's bills went, line by line in the new order: a line whose bills are

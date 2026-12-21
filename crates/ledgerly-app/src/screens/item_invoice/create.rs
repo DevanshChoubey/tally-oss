@@ -1,6 +1,6 @@
 //! Creating a master on the fly (Alt+C) from the party, the sales/purchase ledger, a particular's
-//! ledger or an item field, as voucher entry does: "To create another master on the fly while
-//! creating masters and vouchers" (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>,
+//! ledger, an item field or the godown box of a line's allocations, as voucher entry does: "To
+//! create another master on the fly while creating masters and vouchers" (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>,
 //! read 2026-12-05).
 //!
 //! On screen the master's own form opens on top of the invoice ([`CreateOnTop`]) and the field
@@ -35,6 +35,13 @@ pub(super) enum CreateFor {
     Particular(usize),
     /// The stock item of line `i` (item invoice).
     Item(usize),
+    /// The godown of allocation `row` of stock line `line` (round s110).
+    Godown {
+        /// The stock line.
+        line: usize,
+        /// The row of its Stock Item Allocations.
+        row: usize,
+    },
 }
 
 impl CreateFor {
@@ -69,7 +76,8 @@ impl CreateFor {
             CreateFor::Party => Field::Party,
             CreateFor::Account => Field::Account,
             CreateFor::Particular(i) => Field::Ledger(i),
-            CreateFor::Item(i) => Field::Item(i),
+            // The allocations of a line open over its item.
+            CreateFor::Item(i) | CreateFor::Godown { line: i, .. } => Field::Item(i),
         }
     }
 }
@@ -81,6 +89,11 @@ impl ItemInvoiceScreen {
         let Some(target) = CreateFor::of(self.focus) else {
             return;
         };
+        self.begin_create_for(target);
+    }
+
+    /// Opens the create form of the master `target` takes, with the text typed there as the name.
+    pub(super) fn begin_create_for(&mut self, target: CreateFor) {
         let name = match target {
             CreateFor::Party => self.draft.party_text.trim().to_owned(),
             CreateFor::Account => self.draft.account_text.trim().to_owned(),
@@ -94,6 +107,12 @@ impl ItemInvoiceScreen {
                 .rows
                 .get(i)
                 .map_or_else(String::new, |r| r.item_text.trim().to_owned()),
+            CreateFor::Godown { line, row } => self
+                .draft
+                .rows
+                .get(line)
+                .and_then(|r| r.allocations.get(row))
+                .map_or_else(String::new, |a| a.godown_text.trim().to_owned()),
         };
         self.create = Some((target, CreateForm { name }));
     }
@@ -149,6 +168,9 @@ impl ItemInvoiceScreen {
             CreateFor::Item(_) => {
                 return self.fail(self.tr.lit("A stock item is made in its own form."));
             }
+            CreateFor::Godown { .. } => {
+                return self.fail(self.tr.t("invoice.alloc.godown_form"));
+            }
         }
         self.master_requests.push(CreateLedgerRequest {
             name: name.clone(),
@@ -185,7 +207,7 @@ impl ItemInvoiceScreen {
                     Some(row) => (&row.ledger_text, &mut row.ledger),
                     None => continue,
                 },
-                CreateFor::Item(_) => continue,
+                CreateFor::Item(_) | CreateFor::Godown { .. } => continue,
             };
             if ledger.is_none() && text.trim() == name {
                 *ledger = Some(id);
@@ -219,6 +241,7 @@ impl ItemInvoiceScreen {
         let form = self.on_top.get_or_insert_with(|| {
             Box::new(match target {
                 CreateFor::Item(_) => CreateOnTop::item(&wanted.name),
+                CreateFor::Godown { .. } => CreateOnTop::godown(&wanted.name),
                 CreateFor::Party | CreateFor::Account | CreateFor::Particular(_) => {
                     CreateOnTop::ledger(&wanted.name)
                 }
@@ -241,6 +264,18 @@ impl ItemInvoiceScreen {
                 {
                     row.item = Some(id);
                     row.item_text = name;
+                }
+            }
+            OnTop::Godown(id, name) => {
+                if let CreateFor::Godown { line, row } = target
+                    && let Some(alloc) = self
+                        .draft
+                        .rows
+                        .get_mut(line)
+                        .and_then(|r| r.allocations.get_mut(row))
+                {
+                    alloc.godown = Some(id);
+                    alloc.godown_text = name;
                 }
             }
         }
@@ -271,7 +306,7 @@ impl ItemInvoiceScreen {
                     row.ledger_text = name;
                 }
             }
-            CreateFor::Item(_) => {}
+            CreateFor::Item(_) | CreateFor::Godown { .. } => {}
         }
     }
 
@@ -286,6 +321,12 @@ impl ItemInvoiceScreen {
                 .get(i)
                 .is_some_and(|r| r.ledger.is_some()),
             CreateFor::Item(i) => self.draft.rows.get(i).is_some_and(|r| r.item.is_some()),
+            CreateFor::Godown { line, row } => self
+                .draft
+                .rows
+                .get(line)
+                .and_then(|r| r.allocations.get(row))
+                .is_some_and(|a| a.godown.is_some()),
         }
     }
 

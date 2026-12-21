@@ -10,9 +10,9 @@
 //!
 //! The screen edits what its draft holds: the date, the party, the place of supply, the sales or
 //! purchase ledger, the reference and its date, the stock lines or particulars, the party's bill
-//! references and the narration. The engine works the tax and the accounting lines out again, as
+//! references, the narration and the Optional mark (round s110). The engine works the tax and the accounting lines out again, as
 //! for a new invoice. Everything else is kept from the stored voucher: id, type, number, series,
-//! status, mode and anything a draft does not hold.
+//! mode and anything a draft does not hold.
 //!
 //! Two guards keep a figure from changing that the user did not touch:
 //! - [`draft_of`] refuses a voucher whose content the draft cannot hold, saying why.
@@ -146,6 +146,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
         .as_deref()
         .unwrap_or_default()
         .clone_into(&mut draft.number_text);
+    draft.status = v.status;
     draft.party = Some(party);
     draft.party_text.clone_from(&party_ledger.name);
     draft.place_text = v.place_of_supply.map_or_else(String::new, place_label);
@@ -672,6 +673,7 @@ fn plain(amount: Paise) -> String {
 pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     let mut out = stored.clone();
     out.date = computed.date;
+    out.status = computed.status;
     out.rare.supply_date = computed.rare.supply_date;
     out.party = computed.party;
     out.place_of_supply = computed.place_of_supply;

@@ -2412,6 +2412,9 @@ impl ItemInvoiceScreen {
                 },
             );
             self.lock_note(left);
+            if let Some(text) = crate::screens::entry_status::meaning(tr, self.draft.status) {
+                note(left, NoteKind::Info, &text);
+            }
             match &self.notice {
                 Some(Notice::Error(s)) => error_box(left, &format::sentence(s)),
                 Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
@@ -2977,6 +2980,32 @@ impl ItemInvoiceScreen {
     }
 }
 
+impl ItemInvoiceScreen {
+    /// The key bar of a purchase being entered (index.html:2013 and :2041).
+    fn purchase_keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let mut hints = vec![
+            KeyHint::new("Enter", tr.lit("Next field")),
+            KeyHint::new("Alt+C", tr.lit("Create master")),
+        ];
+        // Reverse charge is a GST rule: a company without GST is not offered it (s27).
+        if self.draft.gst_enabled {
+            hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
+        }
+        // Input credit of a line or of the purchase ledger (round s92): only where the
+        // engine reads the choice.
+        if self.draft.takes_itc_choice() {
+            hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
+        }
+        if crate::release::ai_enabled() {
+            hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
+        }
+        hints.extend(self.mark_hints(tr));
+        hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
+        hints.push(KeyHint::new("Esc", tr.lit("Back")));
+        hints
+    }
+}
+
 impl Screen for ItemInvoiceScreen {
     fn enters_vouchers(&self) -> bool {
         true
@@ -3106,9 +3135,14 @@ impl Screen for ItemInvoiceScreen {
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
                 KeyHint::new("Ctrl+D", tr.t("voucher.key.delete_line")),
+            ]
+            .into_iter()
+            .chain(self.mark_hints(tr))
+            .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
-            ],
+            ])
+            .collect(),
             InvoiceKind::Sales => vec![
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
@@ -3122,33 +3156,13 @@ impl Screen for ItemInvoiceScreen {
                     .enabled()
                     .then(|| KeyHint::new("Alt+T", self.tax_card.key_label(tr))),
             )
+            .chain(self.mark_hints(tr))
             .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
             ])
             .collect(),
-            // index.html:2013 and :2041.
-            InvoiceKind::Purchase => {
-                let mut hints = vec![
-                    KeyHint::new("Enter", tr.lit("Next field")),
-                    KeyHint::new("Alt+C", tr.lit("Create master")),
-                ];
-                // Reverse charge is a GST rule: a company without GST is not offered it (s27).
-                if self.draft.gst_enabled {
-                    hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
-                }
-                // Input credit of a line or of the purchase ledger (round s92): only where the
-                // engine reads the choice.
-                if self.draft.takes_itc_choice() {
-                    hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
-                }
-                if crate::release::ai_enabled() {
-                    hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
-                }
-                hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
-                hints.push(KeyHint::new("Esc", tr.lit("Back")));
-                hints
-            }
+            InvoiceKind::Purchase => self.purchase_keys(tr),
             InvoiceKind::CreditNote | InvoiceKind::DebitNote => self.note_keys(tr),
         }
     }

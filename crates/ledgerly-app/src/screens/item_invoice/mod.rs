@@ -72,6 +72,7 @@ mod export;
 pub(crate) mod extras;
 mod forex;
 mod keys;
+pub(crate) use keys::consume_exact;
 mod nav;
 mod order;
 mod picker;
@@ -675,6 +676,8 @@ enum KeyCmd {
     ChangeMode,
     /// Enter in the open mode list.
     ConfirmMode,
+    /// Ctrl+L: marks the invoice Optional, or regular again (round s110).
+    Mark(ledgerly_model::VoucherStatus),
 }
 
 /// Whether the company maintains inventory.

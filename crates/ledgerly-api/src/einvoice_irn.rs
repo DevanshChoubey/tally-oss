@@ -116,6 +116,9 @@ pub struct EDocStatus {
     pub irn_cancel_reason: Option<IrnCancelReason>,
     /// The voucher's e-way bill.
     pub ewb: Option<EwbStatus>,
+    /// The distance the e-way bill was generated with, in kilometres; `None` when it was never
+    /// given. An extension's remaining distance is checked against it.
+    pub ewb_distance_km: Option<u32>,
     /// Each QR code field whose value the voucher no longer has, for an active IRN ("Voucher
     /// Information Mismatch with QR Code").
     pub qr_mismatch: Vec<String>,
@@ -536,6 +539,7 @@ fn fold(events: &[&EDocEvent]) -> EDocStatus {
                         extensions: 0,
                         cancelled_at: None,
                     });
+                    s.ewb_distance_km = None;
                 }
                 s.irn = Some(record.clone());
                 s.irn_cancelled_at = None;
@@ -557,8 +561,14 @@ fn fold(events: &[&EDocEvent]) -> EDocStatus {
                     extensions: 0,
                     cancelled_at: None,
                 });
+                s.ewb_distance_km = record.distance_km;
             }
-            EDocEvent::EwbExtended { valid_until, .. } => {
+            EDocEvent::EwbExtended {
+                valid_until,
+                original_km,
+                ..
+            } => {
+                s.ewb_distance_km = original_km.or(s.ewb_distance_km);
                 if let Some(ewb) = s.ewb.as_mut() {
                     ewb.valid_until = Some(*valid_until);
                     ewb.extensions = ewb.extensions.saturating_add(1);

@@ -50,6 +50,7 @@ mod ledger_side;
 mod mock;
 mod model;
 mod rcm_card;
+mod register_look;
 mod remote;
 mod stock_words;
 mod text;
@@ -92,8 +93,8 @@ pub use text::{
 };
 pub use voucher_view::{
     ItemPreclose, PrecloseForm, VoucherView, VoucherViewError, VoucherViewItem, VoucherViewLine,
-    VoucherViewScreen, audit_lines, item_texts, posting_columns, preclose_text, voucher_title,
-    voucher_view,
+    VoucherViewScreen, audit_lines, item_label, item_texts, posting_columns, preclose_text,
+    voucher_title, voucher_view,
 };
 
 /// Rows moved by Page Up and Page Down.
@@ -654,7 +655,9 @@ impl ReportViewScreen {
                     if let Some(run) = self.worker.as_mut() {
                         run.engine = params;
                     }
-                    let mut lines = lines.or_else(|| self.ledger_lines(&report));
+                    let mut lines = lines.or_else(|| self.ledger_lines(&report)).or_else(|| {
+                        register_look::lines(&self.worker.as_ref()?.engine.kind, &report)
+                    });
                     // Round s101: the headings of the valuation columns come in English from
                     // the engine and are put in the screen's language here.
                     if by_method {
@@ -914,6 +917,9 @@ impl ReportViewScreen {
             self.info(crate::i18n::lit("This report has no rows to open."));
             return ScreenAction::Stay;
         };
+        if let Some(params) = self.register_month() {
+            return self.push_report(params);
+        }
         let Some(key) = key else {
             self.info(format!("\"{label}\" has nothing to open."));
             return ScreenAction::Stay;
@@ -974,7 +980,19 @@ impl ReportViewScreen {
             ));
             return ScreenAction::Stay;
         };
-        match drill_params(&base, key).and_then(|params| self.month_of(&base, params)) {
+        self.push_report(drill_params(&base, key).and_then(|params| self.month_of(&base, params)))
+    }
+
+    /// The month under the cursor of a register laid out by month (round s110): its vouchers.
+    fn register_month(&self) -> Option<Result<ReportParams, Notice>> {
+        let run = self.worker.as_ref()?;
+        let base = with_view(&run.engine, self.report.params, run.engine.as_of);
+        register_look::month_params(&base, self.selected)
+    }
+
+    /// Opens the report of `params` on top of this one, or says why there is none.
+    fn push_report(&mut self, params: Result<ReportParams, Notice>) -> ScreenAction {
+        match params {
             Err(notice) => {
                 self.notice = Some(notice);
                 ScreenAction::Stay
@@ -1061,6 +1079,9 @@ impl ReportViewScreen {
     /// vouchers for that month alone, as at its end (round s44).
     #[must_use]
     pub fn selected_drill_params(&self) -> Option<Result<ReportParams, Notice>> {
+        if let Some(params) = self.register_month() {
+            return Some(params);
+        }
         let key = self.shown().rows.get(self.selected)?.key.clone()?;
         let run = self.worker.as_ref()?;
         let base = with_view(&run.engine, self.report.params, run.engine.as_of);
@@ -1589,7 +1610,8 @@ impl ReportViewScreen {
             | mock::Mock::Forex
             | mock::Mock::ForexOutstanding { .. }
             | mock::Mock::Ratios
-            | mock::Mock::Flow(_) => Vec::new(),
+            | mock::Mock::Flow(_)
+            | mock::Mock::Register(_) => Vec::new(),
         };
         let (mut goto, mut drill, mut letters) = (false, false, false);
         let drill_level = self.is_drill_level();
@@ -1693,7 +1715,8 @@ impl ReportViewScreen {
                     | mock::Mock::Forex
                     | mock::Mock::ForexOutstanding { .. }
                     | mock::Mock::Ratios
-                    | mock::Mock::Flow(_) => {}
+                    | mock::Mock::Flow(_)
+                    | mock::Mock::Register(_) => {}
                 }
             },
         );
@@ -1729,7 +1752,8 @@ impl ReportViewScreen {
                 | mock::Mock::Forex
                 | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
-                | mock::Mock::Flow(_) => None,
+                | mock::Mock::Flow(_)
+                | mock::Mock::Register(_) => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1888,7 +1912,8 @@ impl ReportViewScreen {
                 | mock::Mock::Forex
                 | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
-                | mock::Mock::Flow(_),
+                | mock::Mock::Flow(_)
+                | mock::Mock::Register(_),
             )
             | Look::Generic
             | Look::DayBook
@@ -1924,7 +1949,8 @@ impl ReportViewScreen {
                 | mock::Mock::Forex
                 | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
-                | mock::Mock::Flow(_),
+                | mock::Mock::Flow(_)
+                | mock::Mock::Register(_),
             )
             | Look::Generic
             | Look::DayBook
