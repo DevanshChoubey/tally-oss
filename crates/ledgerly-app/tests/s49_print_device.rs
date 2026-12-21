@@ -98,6 +98,7 @@ fn document() -> PrintedDocument {
             items: Vec::new(),
         }],
         copies: 2,
+        marks: Vec::new(),
     }
 }
 

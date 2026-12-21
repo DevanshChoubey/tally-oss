@@ -121,7 +121,7 @@ impl EntryPrint {
             .start(worker, &self.head.title.clone(), move |api, setup| {
                 api.print_voucher_document_with(id, setup)
             });
-        self.print.form_mut().copy_labels = copies;
+        self.print.form_mut().offer_copies(copies);
         if foreign {
             self.print.form_mut().base_and_foreign_total = Some(false);
         }

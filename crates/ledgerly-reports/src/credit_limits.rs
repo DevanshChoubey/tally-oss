@@ -91,9 +91,12 @@ fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
             ));
         }
     }
-    if let Scenario::Including(statuses) = &params.scenario
-        && !statuses.is_empty()
-    {
+    let actual = match &params.scenario {
+        Scenario::Actual => true,
+        Scenario::Including(statuses) => statuses.is_empty(),
+        Scenario::WithTypes(types) => types.is_empty(),
+    };
+    if !actual {
         return Some(Outcome::unsupported(
             "credit limits: scenario with optional or other vouchers",
             "only vouchers that are in the books count against a credit limit",
