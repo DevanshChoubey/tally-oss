@@ -6,9 +6,10 @@
 //! and the amount received "on which tax was not collected in view of the furnishing of declaration
 //! under sub-section (1A) of section 206C" (r.31AA(4); both read 2026-12-20 on
 //! `wm.incometaxindia.gov.in`). The file formats give such a row a flag (A for a certificate) and,
-//! when the quarter has no deposit, a nil challan; writing those rows is not built, so
-//! [`super::statement`] refuses the file. A sum within the limit has a flag too (Y); it is listed
-//! here and does not hold the file back.
+//! a nil challan to stand under; [`super::statement`] writes them in Forms 26Q and 140 for a
+//! certificate (A) and a transporter's declaration (T; r.31A(4) asks for the sums under s.194C(6)
+//! too), and refuses a TCS file that would need one. A sum within the limit has a flag as well
+//! (Y); it is listed here only.
 
 use std::collections::BTreeSet;
 
@@ -16,7 +17,8 @@ use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::{Books, Voucher};
 use ledgerly_tds::pack::{PayerRule, TaxBase};
 use ledgerly_tds::{
-    DeductionStatus, RateBasis, TcsStatus, TdsNature, TdsWorking, collect::TcsWorking, tds_rule,
+    DeducteeType, DeductionStatus, RateBasis, TcsStatus, TdsNature, TdsWorking,
+    collect::TcsWorking, tds_rule,
 };
 use serde::Serialize;
 
@@ -31,6 +33,9 @@ use crate::error::ApiError;
 pub enum UntaxedReason {
     /// A certificate for no deduction or collection; the statement must give its particulars.
     NilCertificate(String),
+    /// A transporter's declaration with its PAN (1961 s.194C(6)); the statement must give its
+    /// particulars.
+    Transporter,
     /// The buyer's declaration that the goods are for manufacture (1961 s.206C(1A)); the
     /// statement must give its particulars.
     ManufacturingDeclaration,
@@ -50,6 +55,12 @@ pub struct UntaxedSum {
     pub number: String,
     /// Its date.
     pub date: Date,
+    /// The party's ledger, if the voucher names one.
+    pub party: Option<LedgerId>,
+    /// The deductee or buyer kind the working used.
+    pub party_type: DeducteeType,
+    /// The nature of payment; `None` for goods collected on (TCS).
+    pub nature: Option<TdsNature>,
     /// The deductee's or buyer's name.
     pub party_name: String,
     /// The provision.
@@ -66,7 +77,9 @@ impl UntaxedSum {
     #[must_use]
     pub fn needed_in_statement(&self) -> bool {
         match self.reason {
-            UntaxedReason::NilCertificate(_) | UntaxedReason::ManufacturingDeclaration => true,
+            UntaxedReason::NilCertificate(_)
+            | UntaxedReason::Transporter
+            | UntaxedReason::ManufacturingDeclaration => true,
             UntaxedReason::WithinLimit | UntaxedReason::LimitPassedOn(_) => false,
         }
     }
@@ -77,6 +90,9 @@ impl UntaxedSum {
         let why = match &self.reason {
             UntaxedReason::NilCertificate(n) => {
                 format!("certificate {n} allows no deduction or collection")
+            }
+            UntaxedReason::Transporter => {
+                "the contractor's transporter's declaration is held".to_owned()
             }
             UntaxedReason::ManufacturingDeclaration => {
                 "the buyer declared the goods are for manufacture".to_owned()
@@ -112,6 +128,52 @@ fn party_of(map: &DutyMap, v: &Voucher) -> Option<LedgerId> {
         .map(|l| l.ledger)
 }
 
+/// What the vouchers say of each other's sums, by voucher.
+struct Linked {
+    /// The sums a later voucher caught up, with their nature.
+    caught: BTreeSet<(String, TdsNature)>,
+    /// The advances a bill is set against: part of that bill's sum, listed or taxed there.
+    billed: BTreeSet<String>,
+    /// The vouchers paid with no tax under a transporter's declaration.
+    exempt: BTreeSet<String>,
+}
+
+fn linked(books: &Books) -> Linked {
+    let caught: BTreeSet<(String, TdsNature)> = books
+        .vouchers
+        .values()
+        .filter(|v| counts(v))
+        .flat_map(|v| {
+            readable_workings(v)
+                .into_iter()
+                .flat_map(|w| w.catch_up.into_iter().map(move |c| (c.id, w.nature)))
+        })
+        .collect();
+    let billed: BTreeSet<String> = books
+        .vouchers
+        .values()
+        .filter(|v| counts(v))
+        .flat_map(readable_workings)
+        .flat_map(|w| w.advance_cover.into_iter().map(|c| c.voucher))
+        .collect();
+    let exempt: BTreeSet<String> = books
+        .vouchers
+        .values()
+        .filter(|v| counts(v))
+        .filter(|v| {
+            readable_workings(v)
+                .iter()
+                .any(|w| w.status == DeductionStatus::Transporter)
+        })
+        .map(|v| voucher_ref(v.id))
+        .collect();
+    Linked {
+        caught,
+        billed,
+        exempt,
+    }
+}
+
 /// The untaxed sums dated in `from..=to`, in date order. `abroad` picks the sums to parties
 /// outside India, as the return does; these have no limit, so only a resident's are listed.
 pub(super) fn untaxed_sums(
@@ -124,24 +186,11 @@ pub(super) fn untaxed_sums(
     if abroad {
         return Ok(Vec::new());
     }
-    let caught: BTreeSet<(String, TdsNature)> = books
-        .vouchers
-        .values()
-        .filter(|v| counts(v))
-        .flat_map(|v| {
-            readable_workings(v)
-                .into_iter()
-                .flat_map(|w| w.catch_up.into_iter().map(move |c| (c.id, w.nature)))
-        })
-        .collect();
-    // An advance a bill is set against is part of that bill's sum, listed or taxed there.
-    let billed: BTreeSet<String> = books
-        .vouchers
-        .values()
-        .filter(|v| counts(v))
-        .flat_map(readable_workings)
-        .flat_map(|w| w.advance_cover.into_iter().map(|c| c.voucher))
-        .collect();
+    let Linked {
+        caught,
+        billed,
+        exempt,
+    } = linked(books);
     let mut out = Vec::new();
     let mut quarter: Vec<&Voucher> = books
         .vouchers
@@ -151,28 +200,47 @@ pub(super) fn untaxed_sums(
     quarter.sort_by_key(|v| (v.date, v.id));
     for v in quarter {
         let party = party_of(map, v);
-        let mut push = |section: String, amount: Paise, reason: UntaxedReason| {
-            out.push(UntaxedSum {
+        let row =
+            |section: String, amount: Paise, reason: UntaxedReason, kind, nature| UntaxedSum {
                 voucher: v.id,
                 number: number_of(v),
                 date: v.date,
+                party,
+                party_type: kind,
+                nature,
                 party_name: party
                     .and_then(|p| books.masters.ledgers.get(&p))
                     .map_or_else(String::new, |l| l.name.clone()),
                 section,
                 amount,
                 reason,
-            });
-        };
+            };
         match tax {
             TaxKind::Tds => {
                 for w in readable_workings(v) {
                     let own = voucher_ref(v.id);
-                    if billed.contains(&own) || caught.contains(&(own, w.nature)) {
+                    if caught.contains(&(own.clone(), w.nature)) {
                         continue;
                     }
-                    if let Some(reason) = tds_reason(books, map, v, party, &w)? {
-                        push(w.section, w.base, reason);
+                    let Some(reason) = tds_reason(books, map, v, party, &w)? else {
+                        continue;
+                    };
+                    let amount = match reason {
+                        // Its advance is a row of its own, on the date it was paid.
+                        UntaxedReason::Transporter => less_advances(&w, &exempt)?,
+                        // The base is already without what such an advance paid.
+                        UntaxedReason::NilCertificate(_) => w.base,
+                        UntaxedReason::WithinLimit
+                        | UntaxedReason::LimitPassedOn(_)
+                        | UntaxedReason::ManufacturingDeclaration => {
+                            if billed.contains(&own) {
+                                continue;
+                            }
+                            w.base
+                        }
+                    };
+                    if !amount.is_zero() {
+                        out.push(row(w.section, amount, reason, w.deductee, Some(w.nature)));
                     }
                 }
             }
@@ -180,12 +248,21 @@ pub(super) fn untaxed_sums(
                 if let Some(Ok(w)) = stored_tcs_working(v)
                     && let Some(reason) = tcs_reason(&w)
                 {
-                    push(w.section, w.base, reason);
+                    out.push(row(w.section, w.base, reason, w.buyer, None));
                 }
             }
         }
     }
     Ok(out)
+}
+
+/// The sum of `w` without the parts paid by advances that are exempt sums of their own.
+fn less_advances(w: &TdsWorking, exempt: &BTreeSet<String>) -> Result<Paise, ApiError> {
+    w.advance_cover
+        .iter()
+        .filter(|c| exempt.contains(&c.voucher))
+        .try_fold(w.base, |left, c| left.checked_sub(c.amount))
+        .map_err(|e| ledgerly_tds::TdsError::from(e).into())
 }
 
 fn tcs_reason(w: &TcsWorking) -> Option<UntaxedReason> {
@@ -225,6 +302,7 @@ fn tds_reason(
             nil_certificate(w.rate_basis, w.total_tax, w.certificate.as_ref())
         }
         DeductionStatus::NotRequired => None,
+        DeductionStatus::Transporter => Some(UntaxedReason::Transporter),
         DeductionStatus::BelowThreshold => Some(
             passed_later(books, map, v, party, w)?
                 .map_or(UntaxedReason::WithinLimit, UntaxedReason::LimitPassedOn),
