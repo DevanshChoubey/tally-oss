@@ -77,6 +77,7 @@ mod received_in;
 mod recon;
 mod records_about;
 mod registration_change;
+mod repeats;
 mod report;
 mod return_against;
 mod review;
@@ -323,7 +324,8 @@ pub use sheet_import::{
     SheetPlan, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
 pub use tally_file_import::{
-    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
+    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, RepeatedVoucher,
+    VoucherBehaviour, XmlImport,
 };
 pub use tally_import::{ImportSummary, PreparedImport, TallyCompanies};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};

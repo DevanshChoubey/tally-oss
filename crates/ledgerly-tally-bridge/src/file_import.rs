@@ -48,6 +48,8 @@
 //!
 //! The FAQ says a voucher type with automatic numbering numbers the imported vouchers itself; the
 //! number from the file is then kept in the voucher's `extra` under `VOUCHERNUMBER`.
+//! (`ledgerly-api` gives a sales invoice and a credit or debit note the file's number back, since
+//! the law makes it a particular of the document.)
 
 use std::str::FromStr;
 
