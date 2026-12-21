@@ -173,6 +173,12 @@ pub struct PfDetails {
     pub joined: Option<Date>,
     /// PF date of relieving.
     pub relieved: Option<Date>,
+    /// Date of joining the pension scheme (not in files written before the field).
+    #[serde(default)]
+    pub eps_joined: Option<Date>,
+    /// Confirmed as staying outside the pension scheme under the rule of 17-09-2026.
+    #[serde(default)]
+    pub outside_eps_confirmed: bool,
 }
 
 /// The employee's ESI details.

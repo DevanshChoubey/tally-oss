@@ -224,8 +224,11 @@ struct Worked {
     amounts: BTreeMap<LedgerId, Paise>,
     /// Earnings so far.
     earnings: Paise,
-    /// The wages the PF Account head was worked on.
+    /// The wages the PF Account head was worked on, after the ceiling.
     pf_gross: Option<Paise>,
+    /// The same wages before the ceiling: what the other PF heads are worked on, each putting the
+    /// ceiling on itself (September 2026 would otherwise be split between the ceilings twice).
+    pf_wages: Option<Paise>,
 }
 
 fn base_of(compute: &ComputeOn, worked: &Worked) -> Result<Outcome<Paise>, PayrollError> {
@@ -393,7 +396,9 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
         amounts: BTreeMap::new(),
         earnings: Paise::ZERO,
         pf_gross: None,
+        pf_wages: None,
     };
+    let mut esi_wages: Vec<Paise> = Vec::new();
     let mut lines = Vec::new();
     let mut reimbursements = Paise::ZERO;
     let mut deductions = Paise::ZERO;
@@ -470,17 +475,30 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
                 let Some(ty) = head.statutory else {
                     return unsupported(what, "a statutory calculation needs a statutory pay type");
                 };
-                let base = match base_of(compute, &worked)? {
-                    Outcome::Value(b) => b,
-                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                let base = match (base_of(compute, &worked)?, worked.pf_wages) {
+                    (Outcome::Value(_), Some(whole))
+                        if *compute == ComputeOn::PfGross && is_pf(ty) =>
+                    {
+                        whole
+                    }
+                    (Outcome::Value(b), _) => b,
+                    (Outcome::Unsupported(u), _) => return Ok(Outcome::Unsupported(u)),
                 };
                 if !needed(input.process, head, ty) {
                     continue;
                 }
                 match statutory::amount(head, ty, base, input, &worked.amounts)? {
                     Outcome::Value(s) => {
+                        // Above the ceiling and not covered, more wages change nothing.
+                        if ty == StatutoryType::EmployeeStateInsurance
+                            && (base <= crate::esi::esi_ceiling(e.esi.disabled)
+                                || !s.amount.is_zero())
+                        {
+                            esi_wages.push(base);
+                        }
                         if ty == StatutoryType::PfAccount && worked.pf_gross.is_none() {
                             worked.pf_gross = Some(s.wages);
+                            worked.pf_wages = Some(base);
                         }
                         (s.amount, Some(s.wages), s.working)
                     }
@@ -521,6 +539,9 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
             included,
         });
     }
+    if let Some(reason) = wages_added_to(input, &worked, &esi_wages, reimbursements)? {
+        return unsupported(what, reason);
+    }
     let net = worked
         .earnings
         .checked_add(reimbursements)?
@@ -547,6 +568,53 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
         net,
         attendance: input.attendance.clone(),
     }))
+}
+
+/// Why the month's PF or ESI wages cannot be used: the half-of-remuneration test
+/// ([`crate::wage_test`]) adds to them. `None` when it does not.
+fn wages_added_to(
+    input: &PayInput<'_>,
+    worked: &Worked,
+    esi_wages: &[Paise],
+    reimbursements: Paise,
+) -> Result<Option<String>, PayrollError> {
+    let e = input.employee;
+    let pay = worked.earnings.checked_add(reimbursements)?;
+    let member =
+        e.pf.joined.is_some_and(|j| j <= input.to) && e.pf.relieved.is_none_or(|r| r >= input.from);
+    let rate = input.statutory.pf_rate.filter(|_| member);
+    // At or above the ceiling more wages change nothing.
+    let pf = worked
+        .pf_wages
+        .filter(|w| member && *w < crate::pf::wage_ceiling(input.to))
+        .map(|w| ("PF", w));
+    let esi = esi_wages.iter().map(|w| ("ESI", *w));
+    for (name, wages) in pf.into_iter().chain(esi) {
+        if crate::wage_test::exceeds_half(wages, pay, rate)? {
+            return Ok(Some(format!(
+                "{}'s {name} wages ({}) are too small a part of the pay ({}): the Code on Social Security 2020, s.2(88), adds to the wages the allowances above half of all remuneration, which Ledgerly does not work; count more of the pay as {name} wages, or work this employee's {name} by hand",
+                e.name,
+                rupees(wages),
+                rupees(pay)
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether a statutory pay type is worked by the PF rule pack.
+fn is_pf(ty: StatutoryType) -> bool {
+    match ty {
+        StatutoryType::PfAccount
+        | StatutoryType::EpsAccount
+        | StatutoryType::EdliContribution
+        | StatutoryType::AdminCharges => true,
+        StatutoryType::EmployeeStateInsurance
+        | StatutoryType::ProfessionalTax
+        | StatutoryType::NpsTier1
+        | StatutoryType::NpsTier2
+        | StatutoryType::IncomeTax => false,
+    }
 }
 
 /// Whether a statutory head must be worked for this process: for the salary, the heads that
