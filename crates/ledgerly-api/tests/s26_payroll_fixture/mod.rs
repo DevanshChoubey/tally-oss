@@ -240,6 +240,7 @@ pub fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> Pa
         calculation,
         rounding: rupee(),
         taxable: kind.is_earning(),
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     }

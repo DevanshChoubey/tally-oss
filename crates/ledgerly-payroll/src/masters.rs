@@ -619,6 +619,10 @@ pub struct Rounding {
 }
 
 /// A pay head's payroll settings (the pay head is the ledger `ledger`).
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate Yes or No question of the pay head form"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PayHead {
     /// The ledger.
@@ -640,6 +644,12 @@ pub struct PayHead {
     /// Whether the earning is taxable salary for income tax (the help's "Income Tax Component"
     /// other than an exempt one). Only meaningful for earnings.
     pub taxable: bool,
+    /// Whether the earning is basic pay, or dearness allowance the terms of employment count:
+    /// the salary the limit on the deduction for the employer's NPS contribution is worked on
+    /// ([`crate::income_tax::NpsInput`]). Only meaningful for earnings; absent in pay heads
+    /// saved before it was asked, which is No.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nps_salary: bool,
     /// "Name to be displayed in payslip": the pay slip shows it in place of the ledger's name;
     /// empty shows the pay head's own name ("By default, ... displays the name you create",
     /// <https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>,

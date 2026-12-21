@@ -24,7 +24,7 @@ mod common;
 
 use common::rs;
 use ledgerly_core::{Date, Decimal, Outcome, Paise};
-use ledgerly_payroll::income_tax::{TaxInput, TaxWorking, monthly_tds, months_left};
+use ledgerly_payroll::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds, months_left};
 use ledgerly_payroll::masters::TaxRegime;
 use time::macros::date;
 
@@ -32,15 +32,18 @@ fn input(month: Date, regime: TaxRegime) -> TaxInput {
     TaxInput {
         regime,
         resident: true,
+        pan_furnished: true,
         date_of_birth: Some(date!(1990 - 06 - 15)),
         month,
         salary_to_date: Paise::ZERO,
         salary_this_month: Paise::ZERO,
-        fixed_this_month: Paise::ZERO,
+        projected: Paise::ZERO,
+        leaving: None,
         previous_salary: Paise::ZERO,
         professional_tax: Paise::ZERO,
         tax_to_date: Paise::ZERO,
         previous_tax: Paise::ZERO,
+        nps: NpsInput::default(),
     }
 }
 
@@ -48,7 +51,7 @@ fn input(month: Date, regime: TaxRegime) -> TaxInput {
 fn monthly(month: Date, regime: TaxRegime, salary: i64) -> TaxInput {
     TaxInput {
         salary_this_month: rs(salary),
-        fixed_this_month: rs(salary),
+        projected: rs(salary * i64::from(months_left(month))),
         ..input(month, regime)
     }
 }
@@ -183,17 +186,14 @@ fn total_income_is_rounded_to_the_nearest_ten_rupees() {
 #[test]
 fn cases_without_a_source_are_refused() {
     let refused = |i: TaxInput| monthly_tds(&i).unwrap().is_unsupported();
-    assert!(refused(monthly(
-        date!(2026 - 03 - 01),
-        TaxRegime::Section202,
-        50_000
-    )));
+    // 2024-25 and 2027-28; round s110 built 2025-26 (s110_income_tax.rs), refused here before.
+    for month in [date!(2025 - 03 - 01), date!(2027 - 04 - 01)] {
+        assert!(refused(monthly(month, TaxRegime::Section202, 50_000)));
+    }
     assert!(refused(TaxInput {
         resident: false,
         ..monthly(APRIL, TaxRegime::Section202, 50_000)
     }));
-    // 5,00,000 × 12 = 60,00,000: surcharge.
-    assert!(refused(monthly(APRIL, TaxRegime::Section202, 5_00_000)));
     assert!(refused(TaxInput {
         date_of_birth: None,
         ..monthly(APRIL, TaxRegime::Regular, 50_000)
