@@ -2814,7 +2814,7 @@ impl ItemInvoiceScreen {
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
                     self.draw_ecommerce(ui, masters);
-                    self.draw_customer_debit(ui);
+                    self.draw_customer_debit(ui, masters);
                     self.draw_tax_ledgers(ui, masters);
                     self.draw_lines(ui, base, masters, &mut cx);
                     if self.more_open {

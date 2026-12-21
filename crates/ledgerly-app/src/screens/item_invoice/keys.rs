@@ -2,7 +2,7 @@
 
 use super::{Field, ItemInvoiceScreen, KeyCmd, UiEvent};
 use crate::ScreenAction;
-use egui::{Event, InputState, Key, Modifiers, Ui};
+use egui::{InputState, Key, Modifiers, Ui};
 use ledgerly_model::Masters;
 
 /// Consumes the press of exactly `key` with exactly `modifiers` held, and reports whether there was
@@ -10,15 +10,9 @@ use ledgerly_model::Masters;
 /// Shift+Y as a yes. A held key that repeats is not a new press, so a held Enter cannot post a
 /// save on its own.
 fn consume_exact(input: &mut InputState, key: Key, modifiers: Modifiers) -> bool {
-    let before = input.events.len();
-    input.events.retain(|event| {
-        !matches!(
-            event,
-            Event::Key { key: pressed_key, modifiers: held, pressed: true, repeat: false, .. }
-                if *pressed_key == key && held.matches_exact(modifiers)
-        )
-    });
-    input.events.len() != before
+    crate::keymap::take_press(input, |pressed, held, repeat| {
+        !repeat && pressed == key && held.matches_exact(modifiers)
+    })
 }
 
 /// Consumes Ctrl+Alt+O, the purchase's "Bill photo" key (index.html:2182). Alt+O is Import, as
@@ -163,7 +157,7 @@ impl ItemInvoiceScreen {
             KeyCmd::ToggleDiscount => self.toggle_discount(),
             KeyCmd::More => self.toggle_more(masters),
             KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
-            KeyCmd::CustomerDebit => self.toggle_customer_debit_note(),
+            KeyCmd::CustomerDebit => self.toggle_customer_debit_note(masters),
             KeyCmd::InputCredit => self.step_itc_choice(),
             KeyCmd::TaxWorking => self.tax_card.toggle(),
             KeyCmd::Escape => {
