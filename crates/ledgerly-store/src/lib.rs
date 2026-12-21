@@ -69,7 +69,7 @@ pub enum StoreError {
     Encoding(String),
     /// A voucher uses a feature whose effect is not documented, so no figure is computed for it.
     /// This is valid input that Ledgerly does not handle yet, not corrupt data.
-    #[error("voucher {voucher:?} is unsupported: {reason}")]
+    #[error("the voucher with id {} is not supported: {reason}", voucher.0)]
     Unsupported {
         /// The voucher that cannot be projected.
         voucher: VoucherId,

@@ -15,6 +15,7 @@ mod inventory;
 mod ledger;
 pub mod line_rare;
 mod masters;
+mod names;
 mod opening_bills;
 mod records;
 mod voucher;

@@ -123,8 +123,9 @@ fn kind_of(masters: &Masters, v: &Voucher) -> Result<BaseVoucherKind, StockError
             invalid(
                 "type_id",
                 format!(
-                    "voucher {:?} names voucher type {:?}, which does not exist",
-                    v.id, v.type_id
+                    "{} is of voucher type no. {}, which does not exist",
+                    label(v),
+                    v.type_id.0
                 ),
             )
         })
@@ -160,10 +161,12 @@ fn orders_by_number(
 }
 
 fn check_unit(masters: &Masters, line: &InventoryLine, field: &str) -> Result<(), StockError> {
-    let item = masters
-        .stock_items
-        .get(&line.item)
-        .ok_or_else(|| invalid(field, format!("stock item {:?} does not exist", line.item)))?;
+    let item = masters.stock_items.get(&line.item).ok_or_else(|| {
+        invalid(
+            field,
+            format!("stock item no. {} does not exist", line.item.0),
+        )
+    })?;
     if item.unit != line.unit {
         return Err(invalid(
             field,

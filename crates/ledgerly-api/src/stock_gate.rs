@@ -168,37 +168,19 @@ fn named(after: &Books, s: Shortage) -> StockBelowZero {
     let masters = &after.masters;
     let place = s.place;
     StockBelowZero {
-        item: item_name(after, s.item),
+        item: after.masters.item_name(s.item),
         unit: unit_of(after, s.item),
-        godown: place.map(|(g, _)| {
-            masters
-                .godowns
-                .get(&g)
-                .map_or_else(|| format!("godown {}", g.0), |g| g.name.clone())
-        }),
-        batch: place.and_then(|(_, b)| b).map(|b| {
-            masters
-                .batches
-                .get(&b)
-                .map_or_else(|| format!("no. {}", b.0), |b| b.name.clone())
-        }),
+        godown: place.map(|(g, _)| masters.godown_name(g)),
+        batch: place.and_then(|(_, b)| b).map(|b| masters.batch_name(b)),
         date: s.date,
         before: s.before,
         after: s.after,
     }
 }
 
-fn item_name(books: &Books, id: ledgerly_core::StockItemId) -> String {
-    books
-        .masters
-        .stock_items
-        .get(&id)
-        .map_or_else(|| format!("stock item {}", id.0), |i| i.name.clone())
-}
-
 /// Why more cannot be returned: what went out and what would be back.
 fn return_text(books: &Books, r: &OverReturn) -> String {
-    let item = item_name(books, r.item);
+    let item = books.masters.item_name(r.item);
     let unit = unit_of(books, r.item);
     let party = books
         .masters

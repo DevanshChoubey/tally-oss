@@ -16,4 +16,6 @@ pub mod tracking_value;
 pub mod units;
 mod valuation;
 
-pub use valuation::{ProvisionalReason, StockError, StockValuation, ValuationStatus};
+pub use valuation::{
+    ProvisionalReason, StockError, StockValuation, ValuationStatus, is_inner_field,
+};

@@ -61,7 +61,7 @@ pub enum StockError {
         date: Date,
     },
     /// Negative stock under a Block policy.
-    #[error("item {item:?} would go below zero on {date}")]
+    #[error("stock item no. {} would go below zero on {date}", item.0)]
     NegativeStockBlocked {
         /// Item.
         item: StockItemId,
@@ -69,11 +69,45 @@ pub enum StockError {
         date: Date,
     },
     /// Any other problem.
-    #[error("{field}: {reason}")]
+    #[error("{}{reason}", heading(field))]
     Invalid {
         /// Field.
         field: String,
         /// Reason.
         reason: String,
     },
+}
+
+/// Fields of [`StockError::Invalid`] that are the program's own names, not places a user knows.
+/// Their reasons say what is wrong by themselves.
+const INNER_FIELDS: [&str; 13] = [
+    "adjustments",
+    "amount",
+    "as_of",
+    "batch",
+    "inventory_lines",
+    "moves",
+    "opening",
+    "order",
+    "party",
+    "quantity",
+    "standard_costs",
+    "type_id",
+    "valuation",
+];
+
+/// The field as it is said before the reason: nothing for an inner name.
+fn heading(field: &str) -> String {
+    if is_inner_field(field) {
+        String::new()
+    } else {
+        format!("{field}: ")
+    }
+}
+
+/// Whether a field of [`StockError::Invalid`] is the program's own name, which a message leaves
+/// out.
+#[must_use]
+pub fn is_inner_field(field: &str) -> bool {
+    INNER_FIELDS.contains(&field)
 }

@@ -46,6 +46,7 @@
 //!
 //! # What a save checks
 //!
+//! [`check_policy`] is the plan card's function for one voucher not yet saved, over the whole item.
 //! [`shortages`] is what every save asks (`ledgerly_api`'s stock gate): it compares the movements
 //! before a change with those after it, so posting, altering, back-dating, cancelling and deleting
 //! are one check, a physical count's own movement included. A change is answerable only for what it
@@ -426,8 +427,9 @@ fn voucher_issues(
             invalid(
                 "inventory_lines",
                 format!(
-                    "voucher {:?} names stock item {:?}, which does not exist",
-                    v.id, line.item
+                    "{} names stock item no. {}, which does not exist",
+                    books.masters.voucher_name(v),
+                    line.item.0
                 ),
             )
         })?;
@@ -444,8 +446,8 @@ fn voucher_issues(
                 return Err(invalid(
                     "inventory_lines",
                     format!(
-                        "voucher {:?} has a stock journal line with neither the Source nor the Destination side",
-                        v.id
+                        "{} has a stock journal line with neither the Source nor the Destination side",
+                        books.masters.voucher_name(v)
                     ),
                 ));
             }
@@ -511,7 +513,10 @@ pub fn check_policy(
         .ok_or_else(|| {
             invalid(
                 "type_id",
-                format!("voucher {:?} has an unknown voucher type", v.id),
+                format!(
+                    "{} does not exist",
+                    books.masters.voucher_type_name(v.type_id)
+                ),
             )
         })?
         .base;
@@ -523,8 +528,8 @@ pub fn check_policy(
             return Err(invalid(
                 "inventory_lines",
                 format!(
-                    "voucher {:?} of kind {kind:?} carries inventory lines whose stock effect is not supported",
-                    v.id
+                    "{} carries stock lines, and what they do to the stock on this kind of voucher is not supported",
+                    books.masters.voucher_name(v)
                 ),
             ));
         }
@@ -534,7 +539,7 @@ pub fn check_policy(
         let item = books.masters.stock_items.get(&item_id).ok_or_else(|| {
             invalid(
                 "inventory_lines",
-                format!("stock item {item_id:?} does not exist"),
+                format!("stock item no. {} does not exist", item_id.0),
             )
         })?;
         let Some(date) = first_negative_with_voucher(item, v, books, &steps)? else {
