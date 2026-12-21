@@ -18,12 +18,12 @@
 //! liabilities side.
 //!
 //! The value is by the item's own method: at the entered rate for average cost, FIFO and last
-//! purchase cost, at the standard cost for standard cost. An item with an opening quantity its
+//! purchase cost, at the standard cost in force when the books begin for standard cost. An item with an opening quantity its
 //! method cannot value makes the report `Unsupported`, naming it.
 
-use ledgerly_core::{Outcome, Paise, Period, PeriodError};
+use ledgerly_core::{Outcome, Paise, PeriodError};
 use ledgerly_model::{Books, StockItem};
-use ledgerly_stock::other_methods::value_item;
+use ledgerly_stock::other_methods::opening_valuation;
 
 use crate::ReportError;
 
@@ -56,10 +56,9 @@ pub(crate) fn items(books: &Books) -> Result<Outcome<Paise>, ReportError> {
         .books_begin
         .previous_day()
         .ok_or(PeriodError::OutOfRange)?;
-    let day = Period::new(before, before)?;
     let mut total = Paise::ZERO;
     for item in holding(books) {
-        match value_item(item, &[], day) {
+        match opening_valuation(item, before, books.company.books_begin) {
             Ok(valued) => total = total.checked_add(valued.value)?,
             Err(why) => {
                 return Ok(Outcome::unsupported(

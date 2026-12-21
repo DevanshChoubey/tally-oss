@@ -1161,3 +1161,55 @@ fn a_26q_challan_carries_its_interest_and_fee() {
         Ok(Outcome::Unsupported(_))
     ));
 }
+
+/// The certificate number beside remark A: "10 digit alphanumeric value" in Form 26Q (v7.8, DD
+/// field 34), and 15 characters in Form 140, where the validation utility answers one of 10 with
+/// `T_FV_6455` (help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, read 2026-12-20).
+#[test]
+fn a_certificate_number_has_the_length_its_form_takes() {
+    let short = "12345";
+    let ten = "1234AB567C";
+    let fifteen = "1234AB567C89D01";
+    for (form, year, section, code, good, bad) in [
+        (
+            StatementForm::Form26Q,
+            2025,
+            "94C",
+            "02",
+            ten,
+            [short, "1234-B567C"],
+        ),
+        (
+            StatementForm::Form140,
+            2026,
+            "1024",
+            "",
+            fifteen,
+            [short, ten],
+        ),
+    ] {
+        let d = time::Date::from_calendar_date(year, time::Month::May, 10);
+        let on = time::Date::from_calendar_date(year, time::Month::June, 5);
+        let (Ok(d), Ok(on)) = (d, on) else {
+            panic!("dates")
+        };
+        let with = |number: &str| {
+            let mut r = row(section, code, d);
+            r.reason = RowReason::Certificate;
+            r.certificate = Some(number.to_owned());
+            write_statement(&header(form, year), &[challan(vec![r], on)])
+        };
+        for number in bad {
+            match with(number) {
+                Ok(Outcome::Unsupported(u)) => {
+                    assert!(u.reason.contains("letters and digits"), "{}", u.reason);
+                }
+                other => panic!("{number}: {other:?}"),
+            }
+        }
+        match with(good) {
+            Ok(Outcome::Value(text)) => assert!(text.contains(good), "{text}"),
+            other => panic!("{good}: {other:?}"),
+        }
+    }
+}

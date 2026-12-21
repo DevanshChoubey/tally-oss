@@ -542,6 +542,43 @@ fn a_month_with_no_turnover_and_no_earlier_turnover_is_unsupported() {
 }
 
 #[test]
+fn a_month_with_no_turnover_and_no_shared_credit_has_nothing_to_reverse() {
+    // provenance: derived, rule 42(1)(i) and (j): D1 = E / F x C2 and D2 = 5% of C2. February has
+    // no turnover, none before it, and the whole credit of 540,000 paise each is marked T4, so C2
+    // = 0 and D1 = D2 = 0 whatever E / F is.
+    let books = books_with(vec![purchase(5, date!(2026 - 02 - 12), 6_000_000)]);
+    let taxable_only = Rule42Marks {
+        taxable_only: each(540_000),
+        ..Rule42Marks::default()
+    };
+    let m = month_value(&books, february(), taxable_only);
+    assert_eq!(m.steps.c1, each(540_000));
+    assert_eq!(m.steps.c2, each(0));
+    assert_eq!(m.steps.reversal, each(0));
+}
+
+#[test]
+fn supplies_outside_gst_are_refused_for_the_duty_in_their_value() {
+    // provenance: derived, CGST Act s.2(47), "and includes non-taxable supply", and s.2(112),
+    // "aggregate value of all taxable supplies ... and exempt supplies", so they count in E and F;
+    // the Explanation to rule 42(1)(i) leaves out "any duty or tax levied under entry 84 ... of
+    // List I ... and entry 51 and 54 of List II", which the books do not hold.
+    let mut books = books_with(january_vouchers());
+    if let Some(gst) = books
+        .masters
+        .ledgers
+        .get_mut(&SALES_EXEMPT)
+        .and_then(|l| l.gst.as_mut())
+    {
+        gst.taxability = Taxability::NonGst;
+    }
+    match month_of(&books, january(), Rule42Marks::default()) {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("excise duty"), "{u:?}"),
+        Outcome::Value(v) => panic!("a working was given: {v:?}"),
+    }
+}
+
+#[test]
 fn credit_marked_above_the_credit_in_the_books_is_unsupported() {
     // T4 of 5,000.00 each is above C1 = 4,500.00 each.
     let books = books_with(january_vouchers());

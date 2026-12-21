@@ -7,6 +7,7 @@
 //! * [`deposit`]: what a payment's challan deposits: whole rupees, interest and fee.
 //! * [`payment`]: the statutory payment of deducted or collected tax, with the challan.
 //! * [`reports`]: outstandings and the quarterly return data.
+//! * [`untaxed`]: the quarter's sums with no tax on them, which the return names.
 //! * [`statement`]: the quarterly statement as the file the validation utility reads.
 //!
 //! The behaviour follows the accounting product's public help pages on TDS and TCS
@@ -23,6 +24,7 @@ pub mod masters;
 pub mod payment;
 pub mod reports;
 pub mod statement;
+pub mod untaxed;
 pub mod voucher;
 
 pub use ledgerly_tds as rules;

@@ -48,7 +48,10 @@
 //! quantity and never set the rate, which stays that of the latest true purchase ("the rate at
 //! which you made the last purchase",
 //! <https://help.tallysolutions.com/costing-methods/>, read 2026-12-21; [`crate::avg`] has the
-//! sources on returns). Stock journal transfers are left out before valuation, and a stock journal that
+//! sources on returns). Goods received at no value (a free quantity on a bill, a sample) were not
+//! purchased at any rate, so they add to the quantity and do not set the rate either: a line of
+//! free goods on the last bill would otherwise value the whole stock at nothing. Only when every
+//! receipt was free is the rate nil. Stock journal transfers are left out before valuation, and a stock journal that
 //! produces an item valued this way is refused (round s25, [`crate::journal`]). A
 //! zero closing quantity is worth nothing without needing a rate.
 //!
@@ -67,6 +70,12 @@
 //! when the closing quantity is zero, and never the last purchase rate. Two standard costs
 //! with the same `from` and different rates are ambiguous and refused with
 //! [`StockError::Invalid`]; a negative standard rate is refused too.
+//!
+//! Two figures need no such cost and are given beside the method (round s110). **Nothing held** is
+//! worth nothing at any rate ([`nothing_held`]). **The opening stock** is what the books begin
+//! with, so [`opening_valuation`] takes the cost in force on the first day of the books when none
+//! is dated before it: a cost entered from that day used to leave the first year without a profit
+//! and loss.
 //!
 //! Neither method starts afresh at a year end: the last purchase may be of an earlier year, and
 //! the costing methods page works an annual opening for the FIFO and LIFO methods only.
@@ -170,13 +179,12 @@ pub fn last_purchase_cost(
             status,
         });
     }
-    let last = moves
-        .iter()
-        .filter(|m| {
-            m.item == item.id && m.date <= as_of && m.qty_in.0 > Decimal::ZERO && !m.customer_return
-        })
-        .max_by_key(|m| (m.date, m.voucher))
-        .map(|m| (m.value, m.qty_in.0));
+    let last = last_purchase(
+        moves
+            .iter()
+            .filter(|m| m.item == item.id && m.date <= as_of),
+    )
+    .map(|m| (m.value, m.qty_in.0));
     let basis = match last {
         Some(purchase) => Some(purchase),
         None => opening_cost(item)?,
@@ -199,6 +207,16 @@ pub fn last_purchase_cost(
         rate: Some(Rate(rate)),
         status,
     })
+}
+
+/// The receipt whose rate is the last purchase cost: the latest one at a value, else (all of them
+/// free) the latest. Goods a customer returned are no purchase (module docs).
+pub(crate) fn last_purchase<'a>(
+    moves: impl Iterator<Item = &'a StockMove>,
+) -> Option<&'a StockMove> {
+    moves
+        .filter(|m| m.qty_in.0 > Decimal::ZERO && !m.customer_return)
+        .max_by_key(|m| (!m.value.is_zero(), m.date, m.voucher))
 }
 
 /// Value and quantity of the item's opening stock, each row rounded half away from zero to the
@@ -310,6 +328,52 @@ pub fn standard_cost(
         rate: Some(Rate(rate)),
         status,
     })
+}
+
+/// The valuation of an item of which nothing is held at `as_of`: nil under every method, with the
+/// status its history gives. `None` when something is held.
+///
+/// # Errors
+/// [`StockError::Invalid`] for the refused inputs in the module docs; [`StockError::Money`] on
+/// overflow.
+pub fn nothing_held(
+    item: &StockItem,
+    moves: &[StockMove],
+    as_of: Date,
+) -> Result<Option<StockValuation>, StockError> {
+    let (qty, status) = closing_position(item, moves, as_of)?;
+    Ok(qty.is_zero().then_some(StockValuation {
+        item: item.id,
+        as_of,
+        qty: Qty(qty),
+        value: Paise::ZERO,
+        rate: None,
+        status,
+    }))
+}
+
+/// The item's opening stock, the stock the books begin with on `books_begin`, valued on `as_of`, a
+/// day before them. At standard cost with none dated by then it takes the cost in force on
+/// `books_begin` (module docs).
+///
+/// # Errors
+/// As [`value_item`], with no cost on or before `books_begin` for a quantity at standard cost.
+pub fn opening_valuation(
+    item: &StockItem,
+    as_of: Date,
+    books_begin: Date,
+) -> Result<StockValuation, StockError> {
+    let day = |d: Date| Period::new(d, d).map_err(|e| invalid("as_of", e.to_string()));
+    match value_item(item, &[], day(as_of)?) {
+        Err(StockError::NoStandardCost { .. }) => match nothing_held(item, &[], as_of)? {
+            Some(nil) => Ok(nil),
+            None => Ok(StockValuation {
+                as_of,
+                ..value_item(item, &[], day(books_begin)?)?
+            }),
+        },
+        other => other,
+    }
 }
 
 /// Values `item` with the method set on the item.

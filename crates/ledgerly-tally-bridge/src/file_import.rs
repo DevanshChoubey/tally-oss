@@ -48,9 +48,12 @@
 //!
 //! The FAQ says a voucher type with automatic numbering numbers the imported vouchers itself; the
 //! number from the file is then kept in the voucher's `extra` under `VOUCHERNUMBER`.
+//! (`ledgerly-api` gives a sales invoice and a credit or debit note the file's number back, since
+//! the law makes it a particular of the document.)
 
 use std::str::FromStr;
 
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{
     BatchId, Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount,
     StateCode, StockItemId, TallyRef, VoucherId, VoucherTypeId, round_rupees_to_paise,
@@ -497,6 +500,21 @@ fn unit_step(
     Ok(plan)
 }
 
+/// What Ignore Duplicates says of a stock item that exists, naming an opening quantity the file
+/// gives and the item does not have.
+fn kept_item_note(held: &StockItem, m: &ImportMaster) -> String {
+    let kept = "a stock item of this name exists; it is kept";
+    let given = extra_text(&m.extra, "OPENINGBALANCE").unwrap_or_default();
+    let number = given.split_whitespace().next().unwrap_or_default();
+    let ours: Decimal = held.opening.iter().map(|o| o.qty.0).sum();
+    if Decimal::from_str(number).is_ok_and(|q| q == ours) || number.is_empty() {
+        return kept.to_owned();
+    }
+    format!(
+        "{kept} with its own opening stock. The file's opening stock of {given} was not brought in"
+    )
+}
+
 fn stock_item_step(
     m: &ImportMaster,
     masters: &Masters,
@@ -528,9 +546,7 @@ fn stock_item_step(
                 dropped: plan.dropped,
             })
         }
-        (Some(_), MasterBehaviour::IgnoreDuplicates) => {
-            ignore("a stock item of this name exists; it is kept")
-        }
+        (Some(held), MasterBehaviour::IgnoreDuplicates) => ignore(&kept_item_note(held, m)),
         (Some(_), MasterBehaviour::CombineOpeningBalance) => Err(exception(
             object,
             "combining the opening stock of a stock item that exists is not supported yet              (pending); import with Ignore Duplicates or Modify with New Data",
@@ -754,6 +770,9 @@ fn ledger_step(
         let mut notes = dropped(m, &LEDGER_CONSUMED);
         notes.append(&mut party_notes);
         notes.extend(gst_notes);
+        notes.extend(no_bank_details_note(masters, Some(group)));
+        let names = masters.ledgers.values().map(|l| l.name.as_str());
+        notes.extend(look_alike_note(names, &m.name));
         let bill_wise = bill_wise.unwrap_or_else(|| under_parties(masters, group));
         return Ok(MasterPlan {
             step: MasterStep::CreateLedger(Ledger {
@@ -838,6 +857,62 @@ struct LedgerFile {
     tax: Option<TaxDetails>,
 }
 
+/// What Ignore Duplicates says of a ledger that exists. An opening balance the file gives and the
+/// ledger does not have is named with its amount: the books are short of it until the user enters
+/// it.
+fn kept_ledger_note(existing: &Ledger, file: Option<SignedAmount>) -> String {
+    let words = |a: SignedAmount| {
+        let side = match a.side {
+            DrCr::Dr => "Dr",
+            DrCr::Cr => "Cr",
+        };
+        format!("{} {side}", format_inr(a.amount))
+    };
+    let kept = "a ledger of this name exists; it is kept";
+    match file {
+        Some(f) if !f.amount.is_zero() && f != existing.opening => {
+            let ours = if existing.opening.amount.is_zero() {
+                "no opening balance".to_owned()
+            } else {
+                format!("its own opening balance of {}", words(existing.opening))
+            };
+            format!(
+                "{kept} with {ours}. The file's opening balance of {} was not brought in: import \
+                 with Modify with New Data or Combine Opening Balance, or enter it on the ledger",
+                words(f)
+            )
+        }
+        Some(_) | None => kept.to_owned(),
+    }
+}
+
+/// What to tell the user about a new ledger under `group` that comes in with no bank details when
+/// it is under Bank Accounts or Bank OD A/c (round s110).
+#[must_use]
+pub fn no_bank_details_note(masters: &Masters, group: Option<GroupId>) -> Option<String> {
+    let bank = [ReservedGroup::BankAccounts, ReservedGroup::BankOd];
+    customer_note::under(masters, group, &bank).then(|| {
+        "it is a bank ledger and comes in with no account number, IFSC or bank name, which bank \
+         reconciliation needs: open it in Masters and fill Bank details"
+            .to_owned()
+    })
+}
+
+/// What to tell the user about a new ledger called `name` when one of `names` differs from it only
+/// in capitals (round s110). Both are kept: the help says names are unique
+/// (<https://help.tallysolutions.com/import-data-faq/>, read 2026-12-21) and no public page read
+/// says whether capitals make a name another one, so the two are named and not merged.
+pub fn look_alike_note<'a>(names: impl Iterator<Item = &'a str>, name: &str) -> Option<String> {
+    let key = name.trim().to_lowercase();
+    let like = names
+        .map(str::trim)
+        .find(|n| *n != name.trim() && n.to_lowercase() == key)?;
+    Some(format!(
+        "a ledger '{like}' is there too, the same name in other capitals. Both are kept: if they \
+         are one party, move the entries to one of them"
+    ))
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "one match over the three documented behaviours"
@@ -865,7 +940,7 @@ fn existing_ledger_step(
         })
     };
     match behaviour {
-        MasterBehaviour::IgnoreDuplicates => ignore("a ledger of this name exists; it is kept"),
+        MasterBehaviour::IgnoreDuplicates => ignore(&kept_ledger_note(existing, file_opening)),
         MasterBehaviour::CombineOpeningBalance => {
             let Some(add) = file_opening else {
                 return ignore(

@@ -398,6 +398,7 @@ fn confirmed_match_sets_bank_date_on_bank_lines_only() {
         vouchers: vec![VoucherId(1)],
         kind: MatchKind::Manual,
         bank_date: date(2026, Month::April, 7),
+        ledger: None,
     };
     store
         .commit(
@@ -563,6 +564,7 @@ fn match_confirmed_for_missing_voucher_fails() {
         vouchers: vec![VoucherId(9)],
         kind: MatchKind::Manual,
         bank_date: date(2026, Month::April, 7),
+        ledger: None,
     };
     store
         .commit(&[Event::MatchConfirmed(matched)], &meta())
@@ -582,6 +584,7 @@ fn match_confirmed_for_voucher_without_bank_line_fails() {
         vouchers: vec![VoucherId(1)],
         kind: MatchKind::Manual,
         bank_date: date(2026, Month::April, 7),
+        ledger: None,
     };
     store
         .commit(
@@ -740,6 +743,7 @@ fn a_removed_match_clears_the_bank_date_of_every_voucher_it_named() {
         vouchers: vec![VoucherId(1), VoucherId(2)],
         kind: MatchKind::Manual,
         bank_date: date(2026, Month::April, 7),
+        ledger: None,
     };
     store
         .commit(

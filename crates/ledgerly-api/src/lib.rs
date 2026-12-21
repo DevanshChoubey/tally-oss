@@ -17,6 +17,8 @@ mod backup;
 mod balance;
 mod bank;
 mod bank_ai;
+mod bank_details;
+mod bank_overlap;
 mod bank_rules;
 mod bank_voucher;
 mod books_changed;
@@ -55,6 +57,7 @@ mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+mod import_watch;
 mod insert_voucher;
 mod invoice_forex;
 mod invoice_settings;
@@ -81,8 +84,11 @@ mod received_in;
 mod recon;
 mod records_about;
 mod registration_change;
+mod registration_history;
+mod repeats;
 mod report;
 mod return_against;
+mod return_facts;
 mod review;
 mod rule42;
 mod save_feedback;
@@ -130,6 +136,8 @@ pub use backup::{
 pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
+pub use bank_details::{BankDetail, IncompleteBank, incomplete_banks};
+pub use bank_overlap::{BookedLine, VoucherTitle};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
 pub use books_changed::BooksChange;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
@@ -199,6 +207,7 @@ pub use ledgerly_gst::itc_conditions::{
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
+pub use ledgerly_gst::revoked_cancellation::{CreditLimit, ExtendedCredit};
 pub use ledgerly_gst::rule42_report::{
     Rule42Marks, Rule42Month, Rule42Note, Rule42Year, Rule42YearRow,
 };
@@ -211,7 +220,7 @@ pub use ledgerly_gst_formats::ewb::{
 };
 pub use ledgerly_gst_formats::gstr1::PORT_CODE_MAX_CHARS;
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
-pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
+pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, RegistrationCancellation};
 pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarget, CentreFigure};
 pub use ledgerly_reports::cheque_register::ChequeRange;
@@ -316,6 +325,7 @@ pub use registration_change::registration_change_duty;
 pub fn peek_company(path: &std::path::Path) -> Result<Company, StoreError> {
     ledgerly_store::SqliteStore::peek_company(path)
 }
+pub use import_watch::ImportWatch;
 pub use ledgerly_engine::vouchers::DraftTotals;
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
@@ -334,11 +344,12 @@ pub use search::{MatchedOn, SearchHit};
 pub use sheet_import::{
     GroupColumns, InventoryColumns, LedgerGstColumns, MappingTemplate, MasterColumns, PlannedGroup,
     SHARED_TEMPLATES_FILE, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
-    SheetPlan, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
+    SheetPlan, SheetRepeat, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
 pub use stock_gate::{STOCK_POLICY_KEY, StockBelowZero, StockRefusal, stock_text};
 pub use tally_file_import::{
-    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
+    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, RepeatedVoucher,
+    VoucherBehaviour, XmlImport,
 };
 pub use tally_import::{ImportSummary, PreparedImport, TallyCompanies};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};

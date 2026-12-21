@@ -458,6 +458,9 @@ fn an_invoice_not_in_the_filed_return_is_unsupported() {
     let reason = unsupported_reason(amend(&after, &f, &p));
     assert!(reason.contains("INV-2"), "{reason}");
     assert!(reason.contains("not in the filed return"), "{reason}");
+    // GSTN's GSTR-1A FAQ (read 2026-12-21): "To add new records which taxpayer missed out while
+    // filing in form GSTR-1". The reason must not say that only the next GSTR-1 takes it.
+    assert!(reason.contains("GSTR-1A also takes"), "{reason}");
 }
 
 #[test]

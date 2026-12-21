@@ -12,7 +12,8 @@
 //! So, in this app:
 //!
 //! - Every line of a sales or purchase order carries an Order No.; one number belongs to one order
-//!   voucher. An order needs a party. An order moves no stock and no account.
+//!   voucher until the numbering starts again (each year by default): another party's order of the
+//!   new year may take it (round s110). An order needs a party. An order moves no stock and no account.
 //! - A delivery note or sales invoice line may carry the Order No. of a sales order of the same
 //!   party with that item; a receipt note or purchase invoice line, of a purchase order. Any other
 //!   kind is refused an Order No., and only an order line has a Due on date.
@@ -37,12 +38,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, Decimal, LedgerId, Qty, StockItemId, VoucherId};
-use ledgerly_model::{
-    BaseVoucherKind, Books, InventoryLine, Masters, Preclose, Voucher, VoucherStatus,
-};
+use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, Masters, Preclose, Voucher};
 
 use crate::StockError;
-use crate::tracking::TrackingSide;
+use crate::tracking::{TrackingSide, is_live, restarts_between};
 
 /// What a voucher kind's line does with an Order No.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,15 +136,14 @@ fn label(v: &Voucher) -> String {
         .map_or_else(|| format!("id {}", v.id.0), str::to_owned)
 }
 
-/// The regular order vouchers of the books with their side, by order number, skipping `skip`.
+/// The order vouchers of the books by side and order number, skipping `skip`.
 fn orders_by_number(
     books: &Books,
     skip: Option<VoucherId>,
-) -> Result<BTreeMap<(TrackingSide, String), &Voucher>, StockError> {
-    let mut out = BTreeMap::new();
+) -> Result<BTreeMap<(TrackingSide, String), Vec<&Voucher>>, StockError> {
+    let mut out: BTreeMap<(TrackingSide, String), Vec<&Voucher>> = BTreeMap::new();
     for v in books.vouchers.values() {
-        if Some(v.id) == skip || v.status != VoucherStatus::Regular || v.inventory_lines.is_empty()
-        {
+        if Some(v.id) == skip || !is_live(v) || v.inventory_lines.is_empty() {
             continue;
         }
         let Some((side, Role::Order)) = role_of(kind_of(&books.masters, v)?) else {
@@ -153,7 +151,7 @@ fn orders_by_number(
         };
         for line in &v.inventory_lines {
             if let Some(number) = &line.refs.order {
-                out.insert((side, number.clone()), v);
+                out.entry((side, number.clone())).or_default().push(v);
             }
         }
     }
@@ -238,7 +236,12 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                 if v.party.is_none() {
                     return Err(invalid("party", "an order needs its party".to_owned()));
                 }
-                if let Some(other) = orders.get(&(side, number.clone())) {
+                let taken = orders
+                    .get(&(side, number.clone()))
+                    .into_iter()
+                    .flatten()
+                    .find(|o| o.party == v.party || !restarts_between(&books.masters, v, o));
+                if let Some(other) = taken {
                     return Err(invalid(
                         &field,
                         format!(
@@ -368,7 +371,7 @@ fn check_against(
     line: &InventoryLine,
     side: TrackingSide,
     number: &str,
-    orders: &BTreeMap<(TrackingSide, String), &Voucher>,
+    orders: &BTreeMap<(TrackingSide, String), Vec<&Voucher>>,
     field: &str,
 ) -> Result<(), StockError> {
     if line.refs.tracking.is_some()
@@ -381,7 +384,11 @@ fn check_against(
             ),
         ));
     }
-    let Some(order) = orders.get(&(side, number.to_owned())) else {
+    let numbered = orders.get(&(side, number.to_owned()));
+    let Some(order) = numbered.and_then(|held| {
+        let own = held.iter().find(|o| o.party == v.party);
+        own.or(held.last())
+    }) else {
         return Err(invalid(
             field,
             format!("there is no {} order numbered {number}", side_name(side)),
@@ -417,7 +424,7 @@ fn check_against(
 /// [`StockError::Invalid`] naming the voucher.
 pub fn check_books(books: &Books) -> Result<(), StockError> {
     for v in books.vouchers.values() {
-        if v.status != VoucherStatus::Regular {
+        if !is_live(v) {
             continue;
         }
         if !v.inventory_lines.iter().any(|l| l.refs.order.is_some()) {
@@ -446,7 +453,7 @@ fn side_name(side: TrackingSide) -> &'static str {
 }
 
 /// The order outstandings of `side` on `as_of`: per order number, party and item, the quantity
-/// ordered on regular orders dated on or before `as_of`, less the quantity moved by regular notes
+/// ordered on regular and post-dated orders dated on or before `as_of`, less the quantity moved by such notes
 /// and invoices against the order dated on or before `as_of`, less the quantity pre-closed by then
 /// (round s27). Rows with nothing pending are left out; the rows are in order number, then item
 /// order.
@@ -485,7 +492,7 @@ fn totals(
         .values()
         .filter(|v| replace.is_none_or(|r| r.id != v.id));
     for v in stored.chain(replace) {
-        if v.status != VoucherStatus::Regular || !counts(v.date) || v.inventory_lines.is_empty() {
+        if !is_live(v) || !counts(v.date) || v.inventory_lines.is_empty() {
             continue;
         }
         let kind = kind_of(&books.masters, v)?;
@@ -589,7 +596,7 @@ pub fn preclose_vouchers(
     let mut altered: BTreeMap<VoucherId, Voucher> = BTreeMap::new();
     for pick in picks {
         let found = books.vouchers.values().find_map(|v| {
-            if v.status != VoucherStatus::Regular || v.party != Some(pick.party) {
+            if !is_live(v) || v.party != Some(pick.party) {
                 return None;
             }
             let Ok(kind) = kind_of(&books.masters, v) else {
@@ -663,7 +670,7 @@ pub fn complete_preclose(
         .get(&id)
         .ok_or_else(|| invalid("order", format!("voucher {} is not in the books", id.0)))?;
     let side = match role_of(kind_of(&books.masters, v)?) {
-        Some((side, Role::Order)) if v.status == VoucherStatus::Regular => side,
+        Some((side, Role::Order)) if is_live(v) => side,
         Some((_, Role::Order | Role::Fulfil)) | None => {
             return Err(invalid(
                 "order",

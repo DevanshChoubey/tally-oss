@@ -6,8 +6,8 @@
 //! to G1 above)"; both read 2026-11-29) and CGST Act s.44 with Rule 80 (the return is for the
 //! financial year, 1 April to 31 March, furnished after it ends). The one voucher is an exempt
 //! sale of 5,000.00 on 15 Oct 2025 to an unregistered buyer in the State: GSTR-1 table 8 exempt,
-//! so 5D "Exempted" is 5,000.00, and with no taxable supply 4A and 4B are nil. The books record no
-//! e-commerce operator, so 4G1 is not worked out, nor 4H which adds it up; 4K/4L have no filing
+//! so 5D "Exempted" is 5,000.00, and with no taxable supply 4A and 4B are nil. The company has
+//! not said whether it is an e-commerce operator, so 4G1 is not worked out, nor 4H which adds it up; 4K/4L have no filing
 //! record, so 4N and 5N are not worked out either.
 
 #![allow(
@@ -213,12 +213,12 @@ fn books_with_one_exempt_sale() -> tempfile::TempDir {
 fn the_years_working_is_written_row_by_row() {
     let dir = books_with_one_exempt_sale();
     let out = run(&dir, "2026-11-21");
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    // The company can say whether it pays tax as an operator and has not, so 4G1 is the user's to
+    // put right and the working is written in part (exit code 3). Expected 0 before round s110,
+    // when the books had no place for the answer.
+    let named = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(3), "{named}");
+    assert!(named.contains("4G1 not worked out"), "{named}");
     let text = String::from_utf8(out.stdout).unwrap();
     for want in [
         "# GSTR-9 2025-26 for 27ABCDE1234F1Z0",
@@ -249,6 +249,29 @@ fn the_years_working_is_written_row_by_row() {
 }
 
 #[test]
+fn a_year_with_the_operator_question_answered_exits_0() {
+    // provenance: derived: a company that is no operator reports nil in 4G1 ("E-commerce operator
+    // to report"), so 4H "Sub-total (A to G1 above)" is the sum of 4A to 4G: nil here. What is
+    // left out (the amendments and their totals) is so for every company.
+    let (dir, mut api) = company_file();
+    post(&mut api, sale(1, date!(2025 - 10 - 15), 500_000));
+    let gstin = Gstin::parse(GSTIN).unwrap();
+    assert!(matches!(
+        api.set_pays_as_operator(&gstin, Some(false)),
+        Ok(Outcome::Value(()))
+    ));
+    drop(api);
+    let out = run(&dir, "2026-11-21");
+    let named = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{named}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.lines().any(|l| l == "4H\ttaxable value\t0.00"),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_year_that_has_not_ended_is_refused() {
     let dir = books_with_one_exempt_sale();
     let out = run(&dir, "2026-03-31");
@@ -262,8 +285,8 @@ fn a_year_that_has_not_ended_is_refused() {
 fn a_year_short_of_an_hsn_code_exits_3_and_names_the_table() {
     // provenance: derived — round s110: the same sale from a ledger with no HSN code. Table 17
     // needs one and the user can enter it, so a script is told by exit code 3. The rows no books
-    // can give (4G1, the amendments and their totals) are missing in the test above as well, where
-    // the exit code is 0, and are not named on standard error.
+    // can give (the amendments and their totals) are missing in every year, also where the exit
+    // code is 0, and are not named on standard error.
     let (dir, mut api) = company_file();
     let mut sales = ledger(SALES, "Sales", ReservedGroup::SalesAccounts);
     sales.gst = Some(GstClassification {

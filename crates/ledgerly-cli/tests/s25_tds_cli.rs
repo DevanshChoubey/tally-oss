@@ -600,3 +600,61 @@ fn an_unknown_nature_code_lists_the_codes() {
         assert!(text.contains(code), "{text}");
     }
 }
+
+/// A certificate is for its own days (2025 Act s.395(1): it holds for the period it states), so
+/// next year's does not take this year's off the ledger: the vouchers of this year are worked with
+/// it. One with days in common takes the place of the old one. A rate below nil would make a
+/// negative tax, and a period that ends before it starts covers nothing.
+#[test]
+fn a_certificate_for_another_period_is_kept_beside_the_new_one() {
+    let (dir, api) = tds_file();
+    drop(api);
+    let file = path_of(&dir);
+    let set = |number: &str, rate: &str, from: &str, to: &str| {
+        ledgerly(&[
+            "tds",
+            "ledger",
+            &file,
+            "--ledger",
+            "Shah Builders",
+            "--tax",
+            "tds",
+            "--role",
+            "deductee",
+            "--deductee-type",
+            "firm",
+            "--nature",
+            "contractor",
+            "--certificate",
+            number,
+            &format!("--certificate-rate={rate}"),
+            "--certificate-from",
+            from,
+            "--certificate-to",
+            to,
+        ])
+    };
+    let numbers = || {
+        let api = Api::open(std::path::Path::new(&file)).unwrap();
+        match api.tds_ledger_roles().unwrap().remove(&BUILDER) {
+            Some(TdsLedgerRole::Deductee { certificates, .. }) => certificates
+                .into_iter()
+                .map(|c| c.certificate.number)
+                .collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        }
+    };
+    stdout(&set("1111AA111A", "1", "2025-04-01", "2026-03-31"));
+    stdout(&set("2222BB222B", "0.5", "2026-04-01", "2027-03-31"));
+    assert_eq!(numbers(), ["1111AA111A", "2222BB222B"]);
+    stdout(&set("3333CC333C", "0.5", "2026-06-01", "2027-03-31"));
+    assert_eq!(numbers(), ["1111AA111A", "3333CC333C"]);
+    for bad in [
+        set("4444DD444D", "-1", "2025-04-01", "2026-03-31"),
+        set("4444DD444D", "120", "2025-04-01", "2026-03-31"),
+        set("4444DD444D", "1", "2026-03-31", "2025-04-01"),
+    ] {
+        assert_ne!(bad.status.code(), Some(0));
+    }
+    assert_eq!(numbers(), ["1111AA111A", "3333CC333C"]);
+}

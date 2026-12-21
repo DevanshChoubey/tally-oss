@@ -4,7 +4,7 @@
 
 use ledgerly_core::{Date, Gstin, Outcome};
 use ledgerly_gst::itc_conditions::ReturnCycle;
-use ledgerly_gst::unpaid_bills::{UnpaidBillsWorking, build_unpaid_bills};
+use ledgerly_gst::unpaid_bills::{UnpaidBillsWorking, build_unpaid_bills_with_facts};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -15,29 +15,29 @@ impl Api {
     /// The 180-day working of `gstin` on `today`, with the filing frequency stored in the company
     /// file (none recorded leaves the tax period of a reversal `Unsupported`). Bills paid after
     /// their 180th day are also in [`UnpaidBillsWorking::reavailed`] with the credit Rule 37(2)
-    /// gives back for each such payment.
+    /// gives back for each such payment. The annual returns recorded ([`Api::annual_returns`]) end
+    /// the time to take a bill's credit when they came first, and the cancellations recorded for
+    /// the GSTIN ([`Api::registration_cancellations`]) give each bill's s.16(6) limit.
     ///
     /// # Errors
     /// [`ApiError::Gst`] when the GSTIN is not the company's, or on a malformed master or
     /// overflow; [`ApiError::UnknownGstFiling`] for a stored frequency this build does not know;
-    /// [`ApiError::Stale`] after a saved change whose reload failed.
+    /// [`ApiError::BadSetting`] for stored cancellations that cannot be read; [`ApiError::Stale`] after a saved change whose reload failed.
     pub fn unpaid_bills(
         &self,
         gstin: &Gstin,
         today: Date,
     ) -> Result<Outcome<UnpaidBillsWorking>, ApiError> {
-        let cycle = self.return_cycle()?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        Ok(build_unpaid_bills(
-            books,
-            gstin,
-            today,
-            cycle,
-            &bundled_pack()?,
-        )?)
+        let facts = self.return_facts(gstin)?;
+        let working = build_unpaid_bills_with_facts(books, gstin, today, &bundled_pack()?, &facts)?;
+        Ok(working.map(|mut w| {
+            w.apply_cancellations(&facts);
+            w
+        }))
     }
 }
 

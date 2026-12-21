@@ -118,6 +118,8 @@ pub struct Api {
     /// ([`Api::set_import_last_year`], round s67); `None` reads to the end of the current one.
     /// Kept for this session only: the import and the migration check that follows it use it.
     pub(crate) import_last_year: Option<Date>,
+    /// Kept up to date by the file and sheet imports ([`Api::set_import_watch`]).
+    pub(crate) import_watch: Option<crate::ImportWatch>,
     /// What a voucher past a party's credit terms meets at saving, for this session only
     /// (`credit_limit.rs`).
     pub(crate) credit: crate::credit_limit::CreditGate,
@@ -187,6 +189,7 @@ impl Api {
             cloud_transport: None,
             bill_ocr: None,
             import_last_year: None,
+            import_watch: None,
             session: crate::users::Session::default(),
             credit: crate::credit_limit::CreditGate::default(),
             stock: crate::stock_gate::StockGate::default(),
@@ -261,6 +264,7 @@ impl Api {
             cloud_transport: None,
             bill_ocr: None,
             import_last_year: None,
+            import_watch: None,
             session: crate::users::Session::default(),
             credit: crate::credit_limit::CreditGate::default(),
             stock: crate::stock_gate::StockGate::default(),
@@ -521,6 +525,9 @@ impl Api {
             crate::itc_adjustment::refuse_over_reclaim(books, v)?;
         }
         if let Some(u) = crate::tds::voucher::advance_in_use_guard(&cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = crate::tds::voucher::caught_up_guard(&cmd, books) {
             return Ok(Outcome::Unsupported(u));
         }
         if let Some(u) = self.irn_kind_guard(&cmd, books)? {

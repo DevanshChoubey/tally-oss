@@ -920,6 +920,30 @@ fn check_salary(h: &StatementHeader, challans: &[StatementChallan]) -> Result<()
     Ok(())
 }
 
+/// The certificate number's length and characters, beside remark A. The 1961 Act formats ask for
+/// "10 digit alphanumeric value" (26Q v7.8 and 27EQ v6.9, DD field 34). The 2025 Act
+/// formats say "10 or 15 digit", but the validation utility takes 15 only and answers a number of
+/// 10 with `T_FV_6455` (help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, read
+/// 2026-12-20), so a file with one could not be filed.
+fn check_certificate_number(
+    form: StatementForm,
+    name: &str,
+    number: &str,
+) -> Result<(), Outcome<String>> {
+    let length = if form.is_act_2025() { 15 } else { 10 };
+    if number.chars().count() == length && number.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Ok(());
+    }
+    Err(Outcome::unsupported(
+        "Statement file",
+        format!(
+            "the certificate number {number} of {name} must be {length} letters and digits in \
+             Form {}; correct it in the party's TDS or TCS details",
+            form.number()
+        ),
+    ))
+}
+
 /// A row's remark against its form: a certificate needs its number, and the s.206CCA remark
 /// (code I) is Form 27EQ's.
 fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
@@ -927,6 +951,7 @@ fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
     match (r.reason, &r.certificate) {
         (RowReason::Certificate, Some(n)) => {
             need("Certificate number", n, if act_2025 { 15 } else { 10 })?;
+            check_certificate_number(form, &r.name, n)?;
         }
         (RowReason::Certificate, None) => {
             return Err(Outcome::unsupported(

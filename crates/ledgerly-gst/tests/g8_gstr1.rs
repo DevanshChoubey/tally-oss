@@ -1838,3 +1838,46 @@ fn gstr_1_zero_rated_tables_net_of_notes_equal_gstr_3b_table_3_1_b() {
     assert_eq!(w.zero_rated_value, paise(taxable));
     assert_eq!(w.zero_rated_tax.integrated, paise(igst));
 }
+
+/// Table 13's invoice rows for sales with these numbers, as (from, to, total).
+fn invoice_runs(numbers: &[&str]) -> Vec<(String, String, u32)> {
+    let vouchers = (1_u64..)
+        .zip(numbers)
+        .map(|(id, number)| sale(id, number, REGISTERED, GUJARAT, &[1_000_000]))
+        .collect();
+    let (r, _) = build(&books(vouchers), &full_pack());
+    assert_eq!(r.doc_issue.len(), 1);
+    r.doc_issue
+        .first()
+        .unwrap()
+        .ranges
+        .iter()
+        .map(|d| (d.from.clone(), d.to.clone(), d.total))
+        .collect()
+}
+
+#[test]
+fn numbers_with_a_suffix_are_one_series_in_table_13() {
+    // provenance: derived from the Table 13 columns: "Sr. No. From", "To", "Total number". A voucher
+    // type whose suffix is `/25-26` numbers its invoices 9/25-26, 10/25-26, 11/25-26: one series of
+    // three, not three series of one. 13/25-26 leaves a gap (12), so it is a run of its own.
+    let run = |from: &str, to: &str, n| (from.to_owned(), to.to_owned(), n);
+    assert_eq!(
+        invoice_runs(&["9/25-26", "10/25-26", "11/25-26", "13/25-26"]),
+        vec![
+            run("13/25-26", "13/25-26", 1),
+            run("9/25-26", "11/25-26", 3),
+        ]
+    );
+}
+
+#[test]
+fn the_digits_at_the_end_count_when_numbers_share_the_text_before_them() {
+    // provenance: derived. Two series, 04/ and 05/, each counted by its last digits: 04/1 to 04/2
+    // and 05/1 to 05/2. The middle digits are not a counter although they differ by one.
+    let run = |from: &str, to: &str, n| (from.to_owned(), to.to_owned(), n);
+    assert_eq!(
+        invoice_runs(&["S/04/1", "S/04/2", "S/05/1", "S/05/2"]),
+        vec![run("S/04/1", "S/04/2", 2), run("S/05/1", "S/05/2", 2)]
+    );
+}

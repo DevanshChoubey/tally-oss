@@ -254,3 +254,22 @@ fn the_party_lists_parties_and_cash_not_capital() {
     let labels = s.pick_labels(&b.masters);
     assert!(labels.iter().any(|l| l.starts_with("Ananya")), "{labels:?}");
 }
+
+#[test]
+fn the_sales_ledger_never_offers_cash_or_a_party() {
+    // provenance: derived (round s110). The goods' value of an invoice goes to neither cash nor
+    // the party, so typing their names finds nothing here; and a company with no sales ledger is
+    // offered the other ledgers, Capital and Salaries, not Cash and Sharma Traders.
+    let mut b = books();
+    let mut s = on_sales_ledger(&b);
+    for typed in ["cash", "sharma"] {
+        s.set_account_text(typed);
+        assert_eq!(s.pick_labels(&b.masters), Vec::<String>::new(), "{typed}");
+    }
+    b.masters.ledgers.remove(&SALES);
+    s.set_account_text("");
+    let labels = s.pick_labels(&b.masters);
+    assert_eq!(labels.len(), 2, "{labels:?}");
+    assert!(labels[0].starts_with("Ananya"), "{labels:?}");
+    assert!(labels[1].starts_with("Salaries"), "{labels:?}");
+}

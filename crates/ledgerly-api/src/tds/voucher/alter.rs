@@ -20,14 +20,16 @@
 
 use std::collections::BTreeSet;
 
-use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, VoucherId};
+use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Unsupported, VoucherId};
 use ledgerly_model::{Books, Voucher};
 
 use super::cover::{advance_in_use_reason, bills_using};
 use super::{
-    Stripped, TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, shape_of,
-    stored_advance_tds, stored_tcs_working, stored_tds_workings, strip_duty_lines, tcs_shape,
+    Stripped, TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, readable_workings,
+    shape_of, stored_advance_tds, stored_tcs_working, stored_tds_workings, strip_duty_lines,
+    tcs_shape, voucher_ref,
 };
+use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::tds::masters::{TcsLedgerRole, TdsLedgerRole};
@@ -241,6 +243,44 @@ impl Api {
             later.join(", ")
         )))
     }
+}
+
+/// The refusal for cancelling or deleting a voucher whose sum a later voucher taxed when the
+/// year's limit was crossed (its catch-up line), naming that voucher: the later voucher and the
+/// quarter's statement would go on holding tax on a sum the books no longer have. `None` for any
+/// other command or a voucher nothing caught up. A payment does not stand in the way by itself:
+/// the tax was deposited whether or not the voucher stays.
+pub(crate) fn caught_up_guard(cmd: &Command, books: &Books) -> Option<Unsupported> {
+    let (id, doing) = if let Command::CancelVoucher(id) = cmd {
+        (*id, "cancelling")
+    } else if let Command::DeleteVoucher(id) | Command::DeleteVoucherKeepingNumbers(id) = cmd {
+        (*id, "deleting")
+    } else {
+        return None;
+    };
+    let stored = books.vouchers.get(&id).filter(|v| counts(v))?;
+    let own = voucher_ref(id);
+    let by: Vec<String> = books
+        .vouchers
+        .values()
+        .filter(|v| counts(v) && v.id != id)
+        .filter(|v| {
+            readable_workings(v)
+                .iter()
+                .any(|w| w.catch_up.iter().any(|c| c.id == own))
+        })
+        .map(name_of)
+        .collect();
+    (!by.is_empty()).then(|| Unsupported {
+        what: format!("{doing} a voucher whose TDS a later voucher deducted"),
+        reason: format!(
+            "the tax on voucher {} was deducted on voucher {}, which took the sums past the \
+             limit; alter or cancel that one first, or it would keep tax on a sum that is no \
+             longer in the books",
+            name_of(stored),
+            by.join(", ")
+        ),
+    })
 }
 
 /// Why `stored` cannot be altered because a stat payment's challan covers its tax, or a challan

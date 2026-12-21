@@ -26,18 +26,19 @@
 //! - receipt note lines of one tracking number and item at more than one rate, a bill dated
 //!   before the receipt note it differs from, and a difference finer than a paisa.
 //!
+//! Regular and post-dated vouchers count, as in the stock movements.
+//!
 //! The sales side needs nothing: average cost and FIFO ignore an issue's own value, so a sales
 //! invoice at another rate than its delivery note changes no stock value.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, Decimal, Paise, Qty, StockItemId, VoucherId};
-use ledgerly_model::{
-    BaseVoucherKind, Books, InventoryLine, StockItem, ValuationMethod, Voucher, VoucherStatus,
-};
+use ledgerly_core::{Date, Decimal, LedgerId, Paise, Qty, StockItemId, VoucherId};
+use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, StockItem, ValuationMethod, Voucher};
 
 use crate::StockError;
 use crate::avg::PoolAdjustment;
+use crate::tracking::is_live;
 
 /// What receipt note tracking numbers change in valuation (module docs).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -79,6 +80,10 @@ fn label(v: &Voucher) -> String {
 fn kind(books: &Books, v: &Voucher) -> Option<BaseVoucherKind> {
     books.masters.voucher_types.get(&v.type_id).map(|t| t.base)
 }
+
+/// What a bill finds its receipt note by. The party is part of it: another supplier's note of
+/// another year may have the same number (`crate::tracking`).
+type NoteKey<'a> = (Option<LedgerId>, &'a str, StockItemId);
 
 /// One receipt note line: its date and its line.
 struct NoteLine<'a> {
@@ -123,7 +128,7 @@ pub(crate) fn bill_difference(
 )]
 pub fn tracking_valuation(books: &Books, through: Date) -> Result<TrackingValuation, StockError> {
     let mut out = TrackingValuation::default();
-    let mut notes: BTreeMap<(&str, StockItemId), Vec<NoteLine<'_>>> = BTreeMap::new();
+    let mut notes: BTreeMap<NoteKey<'_>, Vec<NoteLine<'_>>> = BTreeMap::new();
     let mut bills: Vec<(&Voucher, &InventoryLine, &str)> = Vec::new();
     let refuse = |out: &mut TrackingValuation, item: StockItemId, date: Date, why: String| {
         if date <= through {
@@ -131,7 +136,7 @@ pub fn tracking_valuation(books: &Books, through: Date) -> Result<TrackingValuat
         }
     };
     for v in books.vouchers.values() {
-        if v.status != VoucherStatus::Regular {
+        if !is_live(v) {
             continue;
         }
         let Some(k) = kind(books, v) else {
@@ -143,7 +148,7 @@ pub fn tracking_valuation(books: &Books, through: Date) -> Result<TrackingValuat
                 BaseVoucherKind::ReceiptNote => {
                     if let Some(number) = tracking {
                         notes
-                            .entry((number, line.item))
+                            .entry((v.party, number, line.item))
                             .or_default()
                             .push(NoteLine { date: v.date, line });
                     }
@@ -201,7 +206,7 @@ pub fn tracking_valuation(books: &Books, through: Date) -> Result<TrackingValuat
         }
     }
     for (bill, line, number) in bills {
-        let Some(on_notes) = notes.get(&(number, line.item)) else {
+        let Some(on_notes) = notes.get(&(bill.party, number, line.item)) else {
             // Billed before the goods: the bill moves no stock and the note, when it comes,
             // brings the stock in (`tracking::check_voucher` refuses one at another rate).
             continue;

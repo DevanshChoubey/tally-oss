@@ -422,8 +422,8 @@ fn line_facts(
                 return unsupported(
                     "classification of a ledger line without a GST classification",
                     format!(
-                        "ledger {} has no GST details; set its taxability or pick the sales or purchase ledger",
-                        l.ledger.0
+                        "ledger `{}` has no GST details; set its taxability or pick the sales or purchase ledger",
+                        ledger.name
                     ),
                 );
             };

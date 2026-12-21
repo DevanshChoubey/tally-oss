@@ -22,6 +22,7 @@ use ledgerly_core::{BankStatementId, Date, DrCr, LedgerId, Outcome, Paise, Vouch
 use ledgerly_model::Voucher;
 
 use crate::ai_drafts::{AiDraft, DraftEdits};
+use crate::bank_overlap::VoucherTitle;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::nudges::DuplicatePayment;
@@ -106,8 +107,8 @@ impl Waiting {
     }
 }
 
-/// The number (`None` when the voucher has none) and date of vouchers, by id.
-pub type VoucherFacts = BTreeMap<VoucherId, (Option<String>, Date)>;
+/// What vouchers are called on screen, by id.
+pub type VoucherFacts = BTreeMap<VoucherId, VoucherTitle>;
 
 /// The Review queue: the listed proposals and the sources that are not listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,7 +239,7 @@ impl Api {
                         let numbers = candidate
                             .vouchers
                             .iter()
-                            .map(|v| facts.get(v).and_then(|(number, _)| number.clone()))
+                            .map(|v| facts.get(v).and_then(|title| title.number.clone()))
                             .collect();
                         items.push(ReviewItem {
                             numbers,
@@ -289,7 +290,7 @@ impl Api {
         })
     }
 
-    /// The number and date of each of `vouchers` the books hold, to name them on screen.
+    /// The type, number and date of each of `vouchers` the books hold, to name them on screen.
     ///
     /// # Errors
     /// [`ApiError::Stale`] after a saved change whose reload failed, and the sign-in refusal.
@@ -298,7 +299,7 @@ impl Api {
             Outcome::Value(books) => vouchers
                 .iter()
                 .filter_map(|id| books.vouchers.get(id))
-                .map(|v| (v.id, (v.number.as_deref().map(str::to_owned), v.date)))
+                .map(|v| (v.id, VoucherTitle::of(books, v)))
                 .collect(),
             Outcome::Unsupported(_) => VoucherFacts::new(),
         })

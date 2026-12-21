@@ -69,6 +69,7 @@ use crate::palette::{PaletteEntry, PaletteTarget, RunCommand, command_entries};
 use crate::screens::ai_settings::AiSettingsScreen;
 use crate::screens::ask::AskScreen;
 use crate::screens::backup::BackupScreen;
+use crate::screens::bank::details::missing_words;
 use crate::screens::bank::{BankChoice, BankChooserScreen, BankScreen};
 use crate::screens::gst::{GstScreen, GstTab};
 use crate::screens::import::ImportScreen;
@@ -639,14 +640,15 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(GST_KEY, "GST returns"),
         screen(IMPORT_KEY, "Import from another app"),
         screen(IMPORT_FILE_KEY, "Import masters or vouchers from a file"),
-        screen(MASTERS_KEY, "Masters"),
+        // An item's or a ledger's GST rate and HSN code are set in its master.
+        screen(MASTERS_KEY, "Masters").with_aliases(["Tax rate, GST rate, HSN code"]),
         screen(BANK_RECON_KEY, "Bank reconciliation"),
         screen(SECURITY_KEY, "Users and security"),
         screen(INVOICE_PRINTING_KEY, "Invoice printing"),
         screen(LAN_KEY, "Several computers"),
         screen(JOIN_KEY, "Open a shared company"),
         screen(EXPORT_XML_KEY, "Export to XML"),
-        screen(SHEET_IMPORT_KEY, "Import from a spreadsheet"),
+        screen(SHEET_IMPORT_KEY, "Import from a spreadsheet").with_aliases(["Excel, XLSX, CSV"]),
         screen(KEYS_KEY, "Keyboard map"),
         screen(AI_SETTINGS_KEY, "AI and privacy"),
         screen(SETUP_KEY, "Company setup"),
@@ -1021,9 +1023,15 @@ pub fn bank_screen(books: &Books, ledger: LedgerId) -> Result<BankScreen, NavErr
         .bank
         .as_ref()
         .map(|details| masked_account(&details.account_number));
-    let mut screen = BankScreen::worker(&found.name, ledger, as_of);
+    let mut screen = BankScreen::worker(&found.name, ledger, as_of).following_books();
     if let Some(account) = account {
         screen = screen.with_account(account);
+    }
+    if let Some(bank) = ledgerly_api::incomplete_banks(books)
+        .iter()
+        .find(|b| b.ledger == ledger)
+    {
+        screen = screen.with_details_note(missing_words(bank, &crate::i18n::current()));
     }
     Ok(screen)
 }
@@ -1084,21 +1092,48 @@ pub fn bank_chooser_screen(
 ) -> Result<BankChooserScreen, NavError> {
     let banks = bank_ledgers(books);
     if banks.is_empty() {
-        return Err(NavError::Unsupported {
-            what: "Bank reconciliation".to_owned(),
-            reason: "the company has no bank ledger".to_owned(),
-        });
+        return Err(no_bank(books));
     }
     let as_of = default_period(books)?.to();
     let choices = banks
         .into_iter()
         .map(|(id, name, account)| BankChoice::new(id, &name, &account))
         .collect();
-    Ok(BankChooserScreen::new(choices, as_of, focus))
+    let tr = crate::i18n::current();
+    let notes = closed_banks(books)
+        .iter()
+        .map(|bank| missing_words(bank, &tr))
+        .collect();
+    Ok(BankChooserScreen::new(choices, as_of, focus).with_details_notes(notes))
+}
+
+/// The bank accounts of `books` with no bank details, which no bank screen can open.
+fn closed_banks(books: &Books) -> Vec<ledgerly_api::IncompleteBank> {
+    let mut banks = ledgerly_api::incomplete_banks(books);
+    banks.retain(|bank| bank.closed);
+    banks
+}
+
+/// Why no bank reconciliation opens: there is no bank account, or which bank details the accounts
+/// lack and where to enter them.
+fn no_bank(books: &Books) -> NavError {
+    let tr = crate::i18n::current();
+    let closed: Vec<String> = closed_banks(books)
+        .iter()
+        .map(|bank| missing_words(bank, &tr))
+        .collect();
+    NavError::Unsupported {
+        what: "Bank reconciliation".to_owned(),
+        reason: if closed.is_empty() {
+            "the company has no bank ledger".to_owned()
+        } else {
+            closed.join(" ")
+        },
+    }
 }
 
 /// What Bank reconciliation opens: the only bank ledger's screen, or, when the company has
-/// several, the chooser that asks which account (the help page "Bank Reconciliation reports",
+/// several (or one more without bank details, which the chooser names), the chooser that asks which account (the help page "Bank Reconciliation reports",
 /// <https://help.tallysolutions.com/bank-recon-reports/>, read 2026-11-25). The palette's
 /// "Bank Reconciliation: name" rows open one bank directly.
 ///
@@ -1108,12 +1143,11 @@ pub fn bank_chooser_screen(
 pub fn bank_entry_screen(books: &Books) -> Result<Box<dyn Screen>, NavError> {
     let banks = bank_ledgers(books);
     match banks.as_slice() {
-        [(only, _, _)] => Ok(Box::new(bank_screen(books, *only)?)),
-        [] => Err(NavError::Unsupported {
-            what: "Bank reconciliation".to_owned(),
-            reason: "the company has no bank ledger".to_owned(),
-        }),
-        [_, _, ..] => Ok(Box::new(bank_chooser_screen(books, None)?)),
+        [(only, _, _)] if closed_banks(books).is_empty() => {
+            Ok(Box::new(bank_screen(books, *only)?))
+        }
+        [] => Err(no_bank(books)),
+        [_, ..] => Ok(Box::new(bank_chooser_screen(books, None)?)),
     }
 }
 

@@ -609,9 +609,9 @@ pub(crate) fn bill_of_supply_value(
         return bill_unsupported(
             v,
             format!(
-                "the classified lines come to {} paise but the party's line is {} paise",
-                value.get(),
-                party_amount.get()
+                "the classified lines come to Rs {} but the party's line is Rs {}",
+                value.to_rupees(),
+                party_amount.to_rupees()
             ),
         );
     }
@@ -731,18 +731,18 @@ fn bill_party_amount(v: &Voucher, masters: &Masters) -> Result<Outcome<Paise>, G
             return bill_unsupported(
                 v,
                 format!(
-                    "the voucher posts tax to ledger {}, and a composition taxpayer collects no tax \
+                    "the voucher posts tax to ledger `{}`, and a composition taxpayer collects no tax \
                  (CGST Act s.10(4))",
-                    line.ledger.0
+                    ledger.name
                 ),
             );
         } else if ledger.gst.is_none() && v.mode == VoucherMode::AccountingInvoice {
             return bill_unsupported(
                 v,
                 format!(
-                    "a line on ledger {} has no GST classification, so its supply is neither taxable \
+                    "a line on ledger `{}` has no GST classification, so its supply is neither taxable \
                  nor exempt turnover",
-                    line.ledger.0
+                    ledger.name
                 ),
             );
         }

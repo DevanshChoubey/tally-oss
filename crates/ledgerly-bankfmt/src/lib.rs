@@ -2,6 +2,7 @@
 
 pub mod csv;
 pub mod mt940;
+pub mod order;
 pub mod registry;
 mod statement;
 pub mod xlsx;

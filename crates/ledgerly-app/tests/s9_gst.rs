@@ -315,3 +315,38 @@ fn a_recent_gst_returns_row_counts_the_gstr1_sections_as_the_tiles_do() {
         "GSTR-1, October 2026 \u{b7} no section has records"
     );
 }
+
+// ---- Enter opens the voucher to fix (round s110) ------------------------------------------------
+
+#[test]
+fn enter_opens_the_voucher_the_item_master_cannot_fix() {
+    // provenance: derived from the screen's own text, "Enter opens the voucher to fix". A debit
+    // note's reason names no item, so Table 12 offers the note (voucher 7) and not the item
+    // master; the held row offers the first voucher held back (voucher 9).
+    use ledgerly_app::screens::gst::{ExceptionItem, Feed};
+    use ledgerly_core::VoucherId;
+    let reason = "how a debit note counts in Table 12 is not settled";
+    let mut s = selectable();
+    s.set_sections(vec![
+        with_note("12", ApiBucket::NeedsCorrection, Some(reason)),
+        with_note("held", ApiBucket::NeedsCorrection, None),
+        section("13", ApiBucket::Ready),
+    ]);
+    s.set_gstr1(Feed::Loaded(vec![ExceptionItem {
+        bucket: Bucket::NeedsCorrection,
+        title: "DN/1".to_owned(),
+        detail: reason.to_owned(),
+        voucher: Some(VoucherId(7)),
+    }]));
+    s.set_held(vec![VoucherId(9), VoucherId(10)]);
+    assert!(!s.side_card_offers_the_item_master());
+    s.apply(GstCmd::Open);
+    assert_eq!(s.take_drill_request(), Some(VoucherId(7)));
+    s.apply(GstCmd::Next);
+    s.apply(GstCmd::Open);
+    assert_eq!(s.take_drill_request(), Some(VoucherId(9)));
+    assert_eq!(s.notice(), None);
+    s.apply(GstCmd::Next);
+    s.apply(GstCmd::Open);
+    assert_eq!(s.take_drill_request(), None, "a ready table has no voucher");
+}
