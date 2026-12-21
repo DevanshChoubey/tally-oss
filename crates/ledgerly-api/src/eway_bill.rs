@@ -355,6 +355,13 @@ impl Api {
         if let Some(why) = self.no_ewb_reason(id)? {
             return Ok(Outcome::unsupported("e-way bill", why));
         }
+        if self.is_rcm_purchase(id)? {
+            return Ok(Outcome::unsupported(
+                "e-way bill",
+                "no source read says how Part B goes with the e-invoice of a reverse-charge \
+                 purchase; export the e-invoice without it",
+            ));
+        }
         let mut e = match self.einvoice_document(id)? {
             Outcome::Value((e, _)) => e,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

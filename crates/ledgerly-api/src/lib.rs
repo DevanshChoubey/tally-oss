@@ -67,6 +67,7 @@ pub mod plain_invoice;
 mod prices;
 mod print;
 mod rcm_documents;
+mod rcm_einvoice;
 mod rcm_issued;
 mod rcm_journal;
 mod received_in;
@@ -206,6 +207,7 @@ pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
+pub use rcm_einvoice::self_invoice_needs_irn;
 pub use rcm_issued::{
     RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus, RcmWithdrawn,
 };

@@ -217,6 +217,19 @@ pub fn edoc_note_view(status: &EDocStatus) -> EDocCardView {
     }
 }
 
+/// The card of the recipient's invoice of a reverse-charge purchase (round s110): as a sales
+/// invoice's, without the e-way bill's keys, and saying what its print carries.
+#[must_use]
+pub fn edoc_self_invoice_view(status: &EDocStatus) -> EDocCardView {
+    let mut view = edoc_card_view(status);
+    view.keys
+        .retain(|(key, _)| matches!(key.as_str(), "Alt+N" | "Alt+S" | "Alt+Q"));
+    if view.state == EDocCardState::Generated {
+        view.advice = Some(t("edoc.advice.rcm_generated"));
+    }
+    view
+}
+
 /// The e-way bill lines: its number (and when it was cancelled), validity and extensions.
 fn ewb_rows(status: &EDocStatus) -> Vec<(String, String)> {
     let Some(ewb) = &status.ewb else {
@@ -407,6 +420,10 @@ enum Read {
 
 /// The card's state inside the voucher view.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "two say which voucher the card is for, two where its reading and form stand"
+)]
 pub(super) struct EDocCard {
     status: Latest<Result<Outcome<EDocStatus>, String>>,
     read: Read,
@@ -423,6 +440,9 @@ pub(super) struct EDocCard {
     number: String,
     /// The voucher is a delivery note: its card is the e-way bill's alone (round s88).
     for_note: bool,
+    /// The voucher is a reverse-charge purchase: the card is its recipient's invoice's (round
+    /// s110).
+    for_self_invoice: bool,
     /// What the delivery note says its goods move for (round s94): where a source maps it to a
     /// sub supply type, the Part B form opens with that one chosen.
     note_purpose: Option<ledgerly_model::DeliveryPurpose>,
@@ -443,6 +463,7 @@ impl Default for EDocCard {
             focus_first: false,
             number: String::new(),
             for_note: false,
+            for_self_invoice: false,
             note_purpose: None,
         }
     }
@@ -481,6 +502,11 @@ impl EDocCard {
     /// Says whether the voucher is a delivery note, before the card reads its records.
     pub(super) fn set_delivery_note(&mut self, on: bool) {
         self.for_note = on;
+    }
+
+    /// Says whether the voucher is a reverse-charge purchase, before the card reads its records.
+    pub(super) fn set_self_invoice(&mut self, on: bool) {
+        self.for_self_invoice = on;
     }
 
     /// Says what the delivery note's goods move for, when the note says.
@@ -549,6 +575,8 @@ impl EDocCard {
             Some(Done::Ready(Ok(Outcome::Value(s)))) => {
                 self.read = Read::Ready(if self.for_note {
                     edoc_note_view(&s)
+                } else if self.for_self_invoice {
+                    edoc_self_invoice_view(&s)
                 } else {
                     edoc_card_view(&s)
                 });
@@ -712,7 +740,7 @@ impl EDocCard {
         // second active e-way bill itself.
         let which = if pressed(Key::N) && !self.for_note {
             Response::Irn
-        } else if pressed(Key::W) {
+        } else if !self.for_self_invoice && pressed(Key::W) {
             Response::Ewb
         } else {
             return;
