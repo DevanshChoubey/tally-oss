@@ -15,6 +15,7 @@
 
 mod analysis;
 mod budgets;
+mod cancellation;
 mod cheques;
 mod cmp08;
 mod cost_centres;
@@ -209,6 +210,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: rcm::RcmCmd,
+    },
+    /// The cancellations of a GST registration and the orders that revoked them, and the time
+    /// limit of input credit they give.
+    Cancellation {
+        /// What to do.
+        #[command(subcommand)]
+        what: cancellation::CancellationCmd,
     },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
     /// their challans, outstandings, the quarterly return data and its statement file.
@@ -570,6 +578,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Rcm { what } => {
             let _span = tracing::info_span!("command", name = "rcm").entered();
             rcm::run(what)
+        }
+        Cmd::Cancellation { what } => {
+            let _span = tracing::info_span!("command", name = "cancellation").entered();
+            cancellation::run(what)
         }
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();

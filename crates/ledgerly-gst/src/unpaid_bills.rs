@@ -19,7 +19,9 @@
 //!   [`BillStatus::Due`], or the bill is left out when it was paid within the 180 days.
 //! * **The s.16(4) limit** of each bill's credit: 30 November after its financial year ends. The
 //!   books do not record when the annual return was furnished, which ends the time earlier when
-//!   it comes first, so the limit is the latest day ([`UnpaidBill::credit_latest_by`]).
+//!   it comes first, so the limit is the latest day ([`UnpaidBill::credit_latest_by`]). The later
+//!   day s.16(6) allows once a cancelled registration is restored is added from the
+//!   cancellations of the GSTIN ([`UnpaidBillsWorking::apply_cancellations`]).
 //!
 //! # Not decided
 //!
@@ -51,6 +53,7 @@ use crate::itc_conditions::{
     next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_from_bills,
 };
 use crate::pack::RulePack;
+use crate::revoked_cancellation::ExtendedCredit;
 
 /// Where one bill stands under the 180-day rule on `today`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +90,10 @@ pub struct UnpaidBill {
     pub credit: Gstr3bTaxAmounts,
     /// The latest day the credit can be taken (s.16(4)), unless the annual return comes first.
     pub credit_latest_by: Outcome<Date>,
+    /// The later day s.16(6) allows after a cancelled registration was restored, unless the
+    /// annual return was furnished before the cancellation. `None` when it allows none, and until
+    /// [`UnpaidBillsWorking::apply_cancellations`] is given the cancellations.
+    pub credit_after_revocation: Outcome<Option<ExtendedCredit>>,
     /// Where the bill stands, or why that is not known.
     pub status: Outcome<BillStatus>,
 }
@@ -409,6 +416,7 @@ fn row(
                 "the supplier's invoice date is not entered",
             ),
         },
+        credit_after_revocation: Outcome::Value(None),
         status,
     }
 }
