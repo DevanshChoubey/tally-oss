@@ -138,7 +138,9 @@ fn check_line_bills(v: &Voucher, i: u32, line: &LedgerLine) -> Result<(), Engine
                         b.name
                     )));
                 }
-                sum += bf.signed(b.amount.side);
+                sum = sum.checked_add(bf.signed(b.amount.side)).ok_or_else(|| {
+                    invalid("the bills' amounts in the foreign currency are too large to add up")
+                })?;
             }
         }
     }

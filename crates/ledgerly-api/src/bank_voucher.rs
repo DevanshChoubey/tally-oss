@@ -13,6 +13,8 @@
 //! - the bank line carries the line's reference as its instrument number;
 //! - a bill-wise ledger takes the whole amount On Account, as voucher entry does when no bill is
 //!   typed;
+//! - tax at source is worked out as on any payment or receipt, and a voucher it would change is
+//!   refused: the amount is the bank's (round s110);
 //! - the chosen ledger may not be a cash or bank ledger: a transfer between accounts is a contra.
 //!
 //! Round s104: [`Api::vouchers_from_bank_lines`] makes several at once, each exactly as one line is
@@ -165,8 +167,9 @@ impl Api {
     /// otherwise a manual one.
     ///
     /// `Unsupported`, with nothing written, when the statement has no such line, the line moves
-    /// no money or is already matched, the ledger does not exist or is a cash or bank ledger, or
-    /// the company has no active payment or receipt type.
+    /// no money or is already matched, the ledger does not exist or is a cash or bank ledger, the
+    /// company has no active payment or receipt type, or tax is deducted or collected at source on
+    /// the voucher.
     ///
     /// # Errors
     /// - [`ApiError::UnknownBankStatement`] when this session does not hold `statement`.
@@ -255,6 +258,9 @@ impl Api {
                 }
             }
         }
+        if let Some(u) = self.taxed_together(&made)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let planned = |api: &Api| api.plan_bank_vouchers(statement, &made);
         let worked: Vec<_> = made.iter().map(|one| one.voucher.clone()).collect();
         match self.commit_planned(None, |_| Vec::new(), &worked, planned)? {
@@ -277,6 +283,50 @@ impl Api {
                 Ok(Outcome::Value(BankVouchersMade { vouchers, receipt }))
             }
         }
+    }
+
+    /// The refusal when tax at source applies to vouchers of `made` taken together that each alone
+    /// escapes: two payments within a party's balance one by one may be more than it together.
+    /// Each voucher is worked with the amounts of those to the same ledger up to its date in it.
+    fn taxed_together(&self, made: &[Prepared]) -> Result<Option<Unsupported>, ApiError> {
+        let key = |v: &Voucher| {
+            let mut lines: Vec<_> = v
+                .ledger_lines
+                .iter()
+                .map(|l| (l.ledger, l.amount.side == ledgerly_core::DrCr::Dr))
+                .collect();
+            lines.sort_unstable();
+            lines
+        };
+        for one in made {
+            let mut total = Paise::ZERO;
+            let mut count = 0_usize;
+            for other in made
+                .iter()
+                .filter(|o| o.date <= one.date && key(&o.voucher) == key(&one.voucher))
+            {
+                if let Some(line) = other.voucher.ledger_lines.first() {
+                    total = total
+                        .checked_add(line.amount.amount)
+                        .map_err(ledgerly_engine::EngineError::from)?;
+                    count = count.saturating_add(1);
+                }
+            }
+            if count < 2 {
+                continue;
+            }
+            let mut all = one.voucher.clone();
+            for line in &mut all.ledger_lines {
+                line.amount.amount = total;
+                for bill in &mut line.bills {
+                    bill.amount.amount = total;
+                }
+            }
+            if let Outcome::Unsupported(u) = self.untaxed_at_source(all)? {
+                return Ok(Some(name_line(one.row, u)));
+            }
+        }
+        Ok(None)
     }
 
     /// The events of posting each voucher of `made` and matching it, worked out one after another
@@ -410,13 +460,16 @@ impl Api {
                 (entry.ledger, bill_wise),
             ),
         );
-        let kind = self.bank_line_match_kind(statement, entry.row, entry.ledger)?;
+        let voucher = match self.untaxed_at_source(voucher)? {
+            Outcome::Value(v) => v,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         Ok(Outcome::Value(Prepared {
             row: entry.row,
             date: line.date,
             bank,
             voucher,
-            kind,
+            kind: self.bank_line_match_kind(statement, entry.row, entry.ledger)?,
         }))
     }
 }

@@ -114,6 +114,7 @@ fn fill(s: &mut VoucherEntryScreen, books: &Books) {
         cost_done: true,
         refs: Vec::new(),
         bank: ledgerly_app::screens::voucher_entry::BankText::default(),
+        details_of: None,
     };
     s.draft_mut().rows = vec![row(a, DrCr::Dr), row(b, DrCr::Cr)];
 }
