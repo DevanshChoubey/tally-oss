@@ -45,6 +45,11 @@ pub struct Selection {
     pub process_period: (Date, Date),
     /// The group the process tab processes; `None` is every employee.
     pub process_group: Option<EmployeeGroupId>,
+    /// The payroll ledger picked on the process tab; `None` is that of the newest posted voucher
+    /// of the process.
+    pub process_ledger: Option<LedgerId>,
+    /// The amounts typed on the process tab for pay heads As User Defined Value.
+    pub user_values: super::process_typed::Amounts,
     /// The Form 24Q quarter, 1 to 4, of the tax year.
     pub quarter: u8,
     /// The employee of Form 16.
@@ -120,8 +125,13 @@ pub struct PayrollData {
     pub pending_salary_tax: Outcome<Vec<PendingSalaryTax>>,
     /// The ledgers a salary tax payment can be made from: bank accounts, by name.
     pub banks: Vec<(LedgerId, String)>,
-    /// The payroll ledger of the process tab: that of the newest posted voucher of the process.
+    /// The payroll ledger of the process tab: the one picked, else that of the newest posted
+    /// voucher of the process.
     pub ledger: Option<LedgerId>,
+    /// The ledgers a payroll voucher can credit, by name.
+    pub payroll_ledgers: Vec<(LedgerId, String)>,
+    /// The employees and pay heads the process tab takes a typed amount for.
+    pub typed_heads: Vec<(EmployeeId, LedgerId)>,
     /// The voucher the engine fills for the process tab, not posted (`None` with no ledger).
     pub draft: Option<Outcome<PayrollDraft>>,
 }
@@ -282,6 +292,8 @@ fn resolve(
         process: Process::Salary,
         process_period,
         process_group,
+        process_ledger: None,
+        user_values: BTreeMap::new(),
         quarter,
         form16,
     })
@@ -316,7 +328,7 @@ fn fill_for(s: &Selection, ledger: LedgerId, id: VoucherId) -> PayrollFill {
         ledger,
         date: s.process_period.1,
         id,
-        user_values: BTreeMap::new(),
+        user_values: s.user_values.clone(),
     }
 }
 
@@ -447,7 +459,18 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         Some(emp) => Some(api.form_16(emp).map_err(e)?),
         None => None,
     };
-    let ledger = ledger_for(&posted, s.process);
+    let ledger = s.process_ledger.or_else(|| ledger_for(&posted, s.process));
+    let payroll_ledgers = match api.payroll_ledgers().map_err(e)? {
+        Outcome::Value(l) => l,
+        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
+    };
+    let typed_heads = match api
+        .payroll_typed_heads(s.process, s.process_period, s.process_group)
+        .map_err(e)?
+    {
+        Outcome::Value(h) => h,
+        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
+    };
     let draft = match ledger {
         Some(l) => Some(
             api.payroll_draft(&fill_for(&s, l, VoucherId(0)))
@@ -492,6 +515,8 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         pending_salary_tax: api.pending_salary_tax().map_err(e)?,
         banks,
         ledger,
+        payroll_ledgers,
+        typed_heads,
         draft,
         selection: s,
     })))
@@ -532,7 +557,9 @@ fn drafted(api: &Api, selection: &Selection) -> Result<Voucher, String> {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
     };
-    let ledger = ledger_for(&posted, selection.process)
+    let ledger = selection
+        .process_ledger
+        .or_else(|| ledger_for(&posted, selection.process))
         .ok_or_else(|| crate::i18n::current().t("payroll.process.no_ledger"))?;
     // The engine keeps the id a voucher is posted with, so the voucher takes the next free one.
     let next = books

@@ -191,7 +191,7 @@ pub(super) fn payment_label(number: Option<&str>, id: VoucherId) -> String {
 
 /// Rupees typed with at most two places, as paise; `None` for anything else, a negative
 /// included.
-fn typed_rupees(text: &str) -> Option<Paise> {
+pub(super) fn typed_rupees(text: &str) -> Option<Paise> {
     let d: ledgerly_core::Decimal = text.trim().replace(',', "").parse().ok()?;
     if d.is_sign_negative() || d.round_dp(2) != d {
         return None;

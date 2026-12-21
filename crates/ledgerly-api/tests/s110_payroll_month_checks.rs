@@ -8,6 +8,7 @@
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
+    clippy::indexing_slicing,
     clippy::inconsistent_digit_grouping,
     reason = "test code: rule B2 lets tests unwrap and panic; amounts grouped in lakhs"
 )]
@@ -26,7 +27,7 @@ use ledgerly_api::payroll::vouchers::{
 };
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
-use ledgerly_model::ReservedGroup;
+use ledgerly_model::{BaseVoucherKind, ReservedGroup};
 use s26_payroll_fixture::*;
 use time::macros::date;
 
@@ -458,4 +459,68 @@ fn an_attendance_type_in_use_keeps_what_it_counts() {
     ty.kind = AttendanceKind::AttendanceWithPay;
     "Days present".clone_into(&mut ty.name);
     ok(api.put_attendance_type(&ty).unwrap());
+}
+
+#[test]
+fn an_advance_outside_the_books_is_not_owed() {
+    // The engine's rule (`ledgerly_engine::scenario`): a memorandum and a reversing journal are
+    // never in the books. 10,000 "given" by each leaves the 5,000 of the opening balance owed.
+    let (_dir, mut api) = with_advance(ReservedGroup::LoansAndAdvancesAsset);
+    for (id, kind) in [
+        (9101, BaseVoucherKind::Memorandum),
+        (9102, BaseVoucherKind::ReversingJournal),
+    ] {
+        give(&mut api, id, kind);
+        let why = reason(
+            api.payroll_draft(&fill(NOV.1, &[(RAVI, ADVANCE, 5_001)]))
+                .unwrap(),
+        );
+        assert!(why.contains("only 5000"), "{kind:?}: {why}");
+    }
+    // The same by a payment is in the books: 15,000 owed.
+    give(&mut api, 9103, BaseVoucherKind::Payment);
+    worked(
+        api.payroll_draft(&fill(NOV.1, &[(RAVI, ADVANCE, 15_000)]))
+            .unwrap(),
+    );
+}
+
+/// 10,000 to the advance from the bank on 10 November, by a voucher of `kind`.
+fn give(api: &mut Api, id: u64, kind: BaseVoucherKind) {
+    let books = match api.books().unwrap() {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let salary = worked(api.payroll_draft(&fill(NOV.1, &[])).unwrap());
+    let mut v = salary.voucher;
+    v.id = VoucherId(id);
+    v.date = date!(2026 - 11 - 10);
+    v.type_id = books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == kind)
+        .unwrap()
+        .id;
+    v.rare = ledgerly_model::RareFields::EMPTY.into();
+    let mut lines: Vec<_> = v.ledger_lines.iter().take(2).cloned().collect();
+    (lines[0].ledger, lines[0].amount) = (ADVANCE, SignedAmount::dr(rs(10_000)));
+    (lines[1].ledger, lines[1].amount) = (BANK, SignedAmount::cr(rs(10_000)));
+    v.ledger_lines = lines.into();
+    match api.execute(Command::PostVoucher(v)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+#[test]
+fn a_payroll_voucher_credits_a_payable_bank_or_cash_ledger() {
+    let (_dir, mut api) = factory();
+    enter(&mut api, &[(PRESENT, 30)]);
+    for (ledger, accepted) in [(SALARY_PAYABLE, true), (BANK, true), (BASIC, false)] {
+        let mut f = fill(NOV.1, &[]);
+        f.ledger = ledger;
+        let out = api.payroll_draft(&f).unwrap();
+        assert_eq!(out.is_unsupported(), !accepted, "{ledger:?}: {out:?}");
+    }
 }

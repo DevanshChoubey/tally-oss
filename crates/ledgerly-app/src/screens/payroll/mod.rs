@@ -37,6 +37,7 @@ mod opened;
 mod pay_head_draw;
 mod pay_head_form;
 mod process_dates;
+mod process_typed;
 mod salary_draw;
 mod salary_form;
 mod salary_tax;
@@ -72,6 +73,7 @@ pub use pay_head_form::{
     RevisionDraft, SlabDraft, SlabKind,
 };
 pub use process_dates::ProcessDates;
+pub use process_typed::TypedAmounts;
 pub use salary_form::{SalPick, SalaryDraft, SalaryForm, SalaryLineDraft};
 pub use salary_tax::{ChallanForm, PayForm, SalaryTaxTab, StatementForm};
 pub use screen_pick::{ListKind, ScreenPick};
@@ -149,6 +151,10 @@ enum Cmd {
     Post,
     /// Enter in, or leaving, the process tab's From or To: process the typed period.
     ProcessDates,
+    /// Enter in, or leaving, a typed amount of the process tab: fill the voucher with it.
+    Typed,
+    /// Alt+L, or a click on its box: the list of payroll ledgers on the process tab.
+    Ledgers,
     /// Esc: back.
     Back,
     /// A key or click of the Masters tab.
@@ -202,6 +208,8 @@ pub struct PayrollScreen {
     salary_tax: SalaryTaxTab,
     /// The process tab's From and To, as typed.
     dates: ProcessDates,
+    /// The process tab's typed amounts.
+    typed: TypedAmounts,
     /// The open F4 or Alt+F2 list.
     pick: Option<ScreenPick>,
     /// The open Multi Create (Alt+H on the employee groups or employees).
@@ -234,6 +242,7 @@ impl PayrollScreen {
             pending_attendance: false,
             salary_tax: SalaryTaxTab::default(),
             dates: ProcessDates::default(),
+            typed: TypedAmounts::default(),
             pick: None,
             multi: None,
             features: None,
@@ -313,6 +322,35 @@ impl PayrollScreen {
                 }
             }
             Err(text) => self.notice = Some((text, true)),
+        }
+    }
+
+    /// The process tab's typed amounts, to change (a test types them as typing would).
+    pub fn typed_mut(&mut self) -> &mut TypedAmounts {
+        &mut self.typed
+    }
+
+    /// Fills the voucher with the typed amounts, as Enter in one of the fields does; whether they
+    /// could all be read.
+    pub fn fill_typed(&mut self) -> bool {
+        let read = match self.data() {
+            Some(data) => self.typed.read(data, &self.tr),
+            None => return true,
+        };
+        match read {
+            Ok(values) => {
+                if self.notice.as_ref().is_some_and(|(_, bad)| *bad) {
+                    self.notice = None;
+                }
+                if let Some(s) = self.selection.as_mut() {
+                    s.user_values = values;
+                }
+                true
+            }
+            Err(text) => {
+                self.notice = Some((text, true));
+                false
+            }
         }
     }
 
@@ -617,7 +655,37 @@ impl PayrollScreen {
         keys
     }
 
+    /// Looks at the post and the F11 save in flight.
+    fn poll_saves(&mut self) {
+        match self.action.poll() {
+            Some(Done::Ready(Ok(text))) => {
+                self.notice = Some((text, false));
+                self.wanted = true;
+                // The voucher that took the amounts is posted.
+                if let Some(s) = self.selection.as_mut() {
+                    self.typed.clear(s);
+                }
+            }
+            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
+            Some(Done::Lost) => self.notice = Some((self.tr.t("payroll.lost"), true)),
+            None => {}
+        }
+        match self.features_call.poll() {
+            Some(Done::Ready(Ok(text))) => {
+                self.features = None;
+                self.notice = Some((text, false));
+                self.wanted = true;
+            }
+            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
+            Some(Done::Lost) => self.notice = Some((self.tr.t("payroll.lost"), true)),
+            None => {}
+        }
+    }
+
     fn tick(&mut self, worker: Option<&crate::worker::ApiWorker>) {
+        if let Some(s) = self.selection.as_mut() {
+            self.typed.follow(s);
+        }
         if let Some(worker) = worker {
             if !self.wanted
                 && !self.call.is_pending()
@@ -659,25 +727,7 @@ impl PayrollScreen {
             Some(Done::Lost) => self.feed = PayrollFeed::Failed(self.tr.t("payroll.lost")),
             None => {}
         }
-        match self.action.poll() {
-            Some(Done::Ready(Ok(text))) => {
-                self.notice = Some((text, false));
-                self.wanted = true;
-            }
-            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
-            Some(Done::Lost) => self.notice = Some((self.tr.t("payroll.lost"), true)),
-            None => {}
-        }
-        match self.features_call.poll() {
-            Some(Done::Ready(Ok(text))) => {
-                self.features = None;
-                self.notice = Some((text, false));
-                self.wanted = true;
-            }
-            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
-            Some(Done::Lost) => self.notice = Some((self.tr.t("payroll.lost"), true)),
-            None => {}
-        }
+        self.poll_saves();
         self.poll_multi();
         if let Some((text, bad)) = self.masters.poll(&self.tr) {
             self.wanted |= !bad;
@@ -730,6 +780,8 @@ impl PayrollScreen {
             | Cmd::Quarter
             | Cmd::NextProcess
             | Cmd::ProcessDates
+            | Cmd::Typed
+            | Cmd::Ledgers
             | Cmd::Multi(_)
             | Cmd::Features
             | Cmd::Feature(_)
@@ -802,6 +854,8 @@ impl PayrollScreen {
                         Process::EsiContribution => Process::NpsContribution,
                         Process::NpsContribution => Process::Salary,
                     };
+                    // PF, ESI and salary are each payable on a ledger of their own.
+                    s.process_ledger = None;
                 }
             }
             Cmd::Post => {
@@ -810,6 +864,10 @@ impl PayrollScreen {
                 }
             }
             Cmd::ProcessDates => self.fill_process_dates(),
+            Cmd::Typed => {
+                self.fill_typed();
+            }
+            Cmd::Ledgers => self.open_ledgers(),
         }
         ScreenAction::Stay
     }
@@ -876,6 +934,18 @@ impl PayrollScreen {
             return;
         };
         if self.action.is_pending() {
+            return;
+        }
+        // An amount still in its field is read first, and the voucher on show has to be the one
+        // filled with it: nothing is posted that was not seen.
+        if !self.fill_typed() {
+            return;
+        }
+        if self
+            .data()
+            .is_some_and(|d| Some(&d.selection) != self.selection.as_ref())
+        {
+            self.notice = Some((self.tr.t("payroll.process.check_again"), true));
             return;
         }
         let Some(data) = self.data() else {
@@ -1027,6 +1097,9 @@ fn read_keys(ui: &Ui) -> Vec<Cmd> {
         }
         if i.consume_key(Modifiers::NONE, Key::F4) {
             out.push(Cmd::Next);
+        }
+        if i.consume_key(Modifiers::ALT, Key::L) {
+            out.push(Cmd::Ledgers);
         }
         if i.consume_key(Modifiers::COMMAND, Key::A) {
             out.push(Cmd::Post);
@@ -1245,6 +1318,7 @@ impl Screen for PayrollScreen {
             ],
             PayrollTab::Process => vec![
                 KeyHint::new("F4", tr.t("payroll.key.group")),
+                KeyHint::new("Alt+L", tr.t("payroll.key.ledger")),
                 KeyHint::new("Ctrl+A", tr.t("payroll.key.post")),
                 KeyHint::new("1-7", tr.t("payroll.key.tabs")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
