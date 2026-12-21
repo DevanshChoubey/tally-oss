@@ -48,21 +48,19 @@
 //!   with no nature;
 //! * a Stock-in-Hand ledger that is posted to or has a credit opening balance, and a period that
 //!   starts after `books_begin` while a Stock-in-Hand ledger holds an opening balance;
-//! * either stock input being `Unsupported`.
+//! * either stock input being `Unsupported`;
+//! * a scenario adding a voucher that moves stock (the stock values given are the actual stock's).
 //!
-//! The scenario filter is applied here from the documented meaning of [`Scenario`] because the
-//! engine's `effective_postings` (card E6) is not built yet. Once it is, this module should call
-//! it instead (see the interface request in the card report).
+//! Which vouchers a [`Scenario`] takes is the rule every report shares ([`crate::scenario`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, GroupId, LedgerId, Outcome, Paise, SignedAmount};
-use ledgerly_model::{
-    Books, Group, Ledger, Nature, Posting, ReservedGroup, Scenario, VoucherStatus,
-};
+use ledgerly_model::{Books, Group, Ledger, Nature, ReservedGroup, Scenario, VoucherStatus};
 use ledgerly_stock::{ProvisionalReason, StockValuation, ValuationStatus};
 
 use crate::hand_stock;
+use crate::scenario::{self, Inclusion};
 use crate::stock_reason::negative_stock_reason;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter,
@@ -135,6 +133,13 @@ pub fn profit_loss(
     if let Some(u) = unsupported_params(params) {
         return Ok(u);
     }
+    scenario::check(books, &params.scenario)?;
+    supported!(scenario::unvalued_stock(
+        books,
+        &params.scenario,
+        params.period.to(),
+        "profit and loss"
+    )?);
     let from = params.period.from();
     let day_before = from.previous_day().ok_or_else(|| ReportError::Invalid {
         field: "period".into(),
@@ -159,7 +164,7 @@ pub fn profit_loss(
     closing.value = closing.value.checked_add(hand)?;
     let mut tree = Tree::default();
     supported!(classify_ledgers(books, &mut tree)?);
-    accumulate(books, params, &mut tree)?;
+    supported!(accumulate(books, params, &mut tree)?);
     Ok(Outcome::Value(render(
         books, params, &tree, &opening, &closing,
     )?))
@@ -208,7 +213,7 @@ fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
     if params.filter != ReportFilter::default() {
         return Some(Outcome::unsupported(
             "profit and loss: filters",
-            "filtering by ledger, group, voucher type or item is not implemented; clear the filter",
+            "the gross and net profit of a selection of ledgers are not defined; clear the filter",
         ));
     }
     if params.exceptions_only {
@@ -384,27 +389,34 @@ fn classify_ledgers(books: &Books, tree: &mut Tree) -> Result<Outcome<()>, Repor
     Ok(Outcome::Value(()))
 }
 
-fn listed(scenario: &Scenario, status: VoucherStatus) -> bool {
-    match scenario {
-        Scenario::Actual => false,
-        Scenario::Including(statuses) => statuses.contains(&status),
-    }
-}
-
-/// Meaning of [`Scenario`] (spec invariant 3): regular always; post-dated on or before the
-/// as-of date; anything else only when the scenario names its status.
-fn included(p: &Posting, scenario: &Scenario, as_of: Date) -> bool {
-    match p.status {
-        VoucherStatus::Regular => true,
-        VoucherStatus::PostDated => p.date <= as_of || listed(scenario, p.status),
-        VoucherStatus::Optional | VoucherStatus::Cancelled => listed(scenario, p.status),
-    }
-}
-
-fn accumulate(books: &Books, params: &ReportParams, tree: &mut Tree) -> Result<(), ReportError> {
+/// A post-dated voucher dated after the as-of date is out unless the scenario names its status;
+/// every other rule is the one every report shares ([`crate::scenario`]), read up to the last day
+/// of the period.
+fn accumulate(
+    books: &Books,
+    params: &ReportParams,
+    tree: &mut Tree,
+) -> Result<Outcome<()>, ReportError> {
+    let to = params.period.to();
+    let names_post_dated = match &params.scenario {
+        Scenario::Actual | Scenario::WithTypes(_) => false,
+        Scenario::Including(statuses) => statuses.contains(&VoucherStatus::PostDated),
+    };
     for p in &books.postings {
-        if !params.period.contains(p.date) || !included(p, &params.scenario, params.as_of) {
+        let not_yet =
+            p.status == VoucherStatus::PostDated && p.date > params.as_of && !names_post_dated;
+        if !params.period.contains(p.date) || not_yet {
             continue;
+        }
+        match scenario::posting(books, p, &params.scenario, to)? {
+            Inclusion::Include => {}
+            Inclusion::Exclude => continue,
+            Inclusion::Unsupported(reason) => {
+                return Ok(Outcome::unsupported(
+                    "profit and loss: memorandum or reversing journal vouchers in a named scenario",
+                    reason,
+                ));
+            }
         }
         if !books.masters.ledgers.contains_key(&p.ledger) {
             return Err(ReportError::NotFound {
@@ -424,7 +436,7 @@ fn accumulate(books: &Books, params: &ReportParams, tree: &mut Tree) -> Result<(
         add_to(&mut tree.ledger_net, p.ledger, delta)?;
         add_to(&mut tree.bucket_net, bucket, delta)?;
     }
-    Ok(())
+    Ok(Outcome::Value(()))
 }
 
 fn add_to<K: Ord>(map: &mut BTreeMap<K, Paise>, key: K, delta: Paise) -> Result<(), ReportError> {
@@ -749,7 +761,10 @@ fn render(
         stock_cell(account_total, true, prov)?,
     ));
 
-    let notes = report_notes(provisional.as_deref());
+    let mut notes = report_notes(provisional.as_deref());
+    if params.scenario != Scenario::Actual {
+        notes.push(scenario::words(books, &params.scenario));
+    }
     Ok(Report {
         title: "Profit and loss account".into(),
         params: params.clone(),
