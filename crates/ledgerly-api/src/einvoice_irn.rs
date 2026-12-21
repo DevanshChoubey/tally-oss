@@ -572,7 +572,11 @@ fn fold(events: &[&EDocEvent]) -> EDocStatus {
 
 /// The voucher of a bulk row: the one saved, not cancelled sales invoice (`INV`), credit note
 /// (`CRN`) or debit note raised on a customer (`DBN`) with that number.
-fn voucher_of_row(books: &Books, doc_type: &str, doc_no: &str) -> Result<VoucherId, String> {
+pub(crate) fn voucher_of_row(
+    books: &Books,
+    doc_type: &str,
+    doc_no: &str,
+) -> Result<VoucherId, String> {
     let (kind, word) = match doc_type {
         "INV" => (BaseVoucherKind::Sales, "sales invoice"),
         "CRN" => (BaseVoucherKind::CreditNote, "credit note"),
@@ -641,7 +645,7 @@ impl Api {
             .get(&id)
             .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
         let cancelled_in_books = voucher.status == VoucherStatus::Cancelled;
-        let mut s = self.edoc_events_of(id)?;
+        let mut s = self.edoc_current(id)?;
         if s.irn_active()
             && let Some(irn) = &s.irn
         {
@@ -710,7 +714,7 @@ impl Api {
                 answer.irn
             )));
         }
-        let status = self.edoc_events_of(id)?;
+        let status = self.edoc_current(id)?;
         if let Some(have) = &status.irn {
             let state = if status.irn_cancelled_at.is_some() {
                 "a cancelled IRN (the IRP does not give the same document number a second IRN)"
@@ -825,13 +829,19 @@ impl Api {
             Outcome::Value(b) => b.clone(),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        let own_invoices = self.rcm_self_invoice_numbers()?;
         let mut events = Vec::new();
         let mut seen = BTreeSet::new();
         let mut out = Vec::new();
         for row in rows {
             let result = match (
                 &row.answer,
-                voucher_of_row(&books, row.doc_type.trim(), row.doc_no.trim()),
+                crate::rcm_einvoice::row_voucher(
+                    &books,
+                    &own_invoices,
+                    row.doc_type.trim(),
+                    row.doc_no.trim(),
+                ),
             ) {
                 (Err(why), _) => Err(why.clone()),
                 (Ok(_), Err(why)) => Err(why),
@@ -884,7 +894,8 @@ impl Api {
         if now - irn.ack_at > Duration::hours(24) {
             // No source read names the route for a debit note whose IRN is past the limit, so
             // none is advised for one.
-            let advice = if irn.document.doc_type == "DBN" {
+            // The same holds for the recipient's own invoice of a reverse-charge purchase.
+            let advice = if irn.document.doc_type == "DBN" || self.is_rcm_purchase(id)? {
                 ""
             } else {
                 "; raise a credit note against the invoice instead"

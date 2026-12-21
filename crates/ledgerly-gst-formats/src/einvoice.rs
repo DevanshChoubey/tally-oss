@@ -8,7 +8,8 @@
 //! pub fn validate_einvoice(e: &EInvoice) -> Result<(), Vec<FormatError>>;
 //! ```
 //!
-//! The JSON follows the NIC INV-01 schema, version 1.1 (notified under N.60/2020-CT; reproduced by
+//! The JSON follows the NIC INV-01 schema, version 1.1, or 1.2 for a document dated from
+//! 1 January 2027 ([`crate::einvoice_version`]) (notified under N.60/2020-CT; reproduced by
 //! ICAI, see `docs/research/04-gst.md` section 2.13). The field names, the key order and the party
 //! length limits (`Addr2` 3 to 100; `Loc` 3 to 50 for the seller, 3 to 100 for the recipient) were
 //! checked against the NIC e-Invoice sandbox schema page,
@@ -43,9 +44,7 @@ use rust_decimal::Decimal;
 use time::Date;
 
 use crate::FormatError;
-
-/// The schema version written to `Version`.
-const SCHEMA_VERSION: &str = "1.1";
+use crate::einvoice_version::schema_version;
 
 /// `TranDtls.SupTyp`: the kind of supply.
 ///
@@ -1299,7 +1298,7 @@ pub fn einvoice_to_json(e: &EInvoice) -> Result<String, FormatError> {
         .collect();
 
     let mut root = Obj::new();
-    root.text("Version", SCHEMA_VERSION);
+    root.text("Version", schema_version(e.doc_date));
     root.raw("TranDtls", tran.render());
     root.raw("DocDtls", doc.render());
     root.raw("SellerDtls", party_json(&e.seller, None));

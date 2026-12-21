@@ -4632,3 +4632,5 @@ name = "हिन्दी"
 "s109.group.form.same_name" = "दो सदस्य कंपनियों का नाम {name} है। पहले उनमें से एक का नाम बदलें।"  # unsourced
 "s109.group.form.starts_before" = "{name} की बही {date} को शुरू होती है। समूह को उसी दिन या उसके बाद से शुरू करें।"  # unsourced
 "s109.group.form.file" = "समूह कंपनी की फ़ाइल {path} काम में नहीं ली जा सकती: {reason}"  # unsourced
+"einvoice.sub_rcm" = "{from} से {to} तक के बिक्री चालान, क्रेडिट नोट, डेबिट नोट और रिवर्स चार्ज ख़रीद के चालान · ई-चालान {since} से"  # unsourced
+"edoc.advice.rcm_generated" = "IRN, Ack नंबर और Ack तारीख़ इस ख़रीद के लिए आपके जारी किए चालान पर छपते हैं (Alt+I)। उसका QR कोड यहाँ नहीं छपता।"  # unsourced
