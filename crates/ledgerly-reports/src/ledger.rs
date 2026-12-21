@@ -46,8 +46,19 @@
 //! Comparative columns other than a daily breakup (and monthly columns on the group summary),
 //! filters (except by voucher type on the ledger vouchers, which leaves rows out and keeps every
 //! balance), `exceptions_only`, a scenario naming statuses over memorandum or reversing-journal
-//! postings, and the reserved Profit and Loss ledger (its balance folds in prior-year profit at
-//! query time, spec 6.1, which no card computes yet).
+//! postings, and in a later year a group holding the reserved Profit and Loss ledger (it sits
+//! under Primary, so only an imported chart has one).
+//!
+//! # The Profit & Loss A/c ledger (round s110)
+//!
+//! Its vouchers are listed as any ledger's. In a year after the first it opens with the earlier
+//! years' profit or loss as well, the figure the trial balance shows on it, so its closing balance
+//! is the trial balance's. Source, read 2026-12-21
+//! (<https://help.tallysolutions.com/ledgers-and-groups-in-tallyprime/>): "You can use this account
+//! to pass adjustment entries through journal vouchers"; "You can enter the opening balance as on
+//! the books beginning day"; "The profit or loss from the previous year is carried forward as the
+//! opening balance of the ledger". That profit needs the value of the stock at the year's start
+//! ([`ledger_vouchers_with_stock`]); without a final value the report is `Unsupported`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,7 +69,7 @@ use ledgerly_model::{Books, Ledger, Posting, ReservedLedger, Scenario, VoucherTy
 
 use crate::row_filter;
 use crate::scenario::Inclusion;
-use crate::year_start::YearStart;
+use crate::year_start::{StockOn, YearStart, no_values};
 use crate::{
     Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -190,10 +201,11 @@ fn unsupported_scenario<T>(report: &str, reason: &str) -> Outcome<T> {
     )
 }
 
-fn unsupported_profit_and_loss<T>(report: &str) -> Outcome<T> {
+fn unsupported_profit_and_loss<T>() -> Outcome<T> {
     Outcome::unsupported(
-        format!("{report}: the Profit and Loss ledger"),
-        "its balance folds in prior-year profit at query time, which is not computed yet",
+        format!("{GROUP_NAME}: the Profit and Loss ledger"),
+        "the earlier years' profit brought forward to it is not worked out for a group; the trial \
+         balance and the ledger's own vouchers show it",
     )
 }
 
@@ -230,17 +242,33 @@ fn balance_cells(balance: Paise) -> Result<Vec<Cell>, ReportError> {
 // Ledger vouchers
 // ---------------------------------------------------------------------------------------------
 
-/// Vouchers of one ledger over `params.period`, with opening, running and closing balance.
+/// [`ledger_vouchers_with_stock`] for a caller with no stock values to give: only the Profit &
+/// Loss A/c in a year after the first of books with stock items needs them, and is then
+/// `Unsupported`.
+///
+/// # Errors
+/// As [`ledger_vouchers_with_stock`].
+pub fn ledger_vouchers(
+    books: &Books,
+    params: &ReportParams,
+    ledger: LedgerId,
+) -> Result<Outcome<Report>, ReportError> {
+    ledger_vouchers_with_stock(books, params, ledger, &mut no_values)
+}
+
+/// Vouchers of one ledger over `params.period`, with opening, running and closing balance. `stock`
+/// values the stock items at the end of a day; it is asked only for the Profit & Loss A/c.
 ///
 /// # Errors
 /// [`ReportError::Invalid`] when `params.kind` is not `LedgerVouchers(ledger)`, the period ends
 /// before the books begin, a stored amount is negative, or an included posting precedes
 /// `books_begin`; [`ReportError::NotFound`] when the ledger, a counter ledger or a voucher type
 /// does not exist; [`ReportError::Money`] on overflow.
-pub fn ledger_vouchers(
+pub fn ledger_vouchers_with_stock(
     books: &Books,
     params: &ReportParams,
     ledger: LedgerId,
+    stock: StockOn<'_>,
 ) -> Result<Outcome<Report>, ReportError> {
     if params.kind != ReportKind::LedgerVouchers(ledger) {
         return Err(wrong_kind("the ledger vouchers engine"));
@@ -275,9 +303,6 @@ pub fn ledger_vouchers(
     if let Some(unsupported) = unsupported_params(&checked, LEDGER_NAME) {
         return Ok(unsupported);
     }
-    if is_profit_and_loss(master) {
-        return Ok(unsupported_profit_and_loss(LEDGER_NAME));
-    }
     if params.period.to() < books.company.books_begin {
         return Err(ReportError::Invalid {
             field: "period".to_string(),
@@ -289,7 +314,7 @@ pub fn ledger_vouchers(
         });
     }
     // Every layout below starts from `master.opening`: the balance at the start of the year.
-    let (year, opened) = match at_year_start(books, params, master)? {
+    let (year, opened) = match at_year_start(books, params, master, stock)? {
         Outcome::Value(at) => at,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -330,6 +355,7 @@ fn at_year_start<'a>(
     books: &'a Books,
     params: &ReportParams,
     ledger: &Ledger,
+    stock: StockOn<'_>,
 ) -> Result<Outcome<(YearStart<'a>, Ledger)>, ReportError> {
     // The report runs to the end of the period, whatever `as_of` says.
     let year = YearStart::of(
@@ -339,15 +365,58 @@ fn at_year_start<'a>(
             ..params.clone()
         },
     )?;
-    let start = match year.opening(ledger)? {
+    let mut start = match year.opening(ledger)? {
         Outcome::Value(start) => start,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
+    if is_profit_and_loss(ledger) {
+        match brought_forward(books, params, &year, stock)? {
+            Outcome::Value(profit) => start = start.checked_add(profit)?,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
+    }
     let opened = Ledger {
         opening: SignedAmount::from_signed(start)?,
         ..ledger.clone()
     };
     Ok(Outcome::Value((year, opened)))
+}
+
+/// The earlier years' profit, debit positive, that `year` brings forward to the Profit & Loss A/c:
+/// the figure of the trial balance ([`YearStart::carried`]), nil in the first year.
+fn brought_forward(
+    books: &Books,
+    params: &ReportParams,
+    year: &YearStart<'_>,
+    stock: StockOn<'_>,
+) -> Result<Outcome<Paise>, ReportError> {
+    let to = params.period.to();
+    let mut closed = Paise::ZERO;
+    for posting in &books.postings {
+        if posting.date > to || !year.closed(posting.ledger, posting.date) {
+            continue;
+        }
+        match crate::scenario::posting(books, posting, &params.scenario, to)? {
+            Inclusion::Exclude => {}
+            Inclusion::Unsupported(reason) => {
+                return Ok(unsupported_scenario(LEDGER_NAME, reason));
+            }
+            Inclusion::Include => {
+                closed = closed.checked_add(signed_amount(posting.amount, "postings")?)?;
+            }
+        }
+    }
+    Ok(match year.carried(closed, &params.scenario, stock)? {
+        None => Outcome::Value(Paise::ZERO),
+        Some(Outcome::Unsupported(u)) => Outcome::Unsupported(u),
+        Some(Outcome::Value(carried)) => match carried.profit.provisional {
+            None => Outcome::Value(carried.profit.value),
+            Some(reason) => Outcome::unsupported(
+                format!("{LEDGER_NAME}: the profit brought forward"),
+                format!("it is provisional: {reason}"),
+            ),
+        },
+    })
 }
 
 /// The voucher type of every included voucher.
@@ -853,11 +922,11 @@ fn summary(
         });
     }
     let members = members_of(books, group);
-    if members.iter().any(|l| is_profit_and_loss(l)) {
-        return Ok(unsupported_profit_and_loss(GROUP_NAME));
+    let year = YearStart::of(books, params)?;
+    if year.is_later() && members.iter().any(|l| is_profit_and_loss(l)) {
+        return Ok(unsupported_profit_and_loss());
     }
     let member_ids: BTreeSet<LedgerId> = members.iter().map(|l| l.id).collect();
-    let year = YearStart::of(books, params)?;
     let included = match collect(books, &params.scenario, &year, params.as_of, |p| {
         member_ids.contains(&p.ledger)
     })? {
@@ -1246,11 +1315,11 @@ fn ledgers_of_group(
         });
     }
     let members = members_of(books, group);
-    if members.iter().any(|l| is_profit_and_loss(l)) {
-        return Ok(unsupported_profit_and_loss(GROUP_NAME));
+    let year = YearStart::of(books, params)?;
+    if year.is_later() && members.iter().any(|l| is_profit_and_loss(l)) {
+        return Ok(unsupported_profit_and_loss());
     }
     let member_ids: BTreeSet<LedgerId> = members.iter().map(|l| l.id).collect();
-    let year = YearStart::of(books, params)?;
     let included = match collect(books, &params.scenario, &year, params.as_of, |p| {
         member_ids.contains(&p.ledger)
     })? {
