@@ -286,7 +286,12 @@ fn a_note_to_an_sez_unit_is_refused_naming_the_note() {
     );
     unit.party.as_mut().unwrap().registration = RegistrationType::Sez;
     create(&mut api, unit);
-    let _ = post(&mut api, "DN/0001", customer_note(SEZ_UNIT, 27, 100_000));
+    // A supply to an SEZ states the IGST Act s.16(3) choice; this one pays IGST.
+    let mut note = customer_note(SEZ_UNIT, 27, 100_000);
+    note.rare
+        .extra
+        .insert("gst_supply_option".to_owned(), "with_payment".to_owned());
+    let _ = post(&mut api, "DN/0001", note);
     assert_refused_in_both(&api, "SEZ", "not an ordinary taxable supply");
 }
 
@@ -438,7 +443,7 @@ fn a_bill_wise_customer_has_the_note_open_until_a_receipt_settles_it() {
             BILLED,
             "Billed Buyer",
             ReservedGroup::SundryDebtors,
-            "29PQRSTU1234U1Z",
+            "29PQRST1234U1Z",
             29,
         )
     };
@@ -500,8 +505,14 @@ fn the_note_with_the_mark_taken_off_is_a_purchase_return_in_both_returns() {
     altered.rare.customer_debit_note = false;
     ok(api.execute(Command::AlterVoucher(altered)));
     let after = ok(api.gstr1(&gstin, november()));
-    assert!(after.gstr1.cdnr.is_empty());
-    assert!(after.gstr1.cdnur.is_empty());
+    assert_eq!(
+        after.gstr1.cdnr,
+        [] as [ledgerly_gst_formats::gstr1::CdnrParty; 0]
+    );
+    assert_eq!(
+        after.gstr1.cdnur,
+        [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]
+    );
     assert!(
         after
             .gstr1
