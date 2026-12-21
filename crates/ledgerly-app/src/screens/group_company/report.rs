@@ -17,6 +17,7 @@ use ledgerly_api::{
 use ledgerly_core::{FinancialYear, Period};
 use ledgerly_model::Scenario;
 
+use super::period::{Edit, PeriodEdit};
 use super::words;
 use crate::i18n::{Tr, lit};
 use crate::shell::{KeyHint, spawn_file_job};
@@ -83,6 +84,8 @@ enum Act {
     OpenAuto,
     Export(ExportFormat),
     Print,
+    OpenPeriod,
+    Period(Edit),
     Leave,
 }
 
@@ -149,6 +152,10 @@ pub struct GroupReportScreen {
     kind: Kind,
     layout: MemberLayout,
     auto: Option<usize>,
+    /// The period chosen with Alt+F2; none is the group's first financial year.
+    period: Option<Period>,
+    /// The period field, while it is open.
+    edit: Option<PeriodEdit>,
     job: Option<Receiver<Result<Answer, String>>>,
     export: Option<Receiver<Result<Exported, String>>>,
     shown: Option<Shown>,
@@ -167,12 +174,22 @@ impl std::fmt::Debug for GroupReportScreen {
     }
 }
 
-/// The parameters of `kind` for `group`: its own financial year from the day it starts.
-fn params_for(group: &GroupCompany, kind: Kind) -> Result<ReportParams, String> {
-    let year = FinancialYear::containing(group.from)
-        .and_then(FinancialYear::end)
-        .map_err(|e| e.to_string())?;
-    let period = Period::new(group.from, year).map_err(|e| e.to_string())?;
+/// The parameters of `kind` for `group`: the period `chosen`, or its own financial year from the
+/// day it starts. The as-of date is the period's end.
+fn params_for(
+    group: &GroupCompany,
+    kind: Kind,
+    chosen: Option<Period>,
+) -> Result<ReportParams, String> {
+    let period = match chosen {
+        Some(period) => period,
+        None => {
+            let year = FinancialYear::containing(group.from)
+                .and_then(FinancialYear::end)
+                .map_err(|e| e.to_string())?;
+            Period::new(group.from, year).map_err(|e| e.to_string())?
+        }
+    };
     Ok(ReportParams {
         kind: kind.engine(),
         period,
@@ -240,12 +257,12 @@ fn stopped_answer(stopped: Stopped) -> Answer {
 }
 
 /// Loads the group and adds up its report. Runs on a file job.
-fn run_report(file: &Path, kind: Kind, layout: MemberLayout) -> Answer {
+fn run_report(file: &Path, kind: Kind, layout: MemberLayout, chosen: Option<Period>) -> Answer {
     let group = match GroupCompany::load(file) {
         Ok(group) => group,
         Err(error) => return stopped_answer(Stopped::Load(error)),
     };
-    let params = match params_for(&group, kind) {
+    let params = match params_for(&group, kind, chosen) {
         Ok(params) => params,
         Err(why) => return stopped_answer(Stopped::Text(why)),
     };
@@ -260,12 +277,18 @@ fn run_report(file: &Path, kind: Kind, layout: MemberLayout) -> Answer {
 }
 
 /// Writes the report to the data folder, or says why not. Runs on a file job.
-fn run_export(file: &Path, kind: Kind, layout: MemberLayout, format: ExportFormat) -> Exported {
+fn run_export(
+    file: &Path,
+    kind: Kind,
+    layout: MemberLayout,
+    chosen: Option<Period>,
+    format: ExportFormat,
+) -> Exported {
     let group = match GroupCompany::load(file) {
         Ok(group) => group,
         Err(error) => return Exported::Stopped(Stopped::Load(error)),
     };
-    let params = match params_for(&group, kind) {
+    let params = match params_for(&group, kind, chosen) {
         Ok(params) => params,
         Err(why) => return Exported::Stopped(Stopped::Text(why)),
     };
@@ -294,6 +317,8 @@ impl GroupReportScreen {
             kind: Kind::TrialBalance,
             layout: MemberLayout::Total,
             auto: None,
+            period: None,
+            edit: None,
             job: None,
             export: None,
             shown: None,
@@ -309,8 +334,9 @@ impl GroupReportScreen {
     /// Adds up the report again for the report and layout chosen.
     fn refresh(&mut self) {
         let (file, kind, layout) = (self.file.clone(), self.kind, self.layout);
+        let chosen = self.period;
         self.selected = 0;
-        match spawn_file_job(move || Ok(run_report(&file, kind, layout))) {
+        match spawn_file_job(move || Ok(run_report(&file, kind, layout, chosen))) {
             Ok(rx) => self.job = Some(rx),
             Err(why) => {
                 self.stopped = Some(Stopped::Text(why.clone()));
@@ -385,7 +411,8 @@ impl GroupReportScreen {
             return;
         }
         let (file, kind, layout) = (self.file.clone(), self.kind, self.layout);
-        match spawn_file_job(move || Ok(run_export(&file, kind, layout, format))) {
+        let chosen = self.period;
+        match spawn_file_job(move || Ok(run_export(&file, kind, layout, chosen, format))) {
             Ok(rx) => self.export = Some(rx),
             Err(why) => self.notice = Some((NoteKind::Bad, Said::Text(why))),
         }
@@ -397,6 +424,57 @@ impl GroupReportScreen {
             (MemberLayout::Total, lit("None")),
             (MemberLayout::ByMember, lit("Member Companies")),
         ]
+    }
+
+    /// The first day and the last of the period the report is for: the one chosen, else the one
+    /// the last report showed.
+    #[must_use]
+    pub fn period(&self) -> Option<(ledgerly_core::Date, ledgerly_core::Date)> {
+        self.period
+            .map(|p| (p.from(), p.to()))
+            .or_else(|| match self.shown.as_ref()? {
+                Shown::Table { period, .. } => Some(*period),
+                Shown::Refused(_) => None,
+            })
+    }
+
+    /// Whether the period field is open.
+    #[must_use]
+    pub fn period_editor_open(&self) -> bool {
+        self.edit.is_some()
+    }
+
+    /// What is wrong with the dates typed into the period field, in the language on screen.
+    #[must_use]
+    pub fn period_error(&self) -> Option<&str> {
+        self.edit.as_ref().and_then(PeriodEdit::error)
+    }
+
+    /// Types the two dates into the open period field (for a capture or a test that does not
+    /// drive the text fields). Nothing happens while the field is closed.
+    pub fn set_period_text(&mut self, from: &str, to: &str) {
+        if let Some(edit) = self.edit.as_mut() {
+            edit.set(from, to);
+        }
+    }
+
+    /// Opens the period field, filled with the period on screen.
+    fn open_period(&mut self) {
+        self.edit = Some(PeriodEdit::open(self.period()));
+    }
+
+    /// Uses the dates typed: the reports are added up again for them. Dates that are not a period
+    /// stay in the field with the words that say so.
+    fn apply_period(&mut self) {
+        let Some(edit) = self.edit.as_mut() else {
+            return;
+        };
+        if let Some(period) = edit.period() {
+            self.edit = None;
+            self.period = Some(period);
+            self.notice = None;
+            self.refresh();
+        }
     }
 
     /// The Auto Column list is open.
@@ -484,8 +562,14 @@ impl GroupReportScreen {
                 }
                 return None;
             }
+            if let Some(edit) = self.edit.as_mut() {
+                return edit.keys(i).map(Act::Period);
+            }
             if i.consume_key(Modifiers::NONE, Key::Escape) {
                 return Some(Act::Leave);
+            }
+            if i.consume_key(Modifiers::ALT, Key::F2) || i.consume_key(Modifiers::NONE, Key::F2) {
+                return Some(Act::OpenPeriod);
             }
             if i.consume_key(Modifiers::ALT, Key::N) {
                 return Some(Act::OpenAuto);
@@ -538,6 +622,9 @@ impl GroupReportScreen {
                 if button(ui, &kind.title(), Some(key), style).clicked() {
                     act = Some(Act::Show(kind));
                 }
+            }
+            if button(ui, &lit("Period"), Some("Alt+F2"), ButtonKind::Secondary).clicked() {
+                act = Some(Act::OpenPeriod);
             }
             if button(
                 ui,
@@ -664,7 +751,16 @@ impl GroupReportScreen {
                 format::date(period.0),
                 format::date(period.1)
             ),
-            Some(Shown::Refused(_)) | None => layout,
+            Some(Shown::Refused(_)) | None => self.period.map_or_else(
+                || layout.clone(),
+                |period| {
+                    format!(
+                        "{} – {} · {layout}",
+                        format::date(period.from()),
+                        format::date(period.to())
+                    )
+                },
+            ),
         }
     }
 
@@ -677,6 +773,7 @@ impl GroupReportScreen {
             note(ui, *kind, &self.notice_line(said));
             ui.add_space(8.0);
         }
+        let edited = self.edit.as_mut().and_then(|edit| edit.draw(ui));
         if let Some(cursor) = self.auto {
             Self::draw_auto_list(ui, cursor);
         }
@@ -691,7 +788,7 @@ impl GroupReportScreen {
         } else if let Some(shown) = &self.shown {
             self.draw_table(ui, shown);
         }
-        act
+        edited.map(Act::Period).or(act)
     }
 
     fn back(&self) -> ScreenAction {
@@ -723,6 +820,14 @@ impl Screen for GroupReportScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if self.edit.is_some() {
+            return vec![
+                KeyHint::new("", tr.lit("Period")),
+                KeyHint::new("Tab", tr.lit("Next field")),
+                KeyHint::new("Enter", tr.lit("Apply")),
+                KeyHint::new("Esc", tr.lit("Cancel")),
+            ];
+        }
         if self.auto.is_some() {
             return vec![
                 KeyHint::new("", tr.lit("Auto Column")),
@@ -735,6 +840,7 @@ impl Screen for GroupReportScreen {
             KeyHint::new("", tr.lit("Group company")),
             KeyHint::new("1 / 2 / 3", tr.lit("Report")),
             KeyHint::new("J / K", tr.lit("Move")),
+            KeyHint::new("Alt+F2", tr.lit("Period")),
             KeyHint::new("Alt+N", tr.lit("Auto Column")),
             KeyHint::new("Ctrl+E", tr.lit("Export to CSV")),
             KeyHint::new("Ctrl+Shift+E", tr.lit("Export to Excel")),
@@ -773,6 +879,18 @@ impl Screen for GroupReportScreen {
             }
             Some(Act::Print) => {
                 self.export(ExportFormat::Pdf);
+                ScreenAction::Stay
+            }
+            Some(Act::OpenPeriod) => {
+                self.open_period();
+                ScreenAction::Stay
+            }
+            Some(Act::Period(Edit::Apply)) => {
+                self.apply_period();
+                ScreenAction::Stay
+            }
+            Some(Act::Period(Edit::Cancel)) => {
+                self.edit = None;
                 ScreenAction::Stay
             }
             Some(Act::Leave) => self.back(),

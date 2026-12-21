@@ -7,6 +7,7 @@
 //! `design/mock-v2/index.html`.
 
 mod form;
+mod period;
 mod report;
 mod words;
 

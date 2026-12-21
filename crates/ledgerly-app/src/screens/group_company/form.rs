@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use egui::{Id, Key, Modifiers, RichText, Sense, vec2};
 use ledgerly_api::{GROUP_FILE_EXTENSION, GroupCompany, GroupError};
 
+use super::period::typed_date;
 use super::words;
 use crate::i18n::{Tr, lit};
 use crate::recent::{self, RecentCompany};
@@ -115,16 +116,6 @@ impl std::fmt::Debug for GroupFormScreen {
 /// The same file as the file system resolves it, so two spellings of one path are one.
 fn same(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
-/// `date` the way the form takes it: `DD-MM-YYYY`.
-fn typed_date(date: ledgerly_core::Date) -> String {
-    format!(
-        "{:02}-{:02}-{}",
-        date.day(),
-        u8::from(date.month()),
-        date.year()
-    )
 }
 
 /// Characters a file name cannot hold on some system.
