@@ -303,6 +303,7 @@ name = "हिन्दी"
 "voucher.saving" = "सहेजा जा रहा है..."  # unsourced
 "voucher.changed.hold" = "यह वाउचर खुला रहते हुए बही बदल गई: {what}। कुछ भी सहेजा नहीं गया। वाउचर जाँचें और फिर सहेजें।"  # unsourced
 "voucher.changed.this" = "यह वाउचर यहाँ खोले जाने के बाद बदला गया। कुछ भी सहेजा नहीं गया। अभी का रूप देखने के लिए इसे फिर से खोलें।"  # unsourced
+"record.changed.this" = "{name} को यहाँ खोले जाने के बाद बदला गया। कुछ भी सहेजा नहीं गया। अभी का रूप देखने के लिए इसे फिर से खोलें।"  # unsourced
 "voucher.changed.replaced" = "यह वाउचर खोले जाने के बाद इस कंपनी की बही बदल दी गई। कुछ भी सहेजा नहीं गया। कंपनी फिर से खोलें।"  # unsourced
 "voucher.changed.master" = "{name} को बदला गया"  # unsourced
 "voucher.changed.tax_at_source" = "TDS या TCS अब अलग आता है"  # unsourced

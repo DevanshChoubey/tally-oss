@@ -362,9 +362,10 @@ impl Api {
         shown: Option<&str>,
         extra: impl Fn(&[Event]) -> Vec<Event>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        if matches!(self.cache, Cache::Stale) {
-            self.reload()?;
-        }
+        self.reload_if_stale()?;
+        // A master is altered whole: when another writer altered it first, working the command out
+        // again would undo that change (`record_changed.rs`).
+        let before = self.held_before(&cmd)?;
         let worked = if let Command::PostVoucher(v)
         | Command::AlterVoucher(v)
         | Command::InsertVoucher { voucher: v, .. } = &cmd
@@ -373,7 +374,12 @@ impl Api {
         } else {
             Vec::new()
         };
-        let planned = move |api: &Api| api.plan(cmd.clone());
+        let planned = move |api: &Api| {
+            if let Some(before) = &before {
+                api.refuse_if_altered(before)?;
+            }
+            api.plan(cmd.clone())
+        };
         Ok(match self.commit_planned(shown, extra, &worked, planned)? {
             Outcome::Value(Committed::Nothing) => Outcome::Value(CommandResult::unchanged()),
             Outcome::Value(Committed::Saved(events, receipt)) => {
@@ -381,6 +387,14 @@ impl Api {
             }
             Outcome::Unsupported(unsupported) => Outcome::Unsupported(unsupported),
         })
+    }
+
+    /// Reads the books again when a saved change left them unread.
+    pub(crate) fn reload_if_stale(&mut self) -> Result<(), ApiError> {
+        if matches!(self.cache, Cache::Stale) {
+            self.reload()?;
+        }
+        Ok(())
     }
 
     /// Works the events out with `planned`, commits them in one transaction and, when another

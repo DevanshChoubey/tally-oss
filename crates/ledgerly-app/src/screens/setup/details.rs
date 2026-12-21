@@ -156,12 +156,16 @@ impl StockChoice {
     }
 }
 
+/// The answer to a save: the record the company has now, when it was saved, and what went wrong in
+/// it or after it.
+type Saved = (Option<Company>, Result<(), String>);
+
 /// The Company details screen.
 #[derive(Debug, Default)]
 pub struct CompanyDetailsScreen {
     stock: StockChoice,
     draft: Option<Draft>,
-    save: Option<Ticket<Result<(), String>>>,
+    save: Option<Ticket<Saved>>,
     notice: Option<(NoteKind, String)>,
 }
 
@@ -231,16 +235,21 @@ impl CompanyDetailsScreen {
             }
         };
         let stock = self.stock.change();
-        self.save = Some(worker.run(move |api| match api.alter_company(&new) {
-            Ok(Outcome::Value(())) => {
-                submit::note_changed();
-                stock.map_or(Ok(()), |policy| {
-                    api.set_stock_policy(policy).map_err(|e| e.to_string())
-                })
+        let opened = draft.company.clone();
+        let tr = crate::i18n::current();
+        self.save = Some(worker.run(move |api| {
+            match api.alter_company_from(&opened, &new) {
+                Ok(Outcome::Value(())) => {
+                    submit::note_changed();
+                    let kept = stock.map_or(Ok(()), |policy| {
+                        api.set_stock_policy(policy).map_err(|e| e.to_string())
+                    });
+                    (Some(new), kept)
+                }
+                // A change the books do not allow: its reason says the whole of it.
+                Ok(Outcome::Unsupported(u)) => (None, Err(sentence(&u.reason))),
+                Err(e) => (None, Err(submit::changed_or(&tr, &e))),
             }
-            // A change the books do not allow: its reason says the whole of it.
-            Ok(Outcome::Unsupported(u)) => Err(sentence(&u.reason)),
-            Err(e) => Err(e.to_string()),
         }));
     }
 
@@ -248,14 +257,24 @@ impl CompanyDetailsScreen {
         let Some(ticket) = self.save.as_mut() else {
             return;
         };
-        self.notice = Some(match ticket.poll() {
+        let answer = match ticket.poll() {
             Poll::Pending => return,
-            Poll::Ready(Ok(())) => {
+            Poll::Ready((saved, answer)) => {
+                // The next save is an alteration of the record just saved.
+                if let (Some(saved), Some(draft)) = (saved, self.draft.as_mut()) {
+                    draft.company = saved;
+                }
+                Some(answer)
+            }
+            Poll::Taken | Poll::Lost => None,
+        };
+        self.notice = Some(match answer {
+            Some(Ok(())) => {
                 self.stock.kept = self.stock.chosen;
                 (NoteKind::Ok, crate::i18n::t("company.saved"))
             }
-            Poll::Ready(Err(why)) => (NoteKind::Bad, why),
-            Poll::Taken | Poll::Lost => (NoteKind::Bad, crate::i18n::t("company.save_lost")),
+            Some(Err(why)) => (NoteKind::Bad, why),
+            None => (NoteKind::Bad, crate::i18n::t("company.save_lost")),
         });
         self.save = None;
     }
