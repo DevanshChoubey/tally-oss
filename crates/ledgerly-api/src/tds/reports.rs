@@ -23,7 +23,7 @@ use serde::Serialize;
 use super::TaxKind;
 use super::payment::{PendingDeduction, deductions, due_date, duty_map, stored_challan};
 use super::untaxed::{UntaxedSum, untaxed_sums};
-use super::voucher::{counts, readable_workings, stored_tcs_working};
+use super::voucher::{Residence, counts, readable_workings, residence, stored_tcs_working};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -399,7 +399,16 @@ impl Api {
             // The working saved with the voucher says whether the sum went to a non-resident;
             // a later change to the party's address does not move it between returns.
             let non_resident = working.as_ref().and_then(|w| w.non_resident.clone());
-            if non_resident.is_some() != abroad {
+            // A line typed by the user has no working to say so: the party's address does.
+            let to_abroad = match &working {
+                Some(w) => w.non_resident.is_some(),
+                None => {
+                    tax == TaxKind::Tds
+                        && d.party
+                            .is_some_and(|p| matches!(residence(&books, p), Residence::Outside))
+                }
+            };
+            if to_abroad != abroad {
                 continue;
             }
             included.insert(d.voucher);
@@ -457,7 +466,8 @@ impl Api {
             else {
                 uncertain.push(format!(
                     "Voucher {label}: a {} line without the engine's working; enter it again \
-                     with {} applied.",
+                     with {} applied, or, when the tax is one that is not worked out here, make \
+                     this quarter's statement outside Ledgerly.",
                     tax.label(),
                     tax.label()
                 ));

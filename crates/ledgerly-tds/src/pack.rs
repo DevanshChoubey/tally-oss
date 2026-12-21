@@ -261,7 +261,7 @@ const C393_8VI: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(vi): any person
 const VDA_2025_WITHIN_LIMIT: &str = "Section 393(4) Table Sl. 12(a) gives Rs 50,000 for an \
      individual or HUF within the turnover limit and with no business income, listing the two \
      without saying whether both are needed; a business within the limit may be under Rs 50,000 \
-     or Rs 10,000, so work this deduction out by hand.";
+     or Rs 10,000, so the tax is not worked out.";
 
 const C194Q: &str = "Income-tax Act 1961 s.194Q(1): a buyer (turnover above ten crore rupees in \
      the preceding year) paying a resident seller for goods above fifty lakh rupees in the year \
@@ -281,7 +281,7 @@ const C393_2II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 2(ii): rent paid 
 const RENT_WITHIN_LIMIT: &str = "An individual or HUF within the turnover limit deducts on rent of \
      land or a building above Rs 50,000 a month under section 393(1) Table Sl. 2(i): once, on the \
      last month's rent of the tax year or of the tenancy, for all its months. That is not worked \
-     out here; work this deduction out by hand.";
+     out here.";
 
 /// The provision of interest other than interest on securities, Income-tax Act 1961.
 pub(crate) const S194A: &str = "194A";
