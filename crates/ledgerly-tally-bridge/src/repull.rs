@@ -229,7 +229,8 @@ fn diff_vouchers(
 ///
 /// The pull asks for it since round s110. A voucher pulled before has none, and altering every
 /// such voucher would rewrite the books for a detail its party ledger gives already. A sale whose
-/// party does not have that GSTIN gets it, because GSTR-1 holds the sale back or names it by it.
+/// party does not have that GSTIN gets it, because GSTR-1 holds the sale back or names it by it; so
+/// does such a purchase, whose supplier's GSTR-2B row stays unmatched.
 fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) -> Voucher {
     let held = before.rare.extra.contains_key(PARTY_GSTIN_TAG);
     let base = masters.voucher_types.get(&after.type_id).map(|t| t.base);
@@ -243,7 +244,8 @@ fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) ->
 
 /// Whether `after` differs from `before` only in what a newer reading of the same export adds:
 /// that a debit note was raised on a customer, items of one ledger on one line, an item's own cost
-/// centres, and a buyer's GSTIN that its party does not have (round s110). A lock on the period must not refuse the whole pull for that.
+/// centres, and a GSTIN that its party does not have (round s110). A lock on the period must not refuse the
+/// whole pull for that.
 fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
     let mut same = after.clone();
     same.rare.customer_debit_note = before.rare.customer_debit_note;
