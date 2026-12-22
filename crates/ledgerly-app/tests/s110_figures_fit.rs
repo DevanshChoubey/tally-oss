@@ -24,8 +24,8 @@ use ledgerly_api::{Api, Bucket as ApiBucket, GroupCompany, GroupMember, Gstr1Sec
 use ledgerly_app::i18n::Tr;
 use ledgerly_app::screens::group_company::GroupReportScreen;
 use ledgerly_app::screens::gst::{Bucket, ExceptionItem, Feed, GstScreen, GstTab};
-use ledgerly_app::screens::home::{HomeData, HomeScreen};
 use ledgerly_app::screens::item_invoice::ItemInvoiceScreen;
+use ledgerly_app::shell::GatewayScreen;
 use ledgerly_app::shell::{Shell, submit};
 use ledgerly_app::ui::table::is_figure;
 use ledgerly_app::worker::ApiWorker;
@@ -340,8 +340,8 @@ fn the_sales_chart_heading_and_its_caption_do_not_overlap() {
     for (n, size) in WINDOWS.into_iter().enumerate() {
         let api = sample(&dir.path().join(format!("home{n}.ledgerly")));
         let ctx = Context::default();
-        let home = HomeScreen::new(HomeData::default());
-        let mut shell = shell_over(&ctx, api, Box::new(home));
+        // The gateway asks for the figures; a home screen by itself has none.
+        let mut shell = shell_over(&ctx, api, Box::new(GatewayScreen::new()));
         // The caption begins as `home.chart.source` and `home.chart.caption_open` do.
         let tr = Tr::default();
         let start = tr.t("home.chart.source");

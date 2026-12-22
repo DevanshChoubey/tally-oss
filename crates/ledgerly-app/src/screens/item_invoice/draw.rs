@@ -575,6 +575,9 @@ fn cell_text(ui: &mut Ui, text: &str, strong: bool) {
     ui.label(para_text(text, TEXT_BODY, ink));
 }
 
+/// What a badge takes besides its words: its icon and its padding.
+const BADGE_AROUND: f32 = 40.0;
+
 /// The party's GSTIN with its check badge, the B2C words for an unregistered party, or that its
 /// registration is not set.
 fn gstin_line(
@@ -598,8 +601,15 @@ fn gstin_line(
     if let Some(gstin) = gstin {
         ui.horizontal(|ui| {
             ui.label(RichText::new(gstin.as_str()).size(TEXT_BODY).color(t.text));
-            // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
-            badge(ui, BadgeKind::Ok, &tr.t("invoice.check_ok"));
+            // A `Gstin` exists only after `Gstin::parse`, which checks the check character. In a
+            // narrow head the badge has no room: drawn, it pushes the cells after it, and the
+            // amounts, off the sheet (round s110).
+            let check = tr.t("invoice.check_ok");
+            let font = egui::FontId::proportional(TEXT_BODY);
+            let words = ui.painter().layout_no_wrap(check.clone(), font, t.text);
+            if words.size().x + BADGE_AROUND <= ui.available_width() {
+                badge(ui, BadgeKind::Ok, &check);
+            }
         });
     } else if let Some(uin) = uin {
         let text = tr.tf("invoice.uin_line", &[("uin", uin.as_str())]);
