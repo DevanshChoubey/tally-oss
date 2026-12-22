@@ -280,6 +280,28 @@ fn settle(
 }
 
 #[test]
+fn a_limit_typed_while_the_terms_are_read_again_is_kept() {
+    // The books changed, so the terms are read again; the user types before the answer is in.
+    let (_dir, ctx, mut screen, mut app) = screen();
+    submit::note_changed();
+    let held = app.api.as_ref().unwrap().hold();
+    settle(&ctx, &mut screen, &mut app, RawInput::default(), |s| {
+        s.is_busy()
+    });
+    screen.set("Shree Ganesh Traders", "2,50,000", true);
+    drop(held);
+    settle(&ctx, &mut screen, &mut app, RawInput::default(), |s| {
+        !s.is_busy()
+    });
+    assert!(screen.is_changed(), "what was typed is still to be saved");
+    assert!(screen.listed().contains(&(
+        "Shree Ganesh Traders".to_owned(),
+        "2,50,000".to_owned(),
+        true
+    )));
+}
+
+#[test]
 fn a_limit_typed_on_the_screen_is_saved_with_ctrl_a() {
     let (_dir, ctx, mut screen, mut app) = screen();
     screen.set("Shree Ganesh Traders", "2,50,000", false);

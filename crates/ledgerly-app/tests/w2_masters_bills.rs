@@ -317,6 +317,34 @@ fn a_party_with_nothing_open_has_an_empty_card() {
     assert_eq!(b.state(), &BillsState::Loaded(Vec::new()));
 }
 
+#[test]
+fn another_partys_bills_are_not_shown_when_its_answer_waits() {
+    // provenance: derived, as the two tests above: Customer has open bills, Quiet Debtor none.
+    let worker = ApiWorker::spawn(setup("w2_masters_bills_older.ledgerly")).unwrap();
+    let mut bills = PartyBills::new();
+    bills.request(CUSTOMER, period());
+    bills.tick(Some(&worker));
+    // Customer's answer is made and waits to be read when the cursor moves to Quiet Debtor.
+    let mut queued = worker.run(|_api| ());
+    let start = std::time::Instant::now();
+    while !matches!(queued.poll(), ledgerly_app::worker::Poll::Ready(())) {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    bills.request(QUIET, period());
+    let held = worker.hold();
+    bills.tick(Some(&worker));
+    assert_eq!(bills.state(), &BillsState::NotAsked);
+    assert!(bills.is_loading());
+    drop(held);
+    while bills.is_loading() {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        bills.tick(Some(&worker));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(bills.state(), &BillsState::Loaded(Vec::new()));
+}
+
 fn headings() -> Vec<ColumnHeader> {
     [
         "Bill date",

@@ -1359,6 +1359,9 @@ impl ReportViewScreen {
         self.notice = None;
         if let Some(run) = self.worker.as_mut() {
             run.want = Some(params);
+            // An answer still on its way is for what was asked before: read later, it would come
+            // on screen and set the columns, type or tab just chosen back to the older ones.
+            run.latest = Latest::default();
             return;
         }
         let Some(refresh) = self.source.host_refresh() else {
