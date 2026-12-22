@@ -63,13 +63,20 @@ fn app(books: &Books) -> AppCtx {
     }
 }
 
-/// Goes back to the party box, types `name` and presses Enter.
+/// Goes to the party box, types `name` and presses Enter. A purchase starts on the bill number,
+/// before the party; every other form is at the party or past it.
 fn choose_party(s: &mut ItemInvoiceScreen, books: &Books, name: &str) {
     for _ in 0..10 {
         if s.focus() == Field::Party {
             break;
         }
         s.step_back();
+    }
+    for _ in 0..10 {
+        if s.focus() == Field::Party {
+            break;
+        }
+        s.submit(&books.masters);
     }
     assert_eq!(s.focus(), Field::Party);
     s.set_party_text(name);
@@ -78,7 +85,8 @@ fn choose_party(s: &mut ItemInvoiceScreen, books: &Books, name: &str) {
     assert_eq!(books.masters.ledgers[&party].name, name);
 }
 
-/// One frame with Alt+U pressed as a keyboard sends it: the key, then its letter as text.
+/// Alt+U as a keyboard sends it: the key, then its letter as text, and in the next frame its
+/// release. Without the release the next press would be the key held down, which acts only once.
 fn alt_u(ctx: &egui::Context, s: &mut ItemInvoiceScreen, app: &mut AppCtx) {
     let press = vec![
         Event::Key {
@@ -90,7 +98,14 @@ fn alt_u(ctx: &egui::Context, s: &mut ItemInvoiceScreen, app: &mut AppCtx) {
         },
         Event::Text("u".to_owned()),
     ];
-    for events in [press, Vec::new()] {
+    let release = vec![Event::Key {
+        key: Key::U,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::ALT,
+    }];
+    for events in [press, release] {
         let input = RawInput {
             events,
             ..RawInput::default()
