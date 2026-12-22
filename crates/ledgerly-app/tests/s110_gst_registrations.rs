@@ -131,7 +131,13 @@ fn removed_and_added_again(
 fn a_gstin_is_added_and_the_old_vouchers_are_counted_then_recorded() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("gstins.ledgerly");
-    let api = ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let mut api = ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    // The sample's books are locked to 31-10-2026; the lock is moved back so its vouchers can be
+    // altered (a locked period refuses that).
+    api.execute(ledgerly_api::Command::LockPeriod(time::macros::date!(
+        2026 - 04 - 01
+    )))
+    .unwrap();
     let books = api.books().unwrap().value().unwrap();
     let own = books.company.registrations[0].gstin.clone();
     let state = if own.as_str().starts_with("29") {

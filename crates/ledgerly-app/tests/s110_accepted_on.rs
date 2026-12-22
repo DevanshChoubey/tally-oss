@@ -18,7 +18,11 @@ use time::macros::date;
 fn sample(name: &str) -> (Api, Books) {
     let path = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _removed = std::fs::remove_file(&path);
-    let api = ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let mut api = ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    // The sample's books are locked to 31-10-2026; the lock is moved back so its vouchers can be
+    // altered (a locked period refuses that).
+    api.execute(ledgerly_api::Command::LockPeriod(date!(2026 - 04 - 01)))
+        .unwrap();
     let books = api.books().unwrap().value().unwrap();
     (api, books)
 }

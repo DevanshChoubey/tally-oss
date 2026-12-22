@@ -141,7 +141,9 @@ fn godown_company(stem: &str, feature_on: bool) -> (egui::Context, Shell) {
         godowns: feature_on,
         ..Features::default()
     };
-    let mut api = Api::create(&path, &company, CLOCK).unwrap();
+    // With its predefined ledgers, as the app makes a company: one without them is upgraded when
+    // it is opened, and then opens on Backups and updates to say so.
+    let mut api = ok(Api::create_company(&path, &company, CLOCK));
     for ledger in [
         party(
             KA_BUYER,

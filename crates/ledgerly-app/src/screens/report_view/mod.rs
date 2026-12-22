@@ -1478,11 +1478,20 @@ impl ReportViewScreen {
             })
     }
 
-    /// The title of a report drawn as a generic table: a drill level reads as the name drilled.
-    fn generic_title(&self) -> String {
+    /// The title of a report drawn as a generic table: a drill level reads as the name drilled,
+    /// which is the company's own, and any other title is the report's and is translated.
+    fn generic_title(&self, tr: &crate::i18n::Tr) -> String {
+        let title = &self.report.title;
         match self.worker.as_ref() {
-            Some(run) => drill_title(&self.report.title, &run.engine.kind),
-            None => self.report.title.clone(),
+            Some(run) => {
+                let drilled = drill_title(title, &run.engine.kind);
+                if drilled == *title {
+                    tr.lit(title)
+                } else {
+                    drilled
+                }
+            }
+            None => tr.lit(title),
         }
     }
 
@@ -2094,12 +2103,9 @@ impl ReportViewScreen {
                     EditorKind::Date => "Date",
                     EditorKind::Period => "From",
                 }));
-                if edit.focus_pending {
-                    // A date typed replaces the one the field was filled with.
-                    for (field, text) in [("from", &edit.from), ("to", &edit.to)] {
-                        let id = base.with(field);
-                        super::voucher_sheet::select_all(ui.ctx(), id, text.chars().count());
-                    }
+                // A date typed replaces the one the field was filled with.
+                for (field, text) in [("from", &edit.from), ("to", &edit.to)] {
+                    super::voucher_sheet::select_when_reached(ui, base.with(field), text);
                 }
                 let from = ui.add(
                     crate::ui::form::line(&mut edit.from)
@@ -2529,7 +2535,7 @@ impl Screen for ReportViewScreen {
         match self.look() {
             Look::BalanceSheet | Look::DayBook => self.page_title(tr),
             Look::Mock(m) => tr.lit(m.crumb()),
-            Look::Generic => self.generic_title(),
+            Look::Generic => self.generic_title(tr),
         }
     }
 
@@ -2549,11 +2555,11 @@ impl Screen for ReportViewScreen {
             Look::BalanceSheet => tr.t("report.balance_sheet"),
             Look::DayBook => tr.t("report.day_book"),
             Look::Mock(m) => tr.lit(m.page_title()),
-            Look::Generic => self.generic_title(),
+            Look::Generic => self.generic_title(tr),
         }
     }
 
-    fn subtitle(&self, _tr: &crate::i18n::Tr) -> Option<String> {
+    fn subtitle(&self, tr: &crate::i18n::Tr) -> Option<String> {
         let period = self.report.params.period;
         match self.look() {
             Look::BalanceSheet => {
@@ -2613,7 +2619,7 @@ impl Screen for ReportViewScreen {
             Look::Generic => Some(format!(
                 "{}  |  {}",
                 period_text(period),
-                self.report.params.detail.label()
+                tr.lit(self.report.params.detail.label())
             )),
         }
     }
@@ -2926,11 +2932,12 @@ fn draw_info(ui: &mut Ui, text: &str, saved_pdf: bool) -> bool {
 /// with the lead sentence in bold (the mock's `audit.unsupported`).
 fn draw_error(ui: &mut Ui, text: &str) {
     let (lead, rest) = match text.split_once(": ") {
-        Some((lead, rest)) => (format!("{lead}."), rest.to_owned()),
-        None => (
-            String::from("The report could not be shown."),
-            text.to_owned(),
-        ),
+        Some((lead, rest)) => {
+            let lead = crate::i18n::lit(lead);
+            let lead = crate::i18n::tf("report.error_lead", &[("lead", &lead)]);
+            (lead, rest.to_owned())
+        }
+        None => (crate::i18n::t("report.not_shown"), text.to_owned()),
     };
     crate::ui::note::note_with_icon(ui, NoteKind::Bad, Icon::Alert, |ui, ink| {
         ui.horizontal_wrapped(|ui| {

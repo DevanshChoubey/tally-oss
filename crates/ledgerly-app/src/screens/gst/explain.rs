@@ -217,13 +217,15 @@ fn ask(
             Err(e) => Asked::Said(e.to_string()),
         },
         Ok(ExplainRead::Refused(gate)) => Asked::Said(gate_words(&gate)),
-        Ok(ExplainRead::NotExplainable(reason)) => {
-            Asked::Said(format!("{} {}.", lit("Nothing to explain:"), reason))
-        }
+        Ok(ExplainRead::NotExplainable(reason)) => Asked::Said(format!(
+            "{} {}.",
+            lit("Nothing to explain:"),
+            crate::i18n::unstopped(&reason)
+        )),
         Ok(ExplainRead::Failed(reason)) => Asked::Said(format!(
             "{} {}.",
             lit("The assistant gave no usable cause:"),
-            reason
+            crate::i18n::unstopped(&reason)
         )),
         Ok(ExplainRead::Cancelled) => Asked::Cancelled,
         Err(e) => Asked::Said(e.to_string()),
@@ -238,10 +240,18 @@ fn gate_words(gate: &AiGate) -> String {
         }
         AiGate::FeatureOff => lit("2B explanations are switched off in AI and privacy."),
         AiGate::NotInstalled(reason) => {
-            format!("{} {reason}.", lit("No local model can run:"))
+            format!(
+                "{} {}.",
+                lit("No local model can run:"),
+                crate::i18n::unstopped(reason)
+            )
         }
         AiGate::NotConfigured(reason) => {
-            format!("{} {reason}.", lit("The cloud provider is not set up:"))
+            format!(
+                "{} {}.",
+                lit("The cloud provider is not set up:"),
+                crate::i18n::unstopped(reason)
+            )
         }
         AiGate::Ready(_) => lit("The assistant gave no answer."),
     }

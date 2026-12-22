@@ -2,10 +2,12 @@
 
 use std::process::ExitCode;
 
-use ledgerly_app::{i18n, shell, start_check};
+use ledgerly_app::{i18n, shell, start_check, ui};
 
 fn main() -> ExitCode {
     tracing_subscriber::fmt::init();
+    // Before the check: what stops the window is said in a box where there is no terminal.
+    ui::dialogs::enable_system_dialogs();
     if let Some(text) = start_check::missing_library(&i18n::current()) {
         start_check::report(&text);
         return ExitCode::FAILURE;

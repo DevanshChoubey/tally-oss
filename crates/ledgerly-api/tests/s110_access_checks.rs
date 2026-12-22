@@ -18,10 +18,13 @@
 
 mod s23_fixture;
 
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::security::{Access, Action, Facility, ReportFacility, Rule, SecurityLevel};
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::masters::{DeductorDetails, DeductorIncomeTax, GovernmentDetails};
+use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus};
 use ledgerly_api::{Api, ApiError, Command, Password};
 use ledgerly_core::{Outcome, Paise, Period, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Voucher, VoucherMode};
@@ -39,7 +42,25 @@ fn full(facility: Facility) -> Rule {
     }
 }
 
-/// The shared company with one sale of 10,000.00 + CGST 900.00 + SGST 900.00 on 5 October 2026,
+/// The company's TDS details: its outstandings are worked out only for a company with a TAN.
+fn deductor() -> DeductorDetails {
+    DeductorDetails {
+        tan: "BLRF12345C".to_owned(),
+        status: DeductorStatus::NotIndividualHuf,
+        office: DeductorOffice::Other,
+        responsible_name: "Meera Rao".to_owned(),
+        responsible_designation: "Director".to_owned(),
+        buyer_years: BTreeMap::new(),
+        bank: false,
+        government_challan: None,
+        government: GovernmentDetails::default(),
+        seller_years: BTreeMap::new(),
+        statement: Box::default(),
+        income_tax: DeductorIncomeTax::default(),
+    }
+}
+
+/// The shared company, which deducts tax at source, with one sale of 10,000.00 + CGST 900.00 + SGST 900.00 on 5 October 2026,
 /// security control on, and Asha signed in at a level with these lists over Owner.
 fn signed_in(disallow: Vec<Rule>, allow: Vec<Rule>) -> (tempfile::TempDir, Api) {
     let (dir, mut api) = company_file();
@@ -58,6 +79,7 @@ fn signed_in(disallow: Vec<Rule>, allow: Vec<Rule>) -> (tempfile::TempDir, Api) 
     v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     ok(api.execute(Command::PostVoucher(v)));
+    ok(api.set_deductor_details(TaxKind::Tds, Some(&deductor())));
     let password = Password::new("p");
     api.enable_security("Meera", &password).unwrap();
     api.save_security_level(&SecurityLevel {

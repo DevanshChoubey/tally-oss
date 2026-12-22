@@ -2181,7 +2181,10 @@ fn draw_reconcile(
             note(
                 ui,
                 NoteKind::Bad,
-                &format!("Error: {reason}. Nothing was written."),
+                &format!(
+                    "Error: {}. Nothing was written.",
+                    crate::i18n::unstopped(reason)
+                ),
             );
             nav(ui, Some(Click::Back), None, clicks);
         }
@@ -2197,7 +2200,8 @@ fn draw_reconcile(
                 ui,
                 NoteKind::Bad,
                 &format!(
-                    "Error: {reason}. The data is in the books; the comparison did not finish."
+                    "Error: {}. The data is in the books; the comparison did not finish.",
+                    crate::i18n::unstopped(reason)
                 ),
             );
             ui.add_space(8.0);

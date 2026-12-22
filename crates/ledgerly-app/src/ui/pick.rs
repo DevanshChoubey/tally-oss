@@ -83,6 +83,16 @@ pub fn list_open(ctx: &Context, id: Id) -> bool {
         .is_some_and(|m| m.open)
 }
 
+/// The text typed in the pick field `id` that no option was chosen for; `None` when its list is
+/// closed or nothing is typed.
+#[must_use]
+pub fn typed(ctx: &Context, id: Id) -> Option<String> {
+    ctx.data(|d| d.get_temp::<Memory>(memory_key(id)))
+        .filter(|m| m.open)
+        .map(|m| m.query.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
 /// Whether the field that has the keyboard is a pick field with its list open. A screen that
 /// reads Esc or Enter before its fields draw leaves the key to the list when this is true.
 #[must_use]

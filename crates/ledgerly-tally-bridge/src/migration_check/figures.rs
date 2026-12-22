@@ -42,6 +42,7 @@ use ledgerly_reports::{
 };
 
 use super::{MAX_GROUP_DEPTH, TheirFigures, compared, net, placement};
+use crate::mapping::PROFIT_AND_LOSS_LEDGER;
 use crate::reconcile::{
     LineKind, LineStatus, ReconAmount, ReconLine, SectionReport, SectionStatus, compare,
 };
@@ -175,6 +176,20 @@ fn is_income_or_expense(books: &Books, ledger: &Ledger) -> bool {
         )
 }
 
+/// `true` for the line of Profit & Loss A/c: our ledger of that kind or, in books without one, the
+/// other program's predefined ledger, known by its name. It is under no group, holds the profit
+/// brought forward, and is neither income nor expense.
+pub(super) fn is_profit_and_loss(
+    books: &Books,
+    ledger: Option<LedgerId>,
+    line: &ReconLine,
+) -> bool {
+    match ledger.and_then(|id| books.masters.ledgers.get(&id)) {
+        Some(ours) => ours.reserved == Some(ReservedLedger::ProfitAndLoss),
+        None => line.label == PROFIT_AND_LOSS_LEDGER,
+    }
+}
+
 /// Our income and expense ledgers with an opening balance, by id, each with its name.
 fn opened_ledgers(books: &Books) -> BTreeMap<LedgerId, String> {
     books
@@ -265,6 +280,9 @@ fn their_profit(
         if ledger.is_some_and(|id| left_out.contains_key(&id)) {
             continue;
         }
+        if is_profit_and_loss(books, *ledger, line) {
+            continue;
+        }
         let Some(master) = ledger.and_then(|id| books.masters.ledgers.get(&id)) else {
             return Err(not_compared(
                 what,
@@ -285,9 +303,6 @@ fn their_profit(
                     format!("our ledger {} is under a group with no nature", master.name),
                 ));
             }
-        }
-        if master.reserved == Some(ReservedLedger::ProfitAndLoss) {
-            continue;
         }
         let Some(amount) = line.theirs else {
             return Err(not_compared(

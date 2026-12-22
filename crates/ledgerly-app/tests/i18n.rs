@@ -161,3 +161,31 @@ fn shell_switches_language_without_restart() {
         "an unloaded code leaves the language as it was"
     );
 }
+
+#[test]
+fn a_reason_that_ends_in_a_full_stop_is_not_given_a_second_one() {
+    // provenance: derived. Some of the engine's reasons are sentences with their own full stop and
+    // some are not; "Not saved: {why}." shows either with one. The rule is the frame's: a value
+    // loses its stop where the text puts one straight after it, and nowhere else.
+    let catalog = Catalog::builtin().unwrap();
+    let (en, hi) = (catalog.tr("en"), catalog.tr("hi"));
+    for why in ["Open it again", "Open it again."] {
+        assert_eq!(
+            en.tf("cheques.not_saved", &[("why", why)]),
+            "Not saved: Open it again."
+        );
+        assert_eq!(
+            hi.tf("cheques.not_saved", &[("why", why)]),
+            "सहेजा नहीं गया: Open it again।"
+        );
+    }
+    assert_eq!(
+        hi.tf("cheques.not_saved", &[("why", "इसे फिर खोलें।")]),
+        "सहेजा नहीं गया: इसे फिर खोलें।"
+    );
+    // No stop after the reason in the text: the reason keeps its own.
+    assert_eq!(
+        en.tf("budgets.not_saved", &[("why", "Open it again.")]),
+        "Not saved: Open it again."
+    );
+}

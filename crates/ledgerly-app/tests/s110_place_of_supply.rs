@@ -63,20 +63,20 @@ fn app(books: &Books) -> AppCtx {
     }
 }
 
-/// Goes back to the party box, types `name` and presses Enter.
+/// Goes to the party box, types `name` and presses Enter. A purchase starts on the bill number,
+/// before the party; every other form is at the party or past it.
 fn choose_party(s: &mut ItemInvoiceScreen, books: &Books, name: &str) {
-    // A new purchase opens on the supplier's bill number and its date, before the party.
-    while s.draft().party.is_none() && matches!(s.focus(), Field::Reference | Field::ReferenceDate)
-    {
-        let was = s.focus();
-        s.submit(&books.masters);
-        assert_ne!(s.focus(), was, "Enter goes on from {was:?}");
-    }
     for _ in 0..10 {
         if s.focus() == Field::Party {
             break;
         }
         s.step_back();
+    }
+    for _ in 0..10 {
+        if s.focus() == Field::Party {
+            break;
+        }
+        s.submit(&books.masters);
     }
     assert_eq!(s.focus(), Field::Party);
     s.set_party_text(name);
@@ -85,17 +85,27 @@ fn choose_party(s: &mut ItemInvoiceScreen, books: &Books, name: &str) {
     assert_eq!(books.masters.ledgers[&party].name, name);
 }
 
-/// One frame with Alt+U pressed as a keyboard sends it: the key, then its letter as text. The next
-/// frame lets it go: a second press without that is a repeat of the first.
+/// Alt+U as a keyboard sends it: the key, then its letter as text, and in the next frame its
+/// release. Without the release the next press would be the key held down, which acts only once.
 fn alt_u(ctx: &egui::Context, s: &mut ItemInvoiceScreen, app: &mut AppCtx) {
-    let u = |pressed| Event::Key {
+    let press = vec![
+        Event::Key {
+            key: Key::U,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::ALT,
+        },
+        Event::Text("u".to_owned()),
+    ];
+    let release = vec![Event::Key {
         key: Key::U,
         physical_key: None,
-        pressed,
+        pressed: false,
         repeat: false,
         modifiers: Modifiers::ALT,
-    };
-    for events in [vec![u(true), Event::Text("u".to_owned())], vec![u(false)]] {
+    }];
+    for events in [press, release] {
         let input = RawInput {
             events,
             ..RawInput::default()

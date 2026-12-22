@@ -1,8 +1,9 @@
 //! The only place the app raises a native file dialog.
 //!
-//! Dialogs are off until the real window calls [`enable_system_dialogs`] (from `shell::run`), so
-//! no test, capture or headless run can put a dialog on somebody's desktop: every function here
-//! answers "cancelled" (`None`) at once while they are off.
+//! Dialogs are off until the real program calls [`enable_system_dialogs`] (first in `main`, before
+//! it looks whether the window can open, and again in `shell::run`), so no test, capture or headless
+//! run can put a dialog on somebody's desktop: while they are off every function here answers at
+//! once, as if the dialog was cancelled or could not be shown.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -46,7 +47,7 @@ fn next_scripted_save() -> Option<PathBuf> {
     SCRIPTED_SAVES.lock().ok()?.pop_front()
 }
 
-/// Lets the app raise native file dialogs. Only the real window calls this.
+/// Lets the app raise native dialogs. Only the real program calls this.
 pub fn enable_system_dialogs() {
     SYSTEM_DIALOGS.store(true, Ordering::SeqCst);
 }
@@ -104,6 +105,20 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
         return None;
     }
     rfd::FileDialog::new().set_title(title).pick_folder()
+}
+
+/// A message box that says `text` is wrong, for a program whose window did not open. Returns
+/// whether it was asked for: `false` at once while dialogs are off.
+pub fn error_box(title: &str, text: &str) -> bool {
+    if !system_dialogs_enabled() {
+        return false;
+    }
+    let _closed = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title(title)
+        .set_description(text)
+        .show();
+    true
 }
 
 #[cfg(test)]

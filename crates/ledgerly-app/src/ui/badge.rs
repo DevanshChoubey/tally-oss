@@ -3,7 +3,7 @@
 use egui::{Color32, Frame, Margin, Painter, Pos2, Response, RichText, Sense, Stroke, Ui, Vec2};
 
 use super::icon::{self, Icon};
-use super::{kind, tokens};
+use super::{a11y, kind, tokens};
 use crate::theme::{RADIUS_XS, TEXT_CAP, ThemeKind, Tokens, border_width};
 
 /// What a badge says. Each kind has its own icon as well as its colour, so colour is never the
@@ -57,6 +57,27 @@ pub fn badge_with_icon(
     text: &str,
     glyph: Option<Icon>,
 ) -> Response {
+    drawn(ui, kind_of, Some(text), glyph)
+}
+
+/// [`badge`] where a row may be short of room: the words when they fit, else the icon alone, with
+/// the words shown by the pointer and told to a screen reader. Never wider than the room left
+/// (round s110); `None` when not even the icon fits, for the caller to say it elsewhere.
+pub fn badge_in_room(ui: &mut Ui, kind_of: BadgeKind, text: &str) -> Option<Response> {
+    let room = ui.available_width();
+    // `badge_width` is for a painted badge, whose icon and word are 4 points apart.
+    if badge_width(ui, text) - 4.0 + ui.spacing().item_spacing.x <= room {
+        return Some(badge(ui, kind_of, text));
+    }
+    if 2.0 * f32::from(PAD_X) + ICON > room {
+        return None;
+    }
+    let response = drawn(ui, kind_of, None, None).on_hover_text(text);
+    a11y::name(ui, &response, egui::Role::Label, text);
+    Some(response)
+}
+
+fn drawn(ui: &mut Ui, kind_of: BadgeKind, text: Option<&str>, glyph: Option<Icon>) -> Response {
     let t = tokens(ui);
     let (bg, fg) = colors(kind_of, &t);
     let outline = if kind(ui) == ThemeKind::HighContrast {
@@ -76,11 +97,13 @@ pub fn badge_with_icon(
                     Some(g) => icon::paint(ui.painter(), rect, g, fg),
                     None => paint_icon(ui.painter(), rect.center(), kind_of, fg),
                 }
-                ui.label(
-                    RichText::new(text)
-                        .font(super::bold_font(ui, TEXT_CAP))
-                        .color(fg),
-                );
+                if let Some(text) = text {
+                    ui.label(
+                        RichText::new(text)
+                            .font(super::bold_font(ui, TEXT_CAP))
+                            .color(fg),
+                    );
+                }
             });
         })
         .response

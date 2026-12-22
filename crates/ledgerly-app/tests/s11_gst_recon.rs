@@ -19,6 +19,10 @@ use ledgerly_core::{Clock, Gstin, Paise, Period};
 use time::OffsetDateTime;
 use time::macros::date;
 
+/// Held by a test that scripts the file dialog: the answers are one queue for the whole process, so
+/// two tests at once could take each other's file (round s110).
+static PICKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn gstin() -> Gstin {
     Gstin::parse("27ZZZZZ0000Z1ZQ").unwrap()
 }
@@ -151,6 +155,9 @@ fn october_is_final_and_takes_no_action() {
 
 #[test]
 fn a_file_for_another_gstin_shows_the_refusal_and_keeps_nothing() {
+    let _turn = PICKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let f = open(false);
     let mut s = screen(&f, "November 2026", november());
     assert_eq!(s.recon_file(), None);
@@ -171,6 +178,9 @@ fn a_file_for_another_gstin_shows_the_refusal_and_keeps_nothing() {
 
 #[test]
 fn a_good_file_is_imported_and_its_rows_appear() {
+    let _turn = PICKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let f = open(false);
     let mut s = screen(&f, "November 2026", november());
     let file = f.dir.path().join("gstr2b.json");

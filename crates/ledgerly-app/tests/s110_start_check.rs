@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, reason = "test code: rule B2 lets tests unwrap")]
 
 use ledgerly_app::i18n::Tr;
-use ledgerly_app::start_check::{Display, display_of, failure_text, missing_package};
+use ledgerly_app::start_check::{Display, display_of, failure_text, missing_package, report_to};
 
 #[test]
 fn the_display_is_the_one_the_window_code_picks() {
@@ -85,4 +85,24 @@ fn the_linux_package_names_every_library_the_app_loads() {
     for package in ["libegl1", "mesa-vulkan-drivers"] {
         assert!(recommends.iter().any(|p| p == package), "{package}");
     }
+}
+
+/// `derived`: no test may put a dialog on somebody's desktop, and the reason the window did not
+/// open is never lost: it is on the error output whether a box can be shown or not.
+#[test]
+fn with_dialogs_off_a_start_failure_opens_no_box_and_is_still_said() {
+    assert!(!ledgerly_app::ui::dialogs::system_dialogs_enabled());
+    let mut out = Vec::new();
+    assert!(!report_to(&mut out, "install libxkbcommon0"));
+    assert_eq!(out, b"Ledgerly: install libxkbcommon0\n");
+}
+
+/// The program switches dialogs on before it looks for what the window needs; the other way round
+/// the box would never be shown when the window cannot open.
+#[test]
+fn main_switches_dialogs_on_before_the_start_check() {
+    let main = include_str!("../src/main.rs");
+    let on = main.find("enable_system_dialogs()").unwrap();
+    let check = main.find("missing_library(").unwrap();
+    assert!(on < check);
 }

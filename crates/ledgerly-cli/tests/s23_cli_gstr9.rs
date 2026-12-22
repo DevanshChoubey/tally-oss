@@ -248,20 +248,42 @@ fn the_years_working_is_written_row_by_row() {
     );
 }
 
-#[test]
-fn a_year_with_the_operator_question_answered_exits_0() {
-    // provenance: derived: a company that is no operator reports nil in 4G1 ("E-commerce operator
-    // to report"), so 4H "Sub-total (A to G1 above)" is the sum of 4A to 4G: nil here. What is
-    // left out (the amendments and their totals) is so for every company.
+/// The company, which has said that it is no e-commerce operator, with the one exempt sale.
+fn answered_books(service: bool) -> tempfile::TempDir {
     let (dir, mut api) = company_file();
+    if service {
+        let mut sales = ledger(SALES, "Sales", ReservedGroup::SalesAccounts);
+        sales.gst = Some(GstClassification {
+            hsn: Some(Hsn::parse("999293").unwrap()),
+            taxability: Taxability::Exempt,
+            rate_percent: None,
+            nature: None,
+            reverse_charge: false,
+        });
+        assert!(matches!(
+            api.execute(Command::AlterLedger(sales)),
+            Ok(Outcome::Value(_))
+        ));
+    }
     post(&mut api, sale(1, date!(2025 - 10 - 15), 500_000));
     let gstin = Gstin::parse(GSTIN).unwrap();
     assert!(matches!(
         api.set_pays_as_operator(&gstin, Some(false)),
         Ok(Outcome::Value(()))
     ));
-    drop(api);
-    let out = run(&dir, "2026-11-21");
+    dir
+}
+
+#[test]
+fn a_year_with_the_operator_question_answered_exits_0() {
+    // provenance: derived: a company that is no operator reports nil in 4G1 ("E-commerce operator
+    // to report"), so 4H "Sub-total (A to G1 above)" is the sum of 4A to 4G: nil here. What is
+    // left out (the amendments and their totals) is so for every company.
+    // The sale is a service (SAC 999293), so table 17 is complete without a unit or quantity:
+    // FORM GSTR-9, instruction for tables 17 and 18, "UQC details to be furnished only for supply
+    // of goods" (CGST Rules, Part B Forms,
+    // <https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf>, read 2026-12-21).
+    let out = run(&answered_books(true), "2026-11-21");
     let named = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{named}");
     let text = String::from_utf8(out.stdout).unwrap();
@@ -269,6 +291,20 @@ fn a_year_with_the_operator_question_answered_exits_0() {
         text.lines().any(|l| l == "4H\ttaxable value\t0.00"),
         "{text}"
     );
+}
+
+#[test]
+fn goods_sold_without_a_quantity_exit_3_and_name_table_17() {
+    // provenance: derived, from the same instruction: goods need a unit quantity code, and an
+    // accounting invoice has none, so table 17 is not complete though the HSN code is there. Table
+    // 17 counts towards the exit code since commit a24f9284 ("CLI: export gstr9 exits 3 when this
+    // year's books hold a part back"); this sale was first expected to exit 0.
+    let out = run(&answered_books(false), "2026-11-21");
+    let named = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(3), "{named}");
+    assert!(named.contains("17 not worked out"), "{named}");
+    assert!(named.contains("unit quantity code"), "{named}");
+    assert!(!named.contains("4G1"), "{named}");
 }
 
 #[test]

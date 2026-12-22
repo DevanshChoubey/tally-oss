@@ -39,10 +39,10 @@ struct Draft {
     state: Option<StateCode>,
     registration: Registration,
     books_begin: String,
-    /// The record the fields change; the feature switches are changed in it.
+    features: ledgerly_model::Features,
+    /// The company as the books held it when the fields were filled: what a save is over, so
+    /// no field changes it.
     company: Company,
-    /// The record as it was read or last saved, which the engine compares with the books.
-    opened: Company,
 }
 
 impl Draft {
@@ -63,8 +63,8 @@ impl Draft {
                 Some(_) | None => Registration::Regular,
             },
             books_begin: long_date(company.books_begin),
+            features: company.features,
             company: company.clone(),
-            opened: company.clone(),
         }
     }
 
@@ -80,6 +80,7 @@ impl Draft {
         new.address.lines = self.address.lines().filter_map(typed).collect();
         new.address.pincode = typed(&self.pincode);
         new.entity_kind = self.kind;
+        new.features = self.features;
         // A company whose address names no state keeps it so.
         if new.state != state {
             new.address.state = Some(state);
@@ -193,7 +194,7 @@ impl CompanyDetailsScreen {
 
     /// The feature switches, to change as clicking them does.
     pub fn features_mut(&mut self) -> Option<&mut ledgerly_model::Features> {
-        self.draft.as_mut().map(|d| &mut d.company.features)
+        self.draft.as_mut().map(|d| &mut d.features)
     }
 
     /// Chooses what a voucher that would take stock below zero does, as picking it does.
@@ -230,7 +231,6 @@ impl CompanyDetailsScreen {
             && d.company.registrations.len() < company.registrations.len()
         {
             d.company.registrations.clone_from(&company.registrations);
-            d.opened.registrations.clone_from(&company.registrations);
         }
     }
 
@@ -257,7 +257,7 @@ impl CompanyDetailsScreen {
         };
         let stock = self.stock.change();
         let stock_kept = self.stock.kept;
-        let opened = draft.opened.clone();
+        let opened = draft.company.clone();
         let tr = crate::i18n::current();
         self.save = Some(worker.run(move |api| {
             // Looked at first, so that a refusal leaves nothing saved.
@@ -298,7 +298,6 @@ impl CompanyDetailsScreen {
             Poll::Ready((saved, answer)) => {
                 // The next save is an alteration of the record just saved.
                 if let (Some(saved), Some(draft)) = (saved, self.draft.as_mut()) {
-                    draft.opened = saved.clone();
                     draft.company = saved;
                 }
                 Some(answer)
@@ -586,8 +585,8 @@ impl Screen for CompanyDetailsScreen {
                     );
                     crate::ui::keycap::keycap(ui, "F11");
                 });
-                feature_table(ui, &mut d.company.features);
-                if d.company.features.inventory && stock.is_some() {
+                feature_table(ui, &mut d.features);
+                if d.features.inventory && stock.is_some() {
                     draw_stock_choice(ui, stock);
                 }
             });

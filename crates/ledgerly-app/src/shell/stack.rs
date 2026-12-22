@@ -252,6 +252,13 @@ impl ScreenStack {
         self.screens.last().is_some_and(|s| s.enters_vouchers())
     }
 
+    /// Whether the top screen's key list names `chord` ("F6"), so the key is the screen's.
+    #[must_use]
+    pub fn top_claims(&self, chord: &str, tr: &Tr) -> bool {
+        let hints = self.screens.last().map_or_default(|s| s.keys(tr));
+        hints.iter().any(|hint| hint.keys == chord)
+    }
+
     /// The label of the row under the top screen's cursor ([`Screen::cursor_label`]).
     #[must_use]
     pub fn top_cursor_label(&self, ctx: &AppCtx) -> Option<String> {

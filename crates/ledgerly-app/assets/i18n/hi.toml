@@ -1904,6 +1904,14 @@ name = "हिन्दी"
 "lit.net_profit" = "शुद्ध लाभ"  # s18: see glossary
 "lit.condensed" = "संक्षिप्त"  # s18: see glossary
 "report.open_bills" = "{n} बकाया बिल"  # s18: see glossary
+"report.period_range" = "{from} से {to}"  # s110: unsourced
+"report.error_lead" = "{lead}।"  # s110: unsourced
+"report.not_shown" = "रिपोर्ट नहीं दिखाई जा सकी।"  # s110: unsourced
+"report.checkpoint" = "जाँच-बिंदु {day}"  # s110: unsourced
+"report.after_checkpoint" = "अंतिम जाँच-बिंदु के बाद की घटनाएँ"  # s110: unsourced
+"report.problem" = "गड़बड़ी"  # s110: unsourced
+"report.note.check_covers" = "यह जाँच इस फ़ाइल में रखी घटनाओं और जाँच-बिंदुओं, इसके कंपनी रिकॉर्ड, इसके डेटाबेस और लॉग के साथ रखी मास्टर, वाउचर और पोस्टिंग तालिकाओं की है। अंतिम जाँच-बिंदु के बाद की घटनाएँ हटाई गई हों तो यह उसे नहीं देख सकती।"  # s110: unsourced
+"report.note.pass_limit" = "उत्तीर्ण होने से यह सिद्ध नहीं होता: जो व्यक्ति इस फ़ाइल को बदल सकता है और जानता है कि यह कैसे बनती है, वह घटनाओं, उनके हैश और जाँच-बिंदुओं को एक साथ फिर से लिख सकता है। शीर्ष घटना का क्रमांक और हैश फ़ाइल के बाहर रखें और अगली जाँच में मिलाएँ।"  # s110: unsourced
 "lit.ai_draft_accepted" = "AI मसौदा, स्वीकृत"  # s18: see glossary
 "lit.no_action" = "कोई कार्रवाई नहीं"  # s18: see glossary
 "lit.differs" = "अंतर"  # s18: see glossary
@@ -4928,7 +4936,7 @@ name = "हिन्दी"
 
 # Invoice printing (round s110)
 "invoice_print.title" = "बीजक की छपाई"  # unsourced
-"invoice_print.lead" = "कंपनी अपने बीजकों पर क्या छापती है। खाली छोड़ा गया खाना कुछ नहीं छापता। हर बदलाव ऑडिट ट्रेल में रहता है।"  # unsourced
+"invoice_print.lead" = "कंपनी अपने बीजकों पर क्या छापती है। खाली छोड़ा गया खाना कुछ नहीं छापता, केवल हस्ताक्षरकर्ता की पंक्ति खाली हो तो भी अपने शब्द छापती है। हर बदलाव ऑडिट ट्रेल में रहता है।"  # unsourced
 "invoice_print.terms" = "शर्तें या घोषणा"  # unsourced
 "invoice_print.terms_hint" = "कर बीजक और प्रोफ़ॉर्मा बीजक के नीचे, यहाँ लिखे शब्दों में ही छपती हैं।"  # unsourced
 "invoice_print.bank" = "भुगतान के लिए बैंक खाता"  # unsourced

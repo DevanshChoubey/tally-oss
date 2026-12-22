@@ -23,9 +23,12 @@
 
 mod s23_fixture;
 
+use std::collections::BTreeMap;
+
 use ledgerly_api::{ADVANCE_KEY, AmendmentTables, Api, Command, FiledGstr1, gstr1_amendments_text};
 use ledgerly_core::{Clock, Date, DrCr, LedgerId, Outcome, Paise, Period, SignedAmount, VoucherId};
-use ledgerly_gst::gstr1_amend::{Amounts, last_day_to_amend};
+use ledgerly_gst::gstr1_amend::{AmendmentRequest, Amounts, amendment_tables, last_day_to_amend};
+use ledgerly_gst::pack::load_pack;
 use ledgerly_model::{
     BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, LedgerLine, RegistrationType,
     ReservedGroup, Voucher, VoucherMode,
@@ -143,7 +146,8 @@ fn refusal<T: std::fmt::Debug>(out: Outcome<T>) -> String {
 #[test]
 fn an_altered_invoice_is_one_row_of_9a_with_the_difference_in_tax() {
     // derived: S/1 to Maharashtra, 10,000.00 + IGST 1,800.00 = 11,800.00, filed in October. Then
-    // renumbered S/1A and raised to 12,000.00 + IGST 2,160.00 = 14,160.00. S/2 is untouched.
+    // raised to 12,000.00 + IGST 2,160.00 = 14,160.00; it keeps its number, as an invoice here
+    // does. S/2 is untouched.
     // Difference: taxable 2,000.00, IGST 360.00.
     let (_dir, mut api) = file();
     post(&mut api, sale(1, "S/1", MH_BUYER, 27, 1_000_000));
@@ -154,7 +158,7 @@ fn an_altered_invoice_is_one_row_of_9a_with_the_difference_in_tax() {
     assert!(same.amendments.is_empty() && same.issues.is_empty());
     assert_eq!(same.compared, vec![october()]);
 
-    alter(&mut api, sale(1, "S/1A", MH_BUYER, 27, 1_200_000));
+    alter(&mut api, sale(1, "S/1", MH_BUYER, 27, 1_200_000));
     let t = november_tables(&api);
     assert!(t.issues.is_empty(), "{:?}", t.issues);
     assert_eq!(t.amendments.rows.len(), 0);
@@ -168,7 +172,7 @@ fn an_altered_invoice_is_one_row_of_9a_with_the_difference_in_tax() {
     );
     assert_eq!(
         (row.amended.number.as_str(), row.amended.value),
-        ("S/1A", p(1_416_000))
+        ("S/1", p(1_416_000))
     );
     let difference = Amounts {
         taxable: p(200_000),
@@ -179,6 +183,40 @@ fn an_altered_invoice_is_one_row_of_9a_with_the_difference_in_tax() {
     let text = gstr1_amendments_text(&t).unwrap();
     assert!(text.contains("9A\t2026-10-01 to 2026-10-31\tamended\t27RSTUV3456W1Z"));
     assert!(text.contains("\t2000.00\t360.00\t0.00\t0.00\t0.00\n"));
+}
+
+#[test]
+fn a_filed_number_the_books_do_not_have_is_amended_in_9a() {
+    // derived: Table 9A has the original and the revised number of a document. An invoice saved
+    // here keeps its number, so the difference is made in the filed copy: the return was filed with
+    // S/1X and the books have S/1, both 10,000.00 + IGST 1,800.00. Only the number changes, so the
+    // tax does not.
+    let (_dir, mut api) = file();
+    post(&mut api, sale(1, "S/1", MH_BUYER, 27, 1_000_000));
+    let mut filed = record(&mut api, october(), date!(2026 - 11 - 10), None);
+    "S/1X".clone_into(&mut filed.tables.documents[0].number);
+    let (gstin, annual) = (gstin_of(COMPANY), BTreeMap::new());
+    let ask = AmendmentRequest {
+        gstin: &gstin,
+        period: november(),
+        on: ON_NOVEMBER,
+        filed: &[filed],
+        annual: &annual,
+    };
+    let pack = load_pack(include_str!("../../ledgerly-gst/packs/rates-slabs.toml")).unwrap();
+    let Outcome::Value(t) = amendment_tables(&ok(api.books()), &pack, ask).unwrap() else {
+        panic!("a value");
+    };
+    assert!(t.issues.is_empty(), "{:?}", t.issues);
+    assert_eq!(t.amendments.documents.len(), 1);
+    let row = &t.amendments.documents[0];
+    assert_eq!(row.table(), "9A");
+    assert_eq!(
+        (row.filed.number.as_str(), row.amended.number.as_str()),
+        ("S/1X", "S/1")
+    );
+    assert_eq!(row.amended.value, p(1_180_000));
+    assert_eq!(t.differential().unwrap(), Amounts::default());
 }
 
 #[test]
@@ -399,7 +437,12 @@ fn an_altered_advance_is_in_table_11_part_ii() {
     let details = "services;18;29";
     ok(api.execute(Command::PostVoucher(advance(1_180_000, details))));
     let _ = record(&mut api, october(), date!(2026 - 11 - 10), None);
-    ok(api.execute(Command::AlterVoucher(advance(2_360_000, details))));
+    let mut raised = advance(2_360_000, details);
+    // A saved receipt keeps the number it was given.
+    raised
+        .number
+        .clone_from(&ok(api.books()).vouchers.get(&raised.id).unwrap().number);
+    ok(api.execute(Command::AlterVoucher(raised)));
     let t = november_tables(&api);
     assert!(t.issues.is_empty(), "{:?}", t.issues);
     assert_eq!(t.amendments.rows.len(), 1);

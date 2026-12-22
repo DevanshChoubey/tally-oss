@@ -73,6 +73,8 @@ fn buy(api: &mut Api, id: u64, own: Option<Gstin>, place: u8, paise: i64) {
             Vec::new(),
         )
     };
+    // The supplier's invoice is of the same day, from which the days to pay are counted.
+    v.reference_date = Some(v.date);
     v.rare.gst_registration = own;
     let built = ok(api.invoice_gst(&v));
     let mut lines = built.ledger_lines;
