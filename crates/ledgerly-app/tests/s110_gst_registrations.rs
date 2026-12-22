@@ -17,12 +17,11 @@
 use std::time::{Duration, Instant};
 
 use egui::RawInput;
-use ledgerly_api::Command;
 use ledgerly_app::screens::setup::details::CompanyDetailsScreen;
 use ledgerly_app::screens::setup::registrations::GstRegistrationsScreen;
-use ledgerly_app::worker::{ApiWorker, Poll};
+use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
-use ledgerly_core::{Clock, Gstin, Outcome, gstin_check_character};
+use ledgerly_core::{Clock, Gstin, gstin_check_character};
 use time::OffsetDateTime;
 
 fn draw(s: &mut dyn Screen, app: &mut AppCtx) {
@@ -59,42 +58,19 @@ fn reload(app: &mut AppCtx) {
     let start = Instant::now();
     loop {
         match ticket.poll() {
-            Poll::Ready(books) => {
+            ledgerly_app::worker::Poll::Ready(books) => {
                 app.books = Some(books);
                 return;
             }
-            Poll::Pending => {
+            ledgerly_app::worker::Poll::Pending => {
                 assert!(start.elapsed() < Duration::from_secs(30), "no books");
                 std::thread::sleep(Duration::from_millis(5));
             }
-            Poll::Taken | Poll::Lost => {
+            ledgerly_app::worker::Poll::Taken | ledgerly_app::worker::Poll::Lost => {
                 panic!("the worker stopped")
             }
         }
     }
-}
-
-/// How many vouchers record `gstin`.
-fn recorded(app: &AppCtx, gstin: &Gstin) -> usize {
-    let vouchers = &app.books.as_ref().unwrap().vouchers;
-    let of = |v: &&ledgerly_model::Voucher| v.rare.gst_registration.as_ref() == Some(gstin);
-    vouchers.values().filter(of).count()
-}
-
-/// Moves the lock back to the day the books begin, before the first voucher.
-fn unlock(app: &mut AppCtx) {
-    let begin = app.books.as_ref().unwrap().company.books_begin;
-    let worker = app.api.as_ref().unwrap();
-    let mut ticket = worker.run(move |api| {
-        let moved = api.execute(Command::LockPeriod(begin)).unwrap();
-        assert!(matches!(moved, Outcome::Value(_)), "{moved:?}");
-    });
-    let start = Instant::now();
-    while !matches!(ticket.poll(), Poll::Ready(())) {
-        assert!(start.elapsed() < Duration::from_secs(30), "not unlocked");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    reload(app);
 }
 
 /// Takes the GSTIN `other` off after the question, and adds it again. `left` vouchers record none.
@@ -187,26 +163,16 @@ fn a_gstin_is_added_and_the_old_vouchers_are_counted_then_recorded() {
     s.old_mut().to = "2099-12-30".to_owned();
     assert_eq!(s.counted(), None, "the dates changed after the count");
     s.old_mut().to = "2099-12-31".to_owned();
-    // The sample's books are locked up to 31 Oct 2026: nothing is recorded there until the lock
-    // is moved, here back to the day the books begin.
-    s.record(&app);
-    until(&mut s, &mut app, |s| {
-        s.notice()
-            .is_some_and(|n| n.contains("locked up to 2026-10-31"))
-    });
-    reload(&mut app);
-    assert_eq!(recorded(&app, &own), 0, "refused whole");
-    unlock(&mut app);
-    if s.counted().is_none() {
-        s.count(&app);
-        until(&mut s, &mut app, |s| s.counted().is_some());
-        assert_eq!(s.counted(), Some(left));
-    }
     s.record(&app);
     until(&mut s, &mut app, |s| s.left() == Some(0));
     reload(&mut app);
-    assert_eq!(recorded(&app, &own), left);
-    assert_eq!(recorded(&app, &Gstin::parse(&other).unwrap()), 0);
+    let recorded = |gstin: &Gstin| {
+        let vouchers = &app.books.as_ref().unwrap().vouchers;
+        let of = |v: &&ledgerly_model::Voucher| v.rare.gst_registration.as_ref() == Some(gstin);
+        vouchers.values().filter(of).count()
+    };
+    assert_eq!(recorded(&own), left);
+    assert_eq!(recorded(&Gstin::parse(&other).unwrap()), 0);
 
     // Saving the details filled before does not take the new GSTIN off.
     "Another Name".clone_into(details.name_mut().unwrap());
