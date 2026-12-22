@@ -301,3 +301,28 @@ fn tab_goes_from_one_date_to_the_other_and_back() {
         "the first Tab went to To and the second back to From"
     );
 }
+
+#[test]
+fn a_date_typed_replaces_the_one_the_field_was_filled_with() {
+    // derived: the field opens on the period shown, 1 April 2026 to 31 March 2027. The date typed
+    // in each field stands alone, not after the one already there ("01-04-202601-05-2026").
+    // Seen failing before the selection was made once the field has the keyboard (round s110).
+    let data = tempfile::tempdir().unwrap();
+    let files = members(data.path());
+    let file = saved_group(data.path(), &files, date!(2026 - 04 - 01));
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
+    settled(&mut screen, &ctx);
+    let typed = |text: &str| vec![Event::Text(text.to_owned())];
+    frame(&mut screen, &ctx, vec![press(Key::F2, Modifiers::ALT)]);
+    frame(&mut screen, &ctx, Vec::new());
+    frame(&mut screen, &ctx, typed("01-05-2026"));
+    frame(&mut screen, &ctx, vec![press(Key::Tab, Modifiers::NONE)]);
+    frame(&mut screen, &ctx, typed("30-06-2026"));
+    frame(&mut screen, &ctx, vec![press(Key::Enter, Modifiers::NONE)]);
+    assert_eq!(screen.period_error(), None);
+    assert_eq!(
+        screen.period(),
+        Some((date!(2026 - 05 - 01), date!(2026 - 06 - 30)))
+    );
+}

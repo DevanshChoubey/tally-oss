@@ -698,7 +698,11 @@ fn net(a: ReconAmount) -> Option<i64> {
 /// Checks that the other program's ledger closings add up to its own Trial Balance row for each
 /// of our primary groups that row names. Returns the first group that does not, with both sums.
 /// `None` when they agree or when the check cannot be made completely (a ledger of theirs that
-/// is not matched or not readable).
+/// is not matched or not readable). Profit & Loss A/c is under no group and is left out.
+///
+/// The sums are net, credit less debit, and so is the row they are set against: this only asks
+/// whether the closings are of the same date as the report. A group's two columns are compared
+/// one by one in the trial balance section, which lists both.
 fn roll_up_mismatch(
     books: &Books,
     ledger_lines: &[(Option<ledgerly_core::LedgerId>, ReconLine)],
@@ -715,7 +719,7 @@ fn roll_up_mismatch(
             | LineStatus::Ambiguous { .. }
             | LineStatus::Unreadable { .. } => false,
         };
-        if not_theirs {
+        if not_theirs || figures::is_profit_and_loss(books, *ledger, line) {
             continue;
         }
         let (Some(id), Some(theirs)) = (ledger, line.theirs) else {

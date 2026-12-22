@@ -491,6 +491,22 @@ pub fn creation_allowed(kind: MasterKind, features: &Features) -> Result<(), Mas
 }
 
 impl MasterDraft {
+    /// Gives the form the name the user typed in the field the master is made for; a unit is
+    /// picked by its symbol, so there it is the symbol (round s110).
+    pub(crate) fn set_name(&mut self, name: String) {
+        match self {
+            MasterDraft::Group(d) => d.name = name,
+            MasterDraft::Ledger(d) => d.name = name,
+            MasterDraft::Unit(d) => d.symbol = name,
+            MasterDraft::StockItem(d) => d.name = name,
+            MasterDraft::StockGroup(d) | MasterDraft::Godown(d) | MasterDraft::CostCategory(d) => {
+                d.name = name;
+            }
+            MasterDraft::CostCentre(d) => d.name = name,
+            MasterDraft::VoucherType(d) => d.name = name,
+        }
+    }
+
     /// An empty form for a new master.
     #[must_use]
     pub fn blank(kind: MasterKind) -> Outcome<MasterDraft> {

@@ -2103,12 +2103,9 @@ impl ReportViewScreen {
                     EditorKind::Date => "Date",
                     EditorKind::Period => "From",
                 }));
-                if edit.focus_pending {
-                    // A date typed replaces the one the field was filled with.
-                    for (field, text) in [("from", &edit.from), ("to", &edit.to)] {
-                        let id = base.with(field);
-                        super::voucher_sheet::select_all(ui.ctx(), id, text.chars().count());
-                    }
+                // A date typed replaces the one the field was filled with.
+                for (field, text) in [("from", &edit.from), ("to", &edit.to)] {
+                    super::voucher_sheet::select_when_reached(ui, base.with(field), text);
                 }
                 let from = ui.add(
                     crate::ui::form::line(&mut edit.from)

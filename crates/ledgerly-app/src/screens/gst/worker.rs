@@ -405,7 +405,7 @@ impl GstScreen {
                 if !failed.is_empty() {
                     self.notice = Some(format!(
                         "An IMS action was not saved: {}.",
-                        failed.join("; ")
+                        crate::i18n::unstopped(&failed.join("; "))
                     ));
                     self.request_load(gstin, period);
                 }

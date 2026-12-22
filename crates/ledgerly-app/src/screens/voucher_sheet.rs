@@ -404,8 +404,10 @@ pub fn select_when_reached(ui: &Ui, id: Id, text: &str) {
     }
 }
 
-/// Selects the whole of the text field `id`, which holds `chars` characters.
-pub(crate) fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
+/// Selects the whole of the text field `id`, which holds `chars` characters. Only for a field that
+/// has the keyboard: egui drops the selection of any other when it draws it, so a screen calls
+/// [`select_when_reached`].
+fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
     let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
     state
         .cursor

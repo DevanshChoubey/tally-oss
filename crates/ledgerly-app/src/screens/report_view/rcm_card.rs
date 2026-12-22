@@ -827,7 +827,7 @@ fn draw_doc(
         (
             BadgeKind::Warn,
             t("rcm.status.altered"),
-            format!("{said}: {reason}."),
+            format!("{said}: {}.", crate::i18n::unstopped(reason)),
             None,
         )
     } else if let Some(issued) = &doc.issued {

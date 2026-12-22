@@ -251,7 +251,11 @@ impl ItemInvoiceScreen {
         };
         match allocated_qty(masters, &item, &row.allocations) {
             Err(reason) => {
-                self.fail(format!("Line {}: {reason}.", panel.line.saturating_add(1)));
+                self.fail(format!(
+                    "Line {}: {}.",
+                    panel.line.saturating_add(1),
+                    crate::i18n::unstopped(&reason)
+                ));
                 Step::Stay
             }
             Ok(None) => {

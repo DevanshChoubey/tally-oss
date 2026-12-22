@@ -523,7 +523,8 @@ pub fn payment_note(payment: &Outcome<Gstr3bPayment>) -> Option<String> {
         Outcome::Value(_) => None,
         Outcome::Unsupported(u) => Some(format!(
             "Payment of tax not worked out: {}: {}.",
-            u.what, u.reason
+            u.what,
+            crate::i18n::unstopped(&u.reason)
         )),
     }
 }
@@ -622,7 +623,7 @@ pub fn lock_words(period_label: &str, filed_on: &str) -> (String, String) {
 /// The first line of the refusal note for a 2B file the engine did not take.
 #[must_use]
 pub fn import_refusal(reason: &str) -> String {
-    format!("Not imported: {reason}.")
+    format!("Not imported: {}.", crate::i18n::unstopped(reason))
 }
 
 /// The line under the GSTR-1 section table (the mock's "Taxable value agrees with GSTR-3B table

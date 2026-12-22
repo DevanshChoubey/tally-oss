@@ -4901,7 +4901,7 @@ name = "English"
 
 # Invoice printing (round s110)
 "invoice_print.title" = "Invoice printing"
-"invoice_print.lead" = "What the company prints on its invoices. A field left blank prints nothing. A change is kept in the audit trail."
+"invoice_print.lead" = "What the company prints on its invoices. A field left blank prints nothing, except the signatory line, which has its own words. A change is kept in the audit trail."
 "invoice_print.terms" = "Terms or declaration"
 "invoice_print.terms_hint" = "Printed at the foot of a tax invoice and a proforma invoice, in the words typed here."
 "invoice_print.bank" = "Bank account for payment"

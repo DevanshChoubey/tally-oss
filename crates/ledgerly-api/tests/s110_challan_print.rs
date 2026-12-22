@@ -200,6 +200,30 @@ fn liquid_gas_prints_its_tax_and_a_provisional_quantity() {
     assert_eq!(after(&t, "Total"), "11,800.00");
 }
 
+// provenance: derived. 10,000 pcs at Rs 1,000 are Rs 1,00,00,000; 9% each of CGST and SGST is
+// Rs 9,00,000. An amount broken over two lines would read as two amounts.
+#[test]
+fn a_challan_of_a_large_amount_breaks_no_figure_or_heading() {
+    let (_dir, mut api) = company_file();
+    let mut large = note_of(
+        BaseVoucherKind::DeliveryNote,
+        KA_BUYER,
+        None,
+        10_000,
+        1_000_000_000,
+    );
+    large.rare.delivery_purpose = Some(DeliveryPurpose::LiquidGas);
+    let id = post(&mut api, "DN/0001", large);
+    let t = once(&api, id);
+    for whole in ["HSN/SAC", "(provisional)", "10000"] {
+        assert!(t.iter().any(|w| w == whole), "{whole}: {t:?}");
+    }
+    // In the table and in the total under it.
+    for figure in ["1,00,00,000.00", "9,00,000.00"] {
+        assert!(t.iter().filter(|w| *w == figure).count() >= 2, "{t:?}");
+    }
+}
+
 #[test]
 fn a_challan_whose_posted_tax_is_not_the_engines_is_refused() {
     let (_dir, mut api) = company_file();
@@ -317,6 +341,10 @@ fn an_order_prints_what_was_agreed_and_no_tax() {
     ] {
         let mut v = order(base, with);
         v.id = VoucherId(n);
+        // An order's lines carry its Order No.
+        let mut lines = v.inventory_lines.to_vec();
+        lines[0].refs.order = Some(format!("ORD/{n}"));
+        v.inventory_lines = lines.into();
         let id = post(&mut api, &format!("ORD/{n}"), v);
         let doc = ok(api.print_voucher_document(id));
         assert_eq!(doc.pages.len(), 1);

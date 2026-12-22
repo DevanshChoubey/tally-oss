@@ -17,7 +17,7 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, ApiError, Command, Gstr1Return};
-use ledgerly_core::{Date, Paise, Period};
+use ledgerly_core::{Date, Paise, Period, VoucherId};
 use ledgerly_model::party_registration::PartyRegistration;
 use ledgerly_model::{BaseVoucherKind, Ledger, RegistrationType, ReservedGroup};
 use s23_fixture::{
@@ -53,8 +53,9 @@ fn registers_mid_month() -> Ledger {
     l
 }
 
-fn sell(api: &mut Api, number: &str, on: Date, paise: i64) {
+fn sell(api: &mut Api, id: u64, number: &str, on: Date, paise: i64) {
     let mut sale = note_of(BaseVoucherKind::Sales, KA_BUYER, Some(29), 1, paise);
+    sale.id = VoucherId(id);
     sale.date = on;
     let _ = save_note(api, number, sale);
 }
@@ -64,8 +65,8 @@ fn sell(api: &mut Api, number: &str, on: Date, paise: i64) {
 fn a_sale_goes_by_the_registration_of_its_own_day() {
     let (_dir, mut api) = company_file();
     ok(api.execute(Command::AlterLedger(registers_mid_month())));
-    sell(&mut api, "INV/0001", date!(2026 - 10 - 14), 100_000);
-    sell(&mut api, "INV/0002", date!(2026 - 10 - 15), 200_000);
+    sell(&mut api, 1, "INV/0001", date!(2026 - 10 - 14), 100_000);
+    sell(&mut api, 2, "INV/0002", date!(2026 - 10 - 15), 200_000);
     let ret = october(&mut api);
     assert!(ret.is_complete());
     assert_eq!(ret.gstr1.b2cs.len(), 1);
@@ -83,7 +84,7 @@ fn recording_the_change_does_not_move_the_earlier_sale() {
     let mut before = dated.clone();
     before.party.as_mut().unwrap().registration_changes = Vec::new();
     ok(api.execute(Command::AlterLedger(before)));
-    sell(&mut api, "INV/0001", date!(2026 - 10 - 14), 100_000);
+    sell(&mut api, 1, "INV/0001", date!(2026 - 10 - 14), 100_000);
     let first = october(&mut api);
     ok(api.execute(Command::AlterLedger(dated)));
     let second = october(&mut api);
@@ -98,8 +99,9 @@ fn recording_the_change_does_not_move_the_earlier_sale() {
 fn a_note_goes_by_the_registration_of_its_own_day() {
     let (_dir, mut api) = company_file();
     ok(api.execute(Command::AlterLedger(registers_mid_month())));
-    sell(&mut api, "INV/0001", date!(2026 - 10 - 14), 200_000);
+    sell(&mut api, 1, "INV/0001", date!(2026 - 10 - 14), 200_000);
     let mut note = note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000);
+    note.id = VoucherId(2);
     note.date = date!(2026 - 10 - 20);
     note.reference = Some("INV/0001".into());
     note.reference_date = Some(date!(2026 - 10 - 14));

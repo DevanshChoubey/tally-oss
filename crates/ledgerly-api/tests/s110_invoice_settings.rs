@@ -36,6 +36,14 @@ fn sold(api: &mut Api) -> VoucherId {
     )
 }
 
+/// A credit note of 1,000.00 before tax. The engine numbers its id, as the sale's is taken.
+fn credit_note() -> Voucher {
+    Voucher {
+        id: VoucherId(0),
+        ..note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000)
+    }
+}
+
 fn texts(doc: &PrintedDocument) -> Vec<String> {
     doc.pages
         .iter()
@@ -90,11 +98,7 @@ fn the_terms_set_print_line_by_line_and_go_when_cleared() {
 fn a_credit_note_carries_no_terms() {
     let (_dir, mut api) = company_file();
     ok(api.set_invoice_settings(&terms("Payment is due in 15 days.")));
-    let note = save_note(
-        &mut api,
-        "CN/0001",
-        note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
-    );
+    let note = save_note(&mut api, "CN/0001", credit_note());
     assert!(!printed(&api, note).contains(&"Terms".to_owned()));
 }
 
@@ -204,11 +208,7 @@ fn the_account_chosen_prints_from_its_ledger_on_an_invoice_only() {
             "IFSC: TEST0000001",
         ]
     );
-    let note = save_note(
-        &mut api,
-        "CN/0001",
-        note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
-    );
+    let note = save_note(&mut api, "CN/0001", credit_note());
     assert!(
         !printed(&api, note)
             .iter()
@@ -233,11 +233,7 @@ fn a_ledger_nobody_can_pay_into_is_refused_as_the_bank_account() {
 fn the_signatory_line_prints_under_the_company_name_on_invoices_and_notes() {
     let (_dir, mut api) = company_file();
     let sale = sold(&mut api);
-    let note = save_note(
-        &mut api,
-        "CN/0001",
-        note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
-    );
+    let note = save_note(&mut api, "CN/0001", credit_note());
     // derived: CGST Rules 46(q) and 53(1A)(i) ask an invoice and a note for the "signature ... of
     // the supplier or his authorised representative", so the space prints before anything is set.
     // Until s110's print check this test expected no space for a signature then.
@@ -389,11 +385,7 @@ fn an_invoice_for_services_has_two_copies_and_a_note_and_a_proforma_none() {
     );
     sale.status = VoucherStatus::Optional;
     assert_eq!(copy_choices(&books, &sale), Vec::<(CopyLabel, bool)>::new());
-    let note = save_note(
-        &mut api,
-        "CN/0001",
-        note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
-    );
+    let note = save_note(&mut api, "CN/0001", credit_note());
     let asked = asking(&[CopyLabel::OriginalForRecipient], 1);
     assert!(api.print_voucher_document_with(note, &asked).is_err());
 }

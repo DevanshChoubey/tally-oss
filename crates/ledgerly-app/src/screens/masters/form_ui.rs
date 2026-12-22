@@ -346,12 +346,20 @@ fn sheet_note(ui: &mut Ui, text: &str) {
 
 /// The pick fields of a stock item that take a master of their own (Alt+C makes one there).
 pub(crate) const ITEM_UNDER: &str = "i-group";
+/// The ledger's Under.
+pub(crate) const LEDGER_UNDER: &str = "l-group";
 /// The stock item's Unit.
 pub(crate) const ITEM_UNIT: &str = "i-unit";
 
 /// Whether the keyboard is on the pick field `salt` names.
 pub(crate) fn on_pick(ctx: &egui::Context, salt: &str) -> bool {
     ctx.memory(|m| m.has_focus(Id::unique(("masters-pick", salt))))
+}
+
+/// What is typed in the pick field `salt` names and is no option's: the name of the master Alt+C
+/// makes from it (round s110).
+pub(crate) fn typed_in_pick(ctx: &egui::Context, salt: &str) -> Option<String> {
+    crate::ui::pick::typed(ctx, Id::unique(("masters-pick", salt)))
 }
 
 /// A pick field over `options` as wide as its field, with a first option that clears the
@@ -987,7 +995,7 @@ fn draw_ledger(
     choose_opt(
         ui,
         1,
-        "l-group",
+        LEDGER_UNDER,
         &crate::i18n::t("masters.field.under"),
         &mut d.group,
         &crate::i18n::t(ledger_none_label),

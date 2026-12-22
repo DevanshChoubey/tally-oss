@@ -423,6 +423,29 @@ fn the_vouchers_and_their_matches_are_there_after_the_file_is_opened_again() {
 }
 
 #[test]
+fn the_vouchers_made_are_the_ones_the_books_hold() {
+    // derived: each line's voucher is cleared on the line's date by the match saved with it, 12
+    // April for row 6, so the voucher given back has that bank date, as the stored one has. One
+    // without it, saved again, would take the match back.
+    let (_dir, _path, mut api, statement) = setup();
+    let done = made(api.vouchers_from_bank_lines(statement, &all_to(INTEREST)));
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("books")
+    };
+    assert_eq!(done.vouchers.len(), 3);
+    for v in &done.vouchers {
+        assert_eq!(books.vouchers.get(&v.id), Some(v));
+        let cleared: Vec<_> = v
+            .ledger_lines
+            .iter()
+            .filter_map(|l| l.rare.bank.as_ref().and_then(|b| b.bank_date))
+            .collect();
+        assert_eq!(cleared, vec![v.date]);
+    }
+    assert_eq!(done.vouchers[0].date, date!(2026 - 04 - 12));
+}
+
+#[test]
 fn a_reconciled_voucher_cannot_be_made_optional() {
     // derived (round s110): an optional voucher does not affect the books
     // (help.tallysolutions.com/create-optional-voucher/, read 2026-12-21), so the 10.00 cleared on
@@ -430,7 +453,11 @@ fn a_reconciled_voucher_cannot_be_made_optional() {
     // from its date, so it is taken, and the difference stays nil.
     let (_dir, _path, mut api, statement) = setup();
     let done = made(api.vouchers_from_bank_lines(statement, &all_to(INTEREST)));
-    let mut optional = done.vouchers[0].clone();
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("books")
+    };
+    let stored = books.vouchers.get(&done.vouchers[0].id).unwrap().clone();
+    let mut optional = stored.clone();
     optional.status = VoucherStatus::Optional;
     match api.execute(Command::AlterVoucher(optional)) {
         Ok(Outcome::Unsupported(u)) => {
@@ -438,7 +465,7 @@ fn a_reconciled_voucher_cannot_be_made_optional() {
         }
         other => panic!("expected a refusal, got {other:?}"),
     }
-    let mut later = done.vouchers[0].clone();
+    let mut later = stored;
     later.status = VoucherStatus::PostDated;
     committed(api.execute(Command::AlterVoucher(later)));
     assert_eq!(difference(&api), Outcome::Value(Paise::ZERO));
