@@ -98,14 +98,13 @@ pub fn failure_text(tr: &Tr, error: &eframe::Error) -> String {
 /// Shows `text` where the person can see it: always on the error output, and on Linux, where an
 /// app started from its icon has no terminal, in a system message box when there is one.
 pub fn report(text: &str) {
-    use std::io::Write as _;
+    let _shown = report_to(&mut std::io::stderr(), text);
+}
+
+/// [`report`] with `out` as the error output. Returns whether a message box was asked for, which
+/// [`crate::ui::dialogs`] decides: never in a test.
+pub fn report_to(out: &mut impl std::io::Write, text: &str) -> bool {
     // With no error output there is nowhere else to say it.
-    let _written = writeln!(std::io::stderr(), "Ledgerly: {text}");
-    if cfg!(target_os = "linux") {
-        let _closed = rfd::MessageDialog::new()
-            .set_level(rfd::MessageLevel::Error)
-            .set_title("Ledgerly")
-            .set_description(text)
-            .show();
-    }
+    let _written = writeln!(out, "Ledgerly: {text}");
+    cfg!(target_os = "linux") && crate::ui::dialogs::error_box("Ledgerly", text)
 }
