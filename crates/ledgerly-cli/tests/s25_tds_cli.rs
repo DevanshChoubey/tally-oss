@@ -690,7 +690,11 @@ fn a_tax_payment_does_not_take_a_deleted_vouchers_id() {
         let v = if v.id == VoucherId(1) {
             applied(&api, v)
         } else {
-            v
+            // Rule D-02 compares the words of two payments, and none is not the same words.
+            ledgerly_model::Voucher {
+                narration: "scrap returned".into(),
+                ..v
+            }
         };
         post(&mut api, v);
     }

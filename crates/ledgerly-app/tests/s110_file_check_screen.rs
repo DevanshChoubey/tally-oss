@@ -113,6 +113,8 @@ fn settle(screen: &mut ImportScreen) {
     panic!("the check did not finish within the bound");
 }
 
+/// Presses `key` on one frame. The frame can be drawn in several passes and the key is used up in
+/// the first, so the first answer that is not to stay is the frame's.
 fn press(screen: &mut ImportScreen, app: &mut AppCtx, key: Key) -> ScreenAction {
     let ctx = egui::Context::default();
     let input = RawInput {
@@ -127,7 +129,10 @@ fn press(screen: &mut ImportScreen, app: &mut AppCtx, key: Key) -> ScreenAction 
     };
     let mut action = ScreenAction::Stay;
     let out = ctx.run_ui(input, |ui| {
-        action = screen.ui(ui, app);
+        let answer = screen.ui(ui, app);
+        if matches!(action, ScreenAction::Stay) {
+            action = answer;
+        }
     });
     out.drop_without_applying_deltas();
     action
