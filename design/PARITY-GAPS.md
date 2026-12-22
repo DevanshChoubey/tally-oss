@@ -6425,3 +6425,14 @@ What fits no section above. Nothing of this round has been tested yet.
   company words them otherwise.
 - **NOT VERIFIED** the keys (Alt+L, Alt+W, 1 to 3) are Ledgerly's own.
 - **OPEN** the mock has no state for the Statements and letters screen or its Alt+L button.
+
+### The ledger's vouchers and the card beside them (`balance-sheet.ledger`)
+
+- **DELIBERATE** the mock (index.html:1609) has the ledger's card at the right of its vouchers. The
+  app puts it there only when the particulars keep 150 points, as on a 1920 window; on narrower
+  ones (1024, 1280, 1366) the card is under the table, reached by the wheel or Tab. Beside the card
+  a name was cut to "Sapta..." and the card's bills to "SI/0...". Coordinator's decision of
+  2026-12-22. `ledgerly-app/tests/s110_figures_fit.rs`.
+- **DELIBERATE** the edit log (`audit.default`) leaves out Reason, Field, Before and After while no
+  line has anything in them, so its numbers, dates and times are whole on a 1024 window.
+  `ledgerly-app/tests/s110_figures_fit.rs`.

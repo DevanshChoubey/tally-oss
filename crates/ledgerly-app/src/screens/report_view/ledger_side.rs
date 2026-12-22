@@ -120,19 +120,24 @@ impl LedgerSide {
             ui.label(RichText::new(&info.name).font(h2).color(t.text));
             ui.add_space(SPACE_2);
             let days = info.credit_days.map(|d| d.to_string());
-            prop_row(ui, "Group", &info.group);
+            prop_row(ui, &crate::i18n::t("masters.col.group"), &info.group);
             prop_row(ui, "GSTIN", info.gstin.as_deref().unwrap_or(NONE));
-            prop_row(ui, "Credit days", days.as_deref().unwrap_or(NONE));
+            let credit = crate::i18n::t("masters.field.credit_days");
+            prop_row(ui, &credit, days.as_deref().unwrap_or(NONE));
             ui.add_space(SPACE_2 * 2.0);
             let h3 = bold_font(ui, TEXT_BODY);
-            ui.label(RichText::new("Open bills").font(h3).color(t.text));
+            ui.label(
+                RichText::new(crate::i18n::t("masters.bills.heading"))
+                    .font(h3)
+                    .color(t.text),
+            );
             ui.add_space(SPACE_2);
             open_bills_body(ui, &self.bills);
             ui.add_space(SPACE_2 * 2.0);
             ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
                 if button(
                     ui,
-                    "Alter ledger",
+                    &crate::i18n::t("s110.ledger.alter"),
                     Some("Ctrl+Enter"),
                     ButtonKind::Secondary,
                 )

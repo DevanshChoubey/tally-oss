@@ -2820,8 +2820,8 @@ impl Screen for ReportViewScreen {
 }
 
 /// A ledger's table with its card at the right (index.html:1609). Where the page is too narrow for
-/// the table's figures beside the card, the table takes the whole width and the card goes under
-/// it, a scroll away, so no balance is cut (round s110).
+/// the table's names and figures beside the card, the table takes the whole width and the card goes
+/// under it, a scroll away, so no name and no balance is cut (round s110).
 fn draw_beside_card(
     ui: &mut egui::Ui,
     report: &ViewReport,
