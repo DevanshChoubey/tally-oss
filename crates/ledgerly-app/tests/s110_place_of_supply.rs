@@ -65,6 +65,13 @@ fn app(books: &Books) -> AppCtx {
 
 /// Goes back to the party box, types `name` and presses Enter.
 fn choose_party(s: &mut ItemInvoiceScreen, books: &Books, name: &str) {
+    // A new purchase opens on the supplier's bill number and its date, before the party.
+    while s.draft().party.is_none() && matches!(s.focus(), Field::Reference | Field::ReferenceDate)
+    {
+        let was = s.focus();
+        s.submit(&books.masters);
+        assert_ne!(s.focus(), was, "Enter goes on from {was:?}");
+    }
     for _ in 0..10 {
         if s.focus() == Field::Party {
             break;
@@ -78,19 +85,17 @@ fn choose_party(s: &mut ItemInvoiceScreen, books: &Books, name: &str) {
     assert_eq!(books.masters.ledgers[&party].name, name);
 }
 
-/// One frame with Alt+U pressed as a keyboard sends it: the key, then its letter as text.
+/// One frame with Alt+U pressed as a keyboard sends it: the key, then its letter as text. The next
+/// frame lets it go: a second press without that is a repeat of the first.
 fn alt_u(ctx: &egui::Context, s: &mut ItemInvoiceScreen, app: &mut AppCtx) {
-    let press = vec![
-        Event::Key {
-            key: Key::U,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::ALT,
-        },
-        Event::Text("u".to_owned()),
-    ];
-    for events in [press, Vec::new()] {
+    let u = |pressed| Event::Key {
+        key: Key::U,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::ALT,
+    };
+    for events in [vec![u(true), Event::Text("u".to_owned())], vec![u(false)]] {
         let input = RawInput {
             events,
             ..RawInput::default()

@@ -70,10 +70,8 @@ fn the_screen_opens_blank_saves_the_terms_and_says_why_not() {
     s.draft_mut().unwrap().terms = "x".repeat(MAX_TERMS_CHARS + 1);
     s.save(&app);
     until(&mut s, &mut app, |s| {
-        s.notice()
-            .is_some_and(|n| n.contains("The most that print"))
-            || s.notice()
-                .is_some_and(|n| n.contains("the most that print"))
+        // derived: MAX_TERMS_CHARS is 2,000 and one more was typed.
+        s.notice() == Some("The terms may have at most 2000 characters, not 2001.")
     });
 }
 
@@ -123,11 +121,33 @@ fn esc_left(
     left
 }
 
+/// The label of the field that has the keyboard, from the tree a screen reader is given.
+fn focused_label(
+    ctx: &egui::Context,
+    s: &mut InvoicePrintingScreen,
+    app: &mut AppCtx,
+) -> Option<String> {
+    ctx.enable_accesskit();
+    let mut out = ctx.run_ui(RawInput::default(), |ui| {
+        let _stay: ScreenAction = s.ui(ui, app);
+    });
+    let tree = out.platform_output.accesskit_update.take();
+    out.drop_without_applying_deltas();
+    let tree = tree?;
+    let node = tree.nodes.iter().find(|(id, _)| *id == tree.focus);
+    node.and_then(|(_, node)| node.label().map(str::to_owned))
+}
+
 fn press(key: egui::Key) -> egui::Event {
+    self::key(key, true)
+}
+
+/// `key` going down or up; without the release a second press counts as held.
+fn key(key: egui::Key, pressed: bool) -> egui::Event {
     egui::Event::Key {
         key,
         physical_key: None,
-        pressed: true,
+        pressed,
         repeat: false,
         modifiers: egui::Modifiers::NONE,
     }
@@ -149,17 +169,22 @@ fn one_paste_is_not_lost_to_one_esc() {
     until(&mut s, &mut app, |s| s.draft_mut().is_some());
     let ctx = egui::Context::default();
     frame(&ctx, &mut s, &mut app);
-    for _ in 0..20 {
-        if ctx.text_edit_focused() {
+    // The keyboard goes to the signatory line. The bank list before it is a text field too, whose
+    // typed text only searches the list.
+    for _ in 0..40 {
+        if focused_label(&ctx, &mut s, &mut app).as_deref() == Some("Signatory line") {
             break;
         }
-        let _moved = esc_left(&ctx, &mut s, &mut app, press(egui::Key::Tab));
-        frame(&ctx, &mut s, &mut app);
+        for pressed in [true, false] {
+            let _moved = esc_left(&ctx, &mut s, &mut app, key(egui::Key::Tab, pressed));
+        }
     }
-    assert!(ctx.text_edit_focused(), "no field took the keyboard");
+    let on = focused_label(&ctx, &mut s, &mut app);
+    assert_eq!(on.as_deref(), Some("Signatory line"));
     let word = egui::Event::Paste("Partner".to_owned());
     let _pasted = esc_left(&ctx, &mut s, &mut app, word);
-    assert_ne!(*s.draft_mut().unwrap(), InvoiceSettings::default());
+    assert_eq!(s.draft_mut().unwrap().signatory, "Partner");
     assert!(!esc_left(&ctx, &mut s, &mut app, press(egui::Key::Escape)));
+    let _up = esc_left(&ctx, &mut s, &mut app, key(egui::Key::Escape, false));
     assert!(esc_left(&ctx, &mut s, &mut app, press(egui::Key::Escape)));
 }
