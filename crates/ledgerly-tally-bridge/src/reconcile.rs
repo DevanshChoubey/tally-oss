@@ -29,6 +29,13 @@
 //!
 //! * A Tally row that names no master of ours, or one name that matches several masters, or a
 //!   master listed twice, is listed with its own status and is not green.
+//! * A Tally trial balance row may have both a debit and a credit: a group shows the total of its
+//!   debit balances beside the total of its credit balances. It is compared column by column with
+//!   our group, which is built the same way, and is never netted. A ledger has one balance: a row
+//!   with both sides that names one of our ledgers, or that names nothing of ours and so may be a
+//!   ledger, is [`LineStatus::NotCompared`] with the reason. The parser refused such a row, and
+//!   the whole report with it, until round s110; it cannot tell a group from a ledger, so the
+//!   rule is kept here (`their_ledger_has_one_side`).
 //! * A Tally trial balance amount without a column side (`TReportAmount::Signed` or
 //!   `TReportAmount::Nil`) is [`LineStatus::Unreadable`]; its side is never guessed.
 //! * A ledger of ours with a non-zero closing balance that neither a Tally row nor a Tally
@@ -124,8 +131,8 @@ pub enum LineStatus {
         /// Why.
         reason: String,
     },
-    /// Our figure for this line cannot be worked out, so nothing was compared. It is not a
-    /// difference, and a section that lists such a line is not complete.
+    /// Our figure for this line cannot be worked out, or theirs cannot be one balance (a ledger
+    /// with both a debit and a credit), so nothing was compared. It is not a difference, and a section that lists such a line is not complete.
     NotCompared {
         /// Why, naming what stands in the way.
         reason: String,
@@ -664,6 +671,37 @@ fn compare_trial_balance(
     Ok(lines)
 }
 
+/// Why `row`, which stands for `target`, cannot be compared when it has both a debit and a credit;
+/// `None` when it has one side or stands for a group.
+///
+/// The parser refused these rows until round s110. It cannot tell a group, which may have both
+/// sides, from a ledger, which has one balance; here our masters say which it is.
+fn their_ledger_has_one_side(row: &TReportRow, target: Option<Target>) -> Option<LineStatus> {
+    let both = match row.amount {
+        TReportAmount::Columns { debit, credit } => !debit.is_zero() && !credit.is_zero(),
+        TReportAmount::Signed(_) | TReportAmount::Nil => false,
+    };
+    if !both {
+        return None;
+    }
+    let why = match target {
+        Some(Target::Group(_)) => return None,
+        Some(Target::Ledger(_) | Target::Own(_)) => {
+            "it names one of our ledgers, and a ledger has one balance"
+        }
+        None => {
+            "none of our groups or ledgers has this name, so whether it is a group, which may have \
+             both, is not known"
+        }
+    };
+    Some(LineStatus::NotCompared {
+        reason: format!(
+            "The other program's row {} has both a debit and a credit: {why}",
+            row.label
+        ),
+    })
+}
+
 fn detail_line(r: &Resolved<'_>, ours: &OurTb, uses: &BTreeMap<Target, usize>) -> ReconLine {
     let row = r.row;
     match &r.resolution {
@@ -672,7 +710,7 @@ fn detail_line(r: &Resolved<'_>, ours: &OurTb, uses: &BTreeMap<Target, usize>) -
             LineKind::Unmatched,
             None,
             their_amount(row).ok(),
-            LineStatus::NotInOurBooks,
+            their_ledger_has_one_side(row, None).unwrap_or(LineStatus::NotInOurBooks),
         ),
         Resolution::Ambiguous(reason) => line(
             row,
@@ -706,6 +744,10 @@ fn detail_line(r: &Resolved<'_>, ours: &OurTb, uses: &BTreeMap<Target, usize>) -
                         ),
                     },
                 );
+            }
+            if let Some(status) = their_ledger_has_one_side(row, Some(*target)) {
+                let ours = our_amount.as_ref().ok().copied();
+                return line(row, kind, ours, their_amount(row).ok(), status);
             }
             their_line(row, kind, our_amount)
         }

@@ -313,7 +313,9 @@ fn find<'a>(section: &'a SectionReport, label: &str) -> &'a ReconLine {
 }
 
 /// Asha opens Dr 500 with no opening bills, balanced by Capital Cr 500. Closings: Asha Dr 10500,
-/// Bina Dr `bina`, Petty Cash Cr 3000, so Current Assets is Dr 9500 when Bina is Dr 2000.
+/// Bina Dr `bina`, Petty Cash Cr 3000. Current Assets is not netted: Dr `assets` is the two debtors
+/// together, Dr 12500 when Bina is Dr 2000, beside Cr 3000 (the rule and its source are at
+/// `GroupOut` in `trial_balance.rs` of `ledgerly-reports`).
 fn with_opening_on_asha(bina: &'static str, assets: &'static str) -> Other {
     Other {
         ledgers: vec![
@@ -326,7 +328,7 @@ fn with_opening_on_asha(bina: &'static str, assets: &'static str) -> Other {
         ],
         trial_balance: vec![
             ("Capital Account", "", "500.00"),
-            ("Current Assets", assets, ""),
+            ("Current Assets", assets, "3000.00"),
             ("Sales Accounts", "", "12000.00"),
             ("Indirect Expenses", "-3000.00", ""),
         ],
@@ -338,7 +340,7 @@ fn only_the_party_with_an_unbroken_opening_balance_is_refused_and_the_rest_is_co
     // derived: every figure of the other program is the books' own, so nothing differs. Asha's
     // Dr 500 opening has no bills, so her bills would come to Dr 10000 against a balance of
     // Dr 10500: she is refused, by name. Bina's bill B-1 is Dr 2000, her balance Dr 2000.
-    let (check, printed) = checked(&with_opening_on_asha("-2000.00", "-9500.00"));
+    let (check, printed) = checked(&with_opening_on_asha("-2000.00", "-12500.00"));
     let year = &check.periods[0];
     let bills = year.bill_wise.as_ref().unwrap();
     assert_eq!(bills.lines.len(), 2, "{:?}", bills.lines);
@@ -375,9 +377,9 @@ fn only_the_party_with_an_unbroken_opening_balance_is_refused_and_the_rest_is_co
 
 #[test]
 fn a_difference_on_another_party_is_found_beside_the_refused_one() {
-    // derived: the other program says Bina Dr 1500 (and so Current Assets Dr 9000); her bill is
+    // derived: the other program says Bina Dr 1500 (and so Current Assets Dr 12000); her bill is
     // Dr 2000, 500 more. Before, Asha's opening balance hid this from the bill-wise section.
-    let (check, _) = checked(&with_opening_on_asha("-1500.00", "-9000.00"));
+    let (check, _) = checked(&with_opening_on_asha("-1500.00", "-12000.00"));
     let year = &check.periods[0];
     assert_eq!(
         find(year.bill_wise.as_ref().unwrap(), "Bina").status,
@@ -394,7 +396,8 @@ fn a_difference_on_another_party_is_found_beside_the_refused_one() {
 #[test]
 fn an_opening_balance_on_an_expense_ledger_leaves_out_that_ledger_only() {
     // derived: Rent opens Dr 500 (Capital Cr 500) and closes Dr 3500. The net profit is not
-    // worked out; without Rent both sides have only Sales, Cr 12000.
+    // worked out; without Rent both sides have only Sales, Cr 12000. Current Assets is not netted:
+    // Asha Dr 10000 and Bina Dr 2000 are Dr 12000, beside Petty Cash Cr 3000.
     let other = Other {
         ledgers: vec![
             l("Asha", "Sundry Debtors", true, "0", "-10000.00"),
@@ -406,7 +409,7 @@ fn an_opening_balance_on_an_expense_ledger_leaves_out_that_ledger_only() {
         ],
         trial_balance: vec![
             ("Capital Account", "", "500.00"),
-            ("Current Assets", "-9000.00", ""),
+            ("Current Assets", "-12000.00", "3000.00"),
             ("Sales Accounts", "", "12000.00"),
             ("Indirect Expenses", "-3500.00", ""),
         ],
@@ -535,7 +538,82 @@ impl TallyTransport for TwoYears {
 }
 
 #[test]
+fn a_ledger_with_a_debit_and_a_credit_is_named_and_the_other_rows_are_compared() {
+    // derived: a ledger has one balance, so "Bina" Dr 2500 and Cr 500 is not read as Dr 2000, her
+    // balance in the books, though the difference is just that. "Someone" is neither a group nor
+    // a ledger of ours, so whether it may have both sides is not known. Current Assets, a group,
+    // has both and is compared column by column.
+    let mut other = with_opening_on_asha("-2000.00", "-12500.00");
+    other.trial_balance.push(("Bina", "-2500.00", "500.00"));
+    other.trial_balance.push(("Someone", "-20.00", "10.00"));
+    let (check, printed) = checked(&other);
+    let year = &check.periods[0];
+    let both = |debit: i64, credit: i64| ReconAmount {
+        debit: Paise::new(debit * 100),
+        credit: Paise::new(credit * 100),
+    };
+    let bina = find(&year.trial_balance, "Bina");
+    assert_eq!(
+        (bina.ours, bina.theirs),
+        (Some(debit(2_000)), Some(both(2_500, 500)))
+    );
+    let someone = find(&year.trial_balance, "Someone");
+    assert_eq!((someone.ours, someone.theirs), (None, Some(both(20, 10))));
+    for line in [bina, someone] {
+        let LineStatus::NotCompared { reason } = &line.status else {
+            panic!("{line:?}");
+        };
+        assert!(
+            reason.contains(&line.label) && reason.contains("both a debit and a credit"),
+            "{reason}"
+        );
+        assert!(printed.contains(&line.label), "{printed}");
+    }
+    let assets = find(&year.trial_balance, "Current Assets");
+    assert_eq!(
+        (assets.theirs, &assets.status),
+        (Some(both(12_500, 3_000)), &LineStatus::Match)
+    );
+    assert_eq!(
+        find(&year.trial_balance, "Sales Accounts").status,
+        LineStatus::Match
+    );
+    // The two rows, and Asha's bills as in the test above.
+    assert_eq!((year.differences(), year.left_out()), (0, 3), "{check}");
+    assert!(!check.is_green(), "{check}");
+}
+
+#[test]
+fn a_group_that_differs_on_one_side_only_shows_that_side() {
+    // derived: Dr 12600 and Cr 3100 net to the same Dr 9500 as our Dr 12500 and Cr 3000, but each
+    // column is 100 off.
+    let mut other = with_opening_on_asha("-2000.00", "-12500.00");
+    other.trial_balance[1] = ("Current Assets", "-12600.00", "3100.00");
+    let (check, _) = checked(&other);
+    assert_eq!(
+        find(&check.periods[0].trial_balance, "Current Assets").status,
+        LineStatus::Differs {
+            debit_difference: Paise::new(-10_000),
+            credit_difference: Paise::new(-10_000),
+        }
+    );
+}
+
+#[test]
 fn without_stock_a_later_year_is_compared_whole_with_the_profit_brought_forward() {
+    // The books have no Profit & Loss A/c ledger: the other program did not list it with its
+    // masters.
+    later_year(false);
+}
+
+#[test]
+fn a_later_year_is_compared_whole_when_the_books_have_the_profit_and_loss_ledger() {
+    later_year(true);
+}
+
+/// Checks a second year with nothing posted; `listed`: the other program lists Profit & Loss A/c
+/// with its masters, so the pull brings it into the books.
+fn later_year(listed: bool) {
     // derived: 2026-27 has Sales Cr 12000 and Rent Dr 3000, a profit of 9000. In 2027-28 nothing
     // is posted, so both start and end the year at nil and the Profit & Loss A/c stands at
     // Cr 9000, "carried forward as the opening balance of the ledger"
@@ -551,7 +629,7 @@ fn without_stock_a_later_year_is_compared_whole_with_the_profit_brought_forward(
         ]
     };
     let assets = ("Current Assets", "-12000.00", "3000.00");
-    let first = Other {
+    let mut first = Other {
         ledgers: ledgers("12000.00", "-3000.00"),
         trial_balance: vec![
             assets,
@@ -565,6 +643,10 @@ fn without_stock_a_later_year_is_compared_whole_with_the_profit_brought_forward(
     };
     let brought = l("Profit &amp; Loss A/c", "", false, "0", "9000.00");
     second.ledgers.push(brought);
+    if listed {
+        let nil = l("Profit &amp; Loss A/c", "", false, "0", "0");
+        first.ledgers.push(nil);
+    }
     let other = TwoYears(first, second);
 
     let dir = tempfile::tempdir().unwrap();

@@ -244,11 +244,35 @@ fn employees_without_salary_details_are_left_out_and_named() {
 
 #[test]
 fn an_employee_the_engine_cannot_work_refuses_the_whole_voucher() {
-    // 31 days present in November cannot be paid as a share of the month.
+    // provenance: derived. Ravi was present all 30 days of November: Basic 30,000, HRA 12,000 and
+    // Conveyance 1,600 are 43,600. A canteen deduction of 43,601 is more than that, and nobody
+    // is paid a negative salary.
+    let (_dir, mut api) = staffed();
+    present(&mut api, 1, &[(RAVI, 30), (ARJUN, 30)]);
+    let mut fill = salary_fill(Some(FACTORY));
+    let canteen = |rupees: i64| BTreeMap::from([(CANTEEN, Paise::new(rupees * 100))]);
+    fill.user_values = BTreeMap::from([(RAVI, canteen(43_601))]);
+    match api.payroll_draft(&fill) {
+        Ok(Outcome::Unsupported(u)) => {
+            assert!(u.what.contains("Ravi Patil"), "{u:?}");
+            assert!(u.reason.contains("more than the pay"), "{u:?}");
+        }
+        other => panic!("expected Unsupported, got {other:?}"),
+    }
+}
+
+#[test]
+fn attendance_of_more_days_than_the_month_has_refuses_the_whole_voucher() {
+    // November has 30 days. Until round s110 the engine refused this as a share of the month; the
+    // draft now checks the attendance first, and still names the employee.
     let (_dir, mut api) = staffed();
     present(&mut api, 1, &[(RAVI, 31), (ARJUN, 30)]);
     match api.payroll_draft(&salary_fill(Some(FACTORY))) {
-        Ok(Outcome::Unsupported(u)) => assert!(u.what.contains("Ravi Patil"), "{u:?}"),
+        Ok(Outcome::Unsupported(u)) => assert!(
+            u.reason.contains("Ravi Patil has 31 days with pay")
+                && u.reason.contains("a month of 30 days"),
+            "{u:?}"
+        ),
         other => panic!("expected Unsupported, got {other:?}"),
     }
 }

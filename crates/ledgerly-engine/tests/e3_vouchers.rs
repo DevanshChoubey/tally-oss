@@ -1000,6 +1000,8 @@ fn note(id: u64, number: &str) -> Voucher {
     let mut v = unnamed(bill_journal(id, date!(2026 - 05 - 02), "", 100));
     v.type_id = T_NOTE;
     v.number = Some(number.into());
+    // A note names its party.
+    v.party = Some(DEBTOR);
     v
 }
 

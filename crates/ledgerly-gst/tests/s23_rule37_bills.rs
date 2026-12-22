@@ -293,7 +293,7 @@ fn a_bill_settled_by_a_debit_note_is_unsupported() {
             .unwrap(),
     );
     assert!(
-        reason.contains("voucher 2 is a debit note against this invoice"),
+        reason.contains("voucher 2 dated 2026-02-01 is a debit note against this invoice"),
         "{reason}"
     );
 }
