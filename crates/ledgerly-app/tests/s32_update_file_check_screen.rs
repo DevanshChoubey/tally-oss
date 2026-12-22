@@ -192,7 +192,9 @@ fn keys(screen: &BackupScreen, app: &AppCtx) -> Vec<(String, String)> {
 
 #[test]
 fn c_picks_a_downloaded_file_and_says_it_matches_the_release() {
-    let _turn = PICKING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _turn = PICKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (mut screen, mut app, folder) = checked("file-matches");
     assert!(
         keys(&screen, &app).contains(&("C".to_owned(), "Check a downloaded file".to_owned())),
@@ -223,7 +225,9 @@ fn c_picks_a_downloaded_file_and_says_it_matches_the_release() {
 
 #[test]
 fn a_file_with_another_hash_does_not_match_and_says_not_to_run_it() {
-    let _turn = PICKING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _turn = PICKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (mut screen, mut app, folder) = checked("file-differs");
     let file = folder.join("ledgerly-setup.exe");
     std::fs::write(&file, b"tampered bytes").unwrap();
@@ -246,6 +250,9 @@ fn a_file_with_another_hash_does_not_match_and_says_not_to_run_it() {
 
 #[test]
 fn a_file_the_release_does_not_have_is_said_so() {
+    let _turn = PICKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (mut screen, mut app, folder) = checked("file-other");
     let file = folder.join("other.bin");
     std::fs::write(&file, b"anything").unwrap();
