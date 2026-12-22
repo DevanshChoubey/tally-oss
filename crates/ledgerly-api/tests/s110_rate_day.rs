@@ -17,7 +17,7 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{Date, Decimal, Paise, Period, Rate};
+use ledgerly_core::{Date, Decimal, Paise, Period, Rate, VoucherId};
 use ledgerly_model::{BaseVoucherKind, GstHistory, LedgerLine, Taxability, Voucher};
 use s23_fixture::{
     COMPANY, KA_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, note_of, ok, save_note, widget,
@@ -78,6 +78,7 @@ fn a_credit_note_takes_back_the_tax_of_its_invoice() {
     let sale = note_of(BaseVoucherKind::Sales, KA_BUYER, Some(29), 1, 100_000);
     let _ = save_note(&mut api, "INV/0001", sale);
     let mut note = note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 40_000);
+    note.id = VoucherId(2);
     note.date = date!(2026 - 11 - 10);
     note.reference = Some("INV/0001".into());
     note.reference_date = Some(date!(2026 - 10 - 05));

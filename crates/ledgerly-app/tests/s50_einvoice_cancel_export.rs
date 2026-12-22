@@ -122,7 +122,11 @@ fn frames_until(
     loop {
         let mut action = ScreenAction::Stay;
         let o = ctx.run_ui(input.take().unwrap_or_default(), |ui| {
-            action = screen.ui(ui, app);
+            // egui may run the frame twice: what the first run asked for stands.
+            let said = screen.ui(ui, app);
+            if matches!(action, ScreenAction::Stay) {
+                action = said;
+            }
         });
         o.drop_without_applying_deltas();
         if first.is_none() {

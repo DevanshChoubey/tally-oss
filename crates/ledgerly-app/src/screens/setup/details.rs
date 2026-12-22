@@ -39,6 +39,9 @@ struct Draft {
     state: Option<StateCode>,
     registration: Registration,
     books_begin: String,
+    features: ledgerly_model::Features,
+    /// The company as the books held it when the fields were filled: what a save is over, so
+    /// no field changes it.
     company: Company,
 }
 
@@ -60,6 +63,7 @@ impl Draft {
                 Some(_) | None => Registration::Regular,
             },
             books_begin: long_date(company.books_begin),
+            features: company.features,
             company: company.clone(),
         }
     }
@@ -76,6 +80,7 @@ impl Draft {
         new.address.lines = self.address.lines().filter_map(typed).collect();
         new.address.pincode = typed(&self.pincode);
         new.entity_kind = self.kind;
+        new.features = self.features;
         // A company whose address names no state keeps it so.
         if new.state != state {
             new.address.state = Some(state);
@@ -189,7 +194,7 @@ impl CompanyDetailsScreen {
 
     /// The feature switches, to change as clicking them does.
     pub fn features_mut(&mut self) -> Option<&mut ledgerly_model::Features> {
-        self.draft.as_mut().map(|d| &mut d.company.features)
+        self.draft.as_mut().map(|d| &mut d.features)
     }
 
     /// Chooses what a voucher that would take stock below zero does, as picking it does.
@@ -580,8 +585,8 @@ impl Screen for CompanyDetailsScreen {
                     );
                     crate::ui::keycap::keycap(ui, "F11");
                 });
-                feature_table(ui, &mut d.company.features);
-                if d.company.features.inventory && stock.is_some() {
+                feature_table(ui, &mut d.features);
+                if d.features.inventory && stock.is_some() {
                     draw_stock_choice(ui, stock);
                 }
             });

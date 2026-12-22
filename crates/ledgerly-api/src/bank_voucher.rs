@@ -52,7 +52,8 @@ const WHAT_MANY: &str = "vouchers from bank lines";
 /// What [`Api::vouchers_from_bank_lines`] saved.
 #[derive(Debug, Clone)]
 pub struct BankVouchersMade {
-    /// The vouchers as stored, in the order of the lines given, each with its id and number.
+    /// The vouchers as stored, in the order of the lines given, each with its id, its number and
+    /// the bank date its match gave it.
     pub vouchers: Vec<Voucher>,
     /// The one commit that holds every voucher and its match.
     pub receipt: CommitReceipt,
@@ -270,11 +271,16 @@ impl Api {
                 "the vouchers made nothing to save",
             )),
             Outcome::Value(Committed::Saved(events, receipt)) => {
+                // The match saved after each voucher sets its bank date, so they are read back.
+                let books = match self.cached_books()? {
+                    Outcome::Value(books) => books,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                };
                 let vouchers = events
                     .iter()
                     .filter_map(|event| {
                         if let Event::VoucherPosted(v) = event {
-                            Some(v.clone())
+                            Some(books.vouchers.get(&v.id).unwrap_or(v).clone())
                         } else {
                             None
                         }

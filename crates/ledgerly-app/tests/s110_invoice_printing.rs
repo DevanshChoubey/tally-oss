@@ -69,11 +69,10 @@ fn the_screen_opens_blank_saves_the_terms_and_says_why_not() {
     assert_eq!(s.draft_mut().unwrap().terms, "Payment is due in 15 days.");
     s.draft_mut().unwrap().terms = "x".repeat(MAX_TERMS_CHARS + 1);
     s.save(&app);
+    // The refusal names the limit, 2000, and how many were typed: one more, 2001.
     until(&mut s, &mut app, |s| {
         s.notice()
-            .is_some_and(|n| n.contains("The most that print"))
-            || s.notice()
-                .is_some_and(|n| n.contains("the most that print"))
+            .is_some_and(|n| n.contains("at most 2000 characters") && n.contains("not 2001"))
     });
 }
 
@@ -149,17 +148,23 @@ fn one_paste_is_not_lost_to_one_esc() {
     until(&mut s, &mut app, |s| s.draft_mut().is_some());
     let ctx = egui::Context::default();
     frame(&ctx, &mut s, &mut app);
+    // Tab goes through the bank list first, whose filter would take the paste, and on to the
+    // signatory line, a plain text field.
+    let bank = egui::Id::unique("invoice-printing-bank");
+    let on_text = |ctx: &egui::Context| {
+        ctx.text_edit_focused() && ctx.memory(egui::Memory::focused) != Some(bank)
+    };
     for _ in 0..20 {
-        if ctx.text_edit_focused() {
+        if on_text(&ctx) {
             break;
         }
         let _moved = esc_left(&ctx, &mut s, &mut app, press(egui::Key::Tab));
         frame(&ctx, &mut s, &mut app);
     }
-    assert!(ctx.text_edit_focused(), "no field took the keyboard");
+    assert!(on_text(&ctx), "no text field took the keyboard");
     let word = egui::Event::Paste("Partner".to_owned());
     let _pasted = esc_left(&ctx, &mut s, &mut app, word);
-    assert_ne!(*s.draft_mut().unwrap(), InvoiceSettings::default());
+    assert_eq!(s.draft_mut().unwrap().signatory, "Partner");
     assert!(!esc_left(&ctx, &mut s, &mut app, press(egui::Key::Escape)));
     assert!(esc_left(&ctx, &mut s, &mut app, press(egui::Key::Escape)));
 }
