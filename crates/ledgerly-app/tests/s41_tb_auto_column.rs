@@ -281,6 +281,47 @@ fn monthly_trial_balance_shows_each_months_closing_balances() {
 }
 
 #[test]
+fn columns_chosen_while_an_older_answer_waits_are_the_ones_shown() {
+    // provenance: derived, the figures of the monthly trial balance above. The answer without
+    // columns is made and waits to be read when Monthly is chosen: it must neither come on screen
+    // nor take the choice back.
+    let worker = ApiWorker::spawn(setup("s41_tb_older_waits.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(trial_balance(period))).unwrap();
+    screen.tick(Some(&worker));
+    let mut queued = worker.run(|_api| ());
+    let start = std::time::Instant::now();
+    while !matches!(queued.poll(), ledgerly_app::worker::Poll::Ready(())) {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    screen.set_auto_columns(AutoColumns::Monthly);
+    let held = worker.hold();
+    screen.tick(Some(&worker));
+    assert!(
+        screen.report().rows.is_empty(),
+        "the older answer is not shown"
+    );
+    assert!(screen.is_loading());
+    drop(held);
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "Apr 2026 Debit",
+            "Apr 2026 Credit",
+            "May 2026 Debit",
+            "May 2026 Credit"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&screen, "Cash"),
+        [dr(10_000), e.clone(), dr(7_000), e]
+    );
+}
+
+#[test]
 fn alt_n_opens_the_auto_column_list_on_the_trial_balance() {
     // provenance: the Balance Sheet page's "Alt+N (Auto Column)"; the list is the mock's
     // `trial-balance.auto-column`.

@@ -117,9 +117,10 @@ impl PartyBills {
 
     /// Asks for the open bills of `ledger` as of the end of `period`. The call goes to the worker
     /// on the next [`PartyBills::tick`]. The bills shown are cleared, since they may be another
-    /// party's.
+    /// party's, and so is an answer still on its way.
     pub fn request(&mut self, ledger: LedgerId, period: Period) {
         self.want = Some(Ask { ledger, period });
+        self.latest = Latest::default();
         self.state = BillsState::NotAsked;
     }
 

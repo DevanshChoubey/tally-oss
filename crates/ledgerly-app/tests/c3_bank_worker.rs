@@ -337,6 +337,100 @@ fn an_answer_for_an_older_as_of_date_is_dropped() {
     }
 }
 
+/// Waits until everything queued on `worker` before this call has run. It runs one job at a time,
+/// in order, so the answers of those jobs are then waiting to be read.
+fn finish_queued(worker: &ApiWorker) {
+    let mut ticket = worker.run(|_api| ());
+    for _ in 0..2000 {
+        if matches!(ticket.poll(), ledgerly_app::worker::Poll::Ready(())) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the worker did not finish within the bound");
+}
+
+/// The date of the statement on screen, when there is one.
+fn shown_as_of(screen: &BankScreen) -> Option<time::Date> {
+    match screen.brs() {
+        Outcome::Value(view) => Some(view.as_of),
+        Outcome::Unsupported(_) => None,
+    }
+}
+
+#[test]
+fn a_date_set_while_an_older_answer_waits_is_the_one_loaded() {
+    // provenance: derived. On 4 Apr the receipt of 5 Apr is not in the books: 100_000. On 30 Apr
+    // it is: 100_000 + 50_000 = 150_000, and the difference is 50_000 (the file's header).
+    let worker = ApiWorker::spawn(setup("c3_screen_left_date.ledgerly")).unwrap();
+    let mut screen = BankScreen::worker("Bank Current Account", BANK, date!(2026 - 04 - 04));
+    screen.tick(Some(&worker));
+    // The answer for 4 Apr is made and waits to be read when the user moves the date.
+    finish_queued(&worker);
+    screen.set_as_of(date!(2026 - 04 - 30));
+    let held = worker.hold();
+    screen.tick(Some(&worker));
+    assert_eq!(
+        shown_as_of(&screen),
+        None,
+        "4 Apr was left, so it is not shown"
+    );
+    assert!(screen.is_loading(), "the statement of 30 Apr is still out");
+    drop(held);
+    settle(&mut screen, &worker);
+    assert_eq!(shown_as_of(&screen), Some(date!(2026 - 04 - 30)));
+    assert_eq!(
+        amount_of(&screen, "Balance as per company books"),
+        Some(Paise::new(150_000))
+    );
+    assert_eq!(amount_of(&screen, "Difference"), Some(Paise::new(50_000)));
+}
+
+#[test]
+fn a_statement_on_screen_goes_when_its_date_is_left() {
+    // provenance: derived, the books on the two dates as in the test above.
+    let worker = ApiWorker::spawn(setup("c3_screen_left_shown.ledgerly")).unwrap();
+    let mut screen = BankScreen::worker("Bank Current Account", BANK, date!(2026 - 04 - 04));
+    settle(&mut screen, &worker);
+    assert_eq!(shown_as_of(&screen), Some(date!(2026 - 04 - 04)));
+    assert_eq!(
+        amount_of(&screen, "Balance as per company books"),
+        Some(Paise::new(100_000))
+    );
+    screen.set_as_of(date!(2026 - 04 - 30));
+    assert_eq!(shown_as_of(&screen), None);
+    settle(&mut screen, &worker);
+    assert_eq!(shown_as_of(&screen), Some(date!(2026 - 04 - 30)));
+    assert_eq!(
+        amount_of(&screen, "Balance as per company books"),
+        Some(Paise::new(150_000))
+    );
+}
+
+#[test]
+fn a_screen_that_follows_the_books_takes_the_answers_date_until_a_date_is_set() {
+    // provenance: derived. The books' report period closes on the day the engine names, not on
+    // the 4 Apr the screen was opened with; the receipt of 5 Apr is in the books by then.
+    let api = setup("c3_screen_follows.ledgerly");
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("the books are read");
+    };
+    let closes = ledgerly_api::default_report_period(&books).unwrap().to();
+    assert!(closes > date!(2026 - 04 - 04));
+    let worker = ApiWorker::spawn(api).unwrap();
+    let mut screen =
+        BankScreen::worker("Bank Current Account", BANK, date!(2026 - 04 - 04)).following_books();
+    settle(&mut screen, &worker);
+    assert_eq!(shown_as_of(&screen), Some(closes));
+    assert_eq!(
+        amount_of(&screen, "Balance as per company books"),
+        Some(Paise::new(150_000))
+    );
+    screen.set_as_of(date!(2026 - 04 - 04));
+    settle(&mut screen, &worker);
+    assert_eq!(shown_as_of(&screen), Some(date!(2026 - 04 - 04)));
+}
+
 #[test]
 fn a_request_without_a_company_says_so_and_runs_nothing() {
     let mut screen = BankScreen::worker("Bank", BANK, date!(2026 - 04 - 30));

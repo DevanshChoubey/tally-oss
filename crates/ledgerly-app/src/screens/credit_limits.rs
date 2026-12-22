@@ -242,6 +242,9 @@ impl CreditLimitsScreen {
     fn tick(&mut self, worker: Option<&ApiWorker>) {
         match self.call.poll() {
             None => {}
+            // Something was typed while the terms were read: it stays, and they are read again
+            // once nothing on the screen is unsaved.
+            Some(Done::Ready(Reply::Read(Ok(_)))) if self.is_changed() => self.asked = false,
             Some(Done::Ready(Reply::Read(Ok(kept)))) => self.take(kept),
             Some(Done::Ready(Reply::Saved(Ok(kept)))) => {
                 self.take(kept);
@@ -263,7 +266,7 @@ impl CreditLimitsScreen {
         if let Some(changes) = self.save.take() {
             self.call
                 .start(worker, move |api| Reply::Saved(save(api, changes)));
-        } else if !self.asked || (self.call.is_stale() && !self.is_changed()) {
+        } else if (!self.asked || self.call.is_stale()) && !self.is_changed() {
             // Typed changes are never written over by a new reading.
             self.asked = true;
             self.call.start(worker, |api| Reply::Read(read(api)));
