@@ -572,7 +572,11 @@ fn press(
     };
     let mut action = ledgerly_app::ScreenAction::Stay;
     let out = egui_ctx.run_ui(input, |ui| {
-        action = s.ui(ui, app);
+        // egui may run the frame twice: what the first run asked for stands.
+        let said = s.ui(ui, app);
+        if matches!(action, ledgerly_app::ScreenAction::Stay) {
+            action = said;
+        }
     });
     out.drop_without_applying_deltas();
     action

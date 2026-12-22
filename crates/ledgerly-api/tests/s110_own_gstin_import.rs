@@ -90,6 +90,7 @@ fn receipt(tag: Option<&str>) -> String {
          <DATE>20260510</DATE><VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>\
          <VOUCHERNUMBER>R1</VOUCHERNUMBER><PARTYLEDGERNAME>Buyer</PARTYLEDGERNAME>\
          <ISCANCELLED>No</ISCANCELLED><ISOPTIONAL>No</ISOPTIONAL><ISPOSTDATED>No</ISPOSTDATED>\
+         <ISINVOICE>No</ISINVOICE>\
          {tag}<LEDGERENTRIES.LIST><LEDGERNAME>Buyer</LEDGERNAME>\
          <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></LEDGERENTRIES.LIST>\
          <LEDGERENTRIES.LIST><LEDGERNAME>Till</LEDGERNAME>\
@@ -133,6 +134,15 @@ fn held(api: &Api) -> Voucher {
     books.vouchers.values().next().unwrap().clone()
 }
 
+/// The user records Karnataka on the one voucher, which records none. (One recorded does not change
+/// on a voucher that keeps its number: the number is of that GSTIN's sequence.)
+fn record_karnataka(api: &mut Api) {
+    let mut v = held(api);
+    assert_eq!(v.rare.gst_registration, None);
+    v.rare.gst_registration = Some(gstin(KARNATAKA));
+    ok(api.execute(Command::AlterVoucher(v)));
+}
+
 /// The warnings that name `gstin`.
 fn naming(summary: &ImportSummary, gstin: &str) -> Vec<String> {
     let all = summary.warnings.iter();
@@ -173,10 +183,11 @@ fn a_pull_again_fills_a_missing_gstin_and_never_changes_one() {
     pull(&dir, &mut api, Some(MAHARASHTRA));
     assert_eq!(held(&api).rare.gst_registration, Some(gstin(MAHARASHTRA)));
 
-    // The user records Karnataka. A source that gives none, or the other one, leaves it.
-    let mut v = held(&api);
-    v.rare.gst_registration = Some(gstin(KARNATAKA));
-    ok(api.execute(Command::AlterVoucher(v)));
+    // The user records Karnataka on a voucher pulled with none. A source that gives none, or the
+    // other one, leaves it.
+    let (dir, mut api) = company(&[KARNATAKA, MAHARASHTRA]);
+    pull(&dir, &mut api, None);
+    record_karnataka(&mut api);
     pull(&dir, &mut api, None);
     assert_eq!(held(&api).rare.gst_registration, Some(gstin(KARNATAKA)));
     let said = pull(&dir, &mut api, Some(MAHARASHTRA));
@@ -199,9 +210,10 @@ fn a_file_carries_the_gstin_and_an_overwrite_keeps_the_users() {
         "{text}"
     );
 
-    let mut v = held(&api);
-    v.rare.gst_registration = Some(gstin(KARNATAKA));
-    ok(api.execute(Command::AlterVoucher(v)));
+    // The same receipt in books that were pulled with no GSTIN, where the user records Karnataka.
+    let (same, mut api) = company(&[KARNATAKA, MAHARASHTRA]);
+    pull(&same, &mut api, None);
+    record_karnataka(&mut api);
     let over = XmlImport::Transactions(VoucherBehaviour {
         overwrite_same_guid: true,
     });

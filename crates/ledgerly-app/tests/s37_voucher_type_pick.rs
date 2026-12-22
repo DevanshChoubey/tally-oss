@@ -94,7 +94,13 @@ fn frame(s: &mut Box<dyn Screen>, app: &mut AppCtx, events: Vec<Event>) -> Scree
             events,
             ..RawInput::default()
         },
-        |ui| action = s.ui(ui, app),
+        |ui| {
+            // egui may run the frame twice: what the first run asked for stands.
+            let said = s.ui(ui, app);
+            if matches!(action, ScreenAction::Stay) {
+                action = said;
+            }
+        },
     );
     out.drop_without_applying_deltas();
     action
