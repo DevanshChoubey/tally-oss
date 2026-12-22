@@ -190,10 +190,7 @@ impl BankScreen {
             manual_selected: std::collections::BTreeSet::new(),
             confirmed: Vec::new(),
             error: None,
-            brs: Outcome::unsupported(
-                "Bank reconciliation statement",
-                "the engine has not answered yet",
-            ),
+            brs: not_answered(),
             brs_note: None,
             notice: None,
             run: Some(Run {
@@ -259,13 +256,17 @@ impl BankScreen {
         self
     }
 
-    /// Changes the date the reconciliation statement is as of and asks for it again. An answer
-    /// still on its way for the old date is dropped.
+    /// Changes the date the reconciliation statement is as of and asks for it again. The
+    /// statement of the old date leaves the screen, and an answer still on its way for that date
+    /// is dropped here: read later, it would be shown and would set the date back.
     pub fn set_as_of(&mut self, as_of: Date) {
         if let Some(run) = self.run.as_mut() {
             run.as_of = as_of;
             run.follows_books = false;
             run.want_load = true;
+            run.brs = Latest::default();
+            self.brs = not_answered();
+            self.brs_note = None;
         }
     }
 
@@ -556,7 +557,10 @@ impl BankScreen {
                 self.brs_note = None;
             }
             Ok(Outcome::Value(brs)) => {
-                if let Some(run) = self.run.as_mut() {
+                // Only a screen that follows the books takes its date from the answer.
+                if let Some(run) = self.run.as_mut()
+                    && run.follows_books
+                {
                     run.as_of = as_of;
                 }
                 let (view, note) = brs_view(as_of, &brs);
@@ -963,6 +967,14 @@ fn view_of(candidate: &Candidate, known: &VoucherFacts) -> SuggestionView {
         kind: candidate.kind,
         bank_date: candidate.proposed_bank_date,
     }
+}
+
+/// The reconciliation statement before the engine has given one for the date asked.
+fn not_answered() -> Outcome<BrsView> {
+    Outcome::unsupported(
+        "Bank reconciliation statement",
+        "the engine has not answered yet",
+    )
 }
 
 /// The rows of the reconciliation statement, every amount as the engine computed it, with each

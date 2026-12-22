@@ -1121,6 +1121,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the name already typed. A message that gives a reason ends in one full stop. Every report, and the
   integrity certificate with its notes, is shown in Hindi.
   Marking a bank line that is already in the books says which voucher it is.
+- **Choices made while a screen is loading** (round s110): columns, a voucher type or a tab chosen
+  on a report are kept. A credit limit being typed is not written over when the books change, and
+  another party's open bills no longer appear while the right ones load.
 - **Migration check** (round s110): a group with both a debit and a credit in the other program's
   Trial Balance is compared on each side. A ledger with both is listed as not compared, with the
   reason. The net profit of a later year is compared when the books have Profit & Loss A/c.
