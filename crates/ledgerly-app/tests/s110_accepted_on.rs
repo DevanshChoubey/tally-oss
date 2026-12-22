@@ -8,7 +8,7 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use ledgerly_api::Api;
+use ledgerly_api::{Api, ApiError, Command};
 use ledgerly_app::screens::item_invoice::{InvoiceError, ItemInvoiceScreen};
 use ledgerly_core::{Clock, FinancialYear, Outcome, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books};
@@ -61,9 +61,18 @@ fn a_purchase_keeps_the_day_typed_and_opens_with_the_day_it_was_saved_with() {
         Err(InvoiceError::AcceptanceDate(_))
     ));
 
-    let saved = api
-        .set_bill_acceptance(id, Some(date!(2027 - 04 - 02)))
-        .unwrap();
+    // The sample's books are locked up to 31 Oct 2026 and the bill is older: it is altered once the
+    // lock is moved back to the day the books begin.
+    let day = Some(date!(2027 - 04 - 02));
+    let refused = api.set_bill_acceptance(id, day);
+    assert!(
+        matches!(&refused, Err(ApiError::Engine(e))
+            if e.to_string().contains("locked up to 2026-10-31")),
+        "{refused:?}"
+    );
+    let unlocked = api.execute(Command::LockPeriod(books.company.books_begin));
+    assert!(matches!(unlocked, Ok(Outcome::Value(_))), "{unlocked:?}");
+    let saved = api.set_bill_acceptance(id, day).unwrap();
     assert!(matches!(saved, Outcome::Value(_)));
     let books = api.books().unwrap().value().unwrap();
     let Outcome::Value(again) = ItemInvoiceScreen::alter(&books, id, fy).unwrap() else {
