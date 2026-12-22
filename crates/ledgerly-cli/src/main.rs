@@ -425,8 +425,10 @@ enum ExportCmd {
     TallyXml(TallyXmlArgs),
     /// The GSTR-9 working of one financial year (tables 4, 5 and 17), as tab-separated text:
     /// row, column, amount in rupees. Not a filing format. Worked out only after the year ends.
-    /// Exits 3 when a voucher of the year holds back 4G or table 17, named on standard error; the
-    /// rows no books can give, such as the amendments, are only said in the text.
+    /// Exits 3 when 4G, 4G1, 5C1 or table 17 is not worked out, each named on standard error with
+    /// what holds it back: a voucher or an item of the year, or for 4G1 whether the company pays
+    /// tax as an e-commerce operator. The rows no books can give, such as the amendments, are only
+    /// said in the text.
     Gstr9(Gstr9Args),
     /// The Trial Balance: every ledger under its group with its balance as on `--to`, as CSV or
     /// XLSX. This and the next five exit 3 when a figure in the file could not be worked out: the

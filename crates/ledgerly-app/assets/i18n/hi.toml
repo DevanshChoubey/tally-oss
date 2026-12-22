@@ -4928,7 +4928,7 @@ name = "हिन्दी"
 
 # Invoice printing (round s110)
 "invoice_print.title" = "बीजक की छपाई"  # unsourced
-"invoice_print.lead" = "कंपनी अपने बीजकों पर क्या छापती है। खाली छोड़ा गया खाना कुछ नहीं छापता। हर बदलाव ऑडिट ट्रेल में रहता है।"  # unsourced
+"invoice_print.lead" = "कंपनी अपने बीजकों पर क्या छापती है। खाली छोड़ा गया खाना कुछ नहीं छापता, केवल हस्ताक्षरकर्ता की पंक्ति खाली हो तो भी अपने शब्द छापती है। हर बदलाव ऑडिट ट्रेल में रहता है।"  # unsourced
 "invoice_print.terms" = "शर्तें या घोषणा"  # unsourced
 "invoice_print.terms_hint" = "कर बीजक और प्रोफ़ॉर्मा बीजक के नीचे, यहाँ लिखे शब्दों में ही छपती हैं।"  # unsourced
 "invoice_print.bank" = "भुगतान के लिए बैंक खाता"  # unsourced
