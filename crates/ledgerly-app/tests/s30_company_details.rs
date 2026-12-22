@@ -109,6 +109,47 @@ fn save_changes_the_company_or_says_why_not() {
     said(&mut s, &mut app, "stock items");
 }
 
+/// Round s110: a feature changed on the screen is saved. Provenance: `derived`: a save is checked
+/// against the record the fields were filled from; the switch changed that record too, so every
+/// change of a feature was refused as another user's.
+#[test]
+fn a_feature_changed_is_saved() {
+    let path = file("feature");
+    let api = ledgerly_sample::create(&path, CLOCK).unwrap();
+    let books = api.books().unwrap().value().unwrap().clone();
+    assert!(!books.company.features.cost_centres);
+    let mut app = AppCtx {
+        books: Some(books),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let ctx = egui::Context::default();
+    let mut s = CompanyDetailsScreen::default();
+    let start = Instant::now();
+    let mut asked = false;
+    while !s.notice().is_some_and(|n| n.contains("saved")) {
+        ctx.run_ui(RawInput::default(), |ui| {
+            let _stay: ScreenAction = s.ui(ui, &mut app);
+        })
+        .drop_without_applying_deltas();
+        if !asked {
+            s.features_mut().unwrap().cost_centres = true;
+            s.save(&app);
+            asked = true;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "{:?}",
+            s.notice()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(app);
+    let again = ledgerly_api::Api::open(&path).unwrap();
+    let company = again.books().unwrap().value().unwrap().company;
+    assert!(company.features.cost_centres);
+}
+
 /// Round s110: what a voucher that takes stock below zero does is chosen here. The sample never
 /// chose, so it asks (<https://help.tallysolutions.com/f12-configurations-in-txns/>, read
 /// 2026-12-21: the warning, after which the user may proceed).
