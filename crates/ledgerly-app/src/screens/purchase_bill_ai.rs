@@ -1020,7 +1020,11 @@ fn refusal_note(ui: &mut Ui, gate: &AiGate, tr: &crate::i18n::Tr) -> bool {
         }
         AiGate::FeatureOff => lit("Bill reading is switched off in AI and privacy."),
         AiGate::NotConfigured(reason) => {
-            format!("{} {reason}.", lit("The cloud provider is not set up:"))
+            format!(
+                "{} {}.",
+                lit("The cloud provider is not set up:"),
+                crate::i18n::unstopped(reason)
+            )
         }
         AiGate::Ready(_) => return false,
     };

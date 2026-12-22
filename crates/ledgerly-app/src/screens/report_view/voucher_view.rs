@@ -1497,9 +1497,12 @@ impl VoucherViewScreen {
                     .inner_margin(Margin::symmetric(16, 10))
                     .show(ui, |ui| {
                         ui.label(
-                            RichText::new(format!("Total not shown: {why}."))
-                                .size(TEXT_META)
-                                .color(t.text_2),
+                            RichText::new(format!(
+                                "Total not shown: {}.",
+                                crate::i18n::unstopped(why)
+                            ))
+                            .size(TEXT_META)
+                            .color(t.text_2),
                         );
                     });
             }
@@ -1536,13 +1539,14 @@ impl VoucherViewScreen {
                             Vec::new()
                         }
                         DetailState::Unavailable(why) => vec![format!(
-                            "The audit log could not be read: {why}. Nothing is guessed here."
+                            "The audit log could not be read: {}. Nothing is guessed here.",
+                            crate::i18n::unstopped(why)
                         )],
                     };
                     // Round s32: opened with Enter, the voucher shows here only when the entry
                     // screen cannot alter it, and the line says why.
                     lines.push(match self.display_only() {
-                        Some(why) => format!("Read-only here: {why}."),
+                        Some(why) => format!("Read-only here: {}.", crate::i18n::unstopped(why)),
                         None => "Read-only here.".to_owned(),
                     });
                     for line in lines {
