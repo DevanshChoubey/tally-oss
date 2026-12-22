@@ -70,7 +70,6 @@ fn the_screen_opens_blank_saves_the_terms_and_says_why_not() {
     s.draft_mut().unwrap().terms = "x".repeat(MAX_TERMS_CHARS + 1);
     s.save(&app);
     // The refusal names the limit, 2000, and how many were typed: one more, 2001.
-    assert_eq!(MAX_TERMS_CHARS, 2_000);
     until(&mut s, &mut app, |s| {
         s.notice()
             .is_some_and(|n| n.contains("at most 2000 characters") && n.contains("not 2001"))
