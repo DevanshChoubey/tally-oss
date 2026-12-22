@@ -38,8 +38,10 @@ fn october() -> Period {
     Period::new(date!(2026 - 10 - 01), date!(2026 - 10 - 31)).unwrap()
 }
 
-/// The Cash ledger every company starts with.
-fn cash(api: &Api) -> LedgerId {
+/// A Cash ledger, as the setup screen makes for every company; the fixture's file has none.
+fn cash(api: &mut Api) -> LedgerId {
+    let new = plain(LedgerId(0), "Cash", ReservedGroup::CashInHand);
+    ok(api.execute(Command::CreateLedger(new)));
     let books = ok(api.books());
     let found = books.masters.ledgers.values().find(|l| l.name == "Cash");
     found.unwrap().id
@@ -53,7 +55,7 @@ fn sell(api: &mut Api, party: LedgerId, pos: u8) {
 #[test]
 fn a_cash_sale_in_the_state_is_in_table_7() {
     let (_dir, mut api) = company_file();
-    let cash = cash(&api);
+    let cash = cash(&mut api);
     sell(&mut api, cash, 29);
     let gstin = gstin_of(COMPANY);
     let ret = ok(api.gstr1(&gstin, october()));
@@ -78,7 +80,7 @@ fn a_cash_sale_in_the_state_is_in_table_7() {
 #[test]
 fn a_cash_sale_to_another_state_is_in_table_3_2_too() {
     let (_dir, mut api) = company_file();
-    let cash = cash(&api);
+    let cash = cash(&mut api);
     sell(&mut api, cash, 27);
     let gstin = gstin_of(COMPANY);
     let ret = ok(api.gstr1(&gstin, october()));
@@ -166,7 +168,7 @@ fn a_cash_sale_that_names_a_registered_buyer_waits_for_its_ledger() {
         format!("<PARTYGSTIN TYPE=\"String\">{buyer}</PARTYGSTIN>"),
     ] {
         let (_dir, mut api) = company_file();
-        let cash = cash(&api);
+        let cash = cash(&mut api);
         let mut sale = note_of(BaseVoucherKind::Sales, cash, Some(27), 10, 1_000_000);
         sale.rare.extra.insert("PARTYGSTIN".to_owned(), kept);
         let id = save_note(&mut api, "INV/0001", sale);
@@ -215,7 +217,7 @@ fn a_cash_sale_that_names_a_registered_buyer_waits_for_its_ledger() {
 #[test]
 fn a_purchase_with_cash_as_the_party_asks_for_the_supplier() {
     let (_dir, mut api) = company_file();
-    let cash = cash(&api);
+    let cash = cash(&mut api);
     let line = |ledger, amount| LedgerLine {
         ledger,
         amount,
