@@ -200,3 +200,39 @@ fn alt_n_records_the_irn_of_a_debit_note() {
         "{note}"
     );
 }
+
+// No goods move with a debit note, so its card lists neither Alt+B (Part B) nor Alt+W (the
+// portal's e-way bill response), before the IRN is recorded; pressing one says why, asks for no
+// file and opens no form.
+#[test]
+fn the_card_of_a_debit_note_offers_no_e_way_bill() {
+    let (_dir, mut app, id) = opened();
+    let mut view = VoucherViewScreen::new(id);
+    view.set_response_picker(Box::new(|| panic!("no file is asked for")));
+    run_until(&mut view, &mut app, None, "status read", |v| {
+        v.edoc_view().is_some()
+    });
+    let keys: Vec<&str> = view
+        .edoc_view()
+        .unwrap()
+        .keys
+        .iter()
+        .map(|(key, _)| key.as_str())
+        .collect();
+    assert_eq!(keys, ["Alt+N", "Alt+S"]);
+    for key in [egui::Key::B, egui::Key::W] {
+        let mut view = VoucherViewScreen::new(id);
+        view.set_response_picker(Box::new(|| panic!("no file is asked for")));
+        run_until(&mut view, &mut app, None, "status read", |v| {
+            v.edoc_view().is_some()
+        });
+        run_until(&mut view, &mut app, Some(alt(key)), "refused", |v| {
+            v.edoc_note().is_some()
+        });
+        assert_eq!(
+            view.edoc_note().unwrap().text(),
+            "Not made: debit note DN/0001 moves no goods, so it has no e-way bill."
+        );
+        assert!(view.edoc_form().is_none());
+    }
+}
