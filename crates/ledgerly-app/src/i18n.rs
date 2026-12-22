@@ -239,12 +239,21 @@ impl Tr {
             .map_or_else(|| format!("\u{27E6}{key}\u{27E7}"), str::to_owned)
     }
 
-    /// The text of `key` with each `{name}` replaced by the value paired with it in `args`.
+    /// The text of `key` with each `{name}` replaced by the value paired with it in `args`. A value
+    /// that ends in a full stop loses it where the text puts one straight after it, so a reason
+    /// shows one stop whether or not it was written as a sentence.
     #[must_use]
     pub fn tf(&self, key: &str, args: &[(&str, &str)]) -> String {
         let mut text = self.t(key);
         for (name, value) in args {
-            text = text.replace(&format!("{{{name}}}"), value);
+            let place = format!("{{{name}}}");
+            for stop in STOPS {
+                text = text.replace(
+                    &format!("{place}{stop}"),
+                    &format!("{}{stop}", unstopped(value)),
+                );
+            }
+            text = text.replace(&place, value);
         }
         text
     }
@@ -275,6 +284,16 @@ impl Tr {
         })
         .map(String::as_str)
     }
+}
+
+/// The full stops of the languages the app is in.
+const STOPS: [char; 2] = ['.', '\u{964}'];
+
+/// `reason` without its own full stop, for a sentence that puts one after it. [`Tr::tf`] does this
+/// by itself.
+#[must_use]
+pub fn unstopped(reason: &str) -> &str {
+    reason.strip_suffix(STOPS).unwrap_or(reason)
 }
 
 /// The key of the built-in English string whose text is `english`, if any.
