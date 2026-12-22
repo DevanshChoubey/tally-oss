@@ -1113,6 +1113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Voucher keys** (round s110): F5 (Payment), F6 (Receipt), F8 (Sales) and F10 (Other vouchers)
+  open from every screen that does not use the key for a command of its own.
 - **Screens and messages** (round s110): a date typed in the period of a report or group report
   replaces the one shown instead of being added after it. On a sales invoice in a small window the
   amounts stay on the page. Alt+C on a godown, group, stock group or unit opens the new master with
