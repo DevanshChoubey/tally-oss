@@ -343,6 +343,37 @@ fn a_tally_row_with_no_master_is_listed_and_not_green() {
 }
 
 #[test]
+fn a_row_with_both_sides_is_compared_for_a_group_and_never_for_a_ledger() {
+    // provenance: derived. Duties & Taxes holds only credits, Cr 1,800; their Dr 100 beside
+    // Cr 1,900 nets to the same, and must show as a difference on each side. A ledger has one
+    // balance, so Dr 1,000 with Cr 100 on CGST is not read as Cr 900 or anything else. The parser
+    // refused such rows until round s110; the rule is kept here, where our masters are known.
+    let mut tb = tally_tb();
+    tb.retain(|r| r.label != "CGST" && r.label != "SGST");
+    tb.insert(0, row("Duties & Taxes", 100, 1_900));
+    tb.insert(0, row("CGST", 1_000, 100));
+    tb.insert(0, row("Ghost", 7, 5));
+    let r = reconcile(&card_books(), &reports(tb), period()).unwrap();
+
+    assert_eq!(
+        find(&r.trial_balance.lines, "Duties & Taxes").status,
+        LineStatus::Differs {
+            debit_difference: rs(-100),
+            credit_difference: rs(-100),
+        }
+    );
+    for (label, theirs) in [("CGST", amt(1_000, 100)), ("Ghost", amt(7, 5))] {
+        let l = find(&r.trial_balance.lines, label);
+        assert_eq!(l.theirs, Some(theirs));
+        let LineStatus::NotCompared { reason } = &l.status else {
+            panic!("{l:?}");
+        };
+        assert!(reason.contains("both a debit and a credit"), "{reason}");
+    }
+    assert!(!r.is_green());
+}
+
+#[test]
 fn a_ledger_of_ours_that_tally_omits_is_listed() {
     // provenance: pending (Tally side, layout not observed) — SGST closes at Cr 900 (see the scenario); Tally's export leaves it
     // out and has no group row above it.

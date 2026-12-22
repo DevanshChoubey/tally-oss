@@ -193,7 +193,11 @@ fn frame(screen: &mut ImportScreen, app: &mut AppCtx, input: RawInput) -> Screen
     let ctx = egui::Context::default();
     let mut action = ScreenAction::Stay;
     let out = ctx.run_ui(input, |ui| {
-        action = screen.ui(ui, app);
+        // egui may run the frame twice: what the first run asked for stands.
+        let said = screen.ui(ui, app);
+        if matches!(action, ScreenAction::Stay) {
+            action = said;
+        }
     });
     out.drop_without_applying_deltas();
     action

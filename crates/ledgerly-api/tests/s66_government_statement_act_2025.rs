@@ -19,16 +19,20 @@
 
 mod s25_tds_fixture;
 
-use ledgerly_api::Api;
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{DeductorDetails, GovernmentDetails, StatementContact};
 use ledgerly_api::tds::rules::DeductorOffice;
 use ledgerly_api::tds::statement::StatementOptions;
-use ledgerly_core::{Clock, Outcome, Pan, StateCode, VoucherId};
-use ledgerly_model::{Address, Company};
+use ledgerly_api::{Api, Command};
+use ledgerly_core::{Clock, Date, LedgerId, Outcome, Pan, StateCode, VoucherId};
+use ledgerly_model::{Address, Company, ReservedGroup};
 use ledgerly_tds::statement::GovernmentCategory;
 use s25_tds_fixture::*;
 use time::macros::{date, datetime};
+
+/// The expense ledger interest on late tax is debited to.
+const INTEREST: LedgerId = LedgerId(81);
 
 fn full_company() -> Company {
     let mut c = company();
@@ -81,10 +85,14 @@ fn details(government: GovernmentDetails, challan: Option<bool>) -> DeductorDeta
     }
 }
 
-/// The May 2026 contract bill, paid on 5-6-2026; its book entry has receipt 2400118 and serial
-/// number 00061.
-fn paid_file(details: &DeductorDetails) -> (tempfile::TempDir, Api) {
+/// The May 2026 contract bill, its tax paid on `on`; the book entry has receipt 2400118 and serial
+/// number 00061. An office that pays without a challan pays on the day it deducts (the rule is
+/// quoted in `ledgerly_tds::due`), here 4-5-2026.
+fn paid_file(details: &DeductorDetails, on: Date) -> (tempfile::TempDir, Api) {
     let (dir, mut api) = tds_file_with(&full_company(), details);
+    let interest = ledger(INTEREST, "Interest on TDS", ReservedGroup::IndirectExpenses);
+    let made = api.execute(Command::CreateLedger(interest));
+    assert!(matches!(made, Ok(Outcome::Value(_))), "{made:?}");
     let v = applied(
         &api,
         journal(1, date!(2026 - 05 - 04), CONTRACT, BUILDER, 35_000),
@@ -96,7 +104,7 @@ fn paid_file(details: &DeductorDetails) -> (tempfile::TempDir, Api) {
             date!(2026 - 05 - 01),
             date!(2026 - 05 - 31),
             &by_neft(BANK),
-            date!(2026 - 06 - 05),
+            on,
             VoucherId(2),
         )
         .unwrap()
@@ -104,7 +112,7 @@ fn paid_file(details: &DeductorDetails) -> (tempfile::TempDir, Api) {
         panic!()
     };
     post(&mut api, payment);
-    api.set_challan(VoucherId(2), "2400118", "00061", date!(2026 - 06 - 05))
+    api.set_challan(VoucherId(2), "2400118", "00061", on)
         .unwrap();
     api.set_clock(Clock::Fixed(datetime!(2026-07-15 10:00 UTC)));
     (dir, api)
@@ -124,7 +132,7 @@ fn fields<'a>(line: &'a str, ns: &[usize]) -> Vec<&'a str> {
 
 #[test]
 fn a_central_government_office_by_book_entry_files_form_140() {
-    let (_dir, api) = paid_file(&details(central(), Some(false)));
+    let (_dir, api) = paid_file(&details(central(), Some(false)), date!(2026 - 05 - 04));
     let f = match api
         .statement_file(TaxKind::Tds, 2026, 1, &options())
         .unwrap()
@@ -140,7 +148,7 @@ fn a_central_government_office_by_book_entry_files_form_140() {
     );
     assert_eq!(
         fields(lines[2], &[13, 15, 17, 19, 23]),
-        ["B", "2400118", "00061", "05062026", ""]
+        ["B", "2400118", "00061", "04052026", ""]
     );
 }
 
@@ -152,7 +160,25 @@ fn form_140_does_not_ask_a_central_office_for_pao_and_ddo_codes() {
         ddo_code: String::new(),
         ..central()
     };
-    let (_dir, api) = paid_file(&details(government, Some(false)));
+    // The tax is paid late, on 5-6-2026. 2% of 35,000 is 700; from the deduction on 4-5-2026 it is
+    // one month to 4 June and a part of the second, so 2: 700 x 1.5% x 2 = 21.00.
+    let (_dir, mut api) = paid_file(&details(government, Some(false)), date!(2026 - 06 - 05));
+    let Outcome::Unsupported(u) = api
+        .statement_file(TaxKind::Tds, 2026, 1, &options())
+        .unwrap()
+    else {
+        panic!("the interest is not entered yet")
+    };
+    assert!(u.reason.contains("comes to 21.00"), "{u:?}");
+    let with_interest = DepositDetails {
+        interest: Some(rs(21)),
+        charges_ledger: Some(INTEREST),
+        ..DepositDetails::default()
+    };
+    assert_eq!(
+        api.set_deposit(VoucherId(2), &with_interest).unwrap(),
+        Outcome::Value(())
+    );
     let f = match api
         .statement_file(TaxKind::Tds, 2026, 1, &options())
         .unwrap()
@@ -165,4 +191,13 @@ fn form_140_does_not_ask_a_central_office_for_pao_and_ddo_codes() {
         fields(lines[1], &[32, 55, 56, 57, 68]),
         ["A", "", "", "46", "1000234"]
     );
+    // CD 8 the tax, 9 the interest, 10 the fee, 12 their total 700 + 21 = 721; 19 the day paid; 21
+    // the rows' tax; 24 repeats field 9. BH 47 is the total of the only challan.
+    assert_eq!(
+        fields(lines[2], &[8, 9, 10, 12, 19, 21, 24]),
+        [
+            "700.00", "21.00", "0.00", "721.00", "05062026", "700.00", "21.00"
+        ]
+    );
+    assert_eq!(fields(lines[1], &[47]), ["721.00"]);
 }

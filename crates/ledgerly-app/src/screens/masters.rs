@@ -687,19 +687,8 @@ impl MastersScreen {
         if self.begin_create(books).is_err() {
             return;
         }
-        match self.draft_mut() {
-            Some(MasterDraft::Ledger(draft)) => draft.name = name,
-            Some(MasterDraft::StockItem(draft)) => draft.name = name,
-            Some(
-                MasterDraft::Group(_)
-                | MasterDraft::Unit(_)
-                | MasterDraft::StockGroup(_)
-                | MasterDraft::Godown(_)
-                | MasterDraft::CostCategory(_)
-                | MasterDraft::CostCentre(_)
-                | MasterDraft::VoucherType(_),
-            )
-            | None => {}
+        if let Some(draft) = self.draft_mut() {
+            draft.set_name(name);
         }
         // The name came from the voucher's field: Esc on a form nothing was typed in closes it.
         if self.on_top
@@ -1138,13 +1127,13 @@ impl MastersScreen {
         let Mode::Form(form) = &self.mode else {
             return;
         };
-        let kind = match &form.draft {
-            MasterDraft::Ledger(_) => MasterKind::Group,
+        let (kind, field) = match &form.draft {
+            MasterDraft::Ledger(_) => (MasterKind::Group, form_ui::LEDGER_UNDER),
             MasterDraft::StockItem(_) if form_ui::on_pick(ctx, form_ui::ITEM_UNDER) => {
-                MasterKind::StockGroup
+                (MasterKind::StockGroup, form_ui::ITEM_UNDER)
             }
             MasterDraft::StockItem(_) if form_ui::on_pick(ctx, form_ui::ITEM_UNIT) => {
-                MasterKind::Unit
+                (MasterKind::Unit, form_ui::ITEM_UNIT)
             }
             MasterDraft::StockItem(_)
             | MasterDraft::Group(_)
@@ -1155,13 +1144,16 @@ impl MastersScreen {
             | MasterDraft::CostCentre(_)
             | MasterDraft::VoucherType(_) => return,
         };
-        let blank = match MasterDraft::blank(kind) {
+        let mut blank = match MasterDraft::blank(kind) {
             Outcome::Value(d) => d,
             Outcome::Unsupported(u) => {
                 self.notice = Some(Notice::Error(MasterError::from(u).text()));
                 return;
             }
         };
+        if let Some(name) = form_ui::typed_in_pick(ctx, field) {
+            blank.set_name(name);
+        }
         let Mode::Form(under) = std::mem::replace(&mut self.mode, Mode::List) else {
             return;
         };

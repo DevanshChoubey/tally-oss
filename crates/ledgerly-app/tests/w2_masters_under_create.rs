@@ -237,3 +237,63 @@ fn alt_c_in_a_stock_item_form_opens_nothing() {
     frame(&ctx, &mut s, &mut app, key(Key::C, Modifiers::ALT));
     assert!(matches!(s.draft(), Some(MasterDraft::StockItem(_))));
 }
+
+/// Gives the keyboard to the pick field `salt` of the open form and types `text` in it.
+fn type_in_pick(
+    ctx: &egui::Context,
+    s: &mut MastersScreen,
+    app: &mut AppCtx,
+    salt: &str,
+    text: &str,
+) {
+    let id = egui::Id::unique(("masters-pick", salt));
+    // Given in the frame before the field is drawn, as Enter in the field above gives it, so the
+    // list opens and the field is empty for typing.
+    let out = ctx.run_ui(RawInput::default(), |ui| {
+        ui.memory_mut(|m| m.request_focus(id));
+        let _stay = s.ui(ui, app);
+    });
+    out.drop_without_applying_deltas();
+    frame(ctx, s, app, RawInput::default());
+    assert!(ctx.memory(|m| m.has_focus(id)), "{salt} has no keyboard");
+    let typed = RawInput {
+        events: vec![Event::Text(text.to_owned())],
+        ..RawInput::default()
+    };
+    frame(ctx, s, app, typed);
+}
+
+#[test]
+fn the_name_typed_in_a_list_is_the_name_of_the_master_made_from_it() {
+    // derived (round s110): the name was typed where the master is missing, so Alt+C there opens
+    // the form with it, as a voucher's field does; a unit is listed by its symbol. Esc on a form
+    // nothing more was typed in goes back at once.
+    let (_api, books) = setup("w2_under_typed.ledgerly");
+    let mut app = app(books, None);
+    let ctx = egui::Context::default();
+    let mut s = MastersScreen::creating_ledger("Ramesh Kirana");
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    type_in_pick(&ctx, &mut s, &mut app, "l-group", "Retail Debtors");
+    frame(&ctx, &mut s, &mut app, key(Key::C, Modifiers::ALT));
+    let Some(MasterDraft::Group(g)) = s.draft() else {
+        panic!("no group form: {:?}", s.draft());
+    };
+    assert_eq!(g.name, "Retail Debtors");
+    frame(&ctx, &mut s, &mut app, key(Key::Escape, Modifiers::NONE));
+    assert_eq!(ledger_name(&s), "Ramesh Kirana");
+
+    for (salt, text) in [("i-group", "Brass fittings"), ("i-unit", "Bundle")] {
+        let ctx = egui::Context::default();
+        let mut s = MastersScreen::with_kind(MasterKind::StockItem);
+        s.begin_create(app.books.as_ref().unwrap()).unwrap();
+        frame(&ctx, &mut s, &mut app, RawInput::default());
+        type_in_pick(&ctx, &mut s, &mut app, salt, text);
+        frame(&ctx, &mut s, &mut app, key(Key::C, Modifiers::ALT));
+        let named = match s.draft() {
+            Some(MasterDraft::StockGroup(d)) => d.name.clone(),
+            Some(MasterDraft::Unit(d)) => d.symbol.clone(),
+            other => panic!("{salt}: {other:?}"),
+        };
+        assert_eq!(named, text, "{salt}");
+    }
+}

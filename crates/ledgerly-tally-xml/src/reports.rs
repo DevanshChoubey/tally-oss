@@ -83,8 +83,13 @@ impl TallyReportKind {
 /// The amount of a report row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TReportAmount {
-    /// Debit and credit columns, both magnitudes (never negative). A detail row has at most one
-    /// non-zero side; a totals row may have both.
+    /// Debit and credit columns as written, both magnitudes (never negative). A total or a group
+    /// may have both: the help's Trial Balance screenshots show a group with the total of its
+    /// debit balances beside the total of its credit balances (cited at `GroupOut` in
+    /// `ledgerly-reports`, `trial_balance.rs`). A ledger has one balance and so one side, but a row
+    /// does not say which of the two it is. The parser refused every such row until round s110;
+    /// the migration check, which knows our ledgers, now refuses it for a ledger
+    /// (`ledgerly-tally-bridge`, `reconcile.rs`). A reader must keep both sides or refuse the row.
     Columns {
         /// Debit column.
         debit: Paise,
@@ -389,8 +394,9 @@ fn is_total_label(label: &str) -> bool {
 /// [`TallyXmlError::Missing`] when there is no root element, a row has no name or no amount
 /// element, or an amount element appears with no row name before it, and
 /// [`TallyXmlError::Value`] for an amount that is not exact paise, a trial balance amount whose
-/// sign contradicts its column, a detail row with both debit and credit, or a balance sheet or
-/// profit and loss row carrying both a main and a sub amount.
+/// sign contradicts its column, or a balance sheet or profit and loss row carrying both a main and
+/// a sub amount. A trial balance row with both a debit and a credit keeps both
+/// ([`TReportAmount::Columns`]).
 pub fn parse_report_xml(
     text: &str,
     kind: TallyReportKind,
@@ -475,7 +481,6 @@ fn guid_of(name_node: &Node) -> Option<String> {
 
 fn columns(
     label: &str,
-    is_total: bool,
     dr: Option<Paise>,
     cr: Option<Paise>,
 ) -> Result<TReportAmount, TallyXmlError> {
@@ -510,13 +515,6 @@ fn columns(
         }
         Some(p) => p,
     };
-    if !is_total && !debit.is_zero() && !credit.is_zero() {
-        return Err(value_err(
-            "DSPACCINFO",
-            label,
-            "a detail row has both a debit and a credit closing amount",
-        ));
-    }
     Ok(TReportAmount::Columns { debit, credit })
 }
 
@@ -533,7 +531,7 @@ fn tb_row(
             let dr = info.paise_at(&["DSPCLDRAMT", "DSPCLDRAMTA"])?;
             let cr = info.paise_at(&["DSPCLCRAMT", "DSPCLCRAMTA"])?;
             let is_total = is_total_label(&label);
-            let amount = columns(&label, is_total, dr, cr)?;
+            let amount = columns(&label, dr, cr)?;
             Ok(Some(TReportRow {
                 guid: guid_of(node),
                 label,

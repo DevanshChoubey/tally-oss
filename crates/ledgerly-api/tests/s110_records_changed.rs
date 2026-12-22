@@ -3,7 +3,7 @@
 //!
 //! Provenance: `derived`. An alteration saves the whole record. Meera sets the PIN code of a
 //! buyer, Ravi, who opened the buyer before that, changes its name: saved as it stands, Ravi's
-//! record would have no PIN code, and nobody would be told. So the second save is refused and the
+//! record would have the old PIN code, and nobody would be told. So the second save is refused and the
 //! first change stays.
 
 #![allow(
@@ -20,7 +20,7 @@ use ledgerly_api::{
     Api, ApiError, Books, BooksChange, Command, CreditPolicy, InvoiceSettings, PriceListChange,
 };
 use ledgerly_core::{Decimal, Outcome, Paise, Rate};
-use ledgerly_model::{CreditTerms, Ledger, MasterSnapshot, PriceSlab};
+use ledgerly_model::{BillWiseConfig, CreditTerms, Ledger, MasterSnapshot, PriceSlab};
 use s23_fixture::{ITEM, KA_BUYER, MH_BUYER, company_file, ok};
 use time::macros::date;
 
@@ -36,8 +36,9 @@ fn pin(ledger: &Ledger) -> Option<&str> {
     ledger.party.as_ref().unwrap().address.pincode.as_deref()
 }
 
+/// `ledger` with a PIN code it does not have in the sample file (that is 560001).
 fn with_pin(mut ledger: Ledger) -> Ledger {
-    ledger.party.as_mut().unwrap().address.pincode = Some("560001".to_owned());
+    ledger.party.as_mut().unwrap().address.pincode = Some("560002".to_owned());
     ledger
 }
 
@@ -66,7 +67,7 @@ fn a_form_opened_before_another_users_change_does_not_undo_it() {
     let form = MasterSnapshot::Ledger(opened.clone());
     let save = Command::AlterLedger(renamed(opened));
     refused_as_changed(ravi.execute_alteration(&form, &save), &name);
-    assert_eq!(pin(&buyer(&ravi)), Some("560001"));
+    assert_eq!(pin(&buyer(&ravi)), Some("560002"));
     assert_eq!(buyer(&ravi).name, name);
 
     // Opened again, it is saved with both changes.
@@ -77,7 +78,7 @@ fn a_form_opened_before_another_users_change_does_not_undo_it() {
     let now = buyer(&ravi);
     assert_eq!(
         (pin(&now), now.name.as_str()),
-        (Some("560001"), "Ka Buyer Stores")
+        (Some("560002"), "Ka Buyer Stores")
     );
 }
 
@@ -91,7 +92,7 @@ fn an_alteration_that_meets_another_one_on_the_way_does_not_undo_it() {
     let name = opened.name.clone();
     ok(meera.execute(Command::AlterLedger(with_pin(opened.clone()))));
     refused_as_changed(ravi.execute(Command::AlterLedger(renamed(opened))), &name);
-    assert_eq!(pin(&buyer(&ravi)), Some("560001"));
+    assert_eq!(pin(&buyer(&ravi)), Some("560002"));
 }
 
 #[test]
@@ -142,8 +143,14 @@ fn terms_now(api: &Api, ledger: ledgerly_core::LedgerId) -> Option<CreditTerms> 
 #[test]
 fn credit_terms_set_by_another_user_are_not_put_back() {
     // Both screens show the buyer with no limit and no check. Meera sets Rs 50,000. Ravi switches
-    // the check on: his row, saved whole, would have no limit again.
+    // the check on: his row, saved whole, would have no limit again. Overdue bills are checked
+    // only for a ledger kept bill by bill, so the buyer is made one first.
     let (_dir, mut meera) = company_file();
+    let mut by_bill = buyer(&meera);
+    by_bill.bill_wise = Some(BillWiseConfig {
+        default_credit_days: None,
+    });
+    ok(meera.execute(Command::AlterLedger(by_bill)));
     let mut ravi = Api::open(meera.company_file()).unwrap();
     let shown = terms(KA_BUYER, None, false);
     let hers = terms(KA_BUYER, Some(50_000), false);

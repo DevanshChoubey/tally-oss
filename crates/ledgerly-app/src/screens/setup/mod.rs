@@ -241,7 +241,7 @@ fn default_sample_base() -> PathBuf {
     cache.unwrap_or_else(std::env::temp_dir)
 }
 
-/// Lets the app raise native file dialogs (see [`crate::ui::dialogs`]). Only `shell::run` calls
+/// Lets the app raise native file dialogs (see [`crate::ui::dialogs`]). `shell::run` calls
 /// this.
 pub fn enable_system_dialogs() {
     crate::ui::dialogs::enable_system_dialogs();

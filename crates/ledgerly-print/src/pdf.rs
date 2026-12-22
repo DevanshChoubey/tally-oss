@@ -1442,6 +1442,14 @@ mod page {
         lines.push(current);
     }
 
+    /// The width of the longest word of `text` in a table.
+    fn longest_word(text: &str, bold: bool) -> i32 {
+        text.split_whitespace()
+            .map(|word| text_width(word, TABLE, bold))
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Line height for text of `size`.
     pub(super) fn leading(size: i32) -> i32 {
         size.saturating_add(size / 4).saturating_add(1)
@@ -1846,6 +1854,39 @@ mod page {
             self.table_styled(cols, rows, &[])
         }
 
+        /// As [`Canvas::table`], but no word, code or figure outside the widest column is broken over
+        /// two lines while that column can give up the room: a figure in two parts reads as two
+        /// figures (round s110).
+        pub(super) fn table_unbroken(
+            &mut self,
+            cols: &[Column<'_>],
+            rows: &[Vec<String>],
+        ) -> Result<(), PrintError> {
+            let mut widths = self.column_widths(cols);
+            for (n, col) in cols.iter().enumerate() {
+                let title = longest_word(col.title, true);
+                let cells = rows.iter().filter_map(|row| row.get(n));
+                let need = cells
+                    .map(|cell| longest_word(cell, false))
+                    .fold(title, i32::max)
+                    .saturating_add(PAD.saturating_mul(2));
+                let have = widths.get(n).copied().unwrap_or(need);
+                let widest = (0..widths.len()).max_by_key(|at| widths.get(*at).copied());
+                let Some(from) = widest.filter(|at| *at != n && need > have) else {
+                    continue;
+                };
+                // The widest column keeps at least half of its room.
+                let spare = widths.get(from).copied().unwrap_or(0) / 2;
+                let more = need.saturating_sub(have).min(spare);
+                for (at, by) in [(n, more), (from, more.saturating_neg())] {
+                    if let Some(w) = widths.get_mut(at) {
+                        *w = w.saturating_add(by);
+                    }
+                }
+            }
+            self.table_rows(cols, &widths, rows, &[])
+        }
+
         /// As [`Canvas::table`], with `bold_rows` saying which rows print bold (none when empty,
         /// otherwise one entry per row).
         pub(super) fn table_styled(
@@ -1860,8 +1901,18 @@ mod page {
                 });
             }
             let widths = self.column_widths(cols);
+            self.table_rows(cols, &widths, rows, bold_rows)
+        }
+
+        fn table_rows(
+            &mut self,
+            cols: &[Column<'_>],
+            widths: &[i32],
+            rows: &[Vec<String>],
+            bold_rows: &[bool],
+        ) -> Result<(), PrintError> {
             let heading: Vec<String> = cols.iter().map(|c| c.title.to_owned()).collect();
-            self.table_row(cols, &widths, &heading, true, false)?;
+            self.table_row(cols, widths, &heading, true, false)?;
             for (n, row) in rows.iter().enumerate() {
                 let bold = bold_rows.get(n).copied().unwrap_or(false);
                 if row.len() != cols.len() {
@@ -1870,7 +1921,7 @@ mod page {
                             .to_owned(),
                     });
                 }
-                self.table_row(cols, &widths, row, false, bold)?;
+                self.table_row(cols, widths, row, false, bold)?;
             }
             Ok(())
         }
