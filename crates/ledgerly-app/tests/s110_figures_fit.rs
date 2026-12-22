@@ -15,25 +15,32 @@
     reason = "frame times and window positions, never money"
 )]
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use egui::epaint::ClippedShape;
 use egui::{Context, Pos2, RawInput, Rect, Shape, vec2};
-use ledgerly_api::{Api, Bucket as ApiBucket, GroupCompany, GroupMember, Gstr1Section};
-use ledgerly_app::i18n::{Catalog, Tr};
+use ledgerly_api::{
+    AnalysisKind, AuditReportKind, Cell, ColumnSpec, Detail, ForexReport, ReportFilter, ReportKind,
+    ReportParams,
+};
+use ledgerly_api::{Api, Bucket as ApiBucket, Command, GroupCompany, GroupMember, Gstr1Section};
+use ledgerly_app::i18n::{self, Catalog, Tr};
 use ledgerly_app::screens::group_company::GroupReportScreen;
 use ledgerly_app::screens::gst::{Bucket, ExceptionItem, Feed, GstScreen, GstTab};
 use ledgerly_app::screens::home::{HomeData, HomeScreen};
 use ledgerly_app::screens::item_invoice::{Field, InvoiceMode, ItemInvoiceScreen};
+use ledgerly_app::screens::report_view::{ReportSource, ReportViewScreen};
 use ledgerly_app::shell::{Shell, submit};
+use ledgerly_app::ui::format;
 use ledgerly_app::ui::table::is_figure;
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
-use ledgerly_core::{Clock, FinancialYear, Outcome, Paise, VoucherId};
-use ledgerly_model::BaseVoucherKind;
+use ledgerly_core::{Clock, Date, FinancialYear, Outcome, Paise, Period, VoucherId};
+use ledgerly_model::{BaseVoucherKind, Scenario};
 use time::OffsetDateTime;
-use time::macros::date;
+use time::macros::{date, datetime};
 
 const WINDOWS: [(f32, f32); 3] = [(1024.0, 700.0), (1280.0, 800.0), (1366.0, 768.0)];
 
@@ -437,6 +444,287 @@ fn gstr1_section_names_figures_and_reasons_are_whole() {
         let texts = settled(&ctx, &mut shell, tall, "the vouchers", |_| true);
         assert_shown(&texts, tall, REASON);
     }
+}
+
+// ---- the reports ----------------------------------------------------------------------------------
+
+const PERIOD: (Date, Date) = (date!(2026 - 04 - 01), date!(2026 - 11 - 21));
+
+fn params(kind: ReportKind) -> ReportParams {
+    ReportParams {
+        kind,
+        period: Period::new(PERIOD.0, PERIOD.1).unwrap(),
+        as_of: PERIOD.1,
+        scenario: Scenario::Actual,
+        detail: Detail::Detailed,
+        columns: ColumnSpec::Single,
+        filter: ReportFilter::default(),
+        exceptions_only: false,
+    }
+}
+
+/// The sample; with `altered`, one of its vouchers has a new narration, which the edit log writes
+/// under its line in the columns Field, Before and After.
+fn logged(path: &Path, altered: bool) -> Api {
+    let mut api = sample(path);
+    if altered {
+        api.set_clock(Clock::Fixed(datetime!(2026-11-20 09:05 UTC)));
+        let books = api.books().unwrap().value().unwrap();
+        let mut voucher = books
+            .vouchers
+            .values()
+            .find(|v| v.number.as_deref() == Some("RC/0219"))
+            .unwrap()
+            .clone();
+        voucher.narration = "Received by NEFT, in full settlement of the November bills".into();
+        let made = api.execute(Command::AlterVoucher(voucher)).unwrap();
+        assert!(matches!(made, Outcome::Value(_)), "{made:?}");
+    }
+    api
+}
+
+/// The number, date and time of each event the edit log lists, as the app writes them.
+fn events(api: &Api) -> Vec<[String; 3]> {
+    let kind = ReportKind::Audit(AuditReportKind::EditLog);
+    let Outcome::Value(log) = api.report(&params(kind)).unwrap() else {
+        panic!("the edit log is read")
+    };
+    log.rows
+        .iter()
+        .filter(|row| row.depth == 0)
+        .map(|row| match row.cells.as_slice() {
+            [Cell::Text(seq), Cell::Date(day), Cell::Text(time), ..] => {
+                [seq.clone(), format::date(*day), time.clone()]
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn the_edit_log_shows_each_events_number_date_and_time_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    for altered in [false, true] {
+        for code in ["en", "hi"] {
+            let api = logged(
+                &dir.path().join(format!("{altered}{code}.ledgerly")),
+                altered,
+            );
+            let ctx = Context::default();
+            let source = ReportSource::worker(params(ReportKind::Audit(AuditReportKind::EditLog)));
+            let screen = ReportViewScreen::worker(source).unwrap();
+            let tr = Catalog::builtin().unwrap().tr(code);
+            i18n::set_current(&tr);
+            let events = events(&api);
+            assert!(events.len() > 20, "the sample's log has events");
+            let mut shell = shell_over(&ctx, api, Box::new(screen));
+            shell.set_language(code);
+            let user = tr.lit("User");
+            for size in WINDOWS {
+                let what = format!("altered {altered} {code} {size:?}");
+                let texts = settled(&ctx, &mut shell, size, &what, |texts| {
+                    texts.iter().any(|p| p.text == events[0][1])
+                });
+                let right = texts.iter().find(|p| p.text == user).unwrap().rect.min.x;
+                for wanted in ["Seq", "Date", "Time"] {
+                    let wanted = tr.lit(wanted);
+                    assert!(
+                        texts.iter().any(|p| p.text == wanted && p.whole()),
+                        "{what}: the heading {wanted}"
+                    );
+                }
+                let mut seen = 0;
+                for event in &events {
+                    // The line of this event: what is drawn beside its number.
+                    let Some(number) = texts.iter().find(|p| {
+                        p.text == event[0] && p.rect.max.x < right && p.rect.min.y > 200.0
+                    }) else {
+                        continue;
+                    };
+                    seen += 1;
+                    let beside: Vec<&Painted> = texts
+                        .iter()
+                        .filter(|p| (p.rect.center().y - number.rect.center().y).abs() < 4.0)
+                        .collect();
+                    for wanted in event {
+                        assert!(
+                            beside.iter().any(|p| p.text == *wanted && p.whole()),
+                            "{what}: {wanted} of event {} is whole",
+                            event[0]
+                        );
+                    }
+                }
+                assert!(seen > 3, "{what}: {seen} lines are drawn");
+                let past: Vec<&str> = texts
+                    .iter()
+                    .filter(|p| p.rect.max.x > size.0 + 0.5)
+                    .map(|p| p.text.as_str())
+                    .collect();
+                assert_eq!(past, Vec::<&str>::new(), "{what}: past the right edge");
+            }
+        }
+    }
+}
+
+/// Whether `text` is a voucher's number as the sample writes them, "SI/0412".
+fn is_number(text: &str) -> bool {
+    text.split_once('/').is_some_and(|(series, number)| {
+        series.chars().all(|c| c.is_ascii_uppercase())
+            && number.len() == 4
+            && number.chars().all(|c| c.is_ascii_digit())
+    })
+}
+
+#[test]
+fn every_report_of_the_shared_table_shows_its_dates_numbers_and_figures_whole() {
+    // Found cut at 1024 when this was written: the dates of the registers and of the outstanding
+    // bills in Hindi, and the numbers of a ledger's vouchers at every width.
+    let dir = tempfile::tempdir().unwrap();
+    let mut dates = BTreeSet::new();
+    let mut day = PERIOD.0;
+    while day.year() < 2028 {
+        for code in ["en", "hi"] {
+            i18n::set_current(&Catalog::builtin().unwrap().tr(code));
+            dates.insert(format::date(day));
+        }
+        day = day.next_day().unwrap();
+    }
+    for code in ["en", "hi"] {
+        i18n::set_current(&Catalog::builtin().unwrap().tr(code));
+        let worker = ApiWorker::spawn(logged(&dir.path().join(code), true)).unwrap();
+        let mut cut = Vec::new();
+        for kind in kinds() {
+            let source = ReportSource::worker(params(kind.clone()));
+            let mut screen = ReportViewScreen::worker(source).unwrap();
+            let start = Instant::now();
+            while screen.is_loading() {
+                screen.tick(Some(&worker));
+                assert!(start.elapsed() < Duration::from_secs(30), "{kind:?}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let ctx = Context::default();
+            let mut shell = Shell::new(Box::new(screen));
+            shell.set_language(code);
+            for size in [WINDOWS[0], WINDOWS[1]] {
+                for text in settled(&ctx, &mut shell, size, "the report", |_| true) {
+                    let told = dates.contains(&text.text)
+                        || is_number(&text.text)
+                        || ["Payment", "Receipt"].contains(&text.text.as_str())
+                        || is_figure(&text.text)
+                        || text.text == "\u{2026}";
+                    let hidden = told && (text.text == "\u{2026}" || !text.whole());
+                    if hidden || text.rect.max.x > size.0 + 0.5 {
+                        cut.push(format!(
+                            "{code} {} {kind:?}: {} at {:?} in {:?}",
+                            size.0, text.text, text.rect, text.shown
+                        ));
+                    }
+                }
+            }
+        }
+        assert_eq!(cut, Vec::<String>::new());
+    }
+}
+
+#[test]
+fn the_msme_dues_name_the_supplier_and_scroll_to_the_overdue_sum() {
+    // derived: nine columns of 90 points are 810, more than the 766 a 1024 window leaves the page,
+    // so the table scrolls sideways there; the last column is reached by the wheel.
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let source = ReportSource::worker(params(ReportKind::Analysis(AnalysisKind::MsmeDues)));
+    let screen = ReportViewScreen::worker(source).unwrap();
+    let api = sample(&dir.path().join("dues.ledgerly"));
+    let mut shell = shell_over(&ctx, api, Box::new(screen));
+    let size = WINDOWS[0];
+    let shown =
+        |texts: &[Painted], wanted: &str| texts.iter().any(|p| p.text == wanted && p.whole());
+    let texts = settled(&ctx, &mut shell, size, "the dues", |texts| {
+        texts.iter().any(|p| p.text == "Unpaid")
+    });
+    assert_shown(&texts, size, "Particulars");
+    let at = texts.iter().find(|p| p.text == "Particulars").unwrap().rect;
+    for _ in 0..30 {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size.0, size.1))),
+            events: vec![
+                egui::Event::PointerMoved(at.center()),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(-60.0, 0.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            ..RawInput::default()
+        };
+        ctx.run_ui(input, |ui| shell.show(ui))
+            .drop_without_applying_deltas();
+        if shown(&frame(&ctx, &mut shell, size), "Overdue") {
+            return;
+        }
+    }
+    panic!("the overdue column is not reached");
+}
+
+#[test]
+fn a_ledgers_card_stays_beside_its_vouchers_at_1280() {
+    // derived: the page of a 1280 window is 1280 - 208 - 2 x 24 = 1024 points wide, which the
+    // mock's `.g-main` grid (1.55 : 1, 12 apart) shares as 615 and 397; the ledger's table needs
+    // 98 + 78 + 76 + 288 + 73 = 613 of them.
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let api = sample(&dir.path().join("card.ledgerly"));
+    let books = api.books().unwrap().value().unwrap();
+    let customer = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Shree Ganesh Traders")
+        .unwrap();
+    let source = ReportSource::worker(params(ReportKind::LedgerVouchers(customer.id)));
+    let screen = ReportViewScreen::worker(source).unwrap();
+    let mut shell = shell_over(&ctx, api, Box::new(screen));
+    let size = WINDOWS[1];
+    let texts = settled(&ctx, &mut shell, size, "the ledger", |texts| {
+        texts.iter().any(|p| p.text == "SI/0412") && texts.iter().any(|p| p.text == "Open bills")
+    });
+    let at = |wanted: &str| texts.iter().find(|p| p.text == wanted).unwrap().rect;
+    assert!(
+        at("Group").min.x > at("Balance").max.x,
+        "the card is beside the table"
+    );
+    assert_figures_whole(&texts, size);
+}
+
+/// The reports drawn by the table the edit log is drawn by; the MSME dues have a test of their own.
+fn kinds() -> Vec<ReportKind> {
+    vec![
+        ReportKind::TrialBalance,
+        ReportKind::ProfitAndLoss,
+        ReportKind::LedgerVouchers(ledgerly_core::LedgerId(1)),
+        ReportKind::Register(BaseVoucherKind::Sales),
+        ReportKind::Register(BaseVoucherKind::Purchase),
+        ReportKind::Outstanding { receivable: true },
+        ReportKind::Outstanding { receivable: false },
+        ReportKind::StockSummary,
+        ReportKind::GodownSummary,
+        ReportKind::BatchSummary,
+        ReportKind::CostCategorySummary,
+        ReportKind::ChequeRegister,
+        ReportKind::Analysis(AnalysisKind::RatioAnalysis),
+        ReportKind::Analysis(AnalysisKind::CashFlow),
+        ReportKind::Analysis(AnalysisKind::CashFlowSummary),
+        ReportKind::Analysis(AnalysisKind::FundsFlow),
+        ReportKind::Analysis(AnalysisKind::FundsFlowSummary),
+        ReportKind::Analysis(AnalysisKind::MsmeYearEnd),
+        ReportKind::Analysis(AnalysisKind::CreditLimits),
+        ReportKind::Forex(ForexReport::Unadjusted),
+        ReportKind::Forex(ForexReport::Outstanding { receivable: true }),
+        ReportKind::Audit(AuditReportKind::EditLog),
+        ReportKind::Audit(AuditReportKind::EditsAfterLock),
+    ]
 }
 
 // ---- home -----------------------------------------------------------------------------------------

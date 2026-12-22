@@ -26,6 +26,8 @@ const CHEQUE_REGISTER_TITLE: &str = "Cheque Register";
 const FOREX_FIGURES: [&str; 3] = ["Forex Amount", "Rate of Exchange", "Forex Rate"];
 /// Heading of the label column of the group ledgers report (index.html:1600, "Ledger or group").
 const GROUP_LABEL_HEADING: &str = "Ledger or group";
+/// Heading of the audit log's label column (index.html `audit.default`).
+const AUDIT_LABEL: &str = "Seq";
 /// Width a figure column takes when there is room (the table's earlier width).
 const FIGURE_WIDTH: f32 = 170.0;
 /// Width a count column of the Cheque Register takes when there is room, so the bank's name keeps
@@ -63,7 +65,7 @@ pub fn label_heading(report: &ViewReport) -> &'static str {
         "Ledger"
     } else if columns.first().is_some_and(|c| c == "Date") && columns.iter().any(|c| c == "User") {
         // `audit.default`: Seq, Date, Time, User, Action, Object (see `mock::audit_log`).
-        "Seq"
+        AUDIT_LABEL
     } else if columns.iter().any(|c| c == "Open Dr") {
         // `outstanding.receivables`: Customer, Bill, Bill date, Due, Open, Overdue.
         "Customer"
@@ -106,6 +108,11 @@ pub fn column_kinds(report: &ViewReport) -> Vec<ColumnKind> {
             // (`mock::balance_sheet_months`), but sit at the right like figures.
             if label_heading(report) == super::mock::SHEET_LIABILITIES {
                 return ColumnKind::Figure;
+            }
+            // The audit log is words and dates throughout: a column of its with nothing in it yet
+            // is no column of figures (round s110).
+            if label_heading(report) == AUDIT_LABEL {
+                return ColumnKind::Text;
             }
             // The forex statement's foreign amounts and rates are words to the engine but
             // figures in the mock (index.html `forex.default`: each is `num`).
@@ -197,7 +204,8 @@ fn ordered_spans(
 /// The width of each text place (0 for a figure): `room` shared as `letters` say, then a place
 /// whose own text would be cut takes what it `needs` from those that have more than they need
 /// (round s110: the audit log cut its dates to "30 ..." beside a wide empty column). Where all of
-/// them cannot have what they need, the shares stay.
+/// them cannot have what they need, the short ones (a number, a date, a time, a code) come first:
+/// a name or a sentence can be cut and still be told. Where even they do not fit, the shares stay.
 fn text_widths(kinds: &[ColumnKind], room: f32, letters: &[f32], needs: &[f32]) -> Vec<f32> {
     let of = |list: &[f32], at: usize, other: f32| list.get(at).copied().unwrap_or(other);
     let texts = || {
@@ -236,22 +244,78 @@ fn text_widths(kinds: &[ColumnKind], room: f32, letters: &[f32], needs: &[f32]) 
                 *width += if g > 0.0 { g } else { g * short / spare };
             }
         }
+    } else if short > 0.0 {
+        short_texts_first(kinds, room, letters, needs, &mut widths);
     }
     widths
 }
 
-/// Widths of the ledger vouchers report's Date, Voucher and Type columns: as wide as their
-/// text, so the particulars and the figures keep the rest of a narrow card.
-const LEDGER_FIXED: [f32; 3] = [98.0, 68.0, 58.0];
+/// Gives every short text (one that needs less than [`SHORT_TEXT`]) what it needs, and shares the
+/// rest of `room` among the long ones as `letters` say. Leaves `widths` as they are when that would
+/// leave a long one less than [`LONG_LEAST`], or when there is no long one to take from.
+fn short_texts_first(
+    kinds: &[ColumnKind],
+    room: f32,
+    letters: &[f32],
+    needs: &[f32],
+    widths: &mut [f32],
+) {
+    let of = |list: &[f32], at: usize| list.get(at).copied().unwrap_or(0.0);
+    let places = || {
+        kinds
+            .iter()
+            .enumerate()
+            .filter(|(_, kind)| **kind == ColumnKind::Text)
+            .map(|(at, _)| at)
+    };
+    let long = |at: &usize| of(needs, *at) >= SHORT_TEXT;
+    let taken: f32 = places()
+        .filter(|at| !long(at))
+        .map(|at| of(needs, at))
+        .sum();
+    let all: f32 = places().filter(long).map(|at| of(letters, at)).sum();
+    let rest = room - taken;
+    let share = |at: usize| rest * of(letters, at) / all.max(f32::MIN_POSITIVE);
+    if places().filter(long).count() == 0 || places().filter(long).any(|at| share(at) < LONG_LEAST)
+    {
+        return;
+    }
+    for at in places() {
+        if let Some(width) = widths.get_mut(at) {
+            *width = if long(&at) { share(at) } else { of(needs, at) };
+        }
+    }
+}
+
+/// Width of the ledger vouchers report's Date column for a date as long as "31 Oct 2026".
+const LEDGER_DATE: f32 = 98.0;
+/// Widths of its Voucher and Type columns: as wide as "PY/0306" and "Payment" with their padding,
+/// so the particulars and the figures keep the rest of a narrow card (round s110: at 68 and 58
+/// points both were cut).
+const LEDGER_CODES: [f32; 2] = [78.0, 76.0];
+/// The least the particulars keep before the ledger's card goes under the table: with the widths
+/// above, the card stays beside it on a 1280 window.
+const LEDGER_LABEL: f32 = 73.0;
+
+/// The widths of the Date, Voucher and Type columns: a month's name is longer in Hindi, so the
+/// date has 9 points more for each further letter.
+fn ledger_fixed() -> [f32; 3] {
+    let letters = time::Date::from_calendar_date(2026, time::Month::October, 31)
+        .map_or(0, |day| letters_across(&crate::ui::format::date(day)));
+    let more = letters.saturating_sub("31 Oct 2026".len());
+    let [voucher, kind] = LEDGER_CODES;
+    [LEDGER_DATE + 9.0 * f32_of(more), voucher, kind]
+}
 /// Widths of its Debit, Credit and Balance columns (the balance carries its Dr or Cr word).
 const LEDGER_FIGURES: [f32; 3] = [90.0, 90.0, 108.0];
 
 /// The spans of the ledger vouchers report's `places` places (Date, Voucher, Type, Particulars,
 /// then three figures): fixed text and figure columns, and the particulars taking what is left.
 fn ledger_spans(width: f32, places: usize) -> Vec<(f32, f32)> {
-    let taken: f32 = LEDGER_FIXED.iter().chain(&LEDGER_FIGURES).sum();
+    let fixed = ledger_fixed();
+    let taken: f32 = fixed.iter().chain(&LEDGER_FIGURES).sum();
     let label = (width - taken).max(0.0);
-    let mut widths: Vec<f32> = LEDGER_FIXED.to_vec();
+    let mut widths: Vec<f32> = fixed.to_vec();
     widths.push(label);
     widths.extend(LEDGER_FIGURES);
     let mut x = 0.0;
@@ -616,7 +680,7 @@ pub(super) fn draw(
         T_TOTAL_HEIGHT
     };
     let room = (ui.available_height() - T_HEAD_HEIGHT - total_height - 2.0).max(T_ROW_HEIGHT * 3.0);
-    let need = wide_width(report);
+    let need = wide_width(report).max(least_width(report));
     let mut body = |ui: &mut Ui| {
         Frame::new()
             .fill(t.surface)
@@ -679,6 +743,26 @@ fn wide_width(report: &ViewReport) -> f32 {
     }
 }
 
+/// The width under which a report's columns would not fit side by side at their narrowest: the
+/// table scrolls sideways there (round s110: the nine columns of the MSME dues left the supplier
+/// no room on a 1024 window and put the overdue sum past its edge). The ledger's vouchers have
+/// widths of their own.
+fn least_width(report: &ViewReport) -> f32 {
+    if is_ledger_report(report) {
+        return 0.0;
+    }
+    let columns: f32 = column_kinds(report)
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !repeats_label(report, *i))
+        .map(|(_, kind)| match kind {
+            ColumnKind::Text => LONG_LEAST,
+            ColumnKind::Figure => FIGURE_MIN,
+        })
+        .sum();
+    columns + need_of(report, Place::Label)
+}
+
 /// Width of a column headed by a period, "01-Apr-2026 to 30-Jun-2026" (a quarter, round s57): the
 /// mock's `balance-sheet.ledger-quarterly` gives it 220 px, as this does, so the heading and a
 /// side-tagged balance in lakhs stay whole.
@@ -733,7 +817,7 @@ fn is_figure_text(text: &str) -> bool {
 /// particulars (round s110); 0 for any other report.
 pub(super) fn ledger_width(report: &ViewReport) -> f32 {
     if is_ledger_report(report) {
-        LEDGER_FIXED.iter().chain(&LEDGER_FIGURES).sum::<f32>() + 90.0
+        ledger_fixed().iter().chain(&LEDGER_FIGURES).sum::<f32>() + LEDGER_LABEL
     } else {
         (FILL_MIN + NARROW_FIGURE * f32_of(report.columns.len())).max(wide_width(report))
     }
@@ -1007,6 +1091,30 @@ fn need_of(report: &ViewReport, place: Place) -> f32 {
         Place::Label => label_heading(report),
         Place::Col(i) => report.columns.get(i).map_or("", String::as_str),
     };
+    // As they are drawn: a date and a heading are longer or shorter in another language.
+    let heading_letters = letters_across(&match place {
+        Place::Label => crate::i18n::lit(heading),
+        Place::Col(_) => heading_words(column_heading(report, heading)),
+    });
+    let dates = match place {
+        Place::Label => None,
+        Place::Col(i) => report
+            .rows
+            .iter()
+            .take(200)
+            .filter_map(|row| match row.cells.get(i)? {
+                ViewCell::Date(day) => Some(letters_across(&crate::ui::format::date(*day))),
+                // The outstanding bills write their dates as text.
+                ViewCell::Text(text) => english_date(text).map(|date| letters_across(&date)),
+                ViewCell::Amount(_)
+                | ViewCell::Signed(_)
+                | ViewCell::Qty(_)
+                | ViewCell::Provisional { .. }
+                | ViewCell::Empty
+                | ViewCell::Unsupported(_) => None,
+            })
+            .max(),
+    };
     // The label column also holds the word "Total" of the last line.
     let total = match place {
         Place::Label if !report.totals.is_empty() => "Total".len(),
@@ -1014,15 +1122,26 @@ fn need_of(report: &ViewReport, place: Place) -> f32 {
     };
     let letters = longest_of(report, place)
         .unwrap_or(0)
-        .max(heading.chars().count())
+        .max(heading_letters)
+        .max(dates.unwrap_or(0))
         .max(total);
     (f32_of(letters) * LETTER_WIDTH + 2.0 * table::CELL_PAD_X).min(SHORT_TEXT)
+}
+
+/// The letters of `text` that take room across: a Devanagari sign drawn above or below its letter
+/// takes none.
+fn letters_across(text: &str) -> usize {
+    let above_or_below = |c: &char| matches!(c, '\u{900}'..='\u{902}' | '\u{93c}' | '\u{941}'..='\u{948}' | '\u{94d}');
+    text.chars().filter(|c| !above_or_below(c)).count()
 }
 
 /// About the width of a letter of body text.
 const LETTER_WIDTH: f32 = 7.6;
 /// The most [`need_of`] asks for: a longer text is a name or a sentence, which may be cut.
 const SHORT_TEXT: f32 = 140.0;
+
+/// The least width a long text is left for the sake of the short ones: a few of its letters.
+const LONG_LEAST: f32 = 56.0;
 
 /// The letters of the longest text of a place.
 fn longest_of(report: &ViewReport, place: Place) -> Option<usize> {
@@ -1115,7 +1234,7 @@ impl Columns {
                 }
             }
         }
-        let wide_label = is_ledger_report(report).then_some((LEDGER_FIXED[0], label.1));
+        let wide_label = is_ledger_report(report).then_some((ledger_fixed()[0], label.1));
         Self {
             label,
             wide_label,
