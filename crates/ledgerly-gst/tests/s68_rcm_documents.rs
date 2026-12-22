@@ -410,6 +410,17 @@ fn the_gstin_in_force_on_the_purchase_date_is_used() {
     assert_eq!(d.recipient.gstin.as_deref(), Some("29ABCDE1234F1ZW"));
 }
 
+// provenance: derived. Rule 52 asks for the recipient's address and GSTIN; the address on record is
+// of the company's first GSTIN, so a purchase in force under the second alone has none to show.
+#[test]
+fn a_purchase_under_the_second_gstin_alone_is_refused() {
+    let mut f = Fixture::standard();
+    f.company = company(2, address());
+    f.company.registrations[0].effective_from = date!(2027 - 01 - 01);
+    let reason = refusal(self_invoice(&f.inputs("RC-1", ISSUED, RECEIPT)));
+    assert!(reason.contains("several GSTINs"), "{reason}");
+}
+
 #[test]
 fn an_optional_purchase_is_refused_for_both_documents() {
     let mut f = Fixture::standard();

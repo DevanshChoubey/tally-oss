@@ -254,7 +254,7 @@ fn challan_items(
         rows.push(row);
     }
     canvas.skip(8);
-    canvas.table(&cols, &rows)?;
+    canvas.table_unbroken(&cols, &rows)?;
     canvas.skip(8);
     let value = doc.items_total()?;
     canvas.label_value("Taxable value", &format_inr(value), BODY, taxes.is_empty())?;
@@ -393,7 +393,7 @@ fn order_items(canvas: &mut Canvas, doc: &Doc<'_>) -> Result<(), PrintError> {
         rows.push(row);
     }
     canvas.skip(8);
-    canvas.table(&cols, &rows)
+    canvas.table_unbroken(&cols, &rows)
 }
 
 /// Prints sales or purchase order `v`: the company, the order's number and date, the party, the

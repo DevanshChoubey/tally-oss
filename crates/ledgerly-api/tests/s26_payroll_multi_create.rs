@@ -99,7 +99,9 @@ fn several_employees_are_saved_and_a_refused_row_saves_none() {
         out,
         Outcome::unsupported("Employee", "row 2: there is no employee group with id 9")
     );
-    let second = employee(EmployeeId(0), "Kiran Joshi", OFFICE);
+    // A PF number is one member's: the second employee has another.
+    let mut second = employee(EmployeeId(0), "Kiran Joshi", OFFICE);
+    second.pf.pf_number = "MH/PUN/0012345/000/0000002".to_owned();
     let out = api.create_employees(&[first, second]).unwrap();
     // provenance: derived: the ids follow the largest recorded, in the rows' order.
     let ids = vec![next, EmployeeId(next.0 + 1)];

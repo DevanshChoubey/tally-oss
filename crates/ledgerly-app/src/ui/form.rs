@@ -66,11 +66,13 @@ enum Wanted {
 pub fn field_id(ctx: &Context, base: Id) -> Id {
     let pass = ctx.cumulative_pass_nr();
     let nth = ctx.data_mut(|d| {
-        let seen = d.get_temp_mut_or_default::<(u64, u32)>(base.with("form-field-nth"));
-        if seen.0 == pass {
+        // The pass is kept as an option: the very first pass is number 0, and a field seen in no
+        // pass yet must not look like the second one of it.
+        let seen = d.get_temp_mut_or_default::<(Option<u64>, u32)>(base.with("form-field-nth"));
+        if seen.0 == Some(pass) {
             seen.1 = seen.1.saturating_add(1);
         } else {
-            *seen = (pass, 0);
+            *seen = (Some(pass), 0);
         }
         seen.1
     });
