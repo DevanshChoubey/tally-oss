@@ -125,7 +125,9 @@ fn case_of(books: &Books, v: &Voucher) -> EInvoiceCase {
     }
 }
 
-fn doc_type_word(books: &Books, v: &Voucher) -> Option<&'static str> {
+/// The e-invoice document type of `v` (`INV`, `CRN` or `DBN`), or `None` when it is not such a
+/// document.
+pub(crate) fn doc_type_word(books: &Books, v: &Voucher) -> Option<&'static str> {
     match books.masters.voucher_types.get(&v.type_id).map(|t| t.base) {
         Some(BaseVoucherKind::Sales) => Some("INV"),
         Some(BaseVoucherKind::CreditNote) => Some("CRN"),

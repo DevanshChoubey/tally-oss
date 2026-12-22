@@ -36,12 +36,50 @@ use ledgerly_core::{Decimal, StateCode};
 use ledgerly_gst_formats::gstr1::{
     B2bInvoiceType, CdnrNote, CdnurNote, CdnurType, ItemTax, LineItem, NoteKind, RecipientId,
 };
-use ledgerly_model::Voucher;
+use ledgerly_model::{Books, Voucher};
 
 use super::{
-    Ctx, Group, Inv, LineClass, Part, Placement, Recipient, Step, Stop, is_inter, judge_outward,
-    needs, original_invoice, rate_groups, stored_gst_mismatch,
+    Ctx, Group, Inv, LineClass, Part, Placement, Recipient, Step, Stop, document_number, is_inter,
+    judge_numbered, judge_outward, needs, original_invoice, rate_groups, status_gate,
+    stored_gst_mismatch,
 };
+use crate::GstError;
+use crate::pack::RulePack;
+
+/// The invoice that `note`, a debit note raised on a customer, raises, when GSTR-1 places the note;
+/// else GSTR-1's reason for leaving it out, which names the note. It is the return's own
+/// judgement of the note (every check of this module), so another document made from the note,
+/// such as its e-invoice, is made only for a note the return holds.
+///
+/// `note` may be a draft: with no number the number is not checked, and with no GST block and no
+/// ledger line there is no posted tax to compare. What the return checks across documents (a
+/// number used twice) is not looked at.
+///
+/// # Errors
+/// [`GstError`] as for [`super::build_gstr1`].
+pub fn customer_debit_invoice<'a>(
+    books: &'a Books,
+    note: &Voucher,
+    pack: &RulePack,
+) -> Result<Result<&'a Voucher, String>, GstError> {
+    if !note.rare.customer_debit_note {
+        return Ok(Err(
+            "the voucher is not a debit note raised on a customer's invoice".to_owned(),
+        ));
+    }
+    let number = match status_gate(note).and_then(|()| match note.number {
+        Some(_) => document_number(note),
+        None => Ok(String::new()),
+    }) {
+        Ok(number) => number,
+        Err(s) => return Ok(Err(s.reason)),
+    };
+    let unposted = note.gst.is_none() && note.ledger_lines.is_empty();
+    if let Err(s) = judge_numbered(books, note, true, pack, number, unposted)? {
+        return Ok(Err(s.reason));
+    }
+    Ok(original_invoice(books, note).map_err(|s| s.reason))
+}
 
 /// The word a message uses for the note: a debit note raised on a customer, or a credit note.
 pub(super) fn note_word(v: &Voucher) -> &'static str {
@@ -221,7 +259,9 @@ pub(super) fn build(
         Ok(g) => g,
         Err(s) => return Ok(Err(s)),
     };
-    if let Some(reason) = stored_gst_mismatch(c)? {
+    if !c.unposted
+        && let Some(reason) = stored_gst_mismatch(c)?
+    {
         return Ok(Err(super::stop(super::Bucket::Mismatch, reason)));
     }
     let Some(pos) = c.v.place_of_supply else {
