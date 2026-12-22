@@ -1328,10 +1328,11 @@ impl Shell {
 
     /// The keys that open a new voucher form from any screen of an open company: contra, journal,
     /// purchase, credit note and debit note, and Alt+O ([`Self::import_key_cmd`], which also
-    /// works with no company open). Payment, receipt and sales have the keys of other commands on
-    /// reports, so their keys open a voucher from here only on a screen that enters vouchers; the
-    /// other screens that offer them handle them. Runs after the screen, so a screen that owns a chord
-    /// (Home's F9) has already consumed it.
+    /// works with no company open). Payment, receipt, sales and Other vouchers open the same way
+    /// (round s110), except that some screens have those keys for a command of their own: a
+    /// chord the screen's key list names ([`Screen::keys`]) is the screen's, and none of the four
+    /// opens over a text field outside a voucher. Runs after the screen, so a screen that owns a
+    /// chord (Home's F9) has already consumed it.
     fn voucher_key_cmds(&self, ui: &egui::Ui) -> Vec<ChromeCmd> {
         const OPENERS: [Action; 13] = [
             Action::NewContra,
@@ -1348,7 +1349,7 @@ impl Shell {
             Action::NewCreditNote,
             Action::NewDebitNote,
         ];
-        const ON_A_VOUCHER: [Action; 4] = [
+        const UNLESS_CLAIMED: [Action; 4] = [
             Action::NewPayment,
             Action::NewReceipt,
             Action::NewSales,
@@ -1385,7 +1386,16 @@ impl Shell {
             .tabs
             .active_stack()
             .is_some_and(ScreenStack::top_enters_vouchers);
-        let more = ON_A_VOUCHER.into_iter().filter(|_| on_a_voucher);
+        let free = |action: &Action| {
+            let claimed = |stack: &ScreenStack| {
+                self.keymap
+                    .chords(*action)
+                    .iter()
+                    .any(|chord| stack.top_claims(&chord.to_string(), &self.tr))
+            };
+            on_a_voucher || !(text_focused || self.tabs.active_stack().is_some_and(claimed))
+        };
+        let more = UNLESS_CLAIMED.into_iter().filter(free);
         ui.input_mut(|i| {
             for action in OPENERS.into_iter().chain(more) {
                 if !crate::permits::action_hidden(action)
