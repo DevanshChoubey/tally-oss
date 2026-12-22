@@ -9,223 +9,221 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Check after upgrading
 
-- **Verify each company file first** (round s110, not tested yet): run `ledgerly verify`. It now
+- **Verify each company file first** (round s110): run `ledgerly verify`. It now
   also finds events cut from the end of the log, an altered company record, damaged pages and stored
   tables that do not agree with the log, and then exits with 1. A company whose stored tables
   disagree with its log is refused a backup too, and there is no repair command. `verify`, backups
   and restores take longer.
-- **Stock values and profit, past years included** (round s110, not tested yet): goods returned by
+- **Stock values and profit, past years included** (round s110): goods returned by
   customers come back at cost instead of the selling price, average cost starts again each financial
   year from last year's closing value, and FIFO and last purchase cost are corrected. Closing stock,
   gross profit and the Balance Sheet of earlier periods can change; compare them with what you have
   reported.
-- **Profit & Loss A/c** (round s110, not tested yet): memorandum and reversing journal vouchers were
+- **Profit & Loss A/c** (round s110): memorandum and reversing journal vouchers were
   counted in it and no longer are. Profit changes in books that have them.
-- **Trial Balance** (round s110, not tested yet): from the second year, income and expense start at
+- **Trial Balance** (round s110): from the second year, income and expense start at
   nil and earlier profit is in Profit & Loss A/c. In the first year the items' opening stock has a
   line of its own, so the difference in opening balances can change.
-- **Opening stock entered twice** (round s110, not tested yet): when a Stock-in-Hand ledger has an
+- **Opening stock entered twice** (round s110): when a Stock-in-Hand ledger has an
   opening balance and stock items have opening stock, the Profit & Loss A/c and the Balance Sheet
   are refused. Remove one of the two.
-- **GSTR-3B may now refuse a month it used to show** (round s110, not tested yet): when an item or
+- **GSTR-3B may now refuse a month it used to show** (round s110): when an item or
   party was changed after an invoice was saved, so that the saved tax no longer fits, the invoice is
   named. Open it and save it again. Compare months already filed, because their figures could be
   wrong.
-- **Late credit notes and late purchases in GSTR-3B** (round s110, not tested yet): a credit note
+- **Late credit notes and late purchases in GSTR-3B** (round s110): a credit note
   dated in November against an invoice of the year before no longer reduces tax, and credit on a
   supplier's invoice past the time limit goes to table 4(D)(2) without a mark. Choose the GST filing
   frequency and mark GSTR-3B as filed, or some of these are refused because the dates do not settle
   them. Record the day an annual return was furnished with `ledgerly gst-facts annual-return`.
-- **Sales with a wrong place of supply** (round s110, not tested yet): a place typed for one
+- **Sales with a wrong place of supply** (round s110): a place typed for one
   customer stayed when another was chosen, so a sale could be saved with IGST in place of CGST and
   SGST, or the reverse. Saved sales are not found or changed; look through them.
-- **Invoices dated again after filing** (round s110, not tested yet): an invoice in a GSTR-1
+- **Invoices dated again after filing** (round s110): an invoice in a GSTR-1
   recorded as filed that was moved to a later month is reported twice. The amendment list names it;
   put its date back.
-- **Customers and suppliers who registered, cancelled or changed GSTIN** (round s110, not tested
-  yet): add the change with its date on the ledger, or every month is read with the one registration
+- **Customers and suppliers who registered, cancelled or changed GSTIN** (round s110): add the change with its date on the ledger, or every month is read with the one registration
   on it.
-- **Imported books** (round s110, not tested yet): pull again, or import the file again with
+- **Imported books** (round s110): pull again, or import the file again with
   overwrite, to join purchases of several items on one ledger. Give cash sales that name a
   registered buyer that buyer's ledger, here and in the source. Look at items that became exempt: an
   earlier import could leave the old rate running, and importing again names them.
-- **A company with several GSTINs** (round s110, not tested yet): record which GSTIN each earlier
+- **A company with several GSTINs** (round s110): record which GSTIN each earlier
   GST voucher belongs to ("GSTINs of the company", or `ledgerly gstin record`); returns of every
   period wait until none is left. The filing frequency is chosen again for each GSTIN.
-- **Ledgers created after another ledger was deleted** (round s110, not tested yet): a new ledger
+- **Ledgers created after another ledger was deleted** (round s110): a new ledger
   could take the deleted one's transporter declaration, nature of payment, TCS or MSME details. Old
   books are not repaired; check the details of such ledgers.
-- **TDS payments** (round s110, not tested yet): look for a payment made by duplicating another,
+- **TDS payments** (round s110): look for a payment made by duplicating another,
   which counted its challan twice; for one payment that covers deductions before and after 31 March;
   and for payments posted with paise, which are corrected from the Challans tab or with
   `ledgerly tds challan --rounding-ledger`. A late payment must be answered for interest (0 is an
   answer) before the statement file is written.
-- **TDS at 20% for want of a PAN** (round s110, not tested yet): a party with a GSTIN and no typed
+- **TDS at 20% for want of a PAN** (round s110): a party with a GSTIN and no typed
   PAN was taxed at that rate. Cancel such a voucher and enter it again; it cannot be altered.
-- **Purchases above Rs 50 lakh from one supplier** (round s110, not tested yet): tax missed on an
+- **Purchases above Rs 50 lakh from one supplier** (round s110): tax missed on an
   earlier bill now stops the supplier's next bill, which says which bills to save again or to cancel
   and enter again.
-- **TDS on rent from 1 April 2026** (round s110, not tested yet) is worked only when the rent ledger
+- **TDS on rent from 1 April 2026** (round s110) is worked only when the rent ledger
   has one of the two new natures of payment. Enter rent one month at a time.
-- **PF for September 2026** (round s110, not tested yet): vouchers with wages above Rs 15,000 and
+- **PF for September 2026** (round s110): vouchers with wages above Rs 15,000 and
   employer heads "On PF Gross" were too low. Cancel them and post them again.
-- **West Bengal professional tax from October 2026** (round s110, not tested yet): new slabs are
+- **West Bengal professional tax from October 2026** (round s110): new slabs are
   reported but were not read, so it is refused. Check by hand what you have posted from October
   2026.
-- **ESI already posted** (round s110, not tested yet): cover was judged on pay after absence and is
+- **ESI already posted** (round s110): cover was judged on pay after absence and is
   now judged on the full monthly rate. Check employees with absences whose rate is above the
   ceiling.
-- **Before the next payroll** (round s110, not tested yet): enter attendance (0 is accepted) for
+- **Before the next payroll** (round s110): enter attendance (0 is accepted) for
   every type a pay head pays on, and production; fill in "Date of joining for EPS" and "Confirmed
   outside EPS after 17-09-2026" where they apply; and say which pay heads are basic pay or DA if the
   employer pays into NPS. Where allowances are more than half of all pay, PF below the ceiling and
   ESI are refused. The payroll ledger must be a payable, bank or cash ledger.
-- **Invoices look different** (round s110, not tested yet): the line "Goods once sold will not be
+- **Invoices look different** (round s110): the line "Goods once sold will not be
   taken back." is gone. Type your own terms under Company details, Invoice printing. A tax invoice
   without an IRN is marked as the original for the recipient unless you choose otherwise, and
   "Authorised signatory" is printed until you set your own words.
-- **Security levels lose rights** (round s110, not tested yet): a voucher type now needs Print
+- **Security levels lose rights** (round s110): a voucher type now needs Print
   before its vouchers can be printed, so a level with only Create or Alter cannot print its
   invoices. GST workings, payroll, TDS and TCS, banking, stock positions and the export of the
   assistant's log now follow the level as well, and a level that denies all reports loses payroll
   and TDS too. Look at each level before users sign in.
-- **Stock below zero** (round s110, not tested yet): a company that never chose starts with "ask",
+- **Stock below zero** (round s110): a company that never chose starts with "ask",
   whatever an older file stored, because the old setting did nothing. Choose refuse or allow in
   Company details or with `ledgerly stock policy --set`.
-- **Bank charges booked twice** (round s110, not tested yet) from overlapping statements are not
+- **Bank charges booked twice** (round s110) from overlapping statements are not
   found for you. To remove one, alter it to take out its bank date, then delete it.
-- **Scripts** (round s110, not tested yet): `ledgerly export gstr3b`, `export cmp08` and
+- **Scripts** (round s110): `ledgerly export gstr3b`, `export cmp08` and
   `export gstr9` exit with 3 when the file is written but a part is not worked out. `export gstr3b`
   does so until a filing frequency is chosen, and `export gstr9` until `ledgerly gst-facts operator`
   is answered. `tds pay` refuses tax with paise unless `--rounding-ledger` is given.
   `payroll masters` prints a name column more. A ledger name that fits two names differing only in
   capitals is refused. A voucher worked out on books that another program has since changed is
   refused; run the command again.
-- **Old company files with a password or security control** (round s110, not tested yet) are now
+- **Old company files with a password or security control** (round s110) are now
   upgraded in the app too, after a backup, when a user who may change the company opens them. Do not
   save one encrypted file from this version and an older one at the same time: the older one takes
   no lock.
 
 ### Added
 
-- **Several GSTINs in one company** (round s110, not tested yet): a GST voucher records which of the
+- **Several GSTINs in one company** (round s110): a GST voucher records which of the
   company's GSTINs it belongs to. That GSTIN's State decides the tax, and invoice, note and challan
   numbers, GSTR-1, GSTR-3B, GSTR-9, the 2B reconciliation and credit are kept for each. "GSTINs of
   the company" and `ledgerly gstin` add a GSTIN and record earlier vouchers. Supplies between your
   own GSTINs, CMP-08, Rule 42, reverse-charge documents, and the printed invoice, e-invoice and
   e-way bill of any GSTIN but the first are refused in words.
-- **Remove a GSTIN added by mistake** (round s110, not tested yet), on the "GSTINs of the company"
+- **Remove a GSTIN added by mistake** (round s110), on the "GSTINs of the company"
   screen or with `ledgerly gstin remove`, while no voucher, return or other record names it. The
   company's first GSTIN cannot be removed, nor one with an imported 2B file.
-- **GST registrations that change on a date** (round s110, not tested yet): a customer or supplier
+- **GST registrations that change on a date** (round s110): a customer or supplier
   who registers, cancels, moves State or changes GSTIN is recorded from a day on the ledger, and
   earlier months stay as they were; an import reads such changes where the file gives them. The
   company's own registration can change between regular and composition from a day
   (`ledgerly gst-type`). A return that would span the company's change is refused with its date, and
   a period already filed as regular cannot become composition.
-- **GSTR-1 amendment tables** (round s110, not tested yet): record that a GSTR-1 was filed
+- **GSTR-1 amendment tables** (round s110): record that a GSTR-1 was filed
   (`ledgerly gstr1-filed record`), and `ledgerly export gstr1-amendments` lists tables 9A, 9C, 10
   and 11(II) of a later return, with the change in tax and the last day. What the portal does not
   take, or no source settles, is named and left out. GSTR-3B does not include the change in tax.
   Inserting a voucher no longer renumbers one in a filed period.
-- **Annual return date, late credit and GSTR-9 rows** (round s110, not tested yet):
+- **Annual return date, late credit and GSTR-9 rows** (round s110):
   `ledgerly gst-facts` records the day an annual return was furnished and whether the company pays
   tax as an e-commerce operator. GSTR-3B puts credit past the time limit in table 4(D)(2), and
   GSTR-9 rows 5C1, 4G1 and 4H are worked out when the books and that answer allow it.
-- **Input credit after a cancelled registration is restored** (round s110, not tested yet): record
+- **Input credit after a cancelled registration is restored** (round s110): record
   the orders with `ledgerly cancellation record`. Returns of the cancelled days then take credit for
   thirty days after the revocation (CGST Act s.16(6)), and the unpaid bills screen shows the later
   day.
-- **e-Invoices for reverse-charge self-invoices** (round s110, not tested yet), needed from 1
+- **e-Invoices for reverse-charge self-invoices** (round s110), needed from 1
   January 2027 for purchases from unregistered suppliers: JSON, report, IRN and cancellation from
   the purchase, and `ledgerly edoc` with `--self-invoice`. e-Invoice JSON dated from that day
   carries schema version 1.2; the portal's acceptance is not observed. Imports of services are
   refused with the reason.
-- **GSTIN checks on imported sales and purchases** (round s110, not tested yet): when the source
+- **GSTIN checks on imported sales and purchases** (round s110): when the source
   gave a GSTIN that the party's ledger does not have, the import names the voucher. GSTR-1 lists
   such sales under "Check before filing", and `export gstr1` names them on standard error. Nothing
   is refused.
-- **GST rate and taxability on the stock item form** (round s110, not tested yet), with the date
+- **GST rate and taxability on the stock item form** (round s110), with the date
   they apply from, also with Alt+C on an invoice. Past vouchers keep the rate in force on their
   date; a saved entry changes only with "Correct a past entry" on.
-- **MSME supplier dues** (round s110, not tested yet): keep each supplier's enterprise class, Udyam
+- **MSME supplier dues** (round s110): keep each supplier's enterprise class, Udyam
   number, trade and agreed days with dates, and the day a purchase was accepted. The MSME Supplier
   Dues report shows the last day to pay, days late and what is overdue; the MSME Year-end
   Disallowance works out a closed year. Both export, and run from the command line; `ledgerly msme`
   keeps the details. A bill the Act's words or the books do not settle is refused and named.
   Interest is not worked out.
-- **Credit limits** (round s110, not tested yet): a limit and a check for overdue bills for each
+- **Credit limits** (round s110): a limit and a check for overdue bills for each
   customer or supplier, on the Credit limits screen. A voucher that would pass them is held with the
   figures; the company chooses whether it can be saved after one confirmation (the default, kept in
   the audit trail) or not at all. Imports and the command line follow the same choice. New report:
   Parties Over Credit Limit.
-- **Statements of account, payment reminders and balance confirmations** (round s110, not tested
-  yet) as PDFs for one party or many: Alt+L on Bills receivable, Bills payable and a party's
+- **Statements of account, payment reminders and balance confirmations** (round s110) as PDFs for one party or many: Alt+L on Bills receivable, Bills payable and a party's
   vouchers, "Statements and letters" in Ctrl+K, or `ledgerly party-docs`. You can change the
   wording. Parties left out are listed with the reason, no file is replaced, and nothing is sent.
-- **Invoice printing settings** (round s110, not tested yet): your own terms, a bank account for
+- **Invoice printing settings** (round s110): your own terms, a bank account for
   payment, the signatory line and a PNG logo (Company details, Invoice printing, or
   `ledgerly invoice-printing`), and the marked copies to print. Each copy gets its own mark.
   `ledgerly print-voucher` writes a voucher to a PDF.
-- **Delivery challans and orders print** (round s110, not tested yet): a delivery note prints as a
+- **Delivery challans and orders print** (round s110): a delivery note prints as a
   challan in three marked copies, with tax only when the note charges it, and sales and purchase
   orders print. Goods sent outside India, cess on a challan and orders with ledger lines are refused
   with the reason.
-- **More on printed invoices and notes** (round s110, not tested yet): reverse charge yes or no, the
+- **More on printed invoices and notes** (round s110): reverse charge yes or no, the
   buyer's State code, discount and cess columns, the export or SEZ endorsement, and the original
   invoice on a credit or debit note.
-- **Sales and Purchase Registers, optional and post-dated vouchers** (round s110, not tested yet):
+- **Sales and Purchase Registers, optional and post-dated vouchers** (round s110):
   both registers open by month from the reports menu and Ctrl+K, down to the voucher. Ctrl+L marks a
   payment, receipt, contra, journal, invoice or note optional, and Ctrl+Shift+T marks a payment,
   receipt or contra post-dated. A voucher with a bank date cannot be made optional.
-- **Stock checks at saving** (round s110, not tested yet): a voucher that takes an item, godown or
+- **Stock checks at saving** (round s110): a voucher that takes an item, godown or
   batch below zero is asked about, refused or allowed, as the company chooses. Goods returned cannot
   be more than the note or invoice moved. A receipt note and a delivery note may share a number, and
   `ledgerly stock note --line` takes quoted item names.
-- **Godowns, stock journals and e-way bill distance** (round s110, not tested yet): Alt+C creates a
+- **Godowns, stock journals and e-way bill distance** (round s110): Alt+C creates a
   godown from a voucher's godown box and a ledger from a stock note's party. A stock journal shows
   the side of each line. The distance of an e-way bill is kept, and an extension with a greater
   remaining distance is refused.
-- **TDS on more vouchers** (round s110, not tested yet): a voucher with several natures of payment,
+- **TDS on more vouchers** (round s110): a voucher with several natures of payment,
   a purchase invoice with stock items, and rent from 1 April 2026 (2% on machinery, 10% on land,
   buildings and furniture, above Rs 50,000 a month). An advance to a goods supplier can be paid
   while the year stays within Rs 50 lakh.
-- **TDS challans and returns** (round s110, not tested yet): a payment holds the rounding to a whole
+- **TDS challans and returns** (round s110): a payment holds the rounding to a whole
   rupee, interest and late fee, and shows the interest on a late payment. The return tab goes back
   quarter by quarter (Page Up and Page Down) and lists sums with no tax. Transporters' declarations
   are kept by year, and Forms 26Q and 140 write them and nil certificates under a nil challan; that
   file has not been run through the validation utility.
-- **Income tax on salary** (round s110, not tested yet): surcharge with marginal relief above Rs 50
+- **Income tax on salary** (round s110): surcharge with marginal relief above Rs 50
   lakh, the employer's NPS contribution, salaries of 2025-26, and an employee without a PAN where
   the Act settles the rate. Form 16, 24Q and 138 stay limited to 2026-27.
-- **Professional tax for more States** (round s110, not tested yet): Andhra Pradesh (from March
+- **Professional tax for more States** (round s110): Andhra Pradesh (from March
   2021), Nagaland (from February 2013, except wages of Rs 9,000 to below 12,000), Assam (November
   2014 to March 2025, except a wage of exactly Rs 15,000), and earlier months in Karnataka (from
   April 2023) and Telangana (from June 2014). Delhi and Uttar Pradesh are nil for 2026-27, read from
   their State budgets and not from a law.
-- **ESI cases** (round s110, not tested yet): cover goes on to the end of the contribution period
+- **ESI cases** (round s110): cover goes on to the end of the contribution period
   when pay rises above the ceiling, and an employee on fixed monthly pay of up to Rs 176 a day pays
   no share.
-- **A company's first payroll in the app** (round s110, not tested yet): choose the payroll ledger
+- **A company's first payroll in the app** (round s110): choose the payroll ledger
   on the process tab (Alt+L) and type amounts such as advance recoveries for each employee. Amounts
   left blank are named as nil before posting.
-- **Due dates on opening bills** (round s110, not tested yet): a line takes a due date or credit
+- **Due dates on opening bills** (round s110): a line takes a due date or credit
   days, such as `30 days`, so opening bills are aged like others. The form shows the bills already
   saved for the ledger.
-- **Main statements from the command line** (round s110, not tested yet):
+- **Main statements from the command line** (round s110):
   `ledgerly export trial-balance`, `balance-sheet`, `profit-and-loss`, `day-book`, `ledger-vouchers`
   and `outstandings` write CSV or XLSX. They exit with 3 when a figure in the file could not be
   worked out.
-- **Check against a masters file on the import screen** (round s110, not tested yet), as
+- **Check against a masters file on the import screen** (round s110), as
   `ledgerly check-file` does, with Esc to cancel.
-- **Companies in a read-only folder** (round s110, not tested yet): `ledgerly verify`, reports,
+- **Companies in a read-only folder** (round s110): `ledgerly verify`, reports,
   exports and `ledgerly backup --to` work on a plain company there. The desktop app does not open
   one and says why.
-- **Engine work without screens yet** (round s110, not tested yet): scenarios by voucher type,
+- **Engine work without screens yet** (round s110): scenarios by voucher type,
   ledger and group filters on the Trial Balance and the budget variance, a voucher type filter on a
   ledger's vouchers, and the final working of common credit for real-estate projects (CGST Rules
   42(3) to (6) and 43(2) to (5)).
-- **Group companies: period, F3 and Hindi refusals** (round s109, not built or tested locally):
+- **Group companies: period, F3 and Hindi refusals** (round s109):
   Alt+F2 (or F2) on a group's report opens the same From and To field as other reports, filled with
   the period on screen; the reports are added up again for those dates, the as-of date is the
   period's end, the sub-title shows the dates and an export uses them. Dates before the group starts
@@ -234,7 +232,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens either and Esc goes back to where F3 was pressed. Every refusal the group screens show (a
   member that cannot be read, a period refused, the form's refusals, print) is a typed kind from
   the API worded in English and Hindi by the screen. Mock states in English and Hindi.
-- **Group companies** (round s108, not built or tested locally): a group of two or more member
+- **Group companies** (round s108): a group of two or more member
   companies and a start date, kept in a file of its own beside the company files; its Trial
   Balance, Balance Sheet and Profit & Loss A/c are the sum of the members' own reports for the same
   dates, and with a column for each member and the total (Alt+N, Member Companies) they equal each
@@ -244,7 +242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opened for reading only at every report; a member that is missing, password-protected, newer,
   damaged or under security control refuses the report and is named. Balances between members are
   not removed, and the report says so. Mock states in English and Hindi.
-- **E-invoice for a debit note raised on a customer** (round s107, not built or tested locally):
+- **E-invoice for a debit note raised on a customer** (round s107):
   the saved note maps to the IRP's JSON with document type DBN, the invoice it raises as the
   preceding document and positive amounts; a price rise of a service is written with no quantity
   or unit, and one of goods with quantity 0 and its unit code, as the schema asks (the portal's
@@ -256,7 +254,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a supplier stays refused. Mock states `balance-sheet.voucher-debit-irn`,
   `balance-sheet.voucher-debit-irn-recorded`, `balance-sheet.voucher-debit-ewb-refused`,
   `balance-sheet.voucher-debit-goods` (the goods note exported), `einvoice.debit-note` and their Hindi pair.
-- **Stock Summary by stock valuation method** (round s106, not built or tested locally): Alt+N on
+- **Stock Summary by stock valuation method** (round s106): Alt+N on
   the Stock Summary offers Stock Valuation Methods, which adds a column of the closing value under
   FIFO, Average Cost and Last Purchase Cost after the report as it stands, for each item, each
   godown row and the total, from the same valuation as the profit and loss and the balance sheet,
@@ -265,7 +263,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   columns; print of the summary is still refused in words. Mock states `stock-summary.auto-column`,
   `stock-summary.methods`, `stock-summary.methods-refused` and `hi.stock-summary.methods`. Also
   tests for the debit note on a customer that had none (`s106_customer_debit_cases.rs`).
-- **A debit note raised on a customer's invoice** (round s105, not built or tested locally):
+- **A debit note raised on a customer's invoice** (round s105):
   Alt+U on a debit note says it is raised on a customer (CGST Act s.34(3)); the note then debits
   the customer, credits the sales and tax ledgers, keeps the invoice's number and date, takes the
   increase as an amount with no quantity, and prints as a Debit Note. GSTR-1 lists it in Table 9B
@@ -275,22 +273,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   composition and an untied note are refused naming the note; its e-invoice follows in round s107. A
   purchase return is unchanged. Mock states `debit-note.customer`, `debit-note.customer-print` and
   `gst.gstr1-customer-debit`.
-- **Deleting a voucher that renumbers asks what holds the later numbers** (round s104, not built
-  or tested locally): a deletion that would change the number of a voucher with an e-invoice or
+- **Deleting a voucher that renumbers asks what holds the later numbers** (round s104): a deletion that would change the number of a voucher with an e-invoice or
   e-way bill record, in a month marked filed, or named by its number on another voucher is no
   longer taken silently. Alt+D says how many vouchers change number, with the first and last
   change, and when one is held it says so and asks to delete the voucher and leave the later
   numbers as they are (the deleted number stays unused), or to go back; `voucher delete
   --keep-numbers` does the same from the command line. Files that already hold a deletion read as
   they did. Mock states `day-book.delete-question` and `day-book.delete-held`.
-- **Several vouchers from bank lines** (round s104, not built or tested locally): on the bank
+- **Several vouchers from bank lines** (round s104): on the bank
   screen Space marks waiting lines, and Alt+C then makes a voucher for each in one save, with a
   common ledger or a ledger per line. Each is a payment (withdrawal) or receipt (deposit) dated
   its own line and matched to it in the same change; if any one is refused none is saved and the
   message names the line. Saving them as optional vouchers and the consolidated voucher are not
   built. Mock states `bank.marked-lines`, `bank.multi-voucher` and `bank.multi-refused`.
-- **A voucher's place in its day, and Add and Duplicate that renumber** (round s103, not built or
-  tested locally): the Day Book, the registers and the ledger vouchers list the vouchers of one
+- **A voucher's place in its day, and Add and Duplicate that renumber** (round s103): the Day Book, the registers and the ledger vouchers list the vouchers of one
   date by their number inside a type, so an inserted voucher is shown where its number puts it
   and not last on its date; vouchers of other types keep their places, and nothing is renumbered,
   recomputed or stored by the order (a ledger's running balance follows the rows, its closing
@@ -302,7 +298,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the next free number or go back. Key hints for Alt+I, Alt+A and Alt+2 on registers and
   ledger vouchers, in English and Hindi. Mock states `day-book.insert-done`,
   `day-book.add-question` and `day-book.add-held`.
-- **Insert, add and duplicate a voucher in a list** (round s102, not built or tested locally):
+- **Insert, add and duplicate a voucher in a list** (round s102):
   Alt+I on a voucher opens the entry screen for a voucher that stands before it. A type that
   renumbers gives the new voucher the number of the one it stands before and moves the later ones
   of its type, series and restart period up by one, in one change that is in the audit trail and
@@ -315,8 +311,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and e-way records, bank date and bill settlements not) and Alt+A a new voucher on the selected
   voucher's day, in English and Hindi, in the key bar and the shortcuts list. Mock states
   `day-book.insert-question`, `day-book.insert-plain` and `day-book.insert-refused`.
-- **Auto Column, Stock Valuation Methods, on the Profit & Loss A/c and the Balance Sheet** (round
-  s101, not built or tested locally): Alt+N lists Stock Valuation Methods last, for a company that
+- **Auto Column, Stock Valuation Methods, on the Profit & Loss A/c and the Balance Sheet** (round s101): Alt+N lists Stock Valuation Methods last, for a company that
   values stock items. The report then shows the column as it stands (each item at its own method),
   then one column for FIFO, Average Cost and Last Purchase Cost, headed by the method in English or
   Hindi. In a method's column every item is valued by that method, whatever its own is, and the
@@ -328,7 +323,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which the help names, are not offered (LIFO is left out by design; Average Price is not a method
   here), and the Stock Summary has no such columns yet. Mock states `profit-and-loss.methods`,
   `profit-and-loss.methods-refused` and `balance-sheet.methods`.
-- **Closing stock by date on a Stock-in-Hand ledger** (round s100, not built or tested locally): a
+- **Closing stock by date on a Stock-in-Hand ledger** (round s100): a
   company that does not value its stock items enters the stock on hand as a date and a value on a
   ledger under Stock-in-Hand, in the ledger's alteration screen (add, change or clear a row from the
   keyboard; a date twice, a date before the books begin and an amount that cannot be read are
@@ -340,8 +335,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values its stock items, get the same reports as before; values found beside valued stock items
   are refused. A re-pull keeps the values typed here. English and Hindi text, mock states
   `masters.ledger-closing-stock` and `masters.ledger-closing-stock-error`.
-- **Sales through an e-commerce operator reach GSTR-1 Table 14 and GSTR-3B table 3.1.1(ii)** (round
-  s99, not built or tested locally): a party ledger can be marked as an e-commerce operator with
+- **Sales through an e-commerce operator reach GSTR-1 Table 14 and GSTR-3B table 3.1.1(ii)** (round s99): a party ledger can be marked as an e-commerce operator with
   its GSTIN, and a sales invoice names the operator and says whether section 52 (the operator
   collects tax at source) or section 9(5) (the operator pays the tax) applies; the choice is never
   guessed. GSTR-1 lists a section 52 sale in Table 14(a) as well as in its own table, and a section
@@ -360,8 +354,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused, as the operator issues it. A company with no operator gets the same returns as before. English and Hindi
   text, mock states `masters.party-ecommerce-operator`, `sales-invoice.ecommerce-*`,
   `gst.gstr1-ecommerce` and `gst.gstr3b-ecommerce`.
-- **TDS on an advance payment, and on the bill that later uses it** (round s98, not built or tested
-  locally): a payment to a deductee with an Advance reference takes its nature of payment and
+- **TDS on an advance payment, and on the bill that later uses it** (round s98): a payment to a deductee with an Advance reference takes its nature of payment and
   whether the amount has GST in it (Alt+J) and deducts the tax at payment, counted once for the
   year's limits. A bill set against the advance is taxed only on the part the advance did not
   cover; several bills on one advance, one bill on several advances and an advance larger than the
@@ -375,8 +368,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The deduction is dated on the advance's payment in the challan working, the outstanding tax and
   the return; a company with no advances is unchanged. English and Hindi text, mock states
   `payment.advance-tds*` and `journal.tds-advance-*`.
-- **Tax on advances received reaches GSTR-1 Tables 11A and 11B and GSTR-3B 3.1(a)** (round s97, not
-  built or tested locally): Alt+J on a receipt with an advance reference asks whether the advance is
+- **Tax on advances received reaches GSTR-1 Tables 11A and 11B and GSTR-3B 3.1(a)** (round s97): Alt+J on a receipt with an advance reference asks whether the advance is
   for goods or services, the rate (or "rate not known", 18%, or not taxable) and the place of supply,
   and keeps them with the receipt; the amount received includes the tax. GSTR-1 shows 11A (received
   in the month and not invoiced in it) and 11B (received earlier and set against the month's
@@ -385,20 +377,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   out are refused with the voucher named. The GSTR-1 file is refused for a month that has advances,
   and a return for a company with no advances is unchanged. English and Hindi text, mock states
   `receipt.advance-*`.
-- **The stock summary refuses only the items it cannot value** (round s96, not built or tested
-  locally): an item with a stock journal it cannot value, a receipt note tracking number, no standard
+- **The stock summary refuses only the items it cannot value** (round s96): an item with a stock journal it cannot value, a receipt note tracking number, no standard
   cost or a purchase return whose value is not settled keeps its quantities and says why its value,
   rate and consumption are missing; every total that includes it says it is not shown, and the other
   items show as usual. The balance sheet and profit and loss still need every item and name the item
   and the entry. Returns now try opening stock, take one pool reading under average cost, work with
   thousands of purchases, and refuse a place that holds the quantity but not the amount. Mock state
   `stock-summary.item-refused`.
-- **The stock summary screen draws a refused item in the mock's words** (round s96, not built or
-  tested locally): "Not shown" in its value cells and after the total's label ("Not shown: no value
+- **The stock summary screen draws a refused item in the mock's words** (round s96): "Not shown" in its value cells and after the total's label ("Not shown: no value
   for <items>"), with an amber note over the table giving the engine's reason for each item, beside
   the provisional note when both apply. The words are in the English and Hindi catalogues.
 - **Item debit notes, cancelled and post-dated item vouchers no longer make every figure refuse**
-  (round s96, not built or tested locally): a debit note with items (a purchase return) sends the
+  (round s96): a debit note with items (a purchase return) sends the
   goods back and takes their quantity out of stock; a debit note line with an amount and no quantity
   moves no goods. A cancelled voucher kept with item lines has no quantity and no value. A post-dated
   item voucher counts in stock from its date, as it does in the accounts. The closing value of an item
@@ -410,8 +400,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and last purchase cost are refused). GSTR-3B, the trial balance and the ledgers no longer refuse. A physical
   count above the book quantity, one on the same date as another movement, and a post-dated count
   are still refused.
-- **Rule 42: the reversal of shared input credit, for a month and for the year** (round s95, not
-  built or tested locally): Alt+R on GSTR-3B opens a report with each step per tax head (T, T1 to
+- **Rule 42: the reversal of shared input credit, for a month and for the year** (round s95): Alt+R on GSTR-3B opens a report with each step per tax head (T, T1 to
   T4, C1, C2, E, F, D1, D2, C3) and the amount to reverse, T1 + T2 + D1 + D2 (T3 is already in
   4(B)(1)); Y shows the year worked out again against
   what the months reversed, the extra to reverse or the excess to claim again, the last day and that
@@ -425,7 +414,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the working unsupported. Books with no exempt supply show nothing to reverse and GSTR-3B is unchanged.
   Mock states `gst.rule42-*` and `journal.itc-rule42`; Hindi in `hi.toml` and `hi.js`.
 - **A delivery note says what its goods move for, and GSTR-1 Table 13 counts it in its row**
-  (round s94, not built or tested locally): the delivery note screen has a "Goods move for" choice
+  (round s94): the delivery note screen has a "Goods move for" choice
   (Job work, Supply on approval, Liquid gas, Other cases), the command line takes
   `stock note --kind delivery-note --purpose ...`, and an alteration keeps the choice. A note with
   one is counted in row 9, 10, 11 or 12 of Table 13 with its first and last number, total, cancelled
@@ -437,7 +426,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--sub-supply` is left out); for the other choices the user still picks, and a pick always wins.
   Mock state `stock-note.purpose`; Hindi in `hi.toml` and `hi.js`.
 - **Input credit reversed and reclaimed by a journal, in GSTR-3B 4(B)(2), 4(A)(5) and 4(D)(1)**
-  (round s93, not built or tested locally): a journal marked as a reversal (credit held back
+  (round s93): a journal marked as a reversal (credit held back
   because the goods were not received, the supplier has not paid the tax, or another reason) puts
   its tax-ledger amounts in 4(B)(2) of the return its date falls in; a journal marked as a reclaim
   puts them in 4(A)(5) and again in 4(D)(1); 4(C) follows from the rows. A reclaim above what was
@@ -449,8 +438,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command line show the rows only when there is such a journal; the notes no longer say 4(D)(1)
   is not worked out. Mock states `gst.gstr3b-journal-reversal` and `gst.gstr3b-journal-reclaim`;
   Hindi in `hi.toml` and `hi.js`.
-- **Enter input credit reversals and reclaims on the Journal** (round s93 follow-up, not built or
-  tested locally): Alt+J on a journal has a second nature, Input credit: reverse or reclaim, the
+- **Enter input credit reversals and reclaims on the Journal** (round s93 follow-up): Alt+J on a journal has a second nature, Input credit: reverse or reclaim, the
   reason, the other ledger, an amount per tax head, and the tax ledger of a head that has several.
   The card shows the amount left to reclaim on the journal's date and fills the lines; a reclaim
   that is too large shows the refusal. Such a journal opens for alteration with its marks kept.
@@ -459,8 +447,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   GSTR-3B row labels are in Hindi, and `TABLE_WORDS` has its right length. Mock states
   `journal.itc-reversal`, `journal.itc-reclaim` and `journal.itc-reclaim-refused`.
 
-- **Mark a purchase line ineligible for input credit, with its reason** (round s92, not built or
-  tested locally): on a purchase, Alt+I steps the input credit choice (as the masters say,
+- **Mark a purchase line ineligible for input credit, with its reason** (round s92): on a purchase, Alt+I steps the input credit choice (as the masters say,
   eligible, ineligible, ineligible for the time limit, ineligible for the place of supply): of
   the particular on an accounting invoice, and of the purchase ledger on an item invoice, where
   one choice covers every item posted to it and the line under the table names the ledger. The engine carries the choice to the line it makes, so the credit figure on the
@@ -469,7 +456,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ledger, group, stock group or stock item no longer drops a stored value. Mock states
   `purchase.input-credit-choice` and `purchase.input-credit-time-limit`; Hindi in `hi.toml`.
 - **GSTR-3B table 4(D)(2): credit not available because of the time limit or the place of
-  supply** (round s91, not built or tested locally): a purchase line's "ineligible for input
+  supply** (round s91): a purchase line's "ineligible for input
   credit" mark may now say why (blocked, time limit, place of supply). Time-limit and
   place-of-supply credit is no longer in 4(A) and 4(B)(1): it is the 4(D)(2) row, after 4(C), shown
   only when there is some. A purchase charged CGST and SGST whose place of supply is not the State
@@ -478,7 +465,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a mark on a reverse-charge purchase, is refused naming the voucher. Reversals under
   s.16(2)(b) and (c) and their reclaim are not built. Mock state `gst.gstr3b-d2`; Hindi label in
   `hi.toml`; the command line prints a `4(D)(2)` row.
-- **GSTR-1 Table 13 lists the reverse-charge documents** (round s90, not built or tested locally):
+- **GSTR-1 Table 13 lists the reverse-charge documents** (round s90):
   the recipient's invoices and the payment vouchers issued for reverse-charge purchases are
   listed in Table 13, each in the month it was issued and under its own GSTIN; a withdrawn
   one counts in the total and as cancelled. The section count and the JSON read the same list and
@@ -486,7 +473,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   given a challan row by the books, so they are not counted: the Table 13 row names them and says
   what to add on the portal.
 - **Reverse-charge documents: part payments, a payment against several purchases, withdrawing a
-  document** (round s89, not built or tested locally): a payment voucher is made for each payment
+  document** (round s89): a payment voucher is made for each payment
   of a reverse-charge purchase's bill, for the part the payment settled, with the tax on it; the
   payments' tax adds up to the purchase's to the paisa (the tax up to an amount is the head's rate
   of that amount, rounded once; a payment carries the difference). One payment against several
@@ -498,7 +485,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one may be issued. A voucher whose payment was deleted stays listed as altered. New command
   `ledgerly rcm status|invoice|payment|withdraw`; mock states `balance-sheet.voucher-rcm-part`,
   `-rcm-payment`, `-rcm-withdraw`; Hindi labels.
-- **E-way bill of a delivery note** (round s88, not built or tested locally): a delivery note
+- **E-way bill of a delivery note** (round s88): a delivery note
   (goods to a branch, job work, a challan) writes its e-way bill JSON as an outward Delivery
   Challan. The user picks what the goods move for (Others with a short description, For own use,
   Job work, SKD/CKD/Lots, Line sales, Recipient not known, Exhibition or fairs); it is never
@@ -507,8 +494,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and is refused when the posted tax differs; a note with no tax lines carries the taxable
   value only. Other cases are refused naming the note. The voucher view and `edoc ewb
   --delivery-note` offer it; the note changes neither GSTR-1 nor GSTR-3B.
-- **Composition State tax in Gujarat, Telangana and the Andaman and Nicobar Islands** (round s87,
-  not built or tested locally): the CMP-08 State/UT half of the levy is worked out for these
+- **Composition State tax in Gujarat, Telangana and the Andaman and Nicobar Islands** (round s87): the CMP-08 State/UT half of the levy is worked out for these
   three as well as Maharashtra, each from its own rule 7 and its own start date (Gujarat from 1
   July 2020, the others from 1 April 2020); sl.4 (s.10(2A)) is three per cent of all supplies
   there and of taxable supplies in Maharashtra. Any other State or Union territory is refused
@@ -1044,30 +1030,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Stock values** (round s110, not tested yet): goods returned by customers come back at cost, not
+- **Stock values** (round s110): goods returned by customers come back at cost, not
   at the selling price; average cost starts each financial year from last year's closing value;
   goods received free do not set the last purchase cost. An item below zero shows a provisional
   value instead of stopping the Profit & Loss A/c and the Balance Sheet. Past reports change too.
-- **The Day Book lists optional, memorandum and reversing journal vouchers** (round s110, not tested
-  yet), leaves them out of the total and says so.
-- **A purchase asks for the supplier's bill number and date first** (round s110, not tested yet),
+- **The Day Book lists optional, memorandum and reversing journal vouchers** (round s110), leaves them out of the total and says so.
+- **A purchase asks for the supplier's bill number and date first** (round s110),
   and the form now draws them first too.
-- **Payroll refuses what it cannot work out** (round s110, not tested yet), with the reason: PF and
+- **Payroll refuses what it cannot work out** (round s110), with the reason: PF and
   ESI when allowances are more than half of all pay, EPS membership from 17 September 2026 that is
   not settled on the employee, a salary or slab revision dated inside the month, attendance or
   production not entered, more days than the month or the employment has, a skipped month, a month
   posted twice, and duplicate PF or ESI numbers.
-- **A payroll voucher others rest on stays** (round s110, not tested yet): a salary cannot be
+- **A payroll voucher others rest on stays** (round s110): a salary cannot be
   cancelled or deleted before the contributions, later income tax or tax payment worked from it. A
   posted pay head keeps its type, its ledger is deleted only with it, and recovering more of an
   advance than the books show is refused.
-- **The migration check compares what it can** (round s110, not tested yet): one party or ledger
+- **The migration check compares what it can** (round s110): one party or ledger
   whose opening balance cannot be worked with is named as not compared, and the rest is compared,
   later years included. The screen, the printout and `check-file` say when a check is not complete.
-- **TDS and TCS messages say what can be done** (round s110, not tested yet): how a tax worked by
+- **TDS and TCS messages say what can be done** (round s110): how a tax worked by
   hand is saved and what it leaves out, and that tax deducted on a bill since returned is still to
   be paid.
-- **Lists and keys** (round s110, not tested yet): a sales or purchase ledger box no longer offers
+- **Lists and keys** (round s110): a sales or purchase ledger box no longer offers
   cash, bank, party or tax ledgers, and the bar shown while Alt or Ctrl is held names only the keys
   that work on the screen in front.
 
@@ -1132,141 +1117,140 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Migration check** (round s110): a group with both a debit and a credit in the other program's
   Trial Balance is compared on each side. A ledger with both is listed as not compared, with the
   reason. The net profit of a later year is compared when the books have Profit & Loss A/c.
-- **Reports of a second financial year** (round s110, not tested yet): the Trial Balance, group
+- **Reports of a second financial year** (round s110): the Trial Balance, group
   summary and ledger reports no longer count earlier years' income and expense. Those ledgers start
   each year at nil, and the profit or loss is brought forward in Profit & Loss A/c, whose vouchers
   can now be opened. When last year's closing stock has no value, only the figures that need it are
   refused.
-- **Profit & Loss A/c, Balance Sheet and Trial Balance** (round s110, not tested yet): memorandum
+- **Profit & Loss A/c, Balance Sheet and Trial Balance** (round s110): memorandum
   and reversing journal vouchers are no longer counted in the profit. The Balance Sheet works when
   stock items have opening stock, and the Trial Balance shows it. Opening stock on both a ledger and
   an item is refused, because it was counted twice. Monthly columns, funds flow and profit work for
   a year in which the books begin.
-- **Bills and outstandings** (round s110, not tested yet): amounts on account are shown and counted
+- **Bills and outstandings** (round s110): amounts on account are shown and counted
   in the total; a receipt dated before its bill no longer stops the bill reports; foreign-currency
   outstandings leave out parties with nothing open; Home's overdue figures are not held back by
   entries that are not in the books. An opening bill that a voucher settles cannot be renamed,
   removed or made too small, and keeps its due date. A bill date typed without its year is read as
   past.
-- **GSTR-3B** (round s110, not tested yet): an invoice whose saved tax no longer fits its item or
+- **GSTR-3B** (round s110): an invoice whose saved tax no longer fits its item or
   party is named instead of counted with a new figure; a credit note dated in November against an
   invoice of the year before no longer reduces tax; a supplier's credit note with an invoice's
   number is counted as itself in the payment; a purchase ledger posted in several lines is added up;
   and a plain Purchases ledger takes the GST details of its items.
-- **GSTR-1** (round s110, not tested yet): a month with credit notes has its JSON, with Table 12 net
+- **GSTR-1** (round s110): a month with credit notes has its JSON, with Table 12 net
   of credit and debit notes; a row below zero is shown and the JSON refused. Cash sales are placed
   in Table 7 or 5. A sale kept in an unmarked debit note or a journal is named instead of left out.
   Table 13 shows numbers with a suffix as one series. An invoice in a filed return cannot be moved
   to another period. Messages give voucher numbers, ledger names and rupees.
-- **Cash sales to registered buyers** (round s110, not tested yet): an imported cash sale whose
+- **Cash sales to registered buyers** (round s110): an imported cash sale whose
   source names a registered buyer is held back from GSTR-1, GSTR-9 and GSTR-3B table 3.2 until its
   party is that buyer.
-- **Place of supply** (round s110, not tested yet): choosing another customer no longer keeps the
+- **Place of supply** (round s110): choosing another customer no longer keeps the
   place typed for the last one, which could charge the wrong tax. A place filled in for you follows
   the date when a customer has moved State.
-- **Tax on invoices and notes** (round s110, not tested yet): credit notes, debit notes and late
+- **Tax on invoices and notes** (round s110): credit notes, debit notes and late
   purchases use the rate of the original bill when its date is given. An invoice with several rates
   is no longer refused over a rounding of one paisa. An earlier invoice can be altered after a
   customer's credit days change. An invoice names the tax ledgers the books do not have and offers
   to make them, and says when a party's registration is not set; Ctrl+Enter opens the ledger.
-- **Printing** (round s110, not tested yet): credit notes print. Exempt sales print as a bill of
+- **Printing** (round s110): credit notes print. Exempt sales print as a bill of
   supply, and taxed and exempt goods to an unregistered buyer as an invoice-cum-bill of supply; to a
   registered buyer that mix is refused. Export sales with several HSN codes print. A cash sale
   prints, and needs the buyer's address from Rs 50,000 of taxable value. A sale with no tax line
   that cannot be worked out is refused instead of printed at 0%. A challan's tax follows the party's
   State on its date.
-- **E-invoices and e-way bills** (round s110, not tested yet): a debit note on a customer gets an
+- **E-invoices and e-way bills** (round s110): a debit note on a customer gets an
   e-invoice only when GSTR-1 places it, and a number used in two years is refused until the
   reference date says which. The mark "raised on a customer" cannot be cleared while the IRN is
   active. Optional vouchers get neither an e-invoice nor an e-way bill.
-- **Debit notes raised on a customer** (round s110, not tested yet) keep that mark when the books
+- **Debit notes raised on a customer** (round s110) keep that mark when the books
   are pulled again or a file overwrites them.
-- **TDS and TCS figures** (round s110, not tested yet): changing a ledger's nature of payment no
+- **TDS and TCS figures** (round s110): changing a ledger's nature of payment no
   longer moves its old bills. A bill smaller than its tax can be saved. A party's PAN is read from
   its GSTIN, so the rate for no PAN is not applied to it. Tax is checked on vouchers made from bank
   lines and AI drafts. TCS on buyers abroad counts the year's sales without the tax. Someone born on
   1 April is a senior citizen from the day before the birthday.
-- **TDS payments and statements** (round s110, not tested yet): interest and fee reach the Form 26Q,
+- **TDS payments and statements** (round s110): interest and fee reach the Form 26Q,
   27Q and 27EQ challan records; one payment cannot mix two financial years; duplicating a payment no
   longer counts its challan twice; a bill whose tax a later bill deducted cannot be cancelled first;
   certificates of other periods are kept; a hand-entered deduction for a party abroad is named in
   Form 27Q or 144. Outstandings show pending salary tax.
-- **Payroll figures** (round s110, not tested yet): the employer's EPF, EPS, EDLI and admin charges
+- **Payroll figures** (round s110): the employer's EPF, EPS, EDLI and admin charges
   for September 2026 on wages above Rs 15,000 were too low. ESI cover and the Rs 176 daily wage are
   judged on the full monthly rate. West Bengal professional tax is refused from October 2026. Income
   tax is not estimated past a leaving date or from a part month's pay, and an employee born on 1
   April gets the right slab. An earning that does not affect net salary is no longer in the net, and
   a member born on 29 February is no longer taken for 58.
-- **Form 16 and pay slips** (round s110, not tested yet): Form 16 follows voucher dates and refuses
+- **Form 16 and pay slips** (round s110): Form 16 follows voucher dates and refuses
   a missing month, or an employer's NPS contribution it cannot hold. Pay slips list pay heads paid
   only earlier in the year. Payroll commands accept ISO dates in JSON.
-- **Bank reconciliation** (round s110, not tested yet): a line that two overlapping statements both
+- **Bank reconciliation** (round s110): a line that two overlapping statements both
   list is shown as in the books, and a second voucher needs a clear answer. Statements written
   newest line first are accepted when the running balance proves the order, and Excel statements in
   the generic layout import. An imported voucher can be matched without bank details, and a match
   dates only the statement's own bank. The two balance tiles are on the statement's closing date.
-- **Importing twice** (round s110, not tested yet): the app's own export, or a sheet without voucher
+- **Importing twice** (round s110): the app's own export, or a sheet without voucher
   numbers, no longer doubles the books in silence. Vouchers that look like repeats are named and
   left out, and Alt+B brings them in. Invoices and notes keep their numbers, and every changed
   number is listed. The result stays after you leave the screen and has a tick only when nothing was
   refused, left out or renumbered.
-- **Imported vouchers and masters** (round s110, not tested yet): a debit note raised on a customer
+- **Imported vouchers and masters** (round s110): a debit note raised on a customer
   comes in as one; items on one ledger post one line; an imported voucher can be altered when its
   extra tags carry no fact. A bill reference that cannot be applied, a unit with no GST code, a bank
   ledger with no details, an opening balance left out and an address not taken are named. An item's
   old GST rate does not run on past an exemption.
-- **Importing again keeps your work** (round s110, not tested yet): bank dates, input credit marks,
+- **Importing again keeps your work** (round s110): bank dates, input credit marks,
   GSTINs, opening stock and tax workings entered here stay, and the checks of the voucher screen
   apply. A pull does not cancel a voucher that an active IRN, a paid challan or a bank match holds.
   One refused voucher no longer ends a file import, and an import that stops says what it saved. The
   XML export lists what it leaves out, and a failed one keeps the earlier files.
-- **Details of a deleted ledger or voucher** (round s110, not tested yet): a new or imported one no
+- **Details of a deleted ledger or voucher** (round s110): a new or imported one no
   longer takes over what was kept for it, such as a transporter's declaration, MSME details, an
   e-way bill or a "not a duplicate" answer.
-- **Duplicate** (round s110, not tested yet): a bill with TDS or TCS can be duplicated, and the copy
+- **Duplicate** (round s110): a bill with TDS or TCS can be duplicated, and the copy
   starts without the first one's days of supply, acceptance and payment. Tax payments, payroll and
   other vouchers drawn from others are refused with the reason.
-- **A voucher worked out on old books is not saved unseen** (round s110, not tested yet): when
+- **A voucher worked out on old books is not saved unseen** (round s110): when
   another program, window or computer changed what its figures rest on, the save is held once and
   says what changed. What you typed stays.
-- **Two users changing the same thing** (round s110, not tested yet): a master, the company details,
+- **Two users changing the same thing** (round s110): a master, the company details,
   a price list, credit limit, budget, payroll master or setting is not saved over a change another
   user made after you opened it. The screen says to open it again.
-- **Company files** (round s110, not tested yet): two programs saving one encrypted company at the
+- **Company files** (round s110): two programs saving one encrypted company at the
   same moment can no longer lose a change; the second is told that the file is in use. This is not
   shown to be safe over a network folder. A read-only backup restores to a company that can be
   written, a restore is refused beside another company's leftover change file, and files left by an
   interrupted backup are cleared later. Messages about a damaged, busy or read-only file are in
   plain words.
-- **Group companies** (round s110, not tested yet): the Trial Balance adds debits and credits
+- **Group companies** (round s110): the Trial Balance adds debits and credits
   separately, so nothing is set off; a group only one member has no longer splits another's rows;
   the Profit & Loss A/c can be exported; a member open in another program is said to be in use, not
   damaged. The report is added up again after a member is saved in the same window.
-- **Typed text is not lost** (round s110, not tested yet): Esc asks first in bills of materials,
+- **Typed text is not lost** (round s110): Esc asks first in bills of materials,
   price lists, budgets, currencies, TDS, payroll, GSTR-3B answers and invoice printing, also for
   text from an input method. Ctrl+A no longer saves a voucher while "Discard this voucher?" is
   showing, forms keep the keyboard when a message comes or goes, and Alt with a letter no longer
   types the letter. Changing the ledger of a voucher line clears the details of the old one.
-- **Small windows and Hindi** (round s110, not tested yet): balances, amounts and buttons stay whole
+- **Small windows and Hindi** (round s110): balances, amounts and buttons stay whole
   at 1024 by 700; very wide tables scroll sideways. The language you choose is kept after a restart,
   "invoice" has one Hindi word, and many messages that were still in English are translated. A
   voucher with no number says so instead of showing an internal number. Companies with the same name
   show their file names.
-- **Rule 42** (round s110, not tested yet) works out a month without sales when there is no shared
+- **Rule 42** (round s110) works out a month without sales when there is no shared
   credit.
-- **GSTINs from the keyboard, and Hindi messages** (round s110, not tested yet): Alt+F3 chooses the
+- **GSTINs from the keyboard, and Hindi messages** (round s110): Alt+F3 chooses the
   company's GSTIN on a voucher and on the GST screen. Company details opens its other screens with
   Alt+S, Alt+I and Alt+N. The reasons a save or report is refused were in English when the app was
   in Hindi.
-- **Speed after a physical count** (round s110, not tested yet): saving a stock voucher no longer
+- **Speed after a physical count** (round s110): saving a stock voucher no longer
   reads the whole file again.
-- **Linux package** (round s110, not tested yet): it asks for the libraries the app loads, and the
+- **Linux package** (round s110): it asks for the libraries the app loads, and the
   app names a missing one instead of stopping without a word.
-- **Command line** (round s110, not tested yet): a name that fits two names differing only in
+- **Command line** (round s110): a name that fits two names differing only in
   capitals, or a cost centre name in two categories, is refused instead of taking the first
   (`budget set --category` says which).
-- **A stock item valued by FIFO beside any other item that moves** (round s101, not built or tested
-  locally): its value was refused, and with it the Profit & Loss A/c and the Balance Sheet, because
+- **A stock item valued by FIFO beside any other item that moves** (round s101): its value was refused, and with it the Profit & Loss A/c and the Balance Sheet, because
   the movements of the other items were passed to it.
 - **A spreadsheet heading in capitals** such as `HSN` or `GST` typed as a column was read as a
   column letter far to the right, so its values came in blank without a word. The heading is now
@@ -1332,22 +1316,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Security levels cover more** (round s110, not tested yet): GST workings, payroll, TDS and TCS,
+- **Security levels cover more** (round s110): GST workings, payroll, TDS and TCS,
   bank statements, stock positions and voucher printing ask the user's level, on the screens and the
   command line. "Payroll Reports" and "TDS and TCS Reports" can be allowed or denied, and Home says
   which figures are not shown to you.
-- **Nothing is read before sign-in** (round s110, not tested yet): salaries, TDS details, budgets,
+- **Nothing is read before sign-in** (round s110): salaries, TDS details, budgets,
   bank statements and the assistant's log could be read from a company with security control without
   signing in.
-- **Users** (round s110, not tested yet): a user made inactive is cut off at once on other
+- **Users** (round s110): a user made inactive is cut off at once on other
   computers. Two programs can no longer give two users the same number, which let one password
   replace the other, and a failed password change changes nothing.
-- **Wrong passwords from other computers wait** (round s110, not tested yet): after three in a row
+- **Wrong passwords from other computers wait** (round s110): after three in a row
   the next try waits 5 seconds, then longer, up to 5 minutes. Signing in on the main computer never
   waits.
-- **Damaged or altered files** (round s110, not tested yet) can no longer ask for a huge amount of
+- **Damaged or altered files** (round s110) can no longer ask for a huge amount of
   memory at unlock or sign-in.
-- **Copies are named** (round s110, not tested yet): after a company is encrypted, the screen lists
+- **Copies are named** (round s110): after a company is encrypted, the screen lists
   the backups and import files still unencrypted. The sharing screen says that each computer that
   joins receives the whole company, and that a level hides things there only in the program.
 

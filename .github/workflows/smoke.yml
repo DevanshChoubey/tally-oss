@@ -16,6 +16,8 @@ on:
   pull_request:
   workflow_dispatch:
   push:
+    # `land/**`: work on its way to main without a pull request (see ci.yml).
+    branches: ["land/**"]
     tags: ["v*"]
 
 permissions:
