@@ -3324,6 +3324,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 
 ## Import (`import.*`)
 
+- **NOT VERIFIED (round s110)** the migration check reads a Trial Balance row with both a debit and
+  a credit as a group whose ledgers sit on both sides, and compares each column with ours. The
+  source is the Trial Balance screenshots of the product's older release
+  (help.tallysolutions.com/article/Tally.ERP9/Reports/Display_Financial_Statements/Display_Trial_Balance.htm,
+  read 2026-11-21), not an XML export: no page read shows how the export writes such a group. If
+  it writes one net figure, the check lists a difference on that group. A row with both sides that
+  names one of our ledgers, or nothing of ours, is not compared and says why
+  (`ledgerly-tally-bridge`, `reconcile.rs`).
 - **DELIBERATE** `import.refused` and `import.failed` say the engine's own text, not the mock's
   invented "Memorandum" and "connection refused" examples; the summary counts are `ImportSummary`'s.
 - Fixed in s22: masters and transactions import from an XML file into the open company (Alt+O, the

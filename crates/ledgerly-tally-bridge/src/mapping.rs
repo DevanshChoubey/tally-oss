@@ -87,7 +87,7 @@ use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVouc
 use thiserror::Error;
 
 /// The name Tally gives the reserved profit and loss ledger (research R1, "Reserved ledgers").
-const PROFIT_AND_LOSS_LEDGER: &str = "Profit & Loss A/c";
+pub(crate) const PROFIT_AND_LOSS_LEDGER: &str = "Profit & Loss A/c";
 
 /// Why a set of Tally objects could not be mapped.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
