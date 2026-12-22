@@ -12,7 +12,7 @@
 //! ([`crate::year_start`], the year `params.period` starts in) an income or expense ledger starts
 //! at nil and the Profit & Loss A/c starts with the earlier years' profit or loss, so the stock
 //! that year opened with is a debit on a line of its own, `Opening stock`. In the first year that
-//! line is the opening stock of the stock items ([`crate::opening_stock`]), an opening balance on
+//! line is the opening stock of the stock items (`crate::opening_stock`), an opening balance on
 //! no ledger: it is the figure the Profit & Loss A/c opens with and the Balance Sheet deducts, so
 //! the difference in opening balances is the one the Balance Sheet shows. Opening balances may be
 //! unbalanced (spec invariant 4); the difference is an explicit [`RowKind::Difference`] row on the

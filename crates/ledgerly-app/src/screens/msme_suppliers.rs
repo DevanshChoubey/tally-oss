@@ -1,6 +1,6 @@
 //! The MSME suppliers screen (round s110): the dated facts of each supplier under the MSMED Act,
 //! 2006, which the MSME Supplier Dues and MSME Year-end Disallowance reports read
-//! ([`ledgerly_model::msme`] says what each fact is for and where it comes from).
+//! (`ledgerly_model::msme` says what each fact is for and where it comes from).
 //!
 //! One row for each entry: the supplier, the day the entry starts, the enterprise class, the Udyam
 //! number, whether the supplier is a trader and the days agreed in writing. Alt+C opens a new

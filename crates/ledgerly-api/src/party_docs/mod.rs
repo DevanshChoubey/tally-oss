@@ -307,7 +307,7 @@ impl Api {
     }
 
     /// Writes the letter `request` asks for to each of `parties`, one PDF a party, into `folder`
-    /// (see the module docs, and [`files`] for the names: no file already there is replaced). A
+    /// (see the module docs, and `files` for the names: no file already there is replaced). A
     /// party named twice gets one letter. `progress` is told how many parties are done, of how
     /// many, before each one and at the end.
     ///

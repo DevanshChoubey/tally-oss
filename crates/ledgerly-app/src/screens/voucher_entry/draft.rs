@@ -80,7 +80,7 @@ pub struct DraftRow {
     /// The bank details of a line on a bank account other than a payment's or receipt's account.
     pub bank: BankText,
     /// The ledger the bank details, bills and cost centres were typed for, while another is being
-    /// typed in its place ([`DraftRow::drop_ledger`]).
+    /// typed in its place (`DraftRow::drop_ledger`).
     pub details_of: Option<LedgerId>,
 }
 

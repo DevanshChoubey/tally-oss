@@ -11,7 +11,7 @@
 //! numbering period, then one more than the highest counter already used by any voucher (cancelled ones included,
 //! because a cancelled voucher keeps its number) of the same voucher type, series and numbering
 //! period (spec section 5, invariant 7), and, for the documents a registered person issues, of the
-//! same GST registration of the company (round s110, [`Scope`]). A voucher number that does not fit the type's current
+//! same GST registration of the company (round s110, `Scope`). A voucher number that does not fit the type's current
 //! `prefix`/`suffix` format (typed by hand, or from before the format changed) is not counted,
 //! and the allocator never returns a number already present in the same scope: such a number
 //! would carry a counter above the highest one counted, which cannot be.

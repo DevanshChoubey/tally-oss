@@ -6,10 +6,10 @@
 //! figures worked out before that. So:
 //!
 //! - the shell looks at the head of the file when a screen opens and when the window gets the
-//!   keyboard back ([`Look`]), and reads what is new; the screens then work their figures out again;
+//!   keyboard back (`Look`), and reads what is new; the screens then work their figures out again;
 //! - each screen keeps where the books stood when its voucher was begun ([`Stand`]);
 //! - a save reads what is new first, on the worker, and asks the engine whether anything since then
-//!   touches the voucher ([`look_again`]). If so nothing is saved, the screen says what changed, and
+//!   touches the voucher (`look_again`). If so nothing is saved, the screen says what changed, and
 //!   the next save goes through once the screen holds the newest books. Anything else that was
 //!   saved in between neither stops the save nor touches what was typed.
 

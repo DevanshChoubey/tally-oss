@@ -31,7 +31,7 @@
 //!   (resource.cdn.icai.org/93394bos-aps5909-ch1.pdf, read 2026-12-21): a person born on
 //!   1 April attains an age on 31 March, the day before the birthday.
 //! * Surcharge with marginal relief, an employee without a PAN, and the employer's NPS
-//!   contribution: the sources are in the modules [`surcharge`], [`no_pan`] and [`nps`].
+//!   contribution: the sources are in the modules `surcharge`, `no_pan` and `nps`.
 //!
 //! The estimate ("Projected" in the product's help): the taxable salary of earlier months,
 //! this month's, the fixed pay of each month left in the year or up to the leaving date

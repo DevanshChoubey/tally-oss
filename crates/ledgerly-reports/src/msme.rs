@@ -5,7 +5,7 @@
 //! * `bills`: the bills of the suppliers with recorded facts, and what settled them.
 //!
 //! Which suppliers are micro or small, and the days agreed in writing, are the facts the user
-//! states ([`ledgerly_model::msme`]); a bill whose facts are missing is shown with the reason and
+//! states (`ledgerly_model::msme`); a bill whose facts are missing is shown with the reason and
 //! never left out or taken as covered. The interest of s.16 is not worked out.
 
 mod bills;

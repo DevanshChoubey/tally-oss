@@ -44,7 +44,7 @@
 //!
 //! # Refused, naming the bill
 //!
-//! Every other case: see [`disallowed`]. The total is refused while any bill is, and while a
+//! Every other case: see `disallowed`. The total is refused while any bill is, and while a
 //! creditor of the year still owed money has no MSME details recorded, since it could be one.
 //!
 //! # Not in the report
