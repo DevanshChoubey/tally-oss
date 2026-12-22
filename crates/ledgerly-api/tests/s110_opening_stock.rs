@@ -4,10 +4,14 @@
 //! Provenance: `derived`, by hand, from the accounting identity in `ledgerly_reports`
 //! (`opening_stock`; the FAQ pages it cites were read 2026-12-21). The books begin 1 April 2026
 //! with Capital Cr 1,500.00, Cash Dr 500.00 and 10 Widgets at 100.00 = 1,000.00, which balance.
-//! 10 April: 10 bought for 1,200.00 (no GST). 10 May: 5 sold for 750.00 and 135.00 of GST.
+//! The Widget is taxed at 18 per cent, and both parties are in the company's State.
+//! 10 April: 10 bought for 1,200.00 and GST 1,200.00 x 18% = 216.00 (CGST 108.00, SGST 108.00):
+//! 1,416.00 owed to the supplier. 10 May: 5 sold for 750.00 and GST 750.00 x 18% = 135.00 (67.50
+//! each): 885.00 owed by the buyer. The GST ledgers stand at 216.00 - 135.00 = 81.00 Dr.
 //! Left: 10 + 10 - 5 = 15, at average cost 15 x 2,200.00 / 20 = 1,650.00.
 //! Gross profit: 750.00 + 1,650.00 - 1,000.00 - 1,200.00 = 200.00.
-//! Balance sheet: capital 1,500.00 + supplier 1,200.00 + GST 135.00 + profit 200.00 = 3,035.00;
+//! Balance sheet, where Current Liabilities is one net figure of 1,416.00 - 81.00 = 1,335.00:
+//! capital 1,500.00 + current liabilities 1,335.00 + profit 200.00 = 3,035.00;
 //! cash 500.00 + buyer 885.00 + stock 1,650.00 = 3,035.00.
 #![allow(
     clippy::unwrap_used,
@@ -164,10 +168,14 @@ fn the_balance_sheet_carries_the_profit_and_losss_profit() {
 
 #[test]
 fn the_trial_balance_opens_with_the_items_stock_and_has_the_sheets_difference() {
-    // derived, from the module's books. Debits: till 500.00 + buyer 885.00 + purchases 1,200.00 +
-    // opening stock 1,000.00 = 3,585.00. Credits: capital 1,500.00 + supplier 1,200.00 + sales
-    // 750.00 + GST 135.00 = 3,585.00. The openings balance, so there is no difference; without the
-    // stock's row the trial balance showed one of 1,000.00 that the balance sheet does not have.
+    // derived by hand from the module's books, not from the report. The trial balance does not net a
+    // group with ledgers on both sides, so Current Liabilities shows the GST ledgers' 81.00 Dr
+    // (CGST 108.00 - 67.50 = 40.50, SGST the same) beside the supplier's 1,416.00 Cr.
+    // Debits: till 500.00 + buyer 885.00 + GST 81.00 + purchases 1,200.00 + opening stock 1,000.00
+    // = 3,666.00. Credits: capital 1,500.00 + supplier 1,416.00 + sales 750.00 = 3,666.00.
+    // Round s110 first wrote 3,585.00, leaving out the tax on the purchase.
+    // The openings balance, so there is no difference; without the stock's row the trial balance
+    // showed one of 1,000.00 that the balance sheet does not have.
     let (_dir, api) = books();
     let trial = shown(&api, &params(ReportKind::TrialBalance));
     assert_eq!(
@@ -175,7 +183,7 @@ fn the_trial_balance_opens_with_the_items_stock_and_has_the_sheets_difference() 
         Some(vec![dr(100_000), Cell::Empty])
     );
     assert_eq!(cells(&trial, "Difference in opening balances"), None);
-    assert_eq!(trial.totals, vec![dr(358_500), cr(358_500)]);
+    assert_eq!(trial.totals, vec![dr(366_600), cr(366_600)]);
     // The stock alone: 1,000.00 against nothing, as on the balance sheet.
     let (_dir, api) = with_opening_stock();
     let trial = shown(&api, &params(ReportKind::TrialBalance));
@@ -234,7 +242,8 @@ fn opening_stock_with_nothing_against_it_is_the_difference_in_opening_balances()
 #[test]
 fn the_funds_flow_starts_from_the_opening_stock() {
     // derived: working capital before 1 April is the till's 500.00 and the stock's 1,000.00 =
-    // 1,500.00. On 30 April it is 500.00 + stock 2,200.00 - supplier 1,200.00 = 1,500.00.
+    // 1,500.00. On 30 April it is 500.00 + stock 2,200.00 + GST 216.00 - supplier 1,416.00 =
+    // 1,500.00.
     let (_dir, api) = books();
     let flow = shown(&api, &params(ReportKind::Analysis(AnalysisKind::FundsFlow)));
     let april = cells(&flow, "Apr 2026").unwrap();
