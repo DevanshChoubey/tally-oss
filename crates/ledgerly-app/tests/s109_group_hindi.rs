@@ -137,9 +137,11 @@ fn a_missing_member_is_refused_in_hindi_naming_it() {
     let ctx = new_ctx();
     let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
     let drawn = settled(&mut screen, &ctx);
+    // The words are in the language shown when they are asked for.
+    let said = screen.refusal_words();
     set_current(&Tr::default());
     let expected = "Second Test Traders: इसकी कंपनी फ़ाइल नहीं मिल रही।";
-    assert_eq!(screen.refusal_words().as_deref(), Some(expected));
+    assert_eq!(said.as_deref(), Some(expected));
     assert!(
         drawn.iter().any(|text| text.contains(expected)),
         "the screen draws the refusal in Hindi: {drawn:?}"

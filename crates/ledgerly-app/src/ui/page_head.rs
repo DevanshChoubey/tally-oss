@@ -168,6 +168,9 @@ fn head_titled(
     };
     // The room the actions leave is known once they have been drawn; until then the width of the
     // content decides.
+    // The frame that measures them is shown as it is and the next one is laid out by them. It is not
+    // drawn again at once (`request_discard`): a second pass has no events, so the screen's code
+    // would run twice for one key.
     let id = ui.scope_id().with(("page-head-actions", title.text));
     let taken = ui.data(|d| d.get_temp::<f32>(id));
     let least = ui
@@ -187,7 +190,7 @@ fn head_titled(
         // Once they wrap they read narrower than they are: the width they need is the widest seen.
         if taken.is_none_or(|w| used > w + 0.5 || (!narrow && w - used > 0.5)) {
             ui.data_mut(|d| d.insert_temp(id, used));
-            ui.ctx().request_discard("page head actions measured");
+            ui.ctx().request_repaint();
         }
     };
     // In a narrow content column the actions go on their own row under the title, so they never
@@ -217,7 +220,7 @@ fn head_titled(
                     let used = ui.min_rect().width();
                     if used > room + 0.5 {
                         ui.data_mut(|d| d.insert_temp(line_id, used));
-                        ui.ctx().request_discard("page head line measured");
+                        ui.ctx().request_repaint();
                     }
                 });
             });

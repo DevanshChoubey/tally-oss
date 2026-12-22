@@ -58,7 +58,8 @@ fn role(api: &mut Api, ledger: LedgerId, nature: TdsNature) {
     );
 }
 
-/// A purchase voucher with ledger lines: each expense debited, the builder credited with the sum.
+/// A purchase voucher with ledger lines: each expense debited, the builder, its party, credited
+/// with the sum.
 fn bill(id: u64, on: Date, lines: &[(LedgerId, i64)]) -> Voucher {
     let total = lines.iter().map(|(_, r)| r).sum();
     let mut all: Vec<_> = lines
@@ -66,7 +67,9 @@ fn bill(id: u64, on: Date, lines: &[(LedgerId, i64)]) -> Voucher {
         .map(|(l, r)| line(*l, SignedAmount::dr(rs(*r))))
         .collect();
     all.push(line(BUILDER, SignedAmount::cr(rs(total))));
-    voucher(id, BaseVoucherKind::Purchase, on, all)
+    let mut v = voucher(id, BaseVoucherKind::Purchase, on, all);
+    v.party = Some(BUILDER);
+    v
 }
 
 fn saved(api: &Api, v: Voucher) -> Voucher {

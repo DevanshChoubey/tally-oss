@@ -99,7 +99,10 @@ fn tag(v: &mut Voucher) {
 fn as_imported(v: &mut Voucher) {
     tag(v);
     v.gst = None;
-    let account = v.inventory_lines[0].ledger.unwrap();
+    // A voucher of ledger lines alone (PB/0144) has no item lines to split its account by.
+    let Some(account) = v.inventory_lines.first().map(|l| l.ledger.unwrap()) else {
+        return;
+    };
     let mut lines = Vec::new();
     for line in v.ledger_lines.iter().rev() {
         if line.ledger == account {

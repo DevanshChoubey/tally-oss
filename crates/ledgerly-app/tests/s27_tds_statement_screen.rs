@@ -29,11 +29,11 @@ use std::path::PathBuf;
 
 use egui::epaint::ClippedShape;
 use egui::{Event, Key, Modifiers, RawInput, Shape};
-use ledgerly_api::Api;
+use ledgerly_api::{Api, Command};
 use ledgerly_app::screens::tds::{TdsScreen, TdsTab};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen};
-use ledgerly_core::{Clock, Outcome};
+use ledgerly_core::{Clock, LedgerId, Outcome};
 use time::macros::{date, datetime};
 
 fn texts(shapes: &[ClippedShape]) -> Vec<String> {
@@ -69,8 +69,22 @@ fn path(name: &str) -> PathBuf {
 fn file(name: &str) -> Api {
     let path = path(name);
     let _removed = std::fs::remove_file(&path);
-    ledgerly_sample::tds::create_tds(&path, Clock::Fixed(datetime!(2026-11-21 04:30 UTC))).unwrap()
+    let mut api =
+        ledgerly_sample::tds::create_tds(&path, Clock::Fixed(datetime!(2026-11-21 04:30 UTC)))
+            .unwrap();
+    // The sample has no ledger for interest: an expense like the professional fees.
+    let books = api.books().unwrap().value().unwrap();
+    let fees = &books.masters.ledgers[&ledgerly_sample::tds::PROFESSIONAL_FEES];
+    let mut interest = fees.clone();
+    interest.id = LedgerId(900);
+    INTEREST_LEDGER.clone_into(&mut interest.name);
+    let made = api.execute(Command::CreateLedger(interest)).unwrap();
+    assert!(matches!(made, Outcome::Value(_)), "{made:?}");
+    api
 }
+
+/// The ledger the tests debit with interest on late tax.
+const INTEREST_LEDGER: &str = "Interest on late TDS";
 
 fn app(api: Api) -> AppCtx {
     let books = match api.books().unwrap() {
@@ -276,8 +290,15 @@ fn the_file_is_refused_while_a_deduction_is_unpaid_and_written_once_it_is_paid()
     "0510308".clone_into(&mut form.bsr);
     "00061".clone_into(&mut form.number);
     "21-11-2026".clone_into(&mut form.challan_date);
+    // Round s110: a late payment's statement asks about its interest. derived, Income-tax Act 2025
+    // s.398(3)(a)(ii): 1.5% "for every month or part of a month" from the date the tax was
+    // deducted to the date it is paid. 18 Sep to 17 Oct is one month, to 17 Nov two, and 18 to 21
+    // Nov a part of the third: 12,000.00 x 1.5% x 3 = 540.00. The calendar months touched
+    // (September, October, November) are three as well. The bank pays 12,000 + 540 = 12,540.00.
+    INTEREST_LEDGER.clone_into(&mut form.deposit.ledger);
+    "540".clone_into(&mut form.deposit.interest);
     settle(&mut s, &mut app, &[ctrl(Key::A)]);
-    assert_eq!(s.notice(), Some("Stat payment PY/0002 posted: 12,000.00."));
+    assert_eq!(s.notice(), Some("Stat payment PY/0002 posted: 12,540.00."));
 
     settle(&mut s, &mut app, &[key(Key::Num3, Modifiers::NONE)]);
     settle(&mut s, &mut app, &[ctrl(Key::E)]);
@@ -314,4 +335,13 @@ fn the_file_is_refused_while_a_deduction_is_unpaid_and_written_once_it_is_paid()
     let second: Vec<&str> = lines[5].split('^').collect();
     assert_eq!((first[7], first[14]), ("ZZZZZ0011Z", "1024"));
     assert_eq!(second[7], "PANNOTAVBL");
+    // The challan of 21 Nov, Form 140 CD fields 8 (tax), 9 (interest), 10 (fee), 12 (total), 17
+    // (its number) and 19 (its date): 12,000 + 540 + 0 = 12,540.
+    let cd: Vec<&str> = lines[4].split('^').collect();
+    assert_eq!(
+        (cd[7], cd[8], cd[9], cd[11], cd[16], cd[18]),
+        (
+            "12000.00", "540.00", "0.00", "12540.00", "00061", "21112026"
+        )
+    );
 }

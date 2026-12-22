@@ -97,7 +97,11 @@ impl BankScreen {
         if !self.is_worker() {
             return Err(BankScreenError::NotWorker);
         }
-        let line_no = self.require_pending()?;
+        // A line the books have through another statement is named with its voucher, below.
+        let line_no = match self.lines.get(self.focus) {
+            Some(line) if line.status == LineStatus::InBooks => line.view.line_no,
+            Some(_) | None => self.require_pending()?,
+        };
         if self.suggestion_for(line_no).is_some() {
             return Err(BankScreenError::HasSuggestion { line_no });
         }

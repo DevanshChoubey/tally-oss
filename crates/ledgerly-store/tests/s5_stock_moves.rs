@@ -282,7 +282,8 @@ fn post(store: &mut SqliteStore, vouchers: Vec<Voucher>) {
 }
 
 fn assert_error_names(result: &Result<Vec<StockMove>, StoreError>, voucher: u64, needle: &str) {
-    let want_id = format!("VoucherId({voucher})");
+    // The error names the voucher as the reader sees it: V, its id and its date.
+    let want_id = format!("voucher V{voucher} on ");
     assert!(
         matches!(result, Err(StoreError::Encoding(m)) if m.contains(&want_id) && m.contains(needle)),
         "{result:?}"
@@ -624,12 +625,6 @@ fn unknown_unit_item_godown_batch_and_voucher_type_are_errors() {
         (2, SALES, missing_godown, "godown"),
         (3, SALES, missing_batch, "batch"),
         (4, SALES, missing_item, "stock item"),
-        (
-            5,
-            99,
-            inv_line(PCS, 1, 100, vec![alloc(1, None, 1, 100)]),
-            "voucher type",
-        ),
     ];
     for (id, type_id, line, needle) in cases {
         let dir2 = tempfile::tempdir().unwrap();
@@ -637,6 +632,17 @@ fn unknown_unit_item_godown_batch_and_voucher_type_are_errors() {
         post(&mut one, vec![voucher(id, type_id, on, vec![line])]);
         assert_error_names(&stock_moves(&one, None), id, needle);
     }
+    // With no voucher type there is no kind to call the voucher by: it is named by its id.
+    let line = inv_line(PCS, 1, 100, vec![alloc(1, None, 1, 100)]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut one = new_store(dir.path());
+    post(&mut one, vec![voucher(5, 99, on, vec![line])]);
+    let result = stock_moves(&one, None);
+    assert!(
+        matches!(&result, Err(StoreError::Encoding(m))
+            if m.contains("voucher with id 5 ") && m.contains("voucher type no. 99 ")),
+        "{result:?}"
+    );
 }
 
 // Replaces the round-2 default, under which these vouchers failed the load with StoreError::Encoding.
