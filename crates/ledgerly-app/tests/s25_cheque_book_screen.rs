@@ -352,7 +352,7 @@ fn ctrl_enter_opens_the_stored_layout_and_ctrl_a_stores_the_change() {
 }
 
 #[test]
-fn with_no_layout_stored_the_layout_form_is_empty_and_every_field_empty_clears_one() {
+fn with_no_layout_stored_the_layout_form_is_empty_and_does_not_clear_one_stored_since() {
     let (_dir, mut screen, mut app, ctx) = opened_with(with_range);
     open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::COMMAND);
     let Some(Form::Layout(form)) = screen.form_mut() else {
@@ -390,7 +390,7 @@ fn with_no_layout_stored_the_layout_form_is_empty_and_every_field_empty_clears_o
             "Not saved: template is not valid: date must lie on the cheque: x_mm + width_mm at most 203 and y_mm from 1 to 92, width_mm more than zero."
         )
     );
-    // Every field empty clears the stored layout.
+    // A layout stored by someone else since the form opened is not cleared by it.
     on_worker(&app, |api: &mut Api| {
         let bank = bank_of(api);
         assert_eq!(
@@ -401,6 +401,32 @@ fn with_no_layout_stored_the_layout_form_is_empty_and_every_field_empty_clears_o
     let Some(Form::Layout(form)) = screen.form_mut() else {
         panic!("no layout form");
     };
+    form.width.clear();
+    form.height.clear();
+    form.spots = Default::default();
+    save(&mut screen, &mut app, &ctx, "refused: changed since");
+    // provenance: derived: `cheques.not_saved` around `record.changed.this`, with one full stop.
+    assert_eq!(
+        screen.form_error(),
+        Some(
+            "Not saved: Cheque layout was changed after it was opened here. Nothing was saved. Open it again to see it as it is now."
+        )
+    );
+    let stored = on_worker(&app, |api: &mut Api| {
+        let bank = bank_of(api);
+        api.cheque_layout(bank).unwrap()
+    });
+    assert_eq!(stored.as_deref(), Some(LAYOUT));
+}
+
+#[test]
+fn a_stored_layout_is_cleared_by_leaving_every_field_empty() {
+    let (_dir, mut screen, mut app, ctx) = opened_with(with_range_and_layout);
+    open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    let Some(Form::Layout(form)) = screen.form_mut() else {
+        panic!("no layout form");
+    };
+    assert_eq!(form.width, "203");
     form.width.clear();
     form.height.clear();
     form.spots = Default::default();
