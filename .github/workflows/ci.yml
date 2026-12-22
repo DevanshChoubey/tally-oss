@@ -1,7 +1,9 @@
 name: ci
 on:
   push:
-    branches: [main]
+    # `land/**`: work that reaches main without a pull request runs the same checks first; main takes
+    # only a commit whose required checks are green (the repository's ruleset).
+    branches: [main, "land/**"]
   pull_request:
 
 permissions:
