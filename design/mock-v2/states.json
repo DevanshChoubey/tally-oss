@@ -1110,7 +1110,7 @@
    "kind": "validation-error",
    "hash": "screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001",
    "title": "Debit note on a customer, e-way bill refused",
-   "description": "Alt+B on a debit note: no goods move with it, so no e-way bill is made, and the note says so."
+   "description": "Alt+B or Alt+W on a debit note, neither of which its card lists: no goods move with it, so no e-way bill is made or recorded, and the note says so."
   },
   {
    "id": "balance-sheet.voucher-debit-goods",
