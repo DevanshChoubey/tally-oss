@@ -668,34 +668,164 @@ fn the_msme_dues_name_the_supplier_and_scroll_to_the_overdue_sum() {
     panic!("the overdue column is not reached");
 }
 
-#[test]
-fn a_ledgers_card_stays_beside_its_vouchers_at_1280() {
-    // derived: the page of a 1280 window is 1280 - 208 - 2 x 24 = 1024 points wide, which the
-    // mock's `.g-main` grid (1.55 : 1, 12 apart) shares as 615 and 397; the ledger's table needs
-    // 98 + 78 + 76 + 288 + 73 = 613 of them.
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = Context::default();
-    let api = sample(&dir.path().join("card.ledgerly"));
+/// One frame with `events`.
+fn send(ctx: &Context, shell: &mut Shell, size: (f32, f32), events: Vec<egui::Event>) {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size.0, size.1))),
+        events,
+        ..RawInput::default()
+    };
+    ctx.run_ui(input, |ui| shell.show(ui))
+        .drop_without_applying_deltas();
+}
+
+/// The vouchers of the ledger named `name` in a shell on a new sample, in the language `code`.
+fn ledger_shell(ctx: &Context, path: &Path, name: &str, code: &str) -> Shell {
+    let api = sample(path);
     let books = api.books().unwrap().value().unwrap();
-    let customer = books
+    let ledger = books
         .masters
         .ledgers
         .values()
-        .find(|l| l.name == "Shree Ganesh Traders")
+        .find(|l| l.name == name)
         .unwrap();
-    let source = ReportSource::worker(params(ReportKind::LedgerVouchers(customer.id)));
+    let source = ReportSource::worker(params(ReportKind::LedgerVouchers(ledger.id)));
     let screen = ReportViewScreen::worker(source).unwrap();
-    let mut shell = shell_over(&ctx, api, Box::new(screen));
-    let size = WINDOWS[1];
-    let texts = settled(&ctx, &mut shell, size, "the ledger", |texts| {
-        texts.iter().any(|p| p.text == "SI/0412") && texts.iter().any(|p| p.text == "Open bills")
-    });
-    let at = |wanted: &str| texts.iter().find(|p| p.text == wanted).unwrap().rect;
-    assert!(
-        at("Group").min.x > at("Balance").max.x,
-        "the card is beside the table"
-    );
-    assert_figures_whole(&texts, size);
+    let mut shell = shell_over(ctx, api, Box::new(screen));
+    shell.set_language(code);
+    shell
+}
+
+const FULL_HD: (f32, f32) = (1920.0, 1080.0);
+
+#[test]
+fn a_ledgers_card_goes_under_its_vouchers_until_the_names_have_room() {
+    // derived: the page is the window less 208 and 2 x 24, and the mock's `.g-main` grid gives the
+    // table 1.55 / 2.55 of it less a gap of 12: 615 at 1280, 667 at 1366, 1,004 at 1920. The
+    // table asks for 104 + 78 + 76 + 288 + 150 = 696 (more in Hindi, whose dates are longer), so the
+    // card is under it at the first two and beside it at the last. Both bills of the customer are
+    // in the sample, open: SI/0372 of 15 Sep 2026 and SI/0412 of 14 Nov 2026.
+    let dir = tempfile::tempdir().unwrap();
+    for code in ["en", "hi"] {
+        let tr = Catalog::builtin().unwrap().tr(code);
+        i18n::set_current(&tr);
+        let days = [date!(2026 - 09 - 15), date!(2026 - 11 - 14)].map(format::date);
+        let ctx = Context::default();
+        let path = dir.path().join(format!("card{code}.ledgerly"));
+        let mut shell = ledger_shell(&ctx, &path, "Shree Ganesh Traders", code);
+        let open_bills = tr.t("masters.bills.heading");
+        for (size, beside) in [(WINDOWS[1], false), (WINDOWS[2], false), (FULL_HD, true)] {
+            let what = format!("{code} {size:?}");
+            let texts = settled(&ctx, &mut shell, size, &what, |texts| {
+                texts.iter().filter(|p| p.text == "SI/0412").count() == 2
+                    && texts.iter().any(|p| p.text == open_bills)
+            });
+            let card = texts.iter().find(|p| p.text == open_bills).unwrap().rect;
+            let balance = texts
+                .iter()
+                .find(|p| p.text == tr.lit("Balance"))
+                .unwrap()
+                .rect;
+            assert_eq!(
+                card.min.x > balance.max.x,
+                beside,
+                "{what}: beside the table"
+            );
+            // In the table and in the card.
+            for wanted in ["SI/0372", "SI/0412", days[0].as_str(), days[1].as_str()] {
+                let whole = texts.iter().filter(|p| p.text == wanted && p.whole());
+                assert_eq!(whole.count(), 2, "{what}: {wanted} is whole twice");
+            }
+            assert_figures_whole(&texts, size);
+        }
+    }
+}
+
+#[test]
+fn a_long_ledger_shows_its_names_and_its_card_is_reached_by_keys_and_wheel() {
+    // The bank of the sample has more vouchers than a window shows, among them
+    // payments to suppliers and receipts from customers.
+    let dir = tempfile::tempdir().unwrap();
+    for code in ["en", "hi"] {
+        let tr = Catalog::builtin().unwrap().tr(code);
+        for (n, size) in [WINDOWS[1], WINDOWS[2]].into_iter().enumerate() {
+            for by_wheel in [true, false] {
+                let what = format!("{code} {size:?} by wheel {by_wheel}");
+                let ctx = Context::default();
+                let path = dir.path().join(format!("long{code}{n}{by_wheel}.ledgerly"));
+                let mut shell = ledger_shell(&ctx, &path, "Saptagiri Commercial Bank A/c", code);
+                i18n::set_current(&tr);
+                let date = tr.lit("Date");
+                let texts = settled(&ctx, &mut shell, size, &what, |texts| {
+                    texts.iter().any(|p| p.text == date) && texts.iter().any(|p| is_number(&p.text))
+                });
+                let rows = texts
+                    .iter()
+                    .filter(|p| is_number(&p.text) && p.whole() && p.shown.contains_rect(p.rect))
+                    .count();
+                assert!(rows >= 8, "{what}: {rows} vouchers are shown");
+                let parties = [
+                    "Kaveri Packaging Pvt Ltd",
+                    "Rupa Polymers",
+                    "Vardhaman Logistics",
+                    "Shree Ganesh Traders",
+                    "Lakshmi Farm Supplies",
+                    "Patil Hardware Stores",
+                    "Mehta Agro Industries",
+                    "Kisan Seva Kendra",
+                ];
+                let names: Vec<&Painted> = texts
+                    .iter()
+                    .filter(|p| parties.contains(&p.text.as_str()))
+                    .collect();
+                assert!(!names.is_empty(), "{what}: a party is named");
+                assert!(names.iter().all(|p| p.whole()), "{what}: names are whole");
+                // The receipts of 30 September and of the months before it are on the first page.
+                for day in [
+                    date!(2026 - 04 - 30),
+                    date!(2026 - 08 - 31),
+                    date!(2026 - 09 - 30),
+                ] {
+                    assert_shown(&texts, size, &format::date(day));
+                }
+                let at = texts.iter().find(|p| p.text == date).unwrap().rect.center();
+                let credit = tr.t("masters.field.credit_days");
+                let mut found = false;
+                for _ in 0..200 {
+                    if by_wheel {
+                        let turned = egui::Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Point,
+                            delta: vec2(0.0, -60.0),
+                            source: egui::MouseWheelSource::Unknown,
+                            phase: egui::TouchPhase::Move,
+                            modifiers: egui::Modifiers::NONE,
+                        };
+                        let moved = egui::Event::PointerMoved(at + vec2(0.0, 80.0));
+                        send(&ctx, &mut shell, size, vec![moved, turned]);
+                    } else {
+                        let tab = |pressed| egui::Event::Key {
+                            key: egui::Key::Tab,
+                            physical_key: None,
+                            pressed,
+                            repeat: false,
+                            modifiers: egui::Modifiers::NONE,
+                        };
+                        send(&ctx, &mut shell, size, vec![tab(true)]);
+                        send(&ctx, &mut shell, size, vec![tab(false)]);
+                    }
+                    let texts = frame(&ctx, &mut shell, size);
+                    if texts
+                        .iter()
+                        .any(|p| p.text == credit && p.shown.contains_rect(p.rect))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                assert!(found, "{what}: the card is reached");
+            }
+        }
+    }
 }
 
 /// The reports drawn by the table the edit log is drawn by; the MSME dues have a test of their own.

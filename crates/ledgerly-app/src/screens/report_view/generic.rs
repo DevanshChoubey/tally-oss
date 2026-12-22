@@ -287,15 +287,16 @@ fn short_texts_first(
     }
 }
 
-/// Width of the ledger vouchers report's Date column for a date as long as "31 Oct 2026".
-const LEDGER_DATE: f32 = 98.0;
+/// Width of the ledger vouchers report's Date column for a date as long as "30 Sep 2026".
+const LEDGER_DATE: f32 = 104.0;
 /// Widths of its Voucher and Type columns: as wide as "PY/0306" and "Payment" with their padding,
 /// so the particulars and the figures keep the rest of a narrow card (round s110: at 68 and 58
 /// points both were cut).
 const LEDGER_CODES: [f32; 2] = [78.0, 76.0];
-/// The least the particulars keep before the ledger's card goes under the table: with the widths
-/// above, the card stays beside it on a 1280 window.
-const LEDGER_LABEL: f32 = 73.0;
+/// The least the particulars have beside the ledger's card (round s110): enough for a name such as
+/// "Shree Ganesh Traders", which is what the reader looks for. With less, the card goes under the
+/// table.
+const LEDGER_LABEL: f32 = 150.0;
 
 /// The widths of the Date, Voucher and Type columns: a month's name is longer in Hindi, so the
 /// date has 9 points more for each further letter.
@@ -813,8 +814,9 @@ fn is_figure_text(text: &str) -> bool {
     })
 }
 
-/// The width the ledger vouchers report needs to show every column whole with a short
-/// particulars (round s110); 0 for any other report.
+/// The width a ledger's table needs to stand beside the ledger's card: every column of its vouchers
+/// whole and [`LEDGER_LABEL`] for the particulars; for its monthly and daily summaries, the
+/// periods and the figures (round s110).
 pub(super) fn ledger_width(report: &ViewReport) -> f32 {
     if is_ledger_report(report) {
         ledger_fixed().iter().chain(&LEDGER_FIGURES).sum::<f32>() + LEDGER_LABEL

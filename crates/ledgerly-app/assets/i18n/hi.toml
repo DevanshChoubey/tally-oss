@@ -4812,6 +4812,7 @@ name = "हिन्दी"
 "einvoice.sub_rcm" = "{from} से {to} तक के बिक्री बीजक, क्रेडिट नोट, डेबिट नोट और रिवर्स चार्ज ख़रीद के बीजक · ई-चालान {since} से"  # unsourced
 "edoc.advice.rcm_generated" = "IRN, Ack नंबर और Ack तारीख़ इस ख़रीद के लिए आपके जारी किए बीजक पर छपते हैं (Alt+I)। उसका QR कोड यहाँ नहीं छपता।"  # unsourced
 "s110.docs.open" = "विवरण या पत्र"  # unsourced
+"s110.ledger.alter" = "लेजर बदलें"  # unsourced
 "s110.docs.title" = "विवरण और पत्र"  # unsourced
 "s110.docs.sub" = "ग्राहकों और आपूर्तिकर्ताओं के लिए PDF, एक फ़ोल्डर में सहेजे जाते हैं। कुछ भी भेजा नहीं जाता।"  # unsourced
 "s110.docs.statement" = "खाता विवरण"  # unsourced
