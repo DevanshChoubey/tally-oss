@@ -126,9 +126,17 @@ fn opening_an_old_company_backs_it_up_then_adds_the_predefined_ledgers() {
         .events(EventSeq(1), 10_000)
         .unwrap();
     let upgrade: Vec<_> = records.iter().skip(before).collect();
-    assert_eq!(upgrade.len(), 2, "{upgrade:?}");
+    // The two ledgers, then the version: 1.0.0 wrote the file and this build is newer.
+    assert_eq!(upgrade.len(), 3, "{upgrade:?}");
     assert!(matches!(upgrade[0].event, Event::MasterAltered { .. }));
     assert!(matches!(upgrade[1].event, Event::MasterCreated(_)));
+    let Event::SettingChanged { key, before, after } = &upgrade[2].event else {
+        panic!("the version is not recorded: {:?}", upgrade[2].event);
+    };
+    assert_eq!(
+        (key.as_str(), before.as_str(), after.as_str()),
+        ("app.version", "", env!("CARGO_PKG_VERSION"))
+    );
     for r in &upgrade {
         let reason = r.meta.reason.as_deref().unwrap();
         assert!(
