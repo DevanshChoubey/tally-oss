@@ -150,18 +150,24 @@ fn trial_balance_sign_that_contradicts_its_column_is_an_error() {
 }
 
 #[test]
-fn trial_balance_detail_with_both_sides_is_an_error_but_total_may() {
+fn a_trial_balance_row_keeps_both_its_columns() {
+    // derived from the text of the row: Dr 1.00 and Cr 2.00, neither netted nor dropped. A group
+    // may have both, and the parser cannot tell a group from a ledger. That a ledger with both is
+    // never compared, the rule this test held until round s110, is tested where our ledgers are
+    // known: ledgerly-api s110_check_partial and ledgerly-tally-bridge b4_reconcile.
     let xml = "<ENVELOPE><DSPACCNAME><DSPDISPNAME>X</DSPDISPNAME></DSPACCNAME><DSPACCINFO>\
                <DSPCLDRAMT><DSPCLDRAMTA>-1.00</DSPCLDRAMTA></DSPCLDRAMT>\
                <DSPCLCRAMT><DSPCLCRAMTA>2.00</DSPCLCRAMTA></DSPCLCRAMT></DSPACCINFO></ENVELOPE>";
-    assert!(matches!(
-        parse_report_xml(xml, TallyReportKind::TrialBalance),
-        Err(TallyXmlError::Value { .. })
-    ));
-    // The same shape under the label "Total" is a totals row and is accepted (see TB above).
+    let both = TReportAmount::Columns {
+        debit: Paise::new(100),
+        credit: Paise::new(200),
+    };
+    let all = rows(xml, TallyReportKind::TrialBalance);
+    assert_eq!((all[0].is_total, all[0].amount), (false, both));
+    // The same shape under the label "Total" is a totals row (see TB above).
     let total = xml.replace(">X<", ">Total<");
     let all = rows(&total, TallyReportKind::TrialBalance);
-    assert!(all[0].is_total);
+    assert_eq!((all[0].is_total, all[0].amount), (true, both));
 }
 
 #[test]
