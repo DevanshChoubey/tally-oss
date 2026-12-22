@@ -348,28 +348,57 @@ pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
     }
 }
 
+/// The edit log's columns after Object: the reason given, and the field an alteration changed.
+const AUDIT_AFTER_OBJECT: [&str; 4] = ["Reason", "Field", "Before", "After"];
+
 /// The edit log as the mock draws it.
-#[must_use]
 ///
 /// The engine's rows carry a label ("#109 Posted voucher ...") and the same sequence number in
 /// their first column. The label column leads with the number and that column is dropped, so the
-/// table starts with Seq and has no repeated "Particulars" column. Every cell is copied.
+/// table starts with Seq and has no repeated "Particulars" column. A changed field's line, under
+/// its event, has no number. The columns after Object are left out while no line has anything in
+/// them, so the numbers, dates and times have their room on a narrow window (round s110). Every cell
+/// that holds anything is copied.
+#[must_use]
 pub(super) fn audit_log(report: ViewReport) -> ViewReport {
     if report.columns.first().is_none_or(|c| c != "Seq")
-        || report
-            .rows
-            .iter()
-            .any(|r| !matches!(r.cells.first(), Some(ViewCell::Text(_))))
+        || report.rows.iter().any(|r| match r.cells.first() {
+            Some(ViewCell::Text(_)) => false,
+            Some(ViewCell::Empty) => r.depth == 0,
+            Some(_) | None => true,
+        })
     {
         return report;
     }
+    let filled = |at: usize| {
+        report.rows.iter().any(|row| match row.cells.get(at) {
+            Some(ViewCell::Text(text)) => !text.trim().is_empty(),
+            Some(ViewCell::Empty) | None => false,
+            Some(_) => true,
+        })
+    };
+    // A log with no line at all keeps every heading.
+    let kept: Vec<bool> = report
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(at, name)| {
+            report.rows.is_empty() || !AUDIT_AFTER_OBJECT.contains(&name.as_str()) || filled(at)
+        })
+        .collect();
+    let keep = |list: Vec<ViewCell>| -> Vec<ViewCell> {
+        let held = list.into_iter().zip(&kept);
+        held.filter_map(|(cell, kept)| kept.then_some(cell))
+            .collect()
+    };
     let rows = report
         .rows
         .into_iter()
         .map(|row| {
-            let mut cells = row.cells.into_iter();
+            let mut cells = keep(row.cells).into_iter();
             let label = match cells.next() {
                 Some(ViewCell::Text(seq)) => seq,
+                Some(ViewCell::Empty) => String::new(),
                 Some(_) | None => row.label,
             };
             ViewRow {
@@ -379,8 +408,14 @@ pub(super) fn audit_log(report: ViewReport) -> ViewReport {
             }
         })
         .collect();
-    let columns = report.columns.into_iter().skip(1).collect();
-    let totals = report.totals.into_iter().skip(1).collect();
+    let columns = report
+        .columns
+        .into_iter()
+        .zip(&kept)
+        .filter_map(|(name, kept)| kept.then_some(name))
+        .skip(1)
+        .collect();
+    let totals = keep(report.totals).into_iter().skip(1).collect();
     ViewReport {
         columns,
         rows,
