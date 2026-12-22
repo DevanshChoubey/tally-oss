@@ -86,6 +86,9 @@ use crate::{
 
 use self::valuation::{Val, addend, closing_rate, closing_value, opening_value, outwards_value};
 
+/// The label of the closing value column, which the Stock Valuation Methods columns copy.
+pub(crate) const CLOSING_VALUE: &str = "Closing value";
+
 /// Column labels, in cell order.
 const COLUMN_LABELS: [&str; 9] = [
     "Opening quantity",
@@ -95,7 +98,7 @@ const COLUMN_LABELS: [&str; 9] = [
     "Outwards quantity",
     "Outwards value (cost of consumption)",
     "Closing quantity",
-    "Closing value",
+    CLOSING_VALUE,
     "Closing rate",
 ];
 
@@ -249,10 +252,16 @@ fn collect(
 fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
             return Some(Outcome::unsupported(
                 "stock summary: comparative or monthly columns",
                 "only the single opening/inwards/outwards/closing layout is computed; run one report per period",
+            ));
+        }
+        ColumnSpec::ValuationMethods => {
+            return Some(Outcome::unsupported(
+                "stock summary: stock valuation method columns",
+                "the columns by valuation method are laid out by `valuation_columns` for the stock summary alone",
             ));
         }
     }

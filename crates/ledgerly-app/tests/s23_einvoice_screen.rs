@@ -1,4 +1,4 @@
-//! S23: the e-Invoice report screen: the period's sales invoices and credit notes by section,
+//! S23: the e-Invoice report screen: the period's sales invoices, credit notes and debit notes by section,
 //! Enter opens the voucher, Ctrl+O records the IRP's bulk result, Ctrl+Enter alters the
 //! e-invoicing date and the UPI address (Ctrl+A saves, Esc closes).
 //!
@@ -155,7 +155,7 @@ fn with_no_e_invoicing_date_no_section_is_shown() {
     let tr = ledgerly_app::i18n::Tr::default();
     assert_eq!(
         screen.subtitle(&tr).unwrap(),
-        "Sales invoices and credit notes · 1 Oct 2026 to 31 Oct 2026"
+        "Sales invoices, credit notes and debit notes · 1 Oct 2026 to 31 Oct 2026"
     );
 }
 
@@ -169,7 +169,7 @@ fn a_sale_without_an_irn_is_pending_and_the_cursor_starts_on_it() {
     let tr = ledgerly_app::i18n::Tr::default();
     assert_eq!(
         screen.subtitle(&tr).unwrap(),
-        "Sales invoices and credit notes from 1 Oct 2026 to 31 Oct 2026 · e-invoicing from 1 Apr 2026"
+        "Sales invoices, credit notes and debit notes from 1 Oct 2026 to 31 Oct 2026 · e-invoicing from 1 Apr 2026"
     );
 }
 

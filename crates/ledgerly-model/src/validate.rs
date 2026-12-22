@@ -70,6 +70,7 @@ pub fn validate_voucher(
     }
     check_ledgers_and_amounts(v, masters)?;
     check_sides(v, vtype.base)?;
+    check_customer_debit_note(v, vtype.base)?;
     check_party(v, vtype.base, masters)?;
     check_balance(v)?;
     check_bills(v, masters)?;
@@ -122,6 +123,30 @@ fn check_sides(v: &Voucher, base: BaseVoucherKind) -> Result<(), VoucherError> {
         return Err(VoucherError::Invalid {
             field: format!("inventory line {}", index.saturating_add(1)),
             reason: reason.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+/// A debit note raised on a customer is a debit note voucher and nothing else, and a price
+/// rise moves no stock (round s105): the product's page says "Do not specify Quantity and Rate"
+/// (<https://help.tallysolutions.com/debit-note-post-sales-price-hike/>, read 2026-12-20).
+fn check_customer_debit_note(v: &Voucher, base: BaseVoucherKind) -> Result<(), VoucherError> {
+    if !v.rare.customer_debit_note {
+        return Ok(());
+    }
+    if base != BaseVoucherKind::DebitNote {
+        return Err(VoucherError::Invalid {
+            field: "customer_debit_note".to_owned(),
+            reason: "only a debit note can be raised on a customer's invoice".to_owned(),
+        });
+    }
+    if v.inventory_lines.iter().any(|l| !l.qty.0.is_zero()) {
+        return Err(VoucherError::Invalid {
+            field: "inventory lines".to_owned(),
+            reason: "a debit note raised on a customer's invoice moves no stock: leave the \
+                     quantity and rate blank and enter the increase as the amount"
+                .to_owned(),
         });
     }
     Ok(())

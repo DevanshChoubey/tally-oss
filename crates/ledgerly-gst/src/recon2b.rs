@@ -259,7 +259,9 @@ fn book_docs(books: &Books) -> Result<(Vec<BookDoc>, Vec<BookDoc>), GstError> {
             .ok_or_else(|| GstError::NotFound {
                 what: format!("voucher type {} of voucher {}", v.type_id.0, v.id.0),
             })?;
-        if !is_purchase_side(vt.base) {
+        // A debit note raised on a customer is our own outward document: not in the supplier's
+        // statement (round s105).
+        if !is_purchase_side(vt.base) || v.rare.customer_debit_note {
             continue;
         }
         let Some(party_id) = v.party else {

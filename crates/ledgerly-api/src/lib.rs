@@ -41,6 +41,7 @@ mod eway_bill;
 mod eway_note;
 pub mod facade;
 mod forex;
+mod group_company;
 mod gst;
 mod gst_filing;
 mod gstr1_sections;
@@ -133,6 +134,11 @@ pub use einvoice_irn::{
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
 pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use eway_note::{NOTE_SUB_SUPPLIES, NoteMovement};
+pub use group_company::{
+    BETWEEN_NOTE as GROUP_BETWEEN_NOTE, GROUP_FILE_EXTENSION, GroupCompany, GroupError,
+    GroupExport, GroupFault, GroupMember, GroupRefusal, GroupReport, MemberFault, MemberLayout,
+    MemberRefusal, TOTAL_LABEL as GROUP_TOTAL_LABEL,
+};
 pub use gst_filing::GstFiling;
 pub use gstr9::gstr9_text;
 pub use insert_voucher::{InsertionPreview, duplicate_of};
@@ -255,6 +261,7 @@ pub use ledgerly_reports::stock_summary::UNSHOWN as STOCK_UNSHOWN;
 pub use ledgerly_reports::valuation_columns::{
     CURRENT_LABEL as VALUATION_CURRENT_LABEL, METHODS as VALUATION_METHODS,
     method_label as valuation_method_label, offered as valuation_columns_offered,
+    stock_summary_offered as stock_valuation_columns_offered,
 };
 pub use ledgerly_reports::{
     AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, ForexReport, Report,

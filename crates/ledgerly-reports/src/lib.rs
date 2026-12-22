@@ -17,6 +17,7 @@ pub mod forex;
 pub mod funds_flow;
 mod hand_stock;
 pub mod ledger;
+pub mod members;
 mod model;
 pub mod outstanding;
 pub mod params;

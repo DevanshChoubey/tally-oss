@@ -667,6 +667,37 @@ fn with_overwrite_on_the_voucher_keeps_its_price_level() {
     assert_eq!(after[0].rare.price_level.as_deref(), Some("Wholesale"));
 }
 
+/// Round s105: the file says nothing of a debit note being raised on a customer, so an overwrite
+/// keeps the fact stated here; without it the note would turn into a purchase return.
+#[test]
+fn with_overwrite_on_a_debit_note_keeps_that_it_was_raised_on_a_customer() {
+    let (dir, mut api) = with_parties();
+    let overwrite = XmlImport::Transactions(VoucherBehaviour {
+        overwrite_same_guid: true,
+    });
+    let note = |narration: &str| {
+        sale("Customer ABC", "g-1", narration)
+            .replace("VCHTYPE=\"Sales\"", "VCHTYPE=\"Debit Note\"")
+            .replace("<VOUCHERTYPENAME>Sales<", "<VOUCHERTYPENAME>Debit Note<")
+    };
+    let first = write(dir.path(), "a.xml", &envelope(&note("first")));
+    let s = import(&mut api, overwrite, &first);
+    assert_eq!(counts(&s), [1, 0, 0, 0, 0], "{s}");
+    let mut v = vouchers(&api)[0].clone();
+    v.rare.customer_debit_note = true;
+    match api.execute(ledgerly_api::Command::AlterVoucher(v)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let changed = write(dir.path(), "b.xml", &envelope(&note("second")));
+    let s = import(&mut api, overwrite, &changed);
+    assert_eq!(counts(&s), [0, 1, 0, 0, 0], "{s}");
+    let after = vouchers(&api);
+    // derived: the file changes the narration and does not name the fact.
+    assert_eq!(&*after[0].narration, "second");
+    assert!(after[0].rare.customer_debit_note);
+}
+
 #[test]
 fn a_sale_that_opens_a_bill_imported_again_is_kept_once_with_its_bill() {
     // derived (S23): with overwrite off the second import of the sale (another company's

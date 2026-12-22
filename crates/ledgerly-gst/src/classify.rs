@@ -285,6 +285,9 @@ fn check_scope(v: &Voucher, masters: &Masters) -> Result<Outcome<Direction>, Gst
         .ok_or_else(|| not_found(format!("voucher type {}", v.type_id.0)))?;
     let direction = match voucher_type.base {
         BaseVoucherKind::Sales | BaseVoucherKind::CreditNote => Direction::Outward,
+        // A debit note raised on a customer is an outward document (round s105); a purchase
+        // return is inward.
+        BaseVoucherKind::DebitNote if v.rare.customer_debit_note => Direction::Outward,
         BaseVoucherKind::Purchase | BaseVoucherKind::DebitNote => Direction::Inward,
         BaseVoucherKind::Receipt => return Ok(Outcome::Value(Direction::Receipt)),
         BaseVoucherKind::Contra

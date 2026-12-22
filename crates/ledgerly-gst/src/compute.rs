@@ -374,8 +374,9 @@ pub fn no_tax_supplier(v: &Voucher, masters: &Masters) -> Result<Option<NoTaxSup
         .voucher_types
         .get(&v.type_id)
         .ok_or_else(|| not_found(format!("voucher type {}", v.type_id.0)))?;
-    if voucher_type.base != BaseVoucherKind::Purchase
-        && voucher_type.base != BaseVoucherKind::DebitNote
+    if (voucher_type.base != BaseVoucherKind::Purchase
+        && voucher_type.base != BaseVoucherKind::DebitNote)
+        || v.rare.customer_debit_note
     {
         return Ok(None);
     }
@@ -805,6 +806,8 @@ fn check_scope(
     let supplier = match voucher_type.base {
         BaseVoucherKind::DeliveryNote if scope == Scope::DeliveryNote => Supplier::Company,
         BaseVoucherKind::Sales | BaseVoucherKind::CreditNote => Supplier::Company,
+        // A debit note raised on a customer: the company is the supplier (round s105).
+        BaseVoucherKind::DebitNote if v.rare.customer_debit_note => Supplier::Company,
         BaseVoucherKind::Purchase | BaseVoucherKind::DebitNote => Supplier::Party,
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment

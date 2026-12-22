@@ -140,7 +140,7 @@ impl ItemInvoiceScreen {
         pick: Pick,
         query: &str,
     ) -> Vec<LedgerHit> {
-        let usual: &[ReservedGroup] = match (pick, self.draft.kind) {
+        let usual: &[ReservedGroup] = match (pick, self.draft.caption_kind()) {
             (Pick::Party, _) => &[
                 ReservedGroup::SundryDebtors,
                 ReservedGroup::SundryCreditors,

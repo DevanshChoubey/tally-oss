@@ -114,6 +114,10 @@ pub(super) fn read_keys(
             if consume_exact(i, Key::F12, Modifiers::NONE) {
                 out.push(KeyCmd::ReverseCharge);
             }
+            // Alt+U on a debit note: raised on a customer's invoice (round s105).
+            if consume_exact(i, Key::U, Modifiers::ALT) {
+                out.push(KeyCmd::CustomerDebit);
+            }
         }
         if escape_wanted && i.consume_key(Modifiers::NONE, Key::Escape) {
             out.push(KeyCmd::Escape);
@@ -154,6 +158,7 @@ impl ItemInvoiceScreen {
             KeyCmd::ToggleDiscount => self.toggle_discount(),
             KeyCmd::More => self.toggle_more(masters),
             KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
+            KeyCmd::CustomerDebit => self.toggle_customer_debit_note(),
             KeyCmd::InputCredit => self.step_itc_choice(),
             KeyCmd::TaxWorking => self.tax_card.toggle(),
             KeyCmd::Escape => {

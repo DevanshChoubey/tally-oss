@@ -22,6 +22,7 @@ pub mod einvoice_export;
 pub mod entry_print;
 pub mod gate;
 pub mod godown_spread;
+pub mod group_company;
 pub mod gst;
 pub mod home;
 pub mod import;

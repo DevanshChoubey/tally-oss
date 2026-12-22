@@ -98,7 +98,7 @@ pub use gateway::GatewayScreen;
 pub use stack::{ScreenStack, StackChange, Tabs};
 pub use welcome::{FileJobsHold, hold_file_jobs};
 pub use welcome::{WelcomeScreen, company_from_form};
-pub(crate) use welcome::{hand_over, spawn_file_job};
+pub(crate) use welcome::{hand_over, spawn_file_job, spawn_worded_job};
 
 /// Height of the top bar, in points (`design/mock-v2/index.html:80`, `grid-template-rows: 48px`).
 pub const TOP_BAR_HEIGHT: f32 = 48.0;
@@ -799,7 +799,8 @@ impl Shell {
         };
         let mut shell = match crate::recent::load(&dir) {
             Ok(entries) if !entries.is_empty() => Self::new(Box::new(
-                crate::screens::start::StartScreen::new(dir.clone(), entries),
+                crate::screens::start::StartScreen::new(dir.clone(), entries)
+                    .with_group_folder(crate::recent::data_folder()),
             )),
             Ok(_) | Err(_) => Self::new(Box::new(
                 SetupScreen::default().with_recent_dir(dir.clone()),
@@ -1439,8 +1440,10 @@ impl Shell {
         {
             Ok(entries) => {
                 let open = self.app_ctx.company_file.clone();
+                // The group companies of the data folder are listed under the companies.
                 let screen = crate::screens::start::StartScreen::new(dir, entries)
                     .for_switch(open.as_deref())
+                    .with_group_folder(folder.clone())
                     .with_folder(folder);
                 if let Some(stack) = self.tabs.active_stack_mut() {
                     stack.open_screen(Box::new(screen), PaletteMode::OnTop);

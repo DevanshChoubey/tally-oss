@@ -78,7 +78,7 @@ pub struct EInvoiceRow {
     pub date: Date,
     /// The party's name.
     pub party: String,
-    /// `INV` or `CRN`.
+    /// `INV`, `CRN` or `DBN`.
     pub doc_type: &'static str,
     /// The section.
     pub section: EInvoiceSection,
@@ -106,7 +106,7 @@ impl EInvoiceReport {
     }
 }
 
-/// The notification's case for a sale or credit note to `v`'s party.
+/// The notification's case for a sale, credit note or debit note to `v`'s party.
 fn case_of(books: &Books, v: &Voucher) -> EInvoiceCase {
     let reg = v
         .party
@@ -125,10 +125,13 @@ fn case_of(books: &Books, v: &Voucher) -> EInvoiceCase {
     }
 }
 
-fn doc_type_word(books: &Books, v: &Voucher) -> Option<&'static str> {
+/// The e-invoice document type of `v` (`INV`, `CRN` or `DBN`), or `None` when it is not such a
+/// document.
+pub(crate) fn doc_type_word(books: &Books, v: &Voucher) -> Option<&'static str> {
     match books.masters.voucher_types.get(&v.type_id).map(|t| t.base) {
         Some(BaseVoucherKind::Sales) => Some("INV"),
         Some(BaseVoucherKind::CreditNote) => Some("CRN"),
+        Some(BaseVoucherKind::DebitNote) if v.rare.customer_debit_note => Some("DBN"),
         Some(_) | None => None,
     }
 }
@@ -199,7 +202,8 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    /// The e-invoice report of sales invoices and credit notes dated `from` to `to`.
+    /// The e-invoice report of sales invoices, credit notes and customer debit notes dated `from`
+    /// to `to`.
     ///
     /// `Unsupported` when no applicable-from date is set.
     ///
@@ -280,7 +284,8 @@ fn parse_iso(text: &str) -> Option<Date> {
     Date::parse(text.trim(), &format).ok()
 }
 
-/// Whether voucher `v` (a sale or credit note) is a document e-invoicing covers on its date.
+/// Whether voucher `v` (a sale, credit note or customer debit note) is a document e-invoicing
+/// covers on its date.
 pub(crate) fn in_einvoice_scope(books: &Books, v: &Voucher) -> bool {
     in_scope(case_of(books, v), v.date).is_ok()
 }

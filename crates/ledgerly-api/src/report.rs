@@ -22,7 +22,9 @@ use ledgerly_reports::ledger::ledger_vouchers;
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
-use ledgerly_reports::valuation_columns::{balance_sheet_by_method, profit_loss_by_method};
+use ledgerly_reports::valuation_columns::{
+    balance_sheet_by_method, profit_loss_by_method, stock_summary_by_method,
+};
 use ledgerly_reports::{
     AuditReportKind, ColumnSpec, Detail, Report, ReportKind, ReportParams, RowKind,
 };
@@ -96,10 +98,7 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
         },
         ReportKind::Register(kind) => register(books, p, *kind)?,
         ReportKind::Outstanding { receivable } => outstanding(books, p, *receivable)?,
-        ReportKind::StockSummary => {
-            let (valued, refused) = stock_summary_valuations(books, p.period);
-            stock_summary_by_item(books, p, &valued, &refused)?
-        }
+        ReportKind::StockSummary => stock_summary_run(books, p)?,
         ReportKind::GodownSummary => ledgerly_reports::stock_summary::godown_summary(
             books,
             p,
@@ -122,6 +121,19 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
         ReportKind::Audit(kind) => audit(api.store(), books, kind, p)?,
     };
     Ok(out)
+}
+
+/// The stock summary; with Stock Valuation Methods (round s106) a column of closing values for
+/// each method, from the same valuations the profit and loss and the balance sheet take under it.
+fn stock_summary_run(books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
+    if p.columns == ColumnSpec::ValuationMethods {
+        return Ok(stock_summary_by_method(books, p, |method, period| {
+            let valued = method.map(|m| books_valued_by(books, m));
+            stock_summary_valuations(valued.as_ref().unwrap_or(books), period)
+        })?);
+    }
+    let (valued, refused) = stock_summary_valuations(books, p.period);
+    Ok(stock_summary_by_item(books, p, &valued, &refused)?)
 }
 
 /// Audit reports (spec 6.6). The integrity certificate needs the chain verification; the others
@@ -271,7 +283,10 @@ fn is_live(voucher: &Voucher) -> bool {
 /// Whether the books hold a debit note with item lines, the only voucher that needs the purchases.
 fn has_debit_note_items(books: &Books) -> bool {
     books.vouchers.values().any(|v| {
-        is_live(v) && !v.inventory_lines.is_empty() && is_kind(books, v, BaseVoucherKind::DebitNote)
+        is_live(v)
+            && !v.inventory_lines.is_empty()
+            && !v.rare.customer_debit_note
+            && is_kind(books, v, BaseVoucherKind::DebitNote)
     })
 }
 
@@ -301,6 +316,8 @@ fn returns_by_item<'a>(
     for voucher in books.vouchers.values() {
         if !is_live(voucher)
             || voucher.date > as_of
+            // A debit note raised on a customer is no price cut of a purchase (round s105).
+            || voucher.rare.customer_debit_note
             || !is_kind(books, voucher, BaseVoucherKind::DebitNote)
         {
             continue;

@@ -37,7 +37,7 @@ pub enum AutoColumns {
     Quarterly,
     /// A column for the report as it stands, then one for each stock valuation method (round
     /// s101): offered on the Profit & Loss A/c and the Balance Sheet of a company that values
-    /// stock items.
+    /// stock items, and (round s106) on the Stock Summary.
     ValuationMethods,
 }
 
@@ -109,12 +109,22 @@ impl AutoColumn {
     /// page, <https://help.tallysolutions.com/balance-sheet-tally/>, read 2026-12-20: "Select
     /// Stock Valuation Methods in the Auto Column field"). The list is the product's, whose
     /// order the page does not give.
-    pub(super) fn open(&mut self, ledger: bool, valuation: bool) {
+    ///
+    /// On the Stock Summary (`stock`, round s106) the list is None and, where `valuation` offers
+    /// it, Stock Valuation Methods: the report has no columns by day, month or quarter, and the
+    /// list says nothing it cannot do (the Stock Summary page,
+    /// <https://help.tallysolutions.com/stock-summary/>, read 2026-12-21: Alt+N, then "Stock
+    /// Valuation Methods" in the Auto Repeat Columns screen).
+    pub(super) fn open(&mut self, ledger: bool, valuation: bool, stock: bool) {
         if !std::mem::take(&mut self.wanted) {
             return;
         }
         let choices: &[AutoColumns] = if ledger {
             &[AutoColumns::None, AutoColumns::Quarterly]
+        } else if stock && valuation {
+            &[AutoColumns::None, AutoColumns::ValuationMethods]
+        } else if stock {
+            &[AutoColumns::None]
         } else if valuation {
             &[
                 AutoColumns::None,

@@ -201,6 +201,67 @@ pub fn switch_list(folder: Option<&Path>, recent: Vec<RecentCompany>) -> Vec<Rec
     list
 }
 
+/// One group company file in the data folder, as the company list shows it beside the companies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupListing {
+    /// The group file (`*.ledgerly-group`).
+    pub path: PathBuf,
+    /// The group's name; the file name when the file cannot be read.
+    pub name: String,
+    /// The line under the name: the members, or why the file cannot be read.
+    pub detail: String,
+    /// Whether the file was read as a group, so it can be opened and altered.
+    pub readable: bool,
+}
+
+/// The group companies in `folder` (every `*.ledgerly-group` file), A to Z by name without regard
+/// to case. A file that cannot be read is listed with its file name and the reason, so it can be
+/// deleted. A folder that cannot be read lists none.
+#[must_use]
+pub fn group_list(folder: Option<&Path>) -> Vec<GroupListing> {
+    let files = folder
+        .and_then(|f| std::fs::read_dir(f).ok())
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .is_some_and(|e| e == ledgerly_api::GROUP_FILE_EXTENSION)
+        });
+    let mut list: Vec<GroupListing> = files.map(|path| group_line(&path)).collect();
+    list.sort_by_cached_key(|g| g.name.to_lowercase());
+    list
+}
+
+/// The list line for one group file.
+fn group_line(path: &Path) -> GroupListing {
+    match ledgerly_api::GroupCompany::load(path) {
+        Ok(group) => {
+            let names: Vec<&str> = group.members.iter().map(|m| m.name.as_str()).collect();
+            GroupListing {
+                path: path.to_path_buf(),
+                name: group.name.clone(),
+                detail: format!(
+                    "{} · {}",
+                    crate::i18n::lit("Group company"),
+                    names.join(", ")
+                ),
+                readable: true,
+            }
+        }
+        Err(_) => GroupListing {
+            path: path.to_path_buf(),
+            name: path
+                .file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into_owned()),
+            detail: crate::i18n::lit("This file could not be read as a group company."),
+            readable: false,
+        },
+    }
+}
+
 /// The list line for a company file nobody opened here yet.
 fn of_file(path: &Path) -> RecentCompany {
     let stem = path

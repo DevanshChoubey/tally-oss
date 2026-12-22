@@ -46,6 +46,10 @@ pub struct RareFields {
     /// The e-commerce operator a sale went through and the section that decides who pays its
     /// tax (round s99). `None` on every other voucher; a credit note takes its invoice's.
     pub ecommerce: Option<EcommerceSupply>,
+    /// Whether a debit note was raised on a customer's invoice, so that it is an outward
+    /// document and not a purchase return (round s105). The user states it; it is never guessed
+    /// from the party. `false` on every other voucher, and on every purchase return.
+    pub customer_debit_note: bool,
 }
 
 impl RareFields {
@@ -60,6 +64,7 @@ impl RareFields {
         forex: ThinVec::new(),
         delivery_purpose: None,
         ecommerce: None,
+        customer_debit_note: false,
     };
 
     /// Whether every field is empty.

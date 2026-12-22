@@ -9,6 +9,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Group companies: period, F3 and Hindi refusals** (round s109, not built or tested locally):
+  Alt+F2 (or F2) on a group's report opens the same From and To field as other reports, filled with
+  the period on screen; the reports are added up again for those dates, the as-of date is the
+  period's end, the sub-title shows the dates and an export uses them. Dates before the group starts
+  or before a member's books are refused in words naming the group or the member. F3 on a group's
+  report lists the companies and the group companies; F3 from a company lists the groups too; Enter
+  opens either and Esc goes back to where F3 was pressed. Every refusal the group screens show (a
+  member that cannot be read, a period refused, the form's refusals, print) is a typed kind from
+  the API worded in English and Hindi by the screen. Mock states in English and Hindi.
+- **Group companies** (round s108, not built or tested locally): a group of two or more member
+  companies and a start date, kept in a file of its own beside the company files; its Trial
+  Balance, Balance Sheet and Profit & Loss A/c are the sum of the members' own reports for the same
+  dates, and with a column for each member and the total (Alt+N, Member Companies) they equal each
+  member's report row for row. The company picker lists the groups, and creates (Ctrl+Shift+N),
+  alters (Ctrl+Enter), deletes (Alt+D, members untouched) and opens them; the reports are added up
+  off the screen's thread, export to CSV and Excel, and print is refused in words. Members are
+  opened for reading only at every report; a member that is missing, password-protected, newer,
+  damaged or under security control refuses the report and is named. Balances between members are
+  not removed, and the report says so. Mock states in English and Hindi.
+- **E-invoice for a debit note raised on a customer** (round s107, not built or tested locally):
+  the saved note maps to the IRP's JSON with document type DBN, the invoice it raises as the
+  preceding document and positive amounts; a price rise of a service is written with no quantity
+  or unit, and one of goods with quantity 0 and its unit code, as the schema asks (the portal's
+  own acceptance is not observed); an SEZ, overseas, reverse-charge, e-commerce, deemed-export or
+  exempt note is refused naming the note. The e-invoice report's subtitle names debit notes. The IRP's answer is recorded (also from a bulk result
+  file), prints on the note, and the IRN is cancelled within 24 hours as an invoice's; the
+  e-invoice report lists the note as DBN, the bulk export writes it, and `ledgerly edoc einvoice
+  --debit-note` finds it. An e-way bill for a debit note is refused, as no goods move. A debit note
+  to a supplier stays refused. Mock states `balance-sheet.voucher-debit-irn`,
+  `balance-sheet.voucher-debit-irn-recorded`, `balance-sheet.voucher-debit-ewb-refused`,
+  `balance-sheet.voucher-debit-goods` (the goods note exported), `einvoice.debit-note` and their Hindi pair.
+- **Stock Summary by stock valuation method** (round s106, not built or tested locally): Alt+N on
+  the Stock Summary offers Stock Valuation Methods, which adds a column of the closing value under
+  FIFO, Average Cost and Last Purchase Cost after the report as it stands, for each item, each
+  godown row and the total, from the same valuation as the profit and loss and the balance sheet,
+  so a column's total is their closing stock under that method. A method that cannot value an item
+  refuses that item's cell and the column's total, naming the item. CSV and XLSX export carry the
+  columns; print of the summary is still refused in words. Mock states `stock-summary.auto-column`,
+  `stock-summary.methods`, `stock-summary.methods-refused` and `hi.stock-summary.methods`. Also
+  tests for the debit note on a customer that had none (`s106_customer_debit_cases.rs`).
+- **A debit note raised on a customer's invoice** (round s105, not built or tested locally):
+  Alt+U on a debit note says it is raised on a customer (CGST Act s.34(3)); the note then debits
+  the customer, credits the sales and tax ledgers, keeps the invoice's number and date, takes the
+  increase as an amount with no quantity, and prints as a Debit Note. GSTR-1 lists it in Table 9B
+  (or Table 7 for a small unregistered sale) and Table 13, and GSTR-3B 3.1(a) takes it in the month
+  of the note. Table 12 says it needs correction; export, SEZ, e-commerce, reverse charge,
+  composition and an untied note are refused naming the note; its e-invoice follows in round s107. A
+  purchase return is unchanged. Mock states `debit-note.customer`, `debit-note.customer-print` and
+  `gst.gstr1-customer-debit`.
 - **Deleting a voucher that renumbers asks what holds the later numbers** (round s104, not built
   or tested locally): a deletion that would change the number of a voucher with an e-invoice or
   e-way bill record, in a month marked filed, or named by its number on another voucher is no

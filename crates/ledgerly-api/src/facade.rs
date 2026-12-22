@@ -211,6 +211,16 @@ impl Api {
         Self::from_store(SqliteStore::open(path)?)
     }
 
+    /// Opens the company file at `path` for reading only (round s108, the members of a group
+    /// company): the file is not migrated, not changed and not upgraded.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the file cannot be opened or read (see
+    /// `SqliteStore::open_read_only`).
+    pub(crate) fn open_read_only(path: &Path) -> Result<Self, ApiError> {
+        Self::from_store(SqliteStore::open_read_only(path)?)
+    }
+
     /// An `Api` over an opened store (plain or encrypted), with the books loaded.
     pub(crate) fn from_store(store: SqliteStore) -> Result<Self, ApiError> {
         let mut api = Self {
@@ -452,6 +462,9 @@ impl Api {
             crate::itc_adjustment::refuse_over_reclaim(books, v)?;
         }
         if let Some(u) = crate::tds::voucher::advance_in_use_guard(&cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = self.irn_kind_guard(&cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }
         let removed = match self.matched_voucher_guard(&cmd, books)? {

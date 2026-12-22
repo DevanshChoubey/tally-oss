@@ -155,6 +155,9 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     draft.reference_date_text = v.reference_date.map_or_else(String::new, format_entry_date);
     (*v.narration).clone_into(&mut draft.narration);
     draft.price_level = v.rare.price_level.as_deref().map(str::to_owned);
+    // Round s105: the stated fact of a debit note is kept, and one altered to drop it is rebuilt
+    // without it.
+    draft.customer_debit_note = v.rare.customer_debit_note;
     // Round s99: the e-commerce operator and section are kept, and a sale altered to name none
     // takes them off (the voucher is rebuilt from the draft).
     if let Some(e) = v.rare.ecommerce {

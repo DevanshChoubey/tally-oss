@@ -724,8 +724,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   in the total (taken from the form's three columns: total, cancelled, net issued), and which
   date puts a withdrawn document in a period (its date of issue is used, as for an invoice).
   **NOT BUILT, NAMED instead** (the Table 13 section's note, `Gstr1Return::table13_notes`): debit
-  notes (row 4) - a debit note voucher is the purchase-side document here and the books do not
-  tell one issued to a customer, so none is counted and the debit notes of the period are named,
+  notes (row 4) - **FIXED (round s105)** for a note stated to be raised on a customer (counted as a
+  debit note); a purchase return is still not counted and the debit notes of the period are named,
   with "add it on the portal under Debit Note"; delivery notes (rows 9 to 12) - **FIXED
   (round s94)**, see the s94 line further down: a note that records a purpose is counted in its
   row; one that records none is still named, with "add it on the portal under the right delivery
@@ -1114,7 +1114,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   dated from it. Not read: the GST Council PDFs (unreadable here), Rule 51 and section 12(2) text.
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to its
   invoice (round s82 builds the tied ones: see the next item), a debit note on an outward supply
-  (a debit note voucher is an inward document here), a credit note to an unregistered
+  (BUILT in round s105 for a note stated to be raised on a customer: see the s105 item at the end), a credit note to an unregistered
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
   several matches without a reference date, another place of supply) or that takes a Table 7 row
   below zero (no source says the portal takes one), 11A/11B advances (BUILT in round s97: see the
@@ -1625,9 +1625,77 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `s58-seen-failing/`): `rp5_ledger.rs::monthly_group_ledgers_repeat_opening_debit_credit_and_closing_per_month`,
   `::monthly_group_ledgers_chain_and_agree_with_the_single_report`,
   `ledgerly-api/tests/s58_group_ledgers_columns.rs`.
-- **FIX** in the engine, the Auto Column choice Member Companies (the Balance Sheet page: "press
-  Alt+N and select Member Companies"), filters and other scenarios than Actual: each is Unsupported
-  with its reason.
+- **FIXED (round s108, not built or tested locally; screens, mock and Hindi added in the second part)**
+  group companies and the Auto Column choice Member Companies on the Trial Balance, the Balance
+  Sheet and the Profit & Loss A/c (`ledgerly_reports::members`, `ledgerly_api::GroupCompany`).
+  Sources, read 2026-12-21: the group company page
+  (<https://help.tallysolutions.com/tally-prime/tally-company/group-company-tally/>): two or more
+  members with the same base currency symbol and formal name, "uniform ledger accounts and
+  masters" advised, members added or removed on alteration (never fewer than two), changes
+  "effective only after you reload", deleting the group "does not delete the member companies",
+  reports consolidate "without affecting their individual transactions", Alt+N Member Companies
+  compares the members; the Balance Sheet page (<https://help.tallysolutions.com/balance-sheet-tally/>):
+  "compare the Balance Sheet of your Group company along with its member companies"; the older
+  product's page (<https://help.tallysolutions.com/docs/te9rel53/Maintaining_Company_Data/Maintaining_Group_Company/Creating_and_Altering_Group_Company.htm>):
+  "Entering a transaction is possible only in the member companies, and not group company". Not
+  readable: the Profit & Loss page at `/profit-and-loss-tally/` (404), the vendor's consolidation
+  article (403). The Trial Balance page says nothing of groups. The pages are silent on ledgers of
+  one name in two members, on balances between members, on financial years and on closing stock;
+  ours: rows are matched by kind and the names from the top row down (a ledger of one name under
+  different groups stays two rows; two rows with one place in a member refuse), balances between
+  members are NOT removed (said on every group report), the group holds no books (no voucher,
+  master or return), a company here has no base currency of its own so members cannot differ in
+  it, each member is opened for reading only at every report (so nothing is stale) and each
+  member's own figures are summed (closing stock included), the dates must not precede the group's
+  start or a member's books, and a member that is missing, password-protected, newer, damaged, in
+  need of the upgrade on open or under security control (a group cannot sign in) refuses the report
+  naming it. The Profit & Loss A/c's two totals are worked from the members' totals when one makes
+  a profit and another a loss. Print of a group report is refused in words; export is CSV and
+  XLSX. Screens (second part): the cold-start company picker lists the group files
+  (`*.ledgerly-group`) of the data folder `~/Documents/Ledgerly` under the companies, marked
+  "Group company" with the members named; Ctrl+Shift+N creates (name, start date typed
+  DD-MM-YYYY, members marked from the listed companies), Ctrl+Enter alters, Alt+D asks and deletes
+  (the question says only the group file goes and the members are not touched), Enter opens. The
+  three reports run on a file job through `GroupCompany::report`; keys 1, 2, 3 choose the report,
+  Alt+N lists None and Member Companies, Ctrl+E and Ctrl+Shift+E export, Ctrl+P is refused in
+  words. A group open has no company open, so the shell answers voucher, master and return keys in
+  words ("needs a company"). Mock: `start.groups`, `start.group-delete-ask` and the `group.*`
+  states with Hindi twins. Round s109 (below) built what the next three items left open: the
+  period, the F3 switch and the Hindi refusals. NOT DONE or not verified: the sides (Dr, Cr)
+  and column wording in the mock are the engine's by construction but were not compared with an
+  app capture; nothing was built, run or captured from the app.
+  Tests: `ledgerly-reports/tests/s108_members.rs`, `ledgerly-api/tests/s108_group_company.rs`,
+  `ledgerly-app/tests/s108_group_list.rs`, `ledgerly-app/tests/s108_group_screens.rs`.
+- **FIXED (round s109, not built or tested locally)** the group company's period, the F3 switch
+  and the refusals in Hindi (mock `group.period`, `group.period-refused`,
+  `group.period-refused-member`, `start.switch-groups`, each with a Hindi twin). Ours, the pages
+  being silent on all three (the group company page,
+  <https://help.tallysolutions.com/tally-prime/tally-company/group-company-tally/>, read
+  2026-12-21, names the reports and Member Companies and says nothing of periods, of the switch or
+  of language): Alt+F2 (and F2, as on the other reports) opens the From and To field, filled with
+  the period on screen, Enter applies, Esc cancels; the as-of date is the period's end; the
+  sub-title shows the dates, also on a refusal; export writes the period on screen; dates that are
+  not a date or a start after the end stay in the field with words under it. The API's refusals
+  (before the group starts, before a member's books) are shown; the first member whose books begin
+  after the day asked is named. F3 on a group's report puts the switch over it, listing the
+  companies of the data folder and the opened lately, then the group companies; from a company the
+  shell's switch lists the groups under the companies too; Enter opens either (a group from the
+  switch goes back with Esc to where F3 was pressed, a group from the picker lists the picker);
+  Ctrl+Enter (alter) and Alt+D (delete) a group are the picker's keys and do nothing on the switch.
+  Hindi: `GroupCompany::new`, `report_typed` and `export_typed` give typed refusals
+  (`GroupFault`, `GroupRefusal`, `MemberFault`, `MemberRefusal`) with the member's or the group's
+  name; the screens word them from `en.toml` and `hi.toml` (`s109.group.*`), so no screen matches
+  on English text; `report`, `export` and `consolidate` still give the English `Unsupported` they
+  gave. What stays English by decision: a reason from a member's own report (the engine's words,
+  shown after the sentence that names the member), the file system's words in a refused file, and
+  the table's column headings and total line, which are drawn from a file job's thread (not
+  translated; a gap of round s108, not changed here). NOT DONE or not verified: the Hindi words
+  are unsourced like the rest of the file; nothing was built, run or captured from the app.
+  Tests: `ledgerly-api/tests/s108_group_company.rs` (typed kinds, added),
+  `ledgerly-app/tests/s109_group_period.rs`, `ledgerly-app/tests/s109_group_switch.rs`,
+  `ledgerly-app/tests/s109_group_hindi.rs`.
+- **FIX** in the engine, filters and other scenarios than Actual: each is Unsupported with its
+  reason.
 - **FIXED (round s101, not built or tested locally)** the Auto Column choice Stock Valuation Methods
   on the Profit & Loss A/c and the Balance Sheet (mock `profit-and-loss.methods`,
   `profit-and-loss.methods-refused`, `balance-sheet.methods`). Sources, read 2026-12-20: the Balance
@@ -1649,11 +1717,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   one choice of Auto Column, so it is not combined with the months or quarters (the pages give no
   way to). Tests: `ledgerly-api/tests/s101_valuation_columns.rs`, `s100_hand_closing.rs`, app
   `s39_auto_column.rs`.
-- **NOT BUILT** Auto Column Stock Valuation Methods on the Stock Summary, whose help page
-  (Stock Valuation FAQ, read 2026-12-20) also names it, and the methods LIFO and Average Price of
-  the Balance Sheet page: LIFO is deliberately not offered (spec 6.4) and no valuation exists here
-  for Average Price (a sales-price method) or Standard Cost as a comparison. Waits for a ruling.
-  Captures of the three mock states were not made this round.
+- **BUILT (round s106, not compiled or run locally)** Auto Column Stock Valuation Methods on the
+  Stock Summary. Sources, read 2026-12-21: the Stock Valuation FAQ
+  (<https://help.tallysolutions.com/stock-valuation-faq/>) and the Stock Summary page
+  (<https://help.tallysolutions.com/stock-summary/>) say Alt+N, then Stock Valuation Methods in the
+  Auto Repeat Columns screen, and that the report then shows the value of stock under each method
+  with the default; the valuation methods page
+  (<https://help.tallysolutions.com/stock-valuation-methods-tally/>) only names the report. None
+  lists the columns, says whether a quantity or rate repeats, which rows carry them, what Enter
+  does, or what print and export hold. So, ours (**DELIBERATE** where the pages are silent): the
+  report as it stands, then one column of the closing value for FIFO, Average Cost and Last
+  Purchase Cost (LIFO, Average Price and Standard Cost stay out as on the profit and loss), on
+  every item row, every godown row and the total; no quantity or rate is repeated. The figures
+  come from s101's valuation (`books_valued_by`, then the same `stock_summary_by_item`), so each
+  column's total is the closing stock the Profit & Loss A/c and the Balance Sheet show under that
+  method for the same date. A method that cannot value an item leaves that item's cell, and the
+  column's total, refused naming the item; the other columns and the other items' cells still
+  show, and no total leaves an item out. The Alt+N list on the summary is None and Stock Valuation
+  Methods (no days, months or quarters), and only for a company with stock items. The summary has
+  no stock-group rows, and Enter on an item opens nothing (no item report exists yet), so drilling
+  loses no column. Export (CSV, XLSX) carries the columns; print of the summary is refused in
+  words (it has no print layout). Tests: `ledgerly-api/tests/s106_stock_summary_methods.rs`, app
+  `s106_stock_auto_column.rs`. Mock states `stock-summary.auto-column`, `.methods`,
+  `.methods-refused` and `hi.stock-summary.methods`, captured. Still not built: the methods LIFO
+  and Average Price of the Balance Sheet page (LIFO is deliberately not offered, spec 6.4).
 - **FIXED (round s43)** Auto Column's Daily choice on the profit and loss, trial balance, balance
   sheet and a group's drill: a column per day of the period, each holding what that report's
   Monthly column holds, headed by its date alone (`ledgerly_reports::params::day_periods`; tests
@@ -2054,8 +2141,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
   network and is the user's step on the IRP bulk-upload page (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/,
   read 2026-11-26). A credit note maps as CRN, naming the invoice its reference points to in
-  RefDtls.PrecDocDtls (s23). A debit note is refused: in these books it is the purchase-side document
-  (the party is the supplier), and a seller's debit note to a buyer is not computed by voucher tax.
+  RefDtls.PrecDocDtls (s23). A debit note to a supplier is refused: in these books it is the purchase-side document
+  (the party is the supplier); a debit note raised on a customer maps as DBN (round s107, below).
   Accounting invoices, reverse charge, UTGST and cess invoices are `Unsupported` with the reason.
   Round s32 audit: the upload is the user's step on the IRP page: Ledgerly makes no network call for
   it (local first), and says so beside the file.
@@ -3888,9 +3975,33 @@ Open, with the reason:
   sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
   Uncertain, Rejected or User-Excluded section (Ledgerly records no upload attempt or exclusion);
   the Exported section is NOT BUILT (round s48, relabelled round s57, above).
-- **FIX** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
-  document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **BUILT, PARTLY REFUSED** (round s107, not built or tested locally) debit note (DBN) e-invoice
+  JSON for a debit note raised on a customer (`customer_debit_note`): document type `DBN`, the
+  invoice it raises (its reference and reference date; a date that is not the saved invoice's, or an
+  invoice not in the books with no date, is refused) in `RefDtls.PrecDocDtls`, positive amounts,
+  the same turnover-date, B2B and buyer rules as an invoice, IRN import (one answer, a bulk row of
+  type DBN, the QR code checked on `DocTyp`), the stored QR and Ack on the print, the cancel
+  request within 24 hours, the e-invoice report's DBN rows and bulk export, the card on the saved
+  note, and `ledgerly edoc einvoice --debit-note`. Sources read 2026-12-21: the NIC schema page
+  <https://einv-apisandbox.nic.in/version1.03/generate-irn.html> (type list INV, CRN, DBN;
+  `PrecDocDtls` `InvNo` and `InvDt` "if any", no count; item tax of a credit or debit note not
+  checked against rate and taxable value; amounts and `Qty` at least 0; "Quantity and Unit Quantity
+  Code are mandatory for Goods and optional for Services"; the gross amount against quantity times
+  price check withdrawn; `UnitPrice` required) and the cancel page
+  <https://einv-apisandbox.nic.in/version1.03/cancel-irn.html> (24 hours; not with an active e-way
+  bill; "Each item should have valid Unit Quantity Code ... in case of goods"). The price-rise
+  line (no quantity, no rate) of a SERVICE is written with no `Qty` and `Unit`, `UnitPrice` 0 and
+  `TotAmt` equal to the taxable value; one of GOODS with `Qty` 0 (the schema's minimum), the
+  unit's code in `Unit`, `UnitPrice` 0 and the same `TotAmt` (the format check of `TotAmt` against
+  `Qty` x `UnitPrice` is skipped for a debit note line with both zero and kept everywhere else); a
+  goods unit with no code is refused. A quantity on the note is refused when it is saved (a price
+  rise moves no stock). **NOT BUILT, REFUSED naming the note** an SEZ,
+  overseas, reverse-charge, e-commerce operator, deemed export, exempt, nil-rated, non-GST or
+  advance line, and an e-way bill (no goods move). A debit note to a supplier is still refused as
+  the purchase-side document. **NOT VERIFIED** the portal's own acceptance of a line with
+  no quantity (service) or quantity 0 (goods) and unit price 0, which was not observed; **NOT READ** the portal FAQ page on credit and debit notes (the
+  addresses tried answered 404), the reporting time limit for notes, and the product's help page
+  on a debit note's e-invoice (none found). The e-invoice report's subtitle names debit notes.
 - **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
   classification and the IGST Act s.16(3) choice (`gst_supply_option`): EXPWP, EXPWOP, SEZWP,
   SEZWOP; a voucher whose lines classify differently is refused. A direct export's buyer is URP
@@ -6118,3 +6229,33 @@ beside the mock. What differs:
 - The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
   its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with
   `--only`, which does not refresh the manifest.
+
+## Round s105 (2026-12-20): a debit note raised on a customer
+
+- **BUILT (round s105, not built or tested locally)** a debit note raised on a customer's invoice
+  (CGST Act s.34(3): the invoice's value or tax was too low). The voucher says so with a stated
+  fact (`RareFields.customer_debit_note`, set by Alt+U on a debit note); it is never worked out
+  from the party. A purchase return is the same voucher type without the fact and is unchanged in
+  its stored form and in every return. The customer is debited, the sales ledger and the tax
+  ledgers credited; the original invoice's number and date are kept (Rule 53(1A)); the screen
+  takes the amount as one line with no quantity and no rate and refuses a quantity (a price rise
+  moves no stock). The engine taxes it as a supply by the company.
+  Returns: GSTR-1 Table 9B (a registered recipient, note type Debit; an unregistered recipient of
+  a B2CL invoice, as an unregistered note of type B2CL), Table 7 for a B2CS invoice (net of debit
+  and credit notes, GST Council flyer chapter 33), Table 13 as a debit note, and GSTR-3B 3.1(a)
+  in the month of the note (s.34(4)), so the two returns agree. Print is titled Debit Note.
+  Sources read 2026-12-20: tutorial.gst.gov.in GSTR-1 and GSTR-3B pages, the CGST Act text and
+  Rules (Rule 53) from cbic-gst.gov.in, the GST Council flyer, and the product's two pages on a
+  debit note for a price rise.
+- **NOT BUILT, NAMED** Table 12 (HSN summary) for a debit note: no source read says how a price
+  rise with no quantity is counted, so the table says it needs correction and nothing is guessed.
+- **NOT BUILT, REFUSED naming the note** a customer debit note that is an export, SEZ, deemed
+  export, nil-rated, exempt or non-GST, to a UIN holder or an overseas party, through an
+  e-commerce operator, under reverse charge, in a composition company, not tied to exactly one
+  invoice, whose invoice is not in a table, whose place of supply or tax heads differ from the
+  invoice's, whose rate is not one of the invoice's, or whose supply date is not its date.
+- **BUILT** the debit note (DBN) e-invoice (round s107, see the item above); **NOT BUILT** a
+  bill-wise settlement test: the customer's bill follows the generic posting path and is not separately tested here.
+- **NOT VERIFIED** the keystroke for the voucher type: Alt+U is Ledgerly's own (F12 is the
+  reverse-charge test's); no page read gives the product's key.
+

@@ -300,6 +300,9 @@ impl Api {
         id: VoucherId,
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
+        if let Some(why) = self.no_ewb_reason(id)? {
+            return Ok(Outcome::unsupported("e-way bill", why));
+        }
         if self.issues_einvoice(id)? {
             return Ok(Outcome::unsupported(
                 "e-way bill",
@@ -349,6 +352,9 @@ impl Api {
         id: VoucherId,
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
+        if let Some(why) = self.no_ewb_reason(id)? {
+            return Ok(Outcome::unsupported("e-way bill", why));
+        }
         let mut e = match self.einvoice_document(id)? {
             Outcome::Value((e, _)) => e,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -363,7 +369,9 @@ impl Api {
         })
     }
 
-    /// Records the e-way bill the portal generated for voucher `id`.
+    /// Records the e-way bill the portal generated for voucher `id`. `Unsupported` for a debit note
+    /// raised on a customer, which has none: a bill of another document recorded on it would also
+    /// stop its IRN being cancelled.
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] and [`ApiError::Store`].
@@ -374,6 +382,9 @@ impl Api {
     ) -> Result<Outcome<()>, ApiError> {
         if !self.voucher_exists(id)? {
             return Err(ApiError::UnknownVoucher { id: id.0 });
+        }
+        if let Some(why) = self.no_ewb_reason(id)? {
+            return Ok(Outcome::unsupported("recording the e-way bill", why));
         }
         if let Err(why) = ewb_number_check(answer.ewb_no, answer.generated_at) {
             return Ok(Outcome::unsupported("recording the e-way bill", why));

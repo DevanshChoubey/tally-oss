@@ -564,6 +564,13 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"balance-sheet.voucher-preclosed","kind":"happy","hash":"screen=balance-sheet&state=voucher-preclosed&g=debtors&l=ksk&v=SO/0001","title":"Voucher, order pre-closed","description":"The sales order after Alt+W: its line keeps the pre-closed quantity, the reason and the Closed on date."},
  {"id":"balance-sheet.voucher-price-level","kind":"happy","hash":"screen=balance-sheet&state=voucher-price-level","title":"Balance sheet, voucher, price level","description":"A saved sales invoice opened from the drill shows the Price Level it was saved with, above the narration; an alteration keeps it."},
  {"id":"balance-sheet.voucher-einvoice-exported","kind":"happy","hash":"screen=balance-sheet&state=voucher-einvoice-exported","title":"Balance sheet, voucher, e-invoice exported","description":"Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."},
+ {"id":"balance-sheet.voucher-debit-irn","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-invoice","description":"A saved debit note raised on a customer's invoice has the same e-Invoice card as a credit note: IRN not recorded, Ctrl+E exports its JSON (type DBN, the invoice it raises as the preceding document)."},
+ {"id":"balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, IRN recorded","description":"Alt+N read the IRP's response file: the card shows the IRN, Ack No. and Ack Date of the debit note, and the QR code prints with it. No e-way bill is shown as recorded."},
+ {"id":"balance-sheet.voucher-debit-ewb-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-way bill refused","description":"Alt+B or Alt+W on a debit note, neither of which its card lists: no goods move with it, so no e-way bill is made or recorded, and the note says so."},
+ {"id":"balance-sheet.voucher-debit-goods","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-goods&g=debtors&l=sgt&v=DN/0002","title":"Debit note on a customer, price rise of goods, e-invoice exported","description":"A price rise of goods has no quantity: Ctrl+E wrote its e-invoice JSON with Qty 0 and the unit code, as the schema asks for goods; a note says where. Upload is done by the user on the government portal."},
+ {"id":"hi.balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001&lang=hi","title":"Debit note on a customer, IRN recorded, Hindi","description":"The card of the debit note in Hindi."},
+ {"id":"einvoice.debit-note","kind":"happy","hash":"screen=einvoice&state=debit-note","title":"e-Invoice report with debit notes","description":"A debit note raised on a customer is a DBN row: DN/0001, a price rise of a service, and DN/0002, a price rise of goods, are both pending."},
+ {"id":"hi.einvoice.debit-note","kind":"happy","hash":"screen=einvoice&state=debit-note&lang=hi","title":"e-Invoice report with debit notes, Hindi","description":"The report with the debit-note rows in Hindi."},
  {"id":"balance-sheet.voucher-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-irn-recorded","title":"Balance sheet, voucher, IRN recorded","description":"Alt+N read the IRP's response file: the e-Invoice card shows the IRN, Ack No., Ack Date and the e-way bill number; the QR code was checked against the invoice and prints with it."},
  {"id":"balance-sheet.voucher-irn-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-irn-refused","title":"Balance sheet, voucher, IRN response refused","description":"The response's signed QR code is for another invoice, so nothing is recorded and the reason is said."},
  {"id":"balance-sheet.voucher-irn-mismatch","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-irn-mismatch","title":"Balance sheet, voucher, mismatch with QR code","description":"The invoice was altered after its IRN: the card flags Voucher Information Mismatch with QR Code and says what to do on the portal."},
@@ -583,7 +590,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"balance-sheet.voucher-rcm-part","kind":"happy","hash":"screen=balance-sheet&state=voucher-rcm-part&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, reverse-charge purchase part paid","description":"A reverse-charge purchase paid in two parts: the card lists the payment voucher of each payment with what it paid toward the purchase (4,000.00 and 6,000.00 of 10,000.00), the tax on each as the engine worked it (100.00 and 150.00 of each head, adding up to the purchase's 250.00), and the voucher withdrawn earlier, still listed under its number. Each issued document has a Withdraw button."},
 {"id":"balance-sheet.voucher-rcm-payment","kind":"happy","hash":"screen=balance-sheet&state=voucher-rcm-payment&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, issue a payment voucher","description":"Alt+Y opens the form for the first payment still to be issued: only the serial number is asked (the next one is offered), the voucher is dated as the payment is, and the card says how much the payment paid toward this purchase. Ctrl+A issues it."},
 {"id":"balance-sheet.voucher-rcm-withdraw","kind":"happy","hash":"screen=balance-sheet&state=voucher-rcm-withdraw&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, withdraw a document","description":"Withdraw on an issued document asks why and on which day. The document stays in the list as withdrawn, its number is never used again and a new one may be issued. A document already withdrawn is refused."},
- {"id":"einvoice.default","kind":"happy","hash":"screen=einvoice&state=default","title":"e-Invoice report","description":"The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."},
+ {"id":"einvoice.default","kind":"happy","hash":"screen=einvoice&state=default","title":"e-Invoice report","description":"The period's sales invoices, credit notes and debit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."},
  {"id":"einvoice.not-set","kind":"empty","hash":"screen=einvoice&state=not-set","title":"e-Invoice report, no e-invoicing date","description":"The company has no e-invoicing date, so no section is shown and the screen says how to set it."},
  {"id":"einvoice.bulk-imported","kind":"happy","hash":"screen=einvoice&state=bulk-imported","title":"e-Invoice report, bulk result recorded","description":"Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."},
  {"id":"einvoice.export","kind":"happy","hash":"screen=einvoice&state=export","title":"e-Invoice report, offline export","description":"Space marks pending invoices (and IRNs to cancel); Ctrl+E asks to export the marked ones (all pending generation when none is marked) to a folder, all in one JSON array file for the IRP's bulk upload (a new file after each 1,000,000 bytes); Ctrl+A exports."},
@@ -884,6 +891,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
  {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
+ {"id": "debit-note.customer", "kind": "happy", "hash": "screen=debit-note&state=customer", "title": "Debit note raised on a customer's invoice", "description": "Alt+U on a debit note says it is raised on a customer's invoice (CGST Act s.34(3)): a price rise on SI/0412 of 14 Nov 2026, entered as an amount with no quantity and no rate. The customer is debited 1,180.00, the sales ledger credited 1,000.00 and CGST and SGST 90.00 each."},
+ {"id": "debit-note.customer-print", "kind": "happy", "hash": "screen=debit-note&state=customer-print", "title": "Debit note on a customer, print preview", "description": "The page is headed Debit Note and shows the number and date, the customer, the number and date of the invoice it corrects, the value and the tax debited (CGST Rule 53(1A))."},
+ {"id": "gst.gstr1-customer-debit", "kind": "happy", "hash": "screen=gst&state=gstr1-customer-debit", "title": "GSTR-1, a debit note on a customer", "description": "Table 9B lists the note by the customer's GSTIN with note type Debit, in the month of the note, not the month of the invoice. Table 12 says it is short of what the return needs, and Table 13 counts it as a debit note."},
+ {"id": "hi.debit-note.customer", "kind": "happy", "hash": "screen=debit-note&state=customer&lang=hi", "title": "Debit note on a customer, Hindi", "description": "The row Alt+U sets, in Hindi."},
  {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
@@ -949,6 +960,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "stock-summary.default", "kind": "happy", "hash": "screen=stock-summary&state=default", "title": "Stock summary", "description": "Each item with quantity from the stock engine, cost and value; the total is the balance sheet's closing stock."},
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
  {"id": "stock-summary.item-refused", "kind": "error", "hash": "screen=stock-summary&state=item-refused", "title": "Stock summary, one item without a value", "description": "A debit note returns goods of the first item at a rate other than their cost: its quantity is shown, its cost and value read Not shown, the note over the table gives the reason, and the total says Not shown with the item's name. The other items show as usual."},
+ {"id": "stock-summary.auto-column", "kind": "happy", "hash": "screen=stock-summary&state=auto-column", "title": "Stock summary, Auto Column", "description": "Alt+N asks for the columns: None or Stock Valuation Methods. The summary has no columns by day, month or quarter, so the list does not offer them."},
+ {"id": "stock-summary.methods", "kind": "happy", "hash": "screen=stock-summary&state=methods", "title": "Stock summary, by stock valuation method", "description": "Stock Valuation Methods: the report as it stands, then the closing value under FIFO, Average Cost and Last Purchase Cost, for each item and for the total; each total is the closing stock the profit and loss and the balance sheet show under the same method."},
+ {"id": "stock-summary.methods-refused", "kind": "error", "hash": "screen=stock-summary&state=methods-refused", "title": "Stock summary, a method cannot value an item", "description": "Last Purchase Cost cannot value an item that has only opening stock: that item's cell and the column's total say Not shown and name the item. The other columns, and the other item's cell, show as usual."},
+ {"id": "hi.stock-summary.methods", "kind": "happy", "hash": "screen=stock-summary&state=methods&lang=hi", "title": "Stock summary, by stock valuation method, Hindi", "description": "The columns of the methods, in Hindi."},
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.ledger-breakup", "kind": "happy", "hash": "screen=cost-centres&state=ledger-breakup", "title": "Ledger break-up", "description": "The palette's Ledger Break-up row for Freight inward: each cost category with the centres the ledger was allocated to in the period."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
@@ -1024,6 +1039,52 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "ca.sheet-delete-template", "kind": "happy", "hash": "screen=ca&state=sheet-delete-template", "title": "Delete a mapping template?", "description": "Alt+D on a saved template asks before the mapping is deleted."},
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
  {"id":"start.switch-empty","kind":"empty","hash":"screen=start&state=switch-empty","title":"Switch company, with no other","description":"F3 with no other company in the data folder: it says so and offers to create one or open a file."},
+ {"id": "start.groups", "kind": "happy", "hash": "screen=start&state=groups", "title": "Start, with a group company", "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group."},
+ {"id": "hi.start.groups", "kind": "happy", "hash": "screen=start&state=groups&lang=hi", "title": "Start, with a group company, Hindi", "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group. In Hindi; figures and names unchanged."},
+ {"id": "start.group-delete-ask", "kind": "happy", "hash": "screen=start&state=group-delete-ask", "title": "Start, delete a group company", "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched."},
+ {"id": "hi.start.group-delete-ask", "kind": "happy", "hash": "screen=start&state=group-delete-ask&lang=hi", "title": "Start, delete a group company, Hindi", "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched. In Hindi; figures and names unchanged."},
+ {"id": "group.create", "kind": "empty", "hash": "screen=group&state=create", "title": "Create group company", "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet."},
+ {"id": "hi.group.create", "kind": "empty", "hash": "screen=group&state=create&lang=hi", "title": "Create group company, Hindi", "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet. In Hindi; figures and names unchanged."},
+ {"id": "group.create-one", "kind": "validation-error", "hash": "screen=group&state=create-one", "title": "Create group company, one member", "description": "Only one company marked: Save is refused in words, nothing is written."},
+ {"id": "hi.group.create-one", "kind": "validation-error", "hash": "screen=group&state=create-one&lang=hi", "title": "Create group company, one member, Hindi", "description": "Only one company marked: Save is refused in words, nothing is written. In Hindi; figures and names unchanged."},
+ {"id": "group.create-same-name", "kind": "validation-error", "hash": "screen=group&state=create-same-name", "title": "Create group company, two members of one name", "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other."},
+ {"id": "hi.group.create-same-name", "kind": "validation-error", "hash": "screen=group&state=create-same-name&lang=hi", "title": "Create group company, two members of one name, Hindi", "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other. In Hindi; figures and names unchanged."},
+ {"id": "group.create-early", "kind": "validation-error", "hash": "screen=group&state=create-early", "title": "Create group company, start before a member's books", "description": "The start date is before the books of a member begin: refused, naming the member and the date."},
+ {"id": "hi.group.create-early", "kind": "validation-error", "hash": "screen=group&state=create-early&lang=hi", "title": "Create group company, start before a member's books, Hindi", "description": "The start date is before the books of a member begin: refused, naming the member and the date. In Hindi; figures and names unchanged."},
+ {"id": "group.alter", "kind": "happy", "hash": "screen=group&state=alter", "title": "Alter group company", "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two."},
+ {"id": "hi.group.alter", "kind": "happy", "hash": "screen=group&state=alter&lang=hi", "title": "Alter group company, Hindi", "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two. In Hindi; figures and names unchanged."},
+ {"id": "group.alter-two", "kind": "validation-error", "hash": "screen=group&state=alter-two", "title": "Alter group company, below two", "description": "Removing the second member is refused in words; the group file is not changed."},
+ {"id": "hi.group.alter-two", "kind": "validation-error", "hash": "screen=group&state=alter-two&lang=hi", "title": "Alter group company, below two, Hindi", "description": "Removing the second member is refused in words; the group file is not changed. In Hindi; figures and names unchanged."},
+ {"id": "group.trial-balance", "kind": "happy", "hash": "screen=group&state=trial-balance", "title": "Group Trial Balance", "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed."},
+ {"id": "hi.group.trial-balance", "kind": "happy", "hash": "screen=group&state=trial-balance&lang=hi", "title": "Group Trial Balance, Hindi", "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed. In Hindi; figures and names unchanged."},
+ {"id": "group.balance-sheet", "kind": "happy", "hash": "screen=group&state=balance-sheet", "title": "Group Balance Sheet", "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00."},
+ {"id": "hi.group.balance-sheet", "kind": "happy", "hash": "screen=group&state=balance-sheet&lang=hi", "title": "Group Balance Sheet, Hindi", "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00. In Hindi; figures and names unchanged."},
+ {"id": "group.profit-loss", "kind": "happy", "hash": "screen=group&state=profit-loss", "title": "Group Profit & Loss A/c", "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00."},
+ {"id": "hi.group.profit-loss", "kind": "happy", "hash": "screen=group&state=profit-loss&lang=hi", "title": "Group Profit & Loss A/c, Hindi", "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00. In Hindi; figures and names unchanged."},
+ {"id": "group.auto-column", "kind": "happy", "hash": "screen=group&state=auto-column", "title": "Group report, Auto Column list", "description": "Alt+N lists None and Member Companies; the cursor is on None."},
+ {"id": "hi.group.auto-column", "kind": "happy", "hash": "screen=group&state=auto-column&lang=hi", "title": "Group report, Auto Column list, Hindi", "description": "Alt+N lists None and Member Companies; the cursor is on None. In Hindi; figures and names unchanged."},
+ {"id": "group.auto-column-member", "kind": "happy", "hash": "screen=group&state=auto-column-member", "title": "Group report, Auto Column on Member Companies", "description": "The cursor on Member Companies; Enter shows a column for each member and then the total."},
+ {"id": "hi.group.auto-column-member", "kind": "happy", "hash": "screen=group&state=auto-column-member&lang=hi", "title": "Group report, Auto Column on Member Companies, Hindi", "description": "The cursor on Member Companies; Enter shows a column for each member and then the total. In Hindi; figures and names unchanged."},
+ {"id": "group.trial-balance-by-member", "kind": "happy", "hash": "screen=group&state=trial-balance-by-member", "title": "Group Trial Balance, Member Companies columns", "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance."},
+ {"id": "hi.group.trial-balance-by-member", "kind": "happy", "hash": "screen=group&state=trial-balance-by-member&lang=hi", "title": "Group Trial Balance, Member Companies columns, Hindi", "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance. In Hindi; figures and names unchanged."},
+ {"id": "group.balance-sheet-by-member", "kind": "happy", "hash": "screen=group&state=balance-sheet-by-member", "title": "Group Balance Sheet, Member Companies columns", "description": "Liabilities and Assets for each member, then the total."},
+ {"id": "hi.group.balance-sheet-by-member", "kind": "happy", "hash": "screen=group&state=balance-sheet-by-member&lang=hi", "title": "Group Balance Sheet, Member Companies columns, Hindi", "description": "Liabilities and Assets for each member, then the total. In Hindi; figures and names unchanged."},
+ {"id": "group.profit-loss-by-member", "kind": "happy", "hash": "screen=group&state=profit-loss-by-member", "title": "Group Profit & Loss A/c, Member Companies columns", "description": "One column for each member, then the total."},
+ {"id": "hi.group.profit-loss-by-member", "kind": "happy", "hash": "screen=group&state=profit-loss-by-member&lang=hi", "title": "Group Profit & Loss A/c, Member Companies columns, Hindi", "description": "One column for each member, then the total. In Hindi; figures and names unchanged."},
+ {"id": "group.member-refused", "kind": "error", "hash": "screen=group&state=member-refused", "title": "Group report, a member cannot be opened", "description": "A member's company file cannot be found: no report is shown, and the member is named."},
+ {"id": "hi.group.member-refused", "kind": "error", "hash": "screen=group&state=member-refused&lang=hi", "title": "Group report, a member cannot be opened, Hindi", "description": "A member's company file cannot be found: no report is shown, and the member is named. In Hindi; figures and names unchanged."},
+ {"id": "group.print-refused", "kind": "error", "hash": "screen=group&state=print-refused", "title": "Group report, print refused", "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export."},
+ {"id": "hi.group.print-refused", "kind": "error", "hash": "screen=group&state=print-refused&lang=hi", "title": "Group report, print refused, Hindi", "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export. In Hindi; figures and names unchanged."},
+ {"id": "group.exported", "kind": "happy", "hash": "screen=group&state=exported", "title": "Group report, exported", "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen."},
+ {"id": "hi.group.exported", "kind": "happy", "hash": "screen=group&state=exported&lang=hi", "title": "Group report, exported, Hindi", "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen. In Hindi; figures and names unchanged."},
+ {"id": "group.period", "kind": "happy", "hash": "screen=group&state=period", "title": "Group report, the period field", "description": "Alt+F2 opens the same From and To field as other reports, filled with the period on screen; Enter applies it, Esc leaves it."},
+ {"id": "group.period-refused", "kind": "error", "hash": "screen=group&state=period-refused", "title": "Group report, a period before the group starts", "description": "Dates before the group starts are refused in words naming the group and the day it starts; no report is shown and the sub-title keeps the dates typed."},
+ {"id": "group.period-refused-member", "kind": "error", "hash": "screen=group&state=period-refused-member", "title": "Group report, a period before a member's books", "description": "A period that ends before a member's books begin is refused, naming the member and the day its books begin."},
+ {"id": "start.switch-groups", "kind": "happy", "hash": "screen=start&state=switch-groups", "title": "Switch company from a group report, groups listed", "description": "F3 on a group's report, or from a company, lists the companies and the group companies; Enter opens either and Esc goes back to where F3 was pressed."},
+ {"id": "hi.group.period", "kind": "happy", "hash": "screen=group&state=period&lang=hi", "title": "Group report, the period field, Hindi", "description": "Alt+F2 opens the same From and To field as other reports, filled with the period on screen; Enter applies it, Esc leaves it. In Hindi; figures and names unchanged."},
+ {"id": "hi.group.period-refused", "kind": "error", "hash": "screen=group&state=period-refused&lang=hi", "title": "Group report, a period before the group starts, Hindi", "description": "Dates before the group starts are refused in words naming the group and the day it starts; no report is shown and the sub-title keeps the dates typed. In Hindi; figures and names unchanged."},
+ {"id": "hi.group.period-refused-member", "kind": "error", "hash": "screen=group&state=period-refused-member&lang=hi", "title": "Group report, a period before a member's books, Hindi", "description": "A period that ends before a member's books begin is refused, naming the member and the day its books begin. In Hindi; figures and names unchanged."},
+ {"id": "hi.start.switch-groups", "kind": "happy", "hash": "screen=start&state=switch-groups&lang=hi", "title": "Switch company from a group report, groups listed, Hindi", "description": "F3 on a group's report, or from a company, lists the companies and the group companies; Enter opens either and Esc goes back to where F3 was pressed. In Hindi; figures and names unchanged."},
 {"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
 {"id": "sales-invoice.as-voucher-cost-centres", "kind": "happy", "hash": "screen=sales-invoice&state=as-voucher-cost-centres", "title": "Sales invoice as voucher, cost centres of a ledger line", "description": "As voucher (and an accounting invoice, whose particulars are ledgers too): the Sales ledger takes cost centres, so Enter on its amount opens Cost centres for Sales, the popup of payment.cost-centres. 1,30,085.00 is split 80,000.00 to Pune and 50,085.00 to Nashik; Enter on the empty centre accepts and goes on to the next line. The parts are posted with the Sales line."},
 {"id": "sales-invoice.cost-category-pick", "kind": "happy", "hash": "screen=sales-invoice&state=cost-category-pick", "title": "Sales invoice, choosing the cost category of an item line", "description": "In a company with two cost categories (Primary Cost Category and Projects), Enter on a line's amount opens its cost centres on the Cost category box, as the payment's popup does: Proj is typed and the list shows the categories that match; Enter takes Projects and goes to its first centre. Shift+Enter from a part's centre goes back to the box for that part, so a line can be allocated in more than one category."},
@@ -1619,7 +1680,7 @@ const NAV = [
  ['Compliance',[['gst','GST returns','gst',''],['tds','TDS','file',''],['payroll','Payroll','users',''],['bank','Bank reconciliation','bank','']]],
  ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['company','Company details','building','']]]];
 function renderShell(p,def,state){
-  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&!state.startsWith('switch'))||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state))||(p.screen==='lan'&&/^join(-|$)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
+  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&(!state.startsWith('switch')||state==='switch-groups'))||p.screen==='group'||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state))||(p.screen==='lan'&&/^join(-|$)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
@@ -3030,7 +3091,7 @@ function listKeys(sel,k){ // shared J/K/arrows + Enter for tables with tr[data-r
    (help.tallysolutions.com/how-to-view-e-invoice-report-and-get-irn-information-tallyhelp/, read 2026-11-28): the
    sections Missing/Invalid Information, Pending for Exchange with e-Invoice System, Voucher Information Mismatch with
    QR Code, IRN Generated and IRN Cancelled, in that order (its other sections need an online exchange). Here the
-   sections list the period's sales invoices and credit notes in scope from the company's e-invoicing date
+   sections list the period's sales invoices, credit notes and debit notes in scope from the company's e-invoicing date
    (Notification 04/2026-CT adds RCM supplies from 1 Jan 2027). Ctrl+O records the IRP's bulk-generation result
    (the bulk tool's CSV); Ctrl+Enter alters the company's e-invoicing date and UPI address (the UPI address prints a
    payment QR code on its invoices). The rows are the app's own answer for the sample with an e-invoicing date of
@@ -3042,7 +3103,7 @@ const EINV_ROWS=[
 const EINV_SECTIONS=['Missing/Invalid Information','Pending for Exchange with e-Invoice System','Voucher Information Mismatch with QR Code','IRN Generated','IRN Cancelled'];
 SCREENS.einvoice={title:'e-Invoice',default:'default',
  render(st){
-  const head=phead([['Home',hashFor('home')],['e-Invoice']],'e-Invoice',st==='not-set'?'Sales invoices and credit notes · 1 Nov 2026 to 30 Nov 2026':'Sales invoices and credit notes from 1 Nov 2026 to 30 Nov 2026 · e-invoicing from 1 Nov 2026',
+  const head=phead([['Home',hashFor('home')],['e-Invoice']],'e-Invoice',st==='not-set'?'Sales invoices, credit notes and debit notes · 1 Nov 2026 to 30 Nov 2026':'Sales invoices, credit notes and debit notes from 1 Nov 2026 to 30 Nov 2026 · e-invoicing from 1 Nov 2026',
    `<button class="btn" data-go="${hashFor('einvoice','export')}">${ic('file')}Export for upload ${kb('Ctrl+E')}</button><button class="btn" data-go="${hashFor('einvoice','bulk-imported')}">${ic('upload')}Record bulk result ${kb('Ctrl+O')}</button><button class="btn" data-go="${hashFor('einvoice','settings')}">Alter ${kb('Ctrl+Enter')}</button>`);
   const set=st==='not-set'?null:'1 Nov 2026';
   const settings=st==='settings'?`<div class="card pad"><h2>e-Invoicing settings</h2><div style="display:grid;gap:10px;margin-top:8px">
@@ -3073,9 +3134,13 @@ SCREENS.einvoice={title:'e-Invoice',default:'default',
     <p class="meta" style="margin-top:6px">An IRN stays in IRN Generated until its cancellation is recorded on the voucher, once the IRP has cancelled it.</p></div></div>`:'';
   const cancelSt=st==='export-cancel'||st==='exported-cancel';
   const rows=EINV_ROWS.map(([sec,list])=>cancelSt&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0417')]:cancelSt&&sec==='IRN Generated'?[sec,list.concat([['20-11-2026','SI/0417','Patil Hardware Stores','INV','4b1f0c9e2d7a6b5c8e3f1a0d9c2b7e6f5a4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b']])]:st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mehta Agro Industries','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
-  const by=Object.fromEntries(rows);
+  /* Round s107: a debit note raised on a customer is a DBN row. both map, so both are pending; DN/0002 raises the price of goods and is
+     written with quantity 0 and the unit. */
+  const dn=st==='debit-note';
+  const dnRows=dn?rows.map(([sec,list])=>sec.startsWith('Pending')?[sec,list.concat([['21-11-2026','DN/0001','Shree Ganesh Traders','DBN',''],['22-11-2026','DN/0002','Shree Ganesh Traders','DBN','']])]:[sec,list]):rows;
+  const by=Object.fromEntries(dnRows);
   let first=true;
-  const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':'voucher',{v:n})}"><td>${fmtDate(d)}</td><td>${marked.includes(n)?'✓ ':''}${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
+  const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':n==='DN/0001'?'voucher-debit-irn':n==='DN/0002'?'voucher-debit-goods':'voucher',n==='DN/0001'?{g:'debtors',l:'sgt',v:n}:n==='DN/0002'?{g:'debtors',l:'sgt',v:n}:{v:n})}"><td>${fmtDate(d)}</td><td>${marked.includes(n)?'✓ ':''}${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
   return head+note+exportCard+exportedNote+`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="ei"><thead><tr><th>Date</th><th>Number</th><th>Party</th><th>Type</th><th>IRN or reason</th></tr></thead><tbody>${body}</tbody></table>
    <p class="meta" style="padding:10px 16px">1 sale not in e-invoicing scope (to an unregistered buyer) is not listed.</p></div>${settings}</div>`;
  },
@@ -3826,7 +3891,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
 const LEDGER_MONTHLY_ST={'ledger-monthly':1,'ledger-monthly-auto-column':1,'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_QUARTER_ST={'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_DAILY_ST={'ledger-daily':1,'ledger-daily-configure':1,'ledger-daily-highlow':1};
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,methods:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-note-ewb':3,'voucher-note-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3,'voucher-rcm':3,'voucher-rcm-issue':3,'voucher-rcm-issued':3,'voucher-rcm-refused':3,'voucher-rcm-altered':3,'voucher-rcm-part':3,'voucher-rcm-payment':3,'voucher-rcm-withdraw':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,methods:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-debit-irn':3,'voucher-debit-irn-recorded':3,'voucher-debit-ewb-refused':3,'voucher-debit-goods':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-note-ewb':3,'voucher-note-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3,'voucher-rcm':3,'voucher-rcm-issue':3,'voucher-rcm-issued':3,'voucher-rcm-refused':3,'voucher-rcm-altered':3,'voucher-rcm-part':3,'voucher-rcm-payment':3,'voucher-rcm-withdraw':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -3858,21 +3923,42 @@ function edocForm(st){
   'The portal extends an e-way bill from 8 hours before to 8 hours after its validity ends. Extend it on the portal, then record the new validity here.',btn('Record extension','Ctrl+A',true));
  return '';}
 /* The card's keys, as a ruled table: only the ones that apply to the card's state. */
-function edocKeys(irn,ewb){
+function edocKeys(irn,ewb,debit){
  const k=[];
  if(irn==='none')k.push(['Alt+N','Record the IRP\'s answer from its response file'],['Alt+S','Type in the IRN']);
  if(irn==='active')k.push(['Alt+Q','Cancel the IRN']);
- if(ewb==='none')k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
+ if(ewb==='none'&&!debit)k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
  if(ewb==='active')k.push(['Alt+J','Cancel the e-way bill'],['Alt+V','Extend the e-way bill']);
  return `<table class="t edoc-keys" style="margin-top:8px"><tbody>${k.map(([a,b])=>`<tr><td style="width:1%;white-space:nowrap">${kb(a)}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table>`;}
-function edocCard(st,v){
+/* Round s107: a debit note raised on a customer has the same e-Invoice card as a credit note (document type DBN in the JSON,
+   the invoice it raises as the preceding document; sources: the NIC schema page, read 2026-12-21). DN/0001 of 21-11-2026
+   raises SI/0412 of Shree Ganesh Traders by a service (SAC 9987): 1,000.00 + CGST 90.00 + SGST 90.00 = 1,180.00, written with
+   no quantity and no unit (optional for services). DN/0002 raises the price of the brass nozzle set of SI/0412, which is
+   goods: Quantity and Unit Quantity Code are mandatory for goods and Qty has a minimum of 0, so the line is written with Qty 0
+   and the unit code, UnitPrice 0 and TotAmt 1,000.00 (the schema page, read 2026-12-21). An e-way bill is refused for
+   a debit note: no goods move, so the card lists neither Alt+B nor Alt+W and pressing one says why. */
+function debitVoucher(st){
+ const goods=st==='voucher-debit-goods', rec=st==='voucher-debit-irn-recorded'||st==='voucher-debit-ewb-refused';
+ const v={type:'Debit note',id:goods?'DN/0002':'DN/0001',date:goods?'22-11-2026':'21-11-2026',by:'Ananya K.'};
+ const party=LED.sgt, what=goods?'Brass nozzle set (6 pc) (HSN 7419)':'Installation service (SAC 9987)';
+ const note=st==='voucher-debit-irn-recorded'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-DN-0001.json. The signed QR code names this debit note, its date and its value.</span></div>`
+  :st==='voucher-debit-ewb-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Not made: debit note DN/0001 moves no goods, so it has no e-way bill.</span></div>`
+  :goods?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Exported the e-invoice JSON (DBN) to ~/Documents/e-invoice-DN-0002.json. The price rise is written with quantity 0 and the unit. Upload it on the government portal's bulk page; nothing is sent from here.</span></div>`:''
+ return `${note}<div class="grid g-main"><div class="card" id="report-body"><div class="vhead"><div class="fld"><label>Type</label><div class="ro">${v.type}</div></div><div class="fld"><label>Number</label><div class="ro">${v.id}</div></div><div class="fld"><label>Date</label><div class="ro">${fmtDate(v.date)}</div></div><div class="fld"><label>Status</label><div class="ro">${badge('Posted','b-ok','check')}</div></div></div>
+    <table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody><tr><td>${esc(what)}</td><td class="num">${goods?'0 set':''}</td><td class="num"></td><td class="num">${inr(R(1000))}</td></tr></tbody></table>
+    <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+    <tr><td>${esc(party.name)}</td><td class="num">${inr(R(1180))}</td><td class="num"></td></tr><tr><td>Sales</td><td class="num"></td><td class="num">${inr(R(1000))}</td></tr><tr><td>CGST</td><td class="num"></td><td class="num">${inr(R(90))}</td></tr><tr><td>SGST</td><td class="num"></td><td class="num">${inr(R(90))}</td></tr>
+    <tr class="total"><td>Total</td><td class="num">${inr(R(1180))}</td><td class="num">${inr(R(1180))}</td></tr></tbody></table>
+    <p class="meta" style="padding:10px 16px">Raised on SI/0412 of 14-11-2026. Narration: price rise.</p></div>
+    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}, typed by hand.</li><li>Not altered since. Alter is allowed: the period is open.</li><li>Read-only here.</li></ul></div>${edocCard(rec?'voucher-irn-recorded':'voucher',v,true)}</div></div>`;}
+function edocCard(st,v,debit){
  const row=(k,x)=>`<tr><td class="t2">${k}</td><td style="word-break:break-all">${x}</td></tr>`;
- const irnRows=row('IRN',EDOC_IRN)+row('Ack No.','112610000002315')+row('Ack Date','14-Nov-2026 16:42');
+ const irnRows=row('IRN',EDOC_IRN)+row('Ack No.',debit?'112610000002399':'112610000002315')+row('Ack Date',debit?'21-Nov-2026 11:02':'14-Nov-2026 16:42');
  const ewbRows=row('e-Way Bill No.','191008688443')+row('Valid until','15-Nov-2026 23:59');
  const base=EDOC_FORM[st]==='rec'?'voucher-irn-recorded':EDOC_FORM[st]==='not'?'voucher':st;
  let status,body,irn='none',ewb='none';
- if(base==='voucher-irn-recorded'){status=badge('IRN generated','b-ok','check');irn='active';ewb='active';
-  body=`<table class="t"><tbody>${irnRows}${ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The IRN, the Ack and the QR code print on the invoice (${kb('Ctrl+P')}).</p>`;}
+ if(base==='voucher-irn-recorded'){status=badge('IRN generated','b-ok','check');irn='active';ewb=debit?'none':'active';
+  body=`<table class="t"><tbody>${irnRows}${debit?'':ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The IRN, the Ack and the QR code print on the invoice (${kb('Ctrl+P')}).</p>`;}
  else if(base==='voucher-irn-mismatch'){status=badge('Voucher Information Mismatch with QR Code','b-warn','alert');irn='active';ewb='active';
   body=`<table class="t"><tbody>${irnRows}${ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The invoice was altered after its IRN, so the QR code no longer matches it. Cancel the IRN on the portal within 24 hours of the Ack Date and generate a new one, or alter the invoice back.</p>`;}
  else if(base==='voucher-irn-cancelled'){status=badge('IRN cancelled','b-n','x');irn='cancelled';ewb='cancelled';
@@ -3880,7 +3966,7 @@ function edocCard(st,v){
  else{status=badge('IRN not recorded','b-n');
   body=`<p class="t2">${kb('Ctrl+E')} exports the e-invoice JSON for the portal. Nothing is sent from here.</p>`;}
  const form=edocForm(st);
- return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}${form||edocKeys(irn,ewb)}</div>`;}
+ return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}${form||edocKeys(irn,ewb,debit)}</div>`;}
 /* Auto Column (Alt+N) on the balance sheet, round s41. Source (read 2026-12-07): the Balance Sheet page
    (help.tallysolutions.com/balance-sheet-tally/) offers "Alt+N (Auto Column)" for "Monthly, Weekly, Fortnightly, and so
    on" and does not say what a column holds. Ours: each month is the balance sheet at the month's end (closing stock
@@ -4039,6 +4125,8 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
    body=noteVoucher(st);
   } else if(st.startsWith('voucher-rcm')){
    body=rcmVoucher(st);
+  } else if(st.startsWith('voucher-debit')){
+   body=debitVoucher(st);
   } else {
    const v=VCH[vid]; const ps=postings(v);
    /* S32: Enter opens a voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read
@@ -4079,6 +4167,8 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(k==='Ctrl+F6'&&(st==='ledger'||st==='ledger-monthly')){go(hashFor('balance-sheet','ledger-daily',{g:p.g,l:p.l}),'drill-down');return true}
   if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
+  if(st==='voucher-debit-irn'&&k==='Alt+N'){go(hashFor('balance-sheet','voucher-debit-irn-recorded',{g:p.g,l:p.l,v:'DN/0001'}));return true}
+  if(st==='voucher-debit-irn-recorded'&&(k==='Alt+B'||k==='Alt+W')){go(hashFor('balance-sheet','voucher-debit-ewb-refused',{g:p.g,l:p.l,v:'DN/0001'}));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
   if(st.startsWith('voucher-rcm')){const to=(x)=>go(hashFor('balance-sheet',x,{g:'creditors',l:'vardhaman',v:'PB/0145'}));
    if(st==='voucher-rcm'&&k==='Alt+I'){to('voucher-rcm-issue');return true}
@@ -4422,6 +4512,20 @@ function gstr3bJournal(st){
     <tr><td class="ind1">Reverse charge, 4(A)(3) ${prov('books','purchase vouchers')}</td><td></td>${z}</tr>
     ${rows}</tbody></table>
     <p class="meta" style="padding:6px 16px">4(B)(2) holds the credit you reversed by journal; 4(A)(5) and 4(D)(1) hold the credit you reclaimed by journal. Interest under s.50 (table 5.1) is not worked out.</p></div>`}
+/* Round s105: DN/0001 of 21-11-2026 raised on SI/0412 of 14-11-2026 (CGST Act s.34(3), (4): declared in the return of the month
+   the note is issued). 9B lists it as a debit note: taxable 1,000.00, CGST 90.00, SGST 90.00. GSTN's GSTR-1 manual gives the note
+   type Debit or Credit (read 2026-12-20). The same figures are in GSTR-3B 3.1(a) for November. Table 12 has no source for a debit
+   note, so the row says what is missing. Table 13 counts the note by its own series. */
+function gstCustomerDebit(){
+ const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
+ return `<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Table</th><th>Note</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead><tbody>
+    <tr class="sub"><td colspan="6">9B Credit and debit notes, registered ${prov('books','debit note vouchers')}</td></tr>
+    <tr><td class="ind1">${LED.sgt.gstin} ${esc(LED.sgt.name)}</td><td>Debit DN/0001, 21-11-2026, on SI/0412</td><td class="num">${inr(R(1000))}</td>${c(0,R(90),R(90))}</tr>
+    <tr class="sub"><td colspan="6">12 HSN summary ${prov('eng','engine')}</td></tr>
+    <tr><td class="ind1" colspan="6">Needs correction: DN/0001 is a price rise with no quantity, and no source read gives how the HSN table counts it. Nothing is guessed.</td></tr>
+    <tr class="sub"><td colspan="6">13 Documents issued ${prov('books','debit note vouchers')}</td></tr>
+    <tr><td class="ind1">Debit note</td><td>DN/0001 to DN/0001</td><td class="num">1 issued</td><td></td><td></td><td></td></tr></tbody></table>
+    <p class="meta" style="padding:6px 16px">The note is in November's return. October's return, which holds SI/0412, is unchanged. GSTR-3B 3.1(a) for November takes the same figures.</p></div></div>`}
 function gstEcommerce(st){
  const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
  /* Worked by hand (company in Maharashtra, 18%): a section 52 sale of 10,000.00 within the State (CGST 900.00, SGST 900.00); a section 9(5) service of 8,000.00 to another State (IGST 1,440.00); an ordinary sale of 5,000.00 to another State (IGST 900.00). */
@@ -4580,6 +4684,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <div>${uinSt?uinRows(g):''}${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} ${esc(short.name.replace(/^12 /,''))} needs correction</h2>${short.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
       <p class="t2">The HSN table cannot be complete without it, so the export marks this section as held back. Nothing is guessed.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('masters','items')}">Fix the item master ${kb('Enter')}</button></div></div>`
      :`<div class="card pad"><h2>What happens next</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Fix anything marked Needs correction or Mismatch.</li><li>${kb('Ctrl+E')} exports the JSON for the portal's offline tool.</li><li>Upload and file on the GST portal yourself. Ledgerly v1 does not file.</li><li>Mark the month filed here; that locks the period's GST data.</li></ul></div>`}</div></div>`;}
+  if(st==='gstr1-customer-debit')return head+gstCustomerDebit();
   if(st==='gstr1-ecommerce'||st==='gstr3b-ecommerce')return head+gstEcommerce(st);
   if(st.startsWith('gstr3b-payment'))return head+gstr3bPayment(st);
   if(st.startsWith('gstr3b-rule37'))return head+gstr3bRule37(st);
@@ -4670,8 +4775,8 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
- back(st){if(st==='gstr1-ecommerce')return hashFor('gst','gstr1');if(st==='gstr3b-ecommerce')return hashFor('gst','gstr3b');if(st==='rule42-marks')return hashFor('gst','rule42-month');if(st.startsWith('rule42'))return hashFor('gst','gstr3b');if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused'||st.startsWith('gstr3b-rule37')||st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){if(st==='gstr1-ecommerce'||st==='gstr3b-ecommerce')return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='rule42-marks')return [['Ctrl+A','Keep'],['Esc','Cancel']];if(st==='rule42-year'||st==='rule42-year-less'||st==='rule42-year-open')return [['','Rule 42'],['Y','Month'],['Ctrl+E','Export text'],['Esc','Back']];if(st.startsWith('rule42'))return [['','Rule 42'],['Y','Year'],['E','Mark credit'],['Ctrl+E','Export text'],['Esc','Back']];if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due'||st==='unpaid-bills-reavailed')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st.startsWith('gstr3b-rule37'))return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+R','Rule 42'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ back(st){if(st==='gstr1-customer-debit')return hashFor('gst','gstr1');if(st==='gstr1-ecommerce')return hashFor('gst','gstr1');if(st==='gstr3b-ecommerce')return hashFor('gst','gstr3b');if(st==='rule42-marks')return hashFor('gst','rule42-month');if(st.startsWith('rule42'))return hashFor('gst','gstr3b');if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused'||st.startsWith('gstr3b-rule37')||st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
+ keys(st){if(st==='gstr1-customer-debit'||st==='gstr1-ecommerce'||st==='gstr3b-ecommerce')return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='rule42-marks')return [['Ctrl+A','Keep'],['Esc','Cancel']];if(st==='rule42-year'||st==='rule42-year-less'||st==='rule42-year-open')return [['','Rule 42'],['Y','Month'],['Ctrl+E','Export text'],['Esc','Back']];if(st.startsWith('rule42'))return [['','Rule 42'],['Y','Year'],['E','Mark credit'],['Ctrl+E','Export text'],['Esc','Back']];if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due'||st==='unpaid-bills-reavailed')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st.startsWith('gstr3b-rule37'))return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+R','Rule 42'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */
@@ -5559,6 +5664,45 @@ function noteScreen(kind){
 }
 SCREENS['credit-note'] = noteScreen('credit');
 SCREENS['debit-note'] = noteScreen('debit');
+/* Round s105, a debit note raised on a customer's invoice (CGST Act s.34(3), Rule 53(1A); the product's page on a post-sale
+   price rise: the original invoice number and date, the amount only, no quantity and no rate; read 2026-12-20).
+   Hand check: price rise 1,000.00 on SI/0412 of Shree Ganesh Traders (Maharashtra, place 27, company in 27): CGST 9% = 90.00,
+   SGST 9% = 90.00, note total 1,180.00. The customer is debited 1,180.00; Sales and the two tax ledgers are credited. */
+{
+ const base=SCREENS['debit-note'], render=base.render, key=base.key, keys=base.keys, mount=base.mount;
+ const paper=()=>`<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">Plot 14, Sample Industrial Estate, Pune, Maharashtra, 411026<br>GSTIN: ${CO.gstin}</div>`
+  +`<h2 style="margin:6px 0 0;color:#1c1b19">Debit Note</h2><div style="color:#4a4741">Debit note no: DN/0001<br>Date: 21-11-2026</div>`
+  +`<div style="margin-top:8px;color:#4a4741"><b>Party:</b><br>Name: ${esc(LED.sgt.name)}<br>GSTIN: ${LED.sgt.gstin}<br>Place of supply: 27-Maharashtra</div>`
+  +`<div style="margin-top:8px;color:#4a4741">Against invoice: SI/0412 dated 14-11-2026</div>`
+  +ptable(['Particulars','Taxable value','CGST 9%','SGST 9%','Total'],[{c:['Price rise','1,000.00','90.00','90.00','1,180.00']}],['l','r','r','r','r'])
+  +`<div style="margin-top:12px;text-align:right"><b>Debit note total 1,180.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees One Thousand One Hundred Eighty Only</div>`;
+ base.render=function(st,p){
+  if(st==='customer-print')return phead([['Home',hashFor('home')],['Debit note']],'Debit note DN/0001','Saved · Shree Ganesh Traders · 21 Nov 2026','')+printLayout(paper(),{...PRINT_DEFAULT,close:hashFor('debit-note','customer')});
+  if(st!=='customer')return render.call(this,st,p);
+  return `${phead([['Home',hashFor('home')],['Debit Note']],`Debit Note <span class="t2" style="font-weight:500">DN/0001</span>`,'Debit note on a customer\'s invoice: adds to what the customer owes',
+    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label>Party</label><div class="ro">${esc(LED.sgt.name)} <span class="t2">· ${LED.sgt.gstin} ${badge('Check OK','b-ok','check')}</span></div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Against sales invoice</label><div class="ro">SI/0412</div></div>
+    <div class="fld"><label>Original invoice date</label><div class="ro">14 Nov 2026</div></div>`)}
+   <div class="fld" style="padding:6px 16px"><label>Raised on a customer ${kb('Alt+U')}</label><div class="ro">Yes, a debit note on a customer's invoice</div></div>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody><tr class="active"><td class="n">1</td><td>Sales</td><td class="num">${inr(R(1000))}</td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Price rise agreed after dispatch"></div>
+     <div class="meta">Enter the invoice number and date. Press Ctrl+H for Accounting mode and enter only the increase as the amount.</div>
+     <div class="meta">Raised in November, so it is in the November returns, not October's ${prov('eng','engine')}</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(R(1000))}</span></div>
+     <div class="taxrow"><span class="lab">CGST 9%</span><span class="num">${inr(R(90))}</span></div><div class="taxrow"><span class="lab">SGST 9%</span><span class="num">${inr(R(90))}</span></div>
+     <div class="taxrow tot"><span class="lab">Note total ${prov('eng','engine')}</span><span class="num">${inr(R(1180))}</span></div></div></div></div>
+  </div>`;
+ };
+ base.key=function(k,e,st,p){
+  if(st==='customer-print'){ if(k==='Escape'){go(hashFor('debit-note','customer'));return true} if(k==='Ctrl+P'){go(hashFor('debit-note','customer'));toast('PDF saved (mock).');return true} return false }
+  if(st==='customer'&&k==='Ctrl+P'){go(hashFor('debit-note','customer-print'));return true}
+  return key?key.call(this,k,e,st,p):false };
+ base.keys=function(st){ return st==='customer-print'?PRINT_KEYS:st==='customer'?[['','Debit Note'],['Enter','Next field'],['Alt+U','Raised on a customer'],['Ctrl+P','Print'],['Ctrl+A','Save'],['Esc','Back']]:keys.call(this,st) };
+ base.mount=function(st,p){ if(st==='customer-print')return; if(st==='customer')return; if(mount)return mount.call(this,st,p) };
+}
 
 /* journal. Hand check, default: freight paid recorded as Purchases, moved to Freight inward: 1,840.00 both sides.
    Validation: credit 1,480.00 against debit 1,840.00: the difference 360.00 is what the entry is short. */
@@ -6358,6 +6502,24 @@ SCREENS.start = {title:'Start',default:'recent',
     <tr class="sel" data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
     <tr data-row="narmada"><td><b>narmada-agro</b><div class="meta">Encrypted: the name shows once it is unlocked</div></td><td class="t2"></td><td class="t2">Not opened yet</td></tr></tbody></table>
    <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
+  if(st==='switch-groups') return `<div class="card pad" style="max-width:760px;margin:40px auto 0" id="switch"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
+   <p class="meta" style="margin-top:6px">Every company in ~/Documents/Ledgerly, and the ones opened lately from elsewhere, A to Z.</p>
+   <table class="t" id="rc" style="margin-top:10px"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
+    <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra</div></td><td class="t2">2026-27</td><td class="t2">21 Nov 2026</td></tr>
+    <tr data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
+    <tr data-row="narmada"><td><b>narmada-agro</b><div class="meta">Encrypted: the name shows once it is unlocked</div></td><td class="t2"></td><td class="t2">Not opened yet</td></tr>
+    <tr class="sel" data-row="group" data-go="${hashFor('group','trial-balance')}"><td><b>${esc(GRP.name)}</b><div class="meta"><span>Group company</span> · ${esc(GRP.m.join(', '))}</div></td><td class="t2"></td><td class="t2"></td></tr></tbody></table>
+   <div class="actions" style="margin-top:16px"><button class="btn primary" data-go="${hashFor('group','trial-balance')}">Open selected ${kb('Enter')}</button><button class="btn">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn" data-go="${hashFor('group','trial-balance')}">Back ${kb('Esc')}</button></div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
+  if(st==='groups'||st==='group-delete-ask') return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Ledgerly</h1><span class="meta">Saved on this computer ${ic('check')}</span></div>
+   <h2 style="margin:20px 0 8px">Recent companies</h2>
+   <table class="t" id="rc"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
+    <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra</div></td><td class="t2">2026-27</td><td class="t2">21 Nov 2026</td></tr>
+    <tr data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
+    <tr class="sel" data-row="group" data-go="${hashFor('group','trial-balance')}"><td><b>${esc(GRP.name)}</b><div class="meta"><span>Group company</span> · ${esc(GRP.m.join(', '))}</div></td><td class="t2"></td><td class="t2"></td></tr></tbody></table>
+   ${st==='group-delete-ask'?`<div class="note bad" role="alert" style="margin-top:12px">${ic('alert')}<div><b>Delete this group company?</b> <span><b>${esc(GRP.name)}</b></span><div>Only the group file is deleted. Its member companies are not touched.</div></div></div>
+   <div class="actions" style="margin-top:12px"><button class="btn danger">Delete ${kb('Enter')}</button><button class="btn" data-go="${hashFor('start','groups')}">Cancel ${kb('Esc')}</button></div>`:`
+   <div class="actions" style="margin-top:16px"><button class="btn primary" data-go="${hashFor('group','trial-balance')}">Open selected ${kb('Enter')}</button><button class="btn" data-go="${hashFor('setup')}">Create company ${kb('Ctrl+N')}</button><button class="btn" data-go="${hashFor('group','create')}">Create group company ${kb('Ctrl+Shift+N')}</button><button class="btn" data-go="${hashFor('group','alter')}">Alter group ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('start','group-delete-ask')}">Delete group ${kb('Alt+D')}</button><button class="btn" data-cmd="open-file">Open a file</button></div>`}
+   <p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
   return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Ledgerly</h1><span class="meta">Saved on this computer ${ic('check')}</span></div>
    <h2 style="margin:20px 0 8px">Recent companies</h2>
    <table class="t" id="rc"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
@@ -6365,8 +6527,112 @@ SCREENS.start = {title:'Start',default:'recent',
    <div class="actions" style="margin-top:16px"><button class="btn primary" data-go="${hashFor('home')}">Open selected ${kb('Enter')}</button><button class="btn" data-go="${hashFor('setup')}">Create company ${kb('Ctrl+N')}</button><button class="btn" data-go="${hashFor('import')}">Import from another app</button><button class="btn" data-cmd="open-file">Open a file</button></div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
  },
  key(k){return listKeys('#rc',k)},
- back(){return hashFor('home')},
- keys(st){return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch-empty'?[['','Switch company'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Ctrl+J','Shared company'],['Esc','Quit']]}
+ back(st){return st==='switch-groups'?hashFor('group','trial-balance'):hashFor('home')},
+ keys(st){if(st==='switch-groups')return [['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']];if(st==='group-delete-ask')return [['','Delete group'],['Enter','Delete'],['Esc','Cancel']];return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch-empty'?[['','Switch company'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Ctrl+Shift+N','Create group company'],['Ctrl+Enter','Alter group'],['Alt+D','Delete group'],['Ctrl+J','Shared company'],['Esc','Quit']]}
+};
+
+/* ---------- group companies (round s108) ----------
+   A group company has no books. Its reports add up the member companies' own reports, row by row, and the member
+   companies are opened for reading only. Page facts (read 2026-12-21): help.tallysolutions.com/tally-prime/tally-company/group-company-tally/
+   and /docs/te9rel53/Maintaining_Company_Data/Maintaining_Group_Company/Creating_and_Altering_Group_Company.htm
+   (a group company is made of two or more companies; the Trial Balance, Balance Sheet and Profit & Loss A/c show a
+   Member Companies column per member from Auto Column; deleting the group does not delete the members).
+   Hand check of the figures, in rupees (members Godavari and Kaveri):
+     Trial balance, Dr = Cr per member: Godavari 1,20,000 + 1,20,000 + 4,60,000 = 7,00,000 = 5,00,000 + 2,00,000;
+       Kaveri 60,000 + 80,000 + 2,60,000 = 4,00,000 = 3,00,000 + 1,00,000; group 11,00,000 each side.
+     Profit: Godavari 2,00,000 - 1,20,000 = 80,000; Kaveri 1,00,000 - 60,000 = 40,000; group 3,00,000 - 1,80,000 = 1,20,000.
+     Balance sheet: liabilities 8,00,000 + 1,20,000 = 9,20,000 = assets 7,20,000 + 2,00,000. */
+const GRP={name:'Godavari and Kaveri',from:'1 Apr 2026',to:'31 Mar 2027',m:['Godavari Drip & Pump Works','Kaveri Valley Traders']};
+/* [label, [Godavari Dr, Cr], [Kaveri Dr, Cr]] in rupees */
+const GRP_TB=[['Bank Accounts',[460000,0],[260000,0]],['Capital Account',[0,500000],[0,300000]],['Purchase Accounts',[120000,0],[60000,0]],['Sales Accounts',[0,200000],[0,100000]],['Sundry Debtors',[120000,0],[80000,0]]];
+const GRP_BS=[['Capital Account',0,[500000,300000]],['Profit & Loss A/c',0,[80000,40000]],['Bank Accounts',1,[460000,260000]],['Sundry Debtors',1,[120000,80000]]];
+const GRP_PL=[['Sales Accounts',[200000,100000]],['Purchase Accounts',[120000,60000]],['Net profit',[80000,40000]]];
+const grpN=(v,s)=>v?`${inr(v*100)} ${s}`:'';
+function grpReportTable(kind,by){
+  const th=(t,n)=>`<th class="num"${n?` style="width:${n}px"`:''}>${esc(t)}</th>`;
+  const sum=a=>a.reduce((s,v)=>s+v,0);
+  if(kind==='tb'){
+    const cols=by?[...GRP.m.flatMap(m=>[m+' Debit',m+' Credit']),'Total Debit','Total Credit']:['Debit','Credit'];
+    const rows=GRP_TB.map(([l,g,k],i)=>{const cells=by?[g[0],g[1],k[0],k[1],g[0]+k[0],g[1]+k[1]]:[g[0]+k[0],g[1]+k[1]];return `<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(l)}</td>${cells.map((v,j)=>`<td class="num">${grpN(v,j%2?'Cr':'Dr')}</td>`).join('')}</tr>`}).join('');
+    const col=j=>sum(GRP_TB.map(([l,g,k])=>by?[g[0],g[1],k[0],k[1],g[0]+k[0],g[1]+k[1]][j]:[g[0]+k[0],g[1]+k[1]][j]));
+    return `<table class="t" id="gr"><thead><tr><th>Particulars</th>${cols.map(c=>th(c)).join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${cols.map((c,j)=>`<td class="num">${inr(col(j)*100)} ${j%2?'Cr':'Dr'}</td>`).join('')}</tr></tbody></table>`;
+  }
+  if(kind==='bs'){
+    const cols=by?[...GRP.m.flatMap(m=>[m+' Liabilities',m+' Assets']),'Total Liabilities','Total Assets']:['Liabilities','Assets'];
+    const cell=(side,v)=>[side===0?v:0,side===1?v:0];
+    const rows=GRP_BS.map(([l,side,[g,k]],i)=>{const a=cell(side,g),b=cell(side,k),t=cell(side,g+k);const cells=by?[...a,...b,...t]:t;return `<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(l)}</td>${cells.map((v,j)=>`<td class="num">${grpN(v,j%2?'Dr':'Cr')}</td>`).join('')}</tr>`}).join('');
+    const tot=(f)=>sum(GRP_BS.filter(r=>r[1]===f).map(r=>r[2][0]+r[2][1])), totM=(f,m)=>sum(GRP_BS.filter(r=>r[1]===f).map(r=>r[2][m]));
+    const totals=by?[totM(0,0),totM(1,0),totM(0,1),totM(1,1),tot(0),tot(1)]:[tot(0),tot(1)];
+    return `<table class="t" id="gr"><thead><tr><th>Particulars</th>${cols.map(c=>th(c)).join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${totals.map((v,j)=>`<td class="num">${inr(v*100)} ${j%2?'Dr':'Cr'}</td>`).join('')}</tr></tbody></table>`;
+  }
+  const cols=by?[...GRP.m,'Total']:['Total'];
+  const rows=GRP_PL.map(([l,[g,k]],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(l)}</td>${(by?[g,k,g+k]:[g+k]).map(v=>`<td class="num">${grpN(v,l==='Purchase Accounts'?'Dr':'Cr')}</td>`).join('')}</tr>`).join('');
+  return `<table class="t" id="gr"><thead><tr><th>Particulars</th>${cols.map(c=>th(c)).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+/* the app's own en/hi text for an s109.group.* key (gen-hi.py copies them into hi.js), so a refusal reads in Hindi as the
+   app's does. An unknown key shows itself, so a gap is seen. */
+function grpT(key,vars){const e=((window.HI||{}).keys||{})[key];let s=e?(parseHash().lang==='hi'?e[1]:e[0]):'['+key+']';
+  for(const [k,v] of Object.entries(vars||{}))s=s.split('{'+k+'}').join(String(v));return s}
+/* A period refused (round s109): [from, to, the app's refusal]. Hand check: the group starts 1 Apr 2026, so a period from
+   1 Jan 2026 is before it; Kaveri's books are taken to begin 1 Oct 2026, so a Trial Balance as at 30 Sep 2026 is before them. */
+const GRP_REFUSED={'period-refused':['1 Jan 2026','31 Mar 2026',()=>grpT('s109.group.before_start',{group:GRP.name,from:GRP.from})],
+ 'period-refused-member':['1 Apr 2026','30 Sep 2026',()=>grpT('s109.group.books_begin',{member:GRP.m[1],begins:'1 Oct 2026',day:'30 Sep 2026'})]};
+const GRP_NOTE='Balances between the member companies are not removed; what one member owes another shows in both.';
+const GRP_KIND={tb:'Trial Balance',bs:'Balance Sheet',pl:'Profit & Loss A/c'};
+function grpForm(st){
+  const alter=st.startsWith('alter');
+  const bad={ 'create-one':grpT('s109.group.form.too_few'),'create-same-name':grpT('s109.group.form.same_name',{name:'Kaveri Valley Traders'}),'create-early':grpT('s109.group.form.starts_before',{name:'Kaveri Valley Traders',date:'1 Apr 2026'}),'alter-two':grpT('s109.group.form.too_few')}[st];
+  const marks={create:[0,0,0],'create-one':[1,0,0],'create-same-name':[0,1,1],'create-early':[1,1,0],alter:[1,1,0],'alter-two':[1,0,0]}[st]||[1,1,0];
+  const names=[['Godavari Drip & Pump Works','Partnership firm · Maharashtra'],['Kaveri Valley Traders','Company · Karnataka'],['Kaveri Valley Traders','Company · Karnataka']];
+  const name=st==='create'?'':GRP.name, from=st==='create'?'':st==='create-early'?'01-04-2025':'01-04-2026';
+  const rows=(st==='create-same-name'?[names[0],names[1],names[2]]:names.slice(0,2)).map(([n,d],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td style="width:1%"><input type="checkbox" ${marks[i]?'checked':''} aria-label="${esc(n)}"></td><td><b>${esc(n)}</b><div class="meta">${esc(d)}</div></td></tr>`).join('');
+  return `${phead([['Start',hashFor('start','groups')],[alter?'Alter group company':'Create group company']],alter?'Alter group company':'Create group company','A group company has no books of its own. Its reports add up the reports of its member companies.')}
+   <div class="card pad" style="max-width:760px">${bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>${bad}</span></div>`:''}
+    <div class="fld"><label>Name</label><input value="${esc(name)}" aria-label="Name" style="width:320px"></div>
+    <div class="fld" style="margin-top:10px"><label>Starts on</label><div class="hint">Type the date as DD-MM-YYYY.</div><input value="${esc(from)}" aria-label="Starts on" style="width:160px"></div>
+    <h2 style="margin:16px 0 6px">Member companies</h2><p class="meta" style="margin:0 0 6px">Choose two or more. Space marks a company.</p>
+    <table class="t" id="gm"><tbody>${rows}</tbody></table>
+    <div class="actions" style="margin-top:16px"><button class="btn primary">Save ${kb('Ctrl+S')}</button><button class="btn" data-go="${hashFor('start','groups')}">Cancel ${kb('Esc')}</button></div></div>`;
+}
+SCREENS.group = {title:'Group company',default:'trial-balance',
+ render(st){
+  if(/^(create|alter)/.test(st)) return grpForm(st);
+  const kind=st.startsWith('balance')?'bs':st.startsWith('profit')?'pl':'tb';
+  const byOn=st.includes('by-member');
+  const title=GRP_KIND[kind];
+  const sub=`<b>${esc(GRP.name)}</b> · ${GRP.from} – ${GRP.to} · <span>${byOn?'Member Companies':'Total of the member companies'}</span>`;
+  const acts=`<button class="btn" data-go="${hashFor('group','period')}">Period ${kb('Alt+F2')}</button><button class="btn" data-go="${hashFor('group','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn">Export to CSV ${kb('Ctrl+E')}</button><button class="btn">Export to Excel ${kb('Ctrl+Shift+E')}</button><button class="btn">Print ${kb('Ctrl+P')}</button>`;
+  const tabs=`<div class="tabs" style="margin:0 0 10px;border:0">${[['tb','trial-balance'],['bs','balance-sheet'],['pl','profit-loss']].map(([k,s])=>`<button data-go="${hashFor('group',s)}" aria-selected="${k===kind}">${GRP_KIND[k]} ${kb(k==='tb'?'1':k==='bs'?'2':'3')}</button>`).join('')}</div>`;
+  const head=phead([['Start',hashFor('start','groups')],['Group company']],title,sub,acts);
+  const refused=GRP_REFUSED[st];
+  if(refused){const rhead=phead([['Start',hashFor('start','groups')],['Group company']],title,`${refused[0]} – ${refused[1]} · <span>Total of the member companies</span>`,acts);
+   return `${rhead}${tabs}<div class="note bad" role="alert">${ic('alert')}<span>${esc(refused[2]())}</span></div><p class="meta">No report is shown with a member company left out.</p>`}
+  if(st==='member-refused') return `${head}${tabs}<div class="note bad" role="alert">${ic('alert')}<span>${esc(grpT('s109.group.member_fault',{member:GRP.m[1],fault:grpT('s109.group.fault.missing')}))}</span></div><p class="meta">No report is shown with a member company left out.</p>`;
+  if(st==='print-refused') return `${head}${tabs}<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>${esc(grpT('s109.group.not_printed'))}</span></div><div class="card">${grpReportTable('tb',false)}</div><div class="note info" role="note" style="margin-top:12px">${ic('info')}<span>${GRP_NOTE}</span></div>`;
+  const done=st==='exported'?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Written to <code>~/Documents/Ledgerly/Godavari and Kaveri Trial Balance.csv</code></span></div>`:'';
+  const box=st==='period'?`<div class="card pad" style="max-width:520px;margin:0 0 12px" id="period"><div class="fld"><label>Period (DD-MM-YYYY)</label></div>
+   <div class="row" style="gap:10px;margin-top:6px"><label>From</label><input value="01-04-2026" aria-label="From" style="width:130px"><label>To</label><input value="31-03-2027" aria-label="To" style="width:130px"></div>
+   <div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('group','trial-balance')}">Apply ${kb('Enter')}</button><button class="btn" data-go="${hashFor('group','trial-balance')}">Cancel ${kb('Esc')}</button></div></div>`:'';
+  const dlg=st.startsWith('auto-column')?`<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Member Companies']],st==='auto-column'?0:1)}</div></div>`:'';
+  return `${head}${tabs}${done}${box}${dlg}<div class="card">${grpReportTable(kind,byOn)}</div><div class="note info" role="note" style="margin-top:12px">${ic('info')}<span>${GRP_NOTE}</span></div>`;
+ },
+ key(k,e,st){
+  if(/^(create|alter)/.test(st)) return listKeys('#gm',k);
+  if(st==='period'&&(k==='Enter'||k==='Escape')){go(hashFor('group','trial-balance'));return true}
+  if(k==='F3'){go(hashFor('start','switch-groups'));return true}
+  if((k==='Alt+F2'||k==='F2')&&st!=='period'){go(hashFor('group','period'));return true}
+  if(k==='1'){go(hashFor('group','trial-balance'));return true}
+  if(k==='2'){go(hashFor('group','balance-sheet'));return true}
+  if(k==='3'){go(hashFor('group','profit-loss'));return true}
+  if(k==='Alt+N'&&!st.startsWith('auto-column')){go(hashFor('group','auto-column'));return true}
+  if(st.startsWith('auto-column')&&(k==='Enter'||k==='Escape')){go(hashFor('group',k==='Enter'?'trial-balance-by-member':'trial-balance'));return true}
+  return listKeys('#gr',k)},
+ back(st){return st==='period'||st.startsWith('period-refused')?hashFor('group','trial-balance'):hashFor('start','groups')},
+ keys(st){
+  if(st==='period') return [['','Period'],['Tab','Next field'],['Enter','Apply'],['Esc','Cancel']];
+  if(/^(create|alter)/.test(st)) return [['',st.startsWith('alter')?'Alter group company':'Create group company'],['Tab','Next field'],['J / K','Move'],['Space','Mark'],['Ctrl+S','Save'],['Esc','Cancel']];
+  if(st.startsWith('auto-column')) return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];
+  return [['','Group company'],['1 / 2 / 3','Report'],['J / K','Move'],['Alt+F2','Period'],['Alt+N','Auto Column'],['Ctrl+E','Export to CSV'],['Ctrl+Shift+E','Export to Excel'],['Ctrl+P','Print'],['F3','Switch company'],['Esc','Back']]}
 };
 
 /* reports. Hand check of the totals: Net profit equals the balance sheet's "Profit to date" (same ledgers,
@@ -6478,8 +6744,8 @@ function bsMethods(){
   return head+`<div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Equity and liabilities</th>${th}</tr></thead><tbody>${line('Sundry Creditors',()=>inr(3700))}${line('Profit and Loss A/c',c=>inr(c-700))}${line('Total',c=>inr(3000+c),'total')}</tbody>
     <thead><tr><th style="padding-top:18px">Assets</th>${cl.map(()=>'<th></th>').join('')}</tr></thead><tbody>${line('Sundry Debtors',()=>inr(3000))}${line('Closing stock',c=>inr(c))}${line('Total',c=>inr(3000+c),'total')}</tbody></table></div>
     <p class="meta">The profit of each column comes from the same stock as its stock row, so every column balances.</p>`}
-function plAutoDialog(methods){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
-  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Daily'],['Monthly'],['Quarterly'],...(methods?[['Stock Valuation Methods']]:[])],0)}</div></div>`}
+function plAutoDialog(methods,stockOnly){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
+  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',stockOnly?[['None'],['Stock Valuation Methods']]:[['None'],['Daily'],['Monthly'],['Quarterly'],...(methods?[['Stock Valuation Methods']]:[])],0)}</div></div>`}
 function plAutoColumn(st){
   const head=phead([['Home',hashFor('home')],['Profit and loss',hashFor('profit-and-loss')],['Monthly']],'Profit and loss',
     `From 1 Aug to 20 Nov 2026 · FY ${CO.fy} · by group · Monthly`,
@@ -6872,20 +7138,45 @@ SCREENS.outstanding = outstandingScreen();
 SCREENS['stock-summary'] = {title:'Stock summary',default:'default',
  render(st){
   if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine, value at average cost'),'Loading Stock summary',[[3,55],[1,60,'num'],[1,60,'num'],[1,70,'num']]);
+  if(st==='methods'||st==='methods-refused') return ssMethods(st==='methods-refused');
   const s = stockPosition(st==='provisional');
   const bad = st==='item-refused'?ITEMS[0]:null; /* the item the engine cannot value: its row keeps the quantity and shows no cost or value; the total that would include it is not shown (stock_summary_by_item) */
   return `${phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine, value at average cost',
-    `<button class="btn" data-go="${hashFor('masters','items')}">Stock items ${kb('Enter')}</button>`)}
+    `<button class="btn" data-go="${hashFor('masters','items')}">Stock items ${kb('Enter')}</button><button class="btn" data-go="${hashFor('stock-summary','auto-column')}">Auto Column ${kb('Alt+N')}</button>`)}
+   ${st==='auto-column'?plAutoDialog(true,true):''}
    ${st==='provisional'?`<div class="note warn" role="alert" style="margin-bottom:12px">${ic('alert')}<div><b>Value is Provisional for Steel pickaxe 2.5 kg.</b> Its quantity first went below zero on ${fmtDate(s.provisional?s.provisional.first:'19-11-2026')} (−30 nos after SI/0416); a purchase on 20 Nov brought it back to 70. The value is shown and marked, and the total with it.</div></div>`:''}
    ${bad?`<div class="note warn" role="alert" style="margin-bottom:12px">${ic('alert')}<div><b>Value is not shown for ${esc(bad.name)}.</b> ${esc(bad.name)}: debit note DN/0007 returns goods at a rate other than their cost, so the closing value is not settled: it is 6,61,440.00 or 6,56,440.00, 5,000.00 apart. The quantity is shown. The total that would include it is not shown.</div></div>`:''}
    <div class="card"><table class="t" id="ss"><thead><tr><th>Item</th><th>HSN</th><th class="num">Quantity</th><th>Unit</th><th class="num">Cost</th><th class="num">Value</th></tr></thead><tbody>
     ${ITEMS.map((it,i)=>{const q=s.qty[it.id];const none=bad&&bad.id===it.id;return `<tr data-row="${it.id}" class="${i===0?'sel':''}"><td>${esc(it.name)}</td><td class="t2">${it.hsn||'none'}</td><td class="num">${q}</td><td class="t2">${it.unit}</td><td class="num">${none?'<span class="t2">Not shown</span>':inr(it.cost)}</td><td class="num">${none?'<span class="t2">Not shown</span>':(s.provisional&&s.provisional.items.includes(it.name)?badge('Provisional','b-warn','alert')+' ':'')+inr(Math.max(q,0)*it.cost)}</td></tr>`}).join('')}
     <tr class="total"><td colspan="5">Total closing stock ${prov('eng','engine')}${bad?` <span style="color:var(--bad)">Not shown: no value for ${esc(bad.name)}</span>`:''}</td><td class="num">${bad?'<span class="t2">Not shown</span>':(s.provisional?badge('Provisional','b-warn','alert')+' ':'')+inr(s.value)}</td></tr></tbody></table></div>`;
  },
- key(k){return listKeys('#ss',k)},
+ key(k,e,st){if(k==='Alt+N'&&st!=='auto-column'){go(hashFor('stock-summary','auto-column'));return true}if(st==='auto-column'&&k==='ArrowDown'){go(hashFor('stock-summary','methods'));return true}if(st==='auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('stock-summary'));return true}return listKeys('#ss',k)},
  back(){return hashFor('home')},
- keys(){return [['','Stock summary'],['J / K','Move'],['Enter','Stock items'],['Esc','Back']]}
+ keys(st){if(st==='auto-column')return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];return [['','Stock summary'],['J / K','Move'],['Enter','Stock items'],['Alt+N','Auto Column'],['Esc','Back']]}
 };
+/* Auto Column, Stock Valuation Methods on the Stock Summary (round s106). Sources, read 2026-12-21:
+   help.tallysolutions.com/stock-valuation-faq/ and help.tallysolutions.com/stock-summary/: Alt+N, then "Stock Valuation
+   Methods" in the Auto Repeat Columns screen; the report then shows the value of stock under each method, with the
+   default. The pages do not list the columns, so ours: the report as it stands, then the closing value under each of FIFO,
+   Average Cost and Last Purchase Cost for every item row and the total; no quantity or rate is repeated; there is no group
+   row (the summary lists items only), and Enter on an item opens the stock items, as it does without the columns.
+   The what-if is the profit and loss state's: Widget bought 10 at 100.00, 10 at 120.00, 10 at 150.00, 15 sold, 15 left, at
+   average cost. Hand check: FIFO 5 x 120.00 + 10 x 150.00 = 2,100.00; average cost 15 x 3,700.00 / 30 = 1,850.00 (123.33 a
+   unit); last purchase cost 15 x 150.00 = 2,250.00. Refused state adds Gadget: 5 from opening stock at 40.00 = 200.00 under
+   FIFO and average cost; last purchase cost takes no rate from opening stock, so its cell and the column's total are not
+   shown: totals 2,100.00 + 200.00 = 2,300.00, 1,850.00 + 200.00 = 2,050.00 (the report as it stands too). */
+function ssMethods(refused){
+  const head=phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine · Stock Valuation Methods',
+    `<button class="btn" data-go="${hashFor('masters','items')}">Stock items ${kb('Enter')}</button><button class="btn" data-go="${hashFor('stock-summary','auto-column')}">Auto Column ${kb('Alt+N')}</button>`);
+  const none='<span class="t2">Not shown</span>';
+  const rows=[['Widget','8501',15,'nos',inr(12333)+' Dr',inr(185000)+' Dr',inr(210000)+' Dr',inr(185000)+' Dr',inr(225000)+' Dr']];
+  if(refused)rows.push(['Gadget','none',5,'nos',inr(4000)+' Dr',inr(20000)+' Dr',inr(20000)+' Dr',inr(20000)+' Dr',none]);
+  const tot=refused?[inr(205000)+' Dr',inr(230000)+' Dr',inr(205000)+' Dr','<span style="color:var(--bad)">Not shown: no last purchase rate for Gadget</span>']:[inr(185000)+' Dr',inr(210000)+' Dr',inr(185000)+' Dr',inr(225000)+' Dr'];
+  const note=refused?`<div class="note warn" role="alert" style="margin-bottom:12px">${ic('alert')}<div><b>Last Purchase Cost is not shown for Gadget.</b> Gadget has stock on 20 Nov 2026 but no purchase on or before it, and opening stock gives no last purchase rate. The column's total is not shown, so no total leaves the item out. The other columns show as usual. Enter a purchase for the item to see it.</div></div>`:'';
+  return head+note+`<div class="card" id="report-body"><table class="t" id="ss"><thead><tr><th>Item</th><th>HSN</th><th class="num">Quantity</th><th>Unit</th><th class="num">Cost</th><th class="num">Value</th><th class="num">FIFO</th><th class="num">Average Cost</th><th class="num">Last Purchase Cost</th></tr></thead><tbody>
+   ${rows.map((r,i)=>`<tr data-row="${r[0]}" class="${i===0?'sel':''}"><td>${esc(r[0])}</td><td class="t2">${r[1]}</td><td class="num">${r[2]}</td><td class="t2">${r[3]}</td><td class="num">${r[4]}</td><td class="num">${r[5]}</td><td class="num">${r[6]}</td><td class="num">${r[7]}</td><td class="num">${r[8]}</td></tr>`).join('')}
+   <tr class="total"><td colspan="5">Total closing stock</td><td class="num">${tot[0]}</td><td class="num">${tot[1]}</td><td class="num">${tot[2]}</td><td class="num">${tot[3]}</td></tr></tbody></table></div>
+   <p class="meta">The first value column is the report as it stands. In each method's column every item is valued by that method; its total is the closing stock the profit and loss and the balance sheet show under it.</p>`}
 
 /* godown-summary (round s25): the Godown Summary (help.tallysolutions.com/godown-summary-tally/, read 2026-11-29) lists the
    godowns with the closing stock in each; Alt+F1 lists the items under each godown. Quantities add only for items that share a

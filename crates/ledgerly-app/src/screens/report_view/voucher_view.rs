@@ -41,6 +41,7 @@ use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, VoucherStatus};
 use thiserror::Error;
 
 use super::Notice;
+use super::edoc_card::CardKind;
 use crate::screens::print_job::PrintJob;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_H2, TEXT_META, border_width, shadow_1};
@@ -738,11 +739,20 @@ impl VoucherViewScreen {
         self.print.run_update(ctx.api.as_ref());
         self.tick_export();
         self.tick_detail(ctx.api.as_ref());
-        let delivery_note = ctx
-            .books
-            .as_ref()
-            .is_some_and(|books| is_delivery_note(books, self.id));
-        self.edoc.set_delivery_note(delivery_note);
+        let kind = ctx.books.as_ref().map_or(CardKind::Invoice, |books| {
+            if is_delivery_note(books, self.id) {
+                CardKind::DeliveryNote
+            } else if books
+                .vouchers
+                .get(&self.id)
+                .is_some_and(|v| v.rare.customer_debit_note)
+            {
+                CardKind::DebitNote
+            } else {
+                CardKind::Invoice
+            }
+        });
+        self.edoc.set_kind(kind);
         self.edoc.set_note_purpose(
             ctx.books
                 .as_ref()
@@ -1632,6 +1642,21 @@ fn field(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// Whether voucher `id` is a document with an e-Invoice card: a sales invoice, a credit note or a
+/// debit note raised on a customer (round s107).
+fn has_einvoice_card(books: &ledgerly_model::Books, id: VoucherId) -> bool {
+    books.vouchers.get(&id).is_some_and(|v| {
+        books
+            .masters
+            .voucher_types
+            .get(&v.type_id)
+            .is_some_and(|t| {
+                matches!(t.base, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
+                    || (t.base == BaseVoucherKind::DebitNote && v.rare.customer_debit_note)
+            })
+    })
+}
+
 /// Whether voucher `id` is a delivery note: it gets the e-way bill card, with the movement the
 /// user chooses (round s88), and none of the e-invoice's keys.
 fn is_delivery_note(books: &ledgerly_model::Books, id: VoucherId) -> bool {
@@ -1856,13 +1881,7 @@ impl Screen for VoucherViewScreen {
                         };
                         crate::ui::note::note(ui, kind, note.text());
                     }
-                    let sales = books
-                        .vouchers
-                        .get(&self.id)
-                        .and_then(|v| books.masters.voucher_types.get(&v.type_id))
-                        .is_some_and(|t| {
-                            matches!(t.base, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
-                        });
+                    let sales = has_einvoice_card(books, self.id);
                     let note = is_delivery_note(books, self.id);
                     if sales || note {
                         self.edoc

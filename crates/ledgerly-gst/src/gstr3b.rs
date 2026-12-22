@@ -1077,6 +1077,9 @@ fn add_voucher(
         BaseVoucherKind::Sales => add_sales(scope, v, totals),
         BaseVoucherKind::Purchase => add_purchase(scope, v, totals),
         BaseVoucherKind::CreditNote => add_credit_note(scope, v, totals),
+        BaseVoucherKind::DebitNote if v.rare.customer_debit_note => {
+            add_customer_debit_note(scope, v, totals)
+        }
         BaseVoucherKind::DebitNote => add_debit_note(scope, v, totals),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
@@ -1644,6 +1647,90 @@ fn add_credit_note(
     if matches!(priced.breakup.heads, TaxHeads::Igst) {
         add_inter_state_note(scope, v, scan.ordinary_value, rounded.integrated, totals)?;
     }
+    Ok(Outcome::Value(()))
+}
+
+fn customer_debit_refused<T>(v: &Voucher, why: &str) -> Result<Outcome<T>, GstError> {
+    unsupported(
+        "a debit note on a customer's invoice in GSTR-3B",
+        format!(
+            "{} {why}; it is not counted, so no figure is shown",
+            label(v)
+        ),
+    )
+}
+
+/// A debit note raised on a customer's invoice adds its tax to table 3.1(a) of the month it is
+/// issued, and to table 3.2 where an invoice of its kind goes (round s105). GSTR-3B table 3.1(a)
+/// is filled from GSTR-1 table 9B, which "carries credit and debit notes" on the invoices of
+/// tables 4, 5, 6C and 15 (GSTR-3B help,
+/// <https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>, read 2026-12-20); CGST Act
+/// s.34(4) has the note declared in the return of the month it is issued. It counts only where
+/// GSTR-1 places it (see [`check_notes_placed`]), so the two returns agree. A note with a line
+/// that is not taxable, on a sale through an operator, under reverse charge, or whose supply
+/// date is not its date is `Unsupported`, naming the voucher.
+fn add_customer_debit_note(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    totals: &mut Totals,
+) -> Result<Outcome<()>, GstError> {
+    if !scope.period.contains(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    if v.reverse_charge {
+        return customer_debit_refused(v, "is marked reverse charge, which is not worked out");
+    }
+    if v.rare.supply_date.is_some_and(|d| d != v.date) {
+        return customer_debit_refused(
+            v,
+            "has a supply date that is not its date, and the month of the note decides",
+        );
+    }
+    match supply_of(scope.books, v, true) {
+        Err(reason) => return customer_debit_refused(v, &reason),
+        Ok(Some(_)) => {
+            return customer_debit_refused(
+                v,
+                "is on a sale through an e-commerce operator, which is not worked out",
+            );
+        }
+        Ok(None) => {}
+    }
+    let priced = supported!(price(scope, v)?);
+    let masters = &scope.books.masters;
+    let mut taxable = Paise::ZERO;
+    let mut heads = HeadSums::default();
+    for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
+        let kind = supported!(classify_line(v, *position, masters, &priced.rules)?);
+        match kind {
+            SupplyKind::Taxable => {
+                if line_tax.taxability != Taxability::Taxable {
+                    return Err(disagree(v));
+                }
+                taxable = taxable.checked_add(line_tax.taxable)?;
+                heads.add_line(line_tax)?;
+            }
+            SupplyKind::DeemedExport
+            | SupplyKind::Exempt
+            | SupplyKind::NilRated
+            | SupplyKind::NonGst
+            | SupplyKind::SezWithPayment
+            | SupplyKind::SezUnderLut
+            | SupplyKind::ExportWithPayment
+            | SupplyKind::ExportUnderLut
+            | SupplyKind::Advance => {
+                return customer_debit_refused(
+                    v,
+                    "has a line that is not an ordinary taxable supply, and no source read places such a debit note",
+                );
+            }
+        }
+    }
+    if taxable.is_zero() {
+        return customer_debit_refused(v, "has no taxed line");
+    }
+    totals.counted_notes.push(v.id);
+    add_taxable(scope, v, (taxable, &heads), &priced, totals)?;
     Ok(Outcome::Value(()))
 }
 
@@ -2352,6 +2439,10 @@ fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>,
         .ok_or_else(|| not_found(format!("voucher type {}", v.type_id.0)))?;
     match voucher_type.base {
         BaseVoucherKind::Purchase => {}
+        // A debit note raised on a customer is an outward document (round s105).
+        BaseVoucherKind::DebitNote if v.rare.customer_debit_note => {
+            return Ok(Outcome::Value(()));
+        }
         BaseVoucherKind::DebitNote => {
             if touches_period(v, period) {
                 return unsupported(

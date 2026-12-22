@@ -45,6 +45,9 @@ state and the mock does not; the reason is in the last column.
 | Credit note, validation error | credit-note.validation-error | Line with an item and no quantity (the app's refusal); tax Not computed |
 | Debit note, default | debit-note.default | DN/0001, 2 HDPE coils back to Rupa Polymers against RP/5398 (PB/0125), IGST 738.00, total 4,838.00 |
 | Debit note, validation error | debit-note.validation-error | Line with an item and no quantity (the app's refusal) |
+| Debit note raised on a customer (Alt+U), 1,000.00 price rise on SI/0412, CGST and SGST 90.00 each, total 1,180.00 | debit-note.customer, hi.debit-note.customer | covered (round s105) |
+| Debit note on a customer, print preview titled Debit Note | debit-note.customer-print | covered (round s105) |
+| GSTR-1 Table 9B, 12 and 13 rows of that note | gst.gstr1-customer-debit | covered (round s105) |
 | Journal, default | journal.default | JV/0033, 1,840.00 both sides |
 | Journal, does not balance | journal.validation-error | Difference 360.00 shown, Save blocked |
 | Contra, default | contra.default | CT/0022, 30,000.00 cash to bank |
@@ -54,6 +57,7 @@ state and the mock does not; the reason is in the last column.
 | Profit and loss, default and detailed | profit-and-loss.default, profit-and-loss.detailed | Trading account then profit and loss, groups (ledgers in detailed, Alt+F1); nett profit 16,96,569.70 equals the balance sheet's profit to date |
 | Profit and loss, Auto Column | profit-and-loss.auto-column, profit-and-loss.monthly, profit-and-loss.monthly-unsupported | Alt+N lists None, Monthly and Quarterly; each column is the report for its period alone, one figure per line; the sample company's refusal names the month. The app's capture of `.monthly` waits for a company whose profit and loss the engine computes (the sample's is refused, see PARITY-GAPS); the engine and screen are tested in `s39_monthly_columns.rs` and `s39_auto_column.rs`. |
 | Profit and loss and balance sheet, Stock Valuation Methods (round s101) | profit-and-loss.methods, profit-and-loss.methods-refused, balance-sheet.methods | Alt+N adds Stock Valuation Methods to the list on these two reports: the report as it stands, then FIFO, Average Cost and Last Purchase Cost, every item valued by the column's method (opening stock too); a method that cannot value an item refuses the report naming the item and the method. Mock states are drawn; no capture was made this round (nothing is built or run locally). |
+| Stock summary, Alt+N Auto Column and Stock Valuation Methods (round s106) | stock-summary.auto-column, stock-summary.methods, stock-summary.methods-refused, hi.stock-summary.methods | The list holds None and Stock Valuation Methods; then the report as it stands and the closing value under FIFO, Average Cost and Last Purchase Cost for each item and the total; an item a method cannot value reads Not shown in that column and so does the column's total, naming the item. Captured in light, dark and high contrast. |
 | Trial balance, Auto Column (round s41) | trial-balance.auto-column, trial-balance.monthly | Alt+N lists None, Daily (round s43), Monthly and Quarterly; each column is the closing balances at its end in a Debit and Credit pair, a row nil in a month blank; two-line heading, sideways scroll (`report_view/auto_column.rs`) |
 | Balance sheet, Auto Column (round s41) | balance-sheet.auto-column, balance-sheet.monthly | One figure per row under each month, liabilities then assets; the profit and loss on the side its sign gives |
 | A group's drill, Auto Column (round s42) | balance-sheet.group-auto-column, balance-sheet.group-monthly | Alt+N on the group ledgers drill; Monthly or Quarterly shows the group summary's Debit and Credit pair per column, None brings the drill back; a ledger opened from it opens in one column |
@@ -220,6 +224,49 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | Voucher on two cost categories alteration: parts with their categories | payment.alter-cost-categories | covered (round s53: app capture, three themes) |
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
 | Payment with two credit lines altered in double entry mode (PY/0305, round s34) | payment.alter-double-entry | covered (round s51: app capture, three themes, lock moved back to 1 Apr) |
+
+## Round s109 (2026-12-21): group companies, period, F3 and Hindi refusals
+
+Mock first, then the app (written, not built or run); captured in light, dark and high contrast, each
+with a Hindi twin (`hi.` prefix). The group states of round s108 were captured again: their key bar
+now names Alt+F2 Period and F3 Switch company, and their refusals are the app's own en/hi text.
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| The period field on a group's report (Alt+F2) | group.period | covered in the mock; screen written (round s109), not run |
+| A period before the group starts, refused naming the group | group.period-refused | same |
+| A period before a member's books, refused naming the member | group.period-refused-member | same |
+| F3 on a group's report, or from a company: the companies and the group companies | start.switch-groups | same |
+| The group refusals read in Hindi | hi.group.period-refused, hi.group.period-refused-member, hi.group.member-refused, hi.group.print-refused, hi.group.create-one, hi.group.create-same-name, hi.group.create-early | same |
+
+## Round s108 (2026-12-21): group companies
+
+Mock first, then the app (written, not built or run); captured in light, dark and high contrast, each
+with a Hindi twin (`hi.` prefix).
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Company picker with a group company beside the companies | start.groups | covered in the mock; screen written (round s108), not run |
+| Delete a group company: only the group file goes, members untouched | start.group-delete-ask | same |
+| Create group company: empty, and the refusals (one member, two members of one name, start before a member's books) | group.create, group.create-one, group.create-same-name, group.create-early | same |
+| Alter group company, and the refusal to go below two | group.alter, group.alter-two | same |
+| The group's Trial Balance, Balance Sheet and Profit & Loss A/c with the note that balances between members are not removed | group.trial-balance, group.balance-sheet, group.profit-loss | same |
+| Alt+N listing None and Member Companies | group.auto-column, group.auto-column-member | same |
+| The Member Companies columns of the three reports | group.trial-balance-by-member, group.balance-sheet-by-member, group.profit-loss-by-member | same |
+| A member that cannot be opened, named | group.member-refused | same |
+| Print refused in words; export written | group.print-refused, group.exported | same |
+
+## Round s107 (2026-12-21): the e-invoice of a debit note on a customer
+
+Mock first, then the app; captured in light, dark and high contrast.
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Saved debit note on a customer, e-Invoice card with the IRN not recorded | balance-sheet.voucher-debit-irn | covered (round s107; s107_debit_edoc_screen) |
+| The same note after Alt+N: IRN, Ack No. and Ack Date, no e-way bill | balance-sheet.voucher-debit-irn-recorded, hi.balance-sheet.voucher-debit-irn-recorded | covered (round s107; s107_debit_edoc_screen, s107_debit_note_einvoice) |
+| Alt+B or Alt+W on the note, which its card does not list: no e-way bill, in words | balance-sheet.voucher-debit-ewb-refused | covered (round s107; s107_debit_edoc_screen) |
+| A price rise of goods: the e-invoice exported with quantity 0 and the unit | balance-sheet.voucher-debit-goods | covered (round s107; s107_debit_note_einvoice) |
+| The e-invoice report (subtitle names debit notes) with two pending DBN rows | einvoice.debit-note, hi.einvoice.debit-note | covered (round s107; s107_debit_note_einvoice) |
 
 ## Round s37 (2026-12-06): choosing the voucher type on entry
 

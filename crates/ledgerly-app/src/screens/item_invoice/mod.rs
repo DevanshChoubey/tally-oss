@@ -64,6 +64,7 @@ mod alter;
 mod compute;
 mod cost;
 mod create;
+mod customer_debit;
 mod draft;
 mod draw;
 mod ecommerce;
@@ -657,6 +658,8 @@ enum KeyCmd {
     More,
     /// F12: reverse charge for this purchase.
     ReverseCharge,
+    /// Alt+U: a debit note raised on a customer's invoice (round s105).
+    CustomerDebit,
     /// Alt+I: the input credit choice of the particular the keyboard is on.
     InputCredit,
     /// Alt+T: opens or closes the TDS or TCS working.
@@ -1385,7 +1388,8 @@ impl ItemInvoiceScreen {
     /// What a note's answer is asked for: its kind, the party and the reference typed. `None` for
     /// an invoice, or a note without a party or a reference.
     pub(super) fn invoiced_key(&self) -> Option<extras::InvoicedKey> {
-        let kind = match self.draft.kind {
+        // A debit note raised on a customer is against a sales invoice, as a credit note is.
+        let kind = match self.draft.caption_kind() {
             InvoiceKind::CreditNote => BaseVoucherKind::CreditNote,
             InvoiceKind::DebitNote => BaseVoucherKind::DebitNote,
             InvoiceKind::Sales | InvoiceKind::Purchase => return None,

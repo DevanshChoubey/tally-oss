@@ -1092,6 +1092,55 @@
    "description": "Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."
   },
   {
+   "id": "balance-sheet.voucher-debit-irn",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-debit-irn&g=debtors&l=sgt&v=DN/0001",
+   "title": "Debit note on a customer, e-invoice",
+   "description": "A saved debit note raised on a customer's invoice has the same e-Invoice card as a credit note: IRN not recorded, Ctrl+E exports its JSON (type DBN, the invoice it raises as the preceding document)."
+  },
+  {
+   "id": "balance-sheet.voucher-debit-irn-recorded",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001",
+   "title": "Debit note on a customer, IRN recorded",
+   "description": "Alt+N read the IRP's response file: the card shows the IRN, Ack No. and Ack Date of the debit note, and the QR code prints with it. No e-way bill is shown as recorded."
+  },
+  {
+   "id": "balance-sheet.voucher-debit-ewb-refused",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001",
+   "title": "Debit note on a customer, e-way bill refused",
+   "description": "Alt+B or Alt+W on a debit note, neither of which its card lists: no goods move with it, so no e-way bill is made or recorded, and the note says so."
+  },
+  {
+   "id": "balance-sheet.voucher-debit-goods",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-debit-goods&g=debtors&l=sgt&v=DN/0002",
+   "title": "Debit note on a customer, price rise of goods, e-invoice exported",
+   "description": "A price rise of goods has no quantity: Ctrl+E wrote its e-invoice JSON with Qty 0 and the unit code, as the schema asks for goods; a note says where. Upload is done by the user on the government portal."
+  },
+  {
+   "id": "hi.balance-sheet.voucher-debit-irn-recorded",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001&lang=hi",
+   "title": "Debit note on a customer, IRN recorded, Hindi",
+   "description": "The card of the debit note in Hindi."
+  },
+  {
+   "id": "einvoice.debit-note",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=debit-note",
+   "title": "e-Invoice report with debit notes",
+   "description": "A debit note raised on a customer is a DBN row: DN/0001, a price rise of a service, and DN/0002, a price rise of goods, are both pending."
+  },
+  {
+   "id": "hi.einvoice.debit-note",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=debit-note&lang=hi",
+   "title": "e-Invoice report with debit notes, Hindi",
+   "description": "The report with the debit-note rows in Hindi."
+  },
+  {
    "id": "balance-sheet.voucher-irn-recorded",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher-irn-recorded",
@@ -1229,7 +1278,7 @@
    "kind": "happy",
    "hash": "screen=einvoice&state=default",
    "title": "e-Invoice report",
-   "description": "The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."
+   "description": "The period's sales invoices, credit notes and debit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."
   },
   {
    "id": "einvoice.not-set",
@@ -3332,6 +3381,34 @@
    "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."
   },
   {
+   "id": "debit-note.customer",
+   "kind": "happy",
+   "hash": "screen=debit-note&state=customer",
+   "title": "Debit note raised on a customer's invoice",
+   "description": "Alt+U on a debit note says it is raised on a customer's invoice (CGST Act s.34(3)): a price rise on SI/0412 of 14 Nov 2026, entered as an amount with no quantity and no rate. The customer is debited 1,180.00, the sales ledger credited 1,000.00 and CGST and SGST 90.00 each."
+  },
+  {
+   "id": "debit-note.customer-print",
+   "kind": "happy",
+   "hash": "screen=debit-note&state=customer-print",
+   "title": "Debit note on a customer, print preview",
+   "description": "The page is headed Debit Note and shows the number and date, the customer, the number and date of the invoice it corrects, the value and the tax debited (CGST Rule 53(1A))."
+  },
+  {
+   "id": "gst.gstr1-customer-debit",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-customer-debit",
+   "title": "GSTR-1, a debit note on a customer",
+   "description": "Table 9B lists the note by the customer's GSTIN with note type Debit, in the month of the note, not the month of the invoice. Table 12 says it is short of what the return needs, and Table 13 counts it as a debit note."
+  },
+  {
+   "id": "hi.debit-note.customer",
+   "kind": "happy",
+   "hash": "screen=debit-note&state=customer&lang=hi",
+   "title": "Debit note on a customer, Hindi",
+   "description": "The row Alt+U sets, in Hindi."
+  },
+  {
    "id": "debit-note.validation-error",
    "kind": "validation-error",
    "hash": "screen=debit-note&state=validation-error",
@@ -3785,6 +3862,34 @@
    "hash": "screen=stock-summary&state=item-refused",
    "title": "Stock summary, one item without a value",
    "description": "A debit note returns goods of the first item at a rate other than their cost: its quantity is shown, its cost and value read Not shown, the note over the table gives the reason, and the total says Not shown with the item's name. The other items show as usual."
+  },
+  {
+   "id": "stock-summary.auto-column",
+   "kind": "happy",
+   "hash": "screen=stock-summary&state=auto-column",
+   "title": "Stock summary, Auto Column",
+   "description": "Alt+N asks for the columns: None or Stock Valuation Methods. The summary has no columns by day, month or quarter, so the list does not offer them."
+  },
+  {
+   "id": "stock-summary.methods",
+   "kind": "happy",
+   "hash": "screen=stock-summary&state=methods",
+   "title": "Stock summary, by stock valuation method",
+   "description": "Stock Valuation Methods: the report as it stands, then the closing value under FIFO, Average Cost and Last Purchase Cost, for each item and for the total; each total is the closing stock the profit and loss and the balance sheet show under the same method."
+  },
+  {
+   "id": "stock-summary.methods-refused",
+   "kind": "error",
+   "hash": "screen=stock-summary&state=methods-refused",
+   "title": "Stock summary, a method cannot value an item",
+   "description": "Last Purchase Cost cannot value an item that has only opening stock: that item's cell and the column's total say Not shown and name the item. The other columns, and the other item's cell, show as usual."
+  },
+  {
+   "id": "hi.stock-summary.methods",
+   "kind": "happy",
+   "hash": "screen=stock-summary&state=methods&lang=hi",
+   "title": "Stock summary, by stock valuation method, Hindi",
+   "description": "The columns of the methods, in Hindi."
   },
   {
    "id": "cost-centres.default",
@@ -4310,6 +4415,328 @@
    "hash": "screen=start&state=switch-empty",
    "title": "Switch company, with no other",
    "description": "F3 with no other company in the data folder: it says so and offers to create one or open a file."
+  },
+  {
+   "id": "start.groups",
+   "kind": "happy",
+   "hash": "screen=start&state=groups",
+   "title": "Start, with a group company",
+   "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group."
+  },
+  {
+   "id": "hi.start.groups",
+   "kind": "happy",
+   "hash": "screen=start&state=groups&lang=hi",
+   "title": "Start, with a group company, Hindi",
+   "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "start.group-delete-ask",
+   "kind": "happy",
+   "hash": "screen=start&state=group-delete-ask",
+   "title": "Start, delete a group company",
+   "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched."
+  },
+  {
+   "id": "hi.start.group-delete-ask",
+   "kind": "happy",
+   "hash": "screen=start&state=group-delete-ask&lang=hi",
+   "title": "Start, delete a group company, Hindi",
+   "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create",
+   "kind": "empty",
+   "hash": "screen=group&state=create",
+   "title": "Create group company",
+   "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet."
+  },
+  {
+   "id": "hi.group.create",
+   "kind": "empty",
+   "hash": "screen=group&state=create&lang=hi",
+   "title": "Create group company, Hindi",
+   "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create-one",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-one",
+   "title": "Create group company, one member",
+   "description": "Only one company marked: Save is refused in words, nothing is written."
+  },
+  {
+   "id": "hi.group.create-one",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-one&lang=hi",
+   "title": "Create group company, one member, Hindi",
+   "description": "Only one company marked: Save is refused in words, nothing is written. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create-same-name",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-same-name",
+   "title": "Create group company, two members of one name",
+   "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other."
+  },
+  {
+   "id": "hi.group.create-same-name",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-same-name&lang=hi",
+   "title": "Create group company, two members of one name, Hindi",
+   "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create-early",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-early",
+   "title": "Create group company, start before a member's books",
+   "description": "The start date is before the books of a member begin: refused, naming the member and the date."
+  },
+  {
+   "id": "hi.group.create-early",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-early&lang=hi",
+   "title": "Create group company, start before a member's books, Hindi",
+   "description": "The start date is before the books of a member begin: refused, naming the member and the date. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.alter",
+   "kind": "happy",
+   "hash": "screen=group&state=alter",
+   "title": "Alter group company",
+   "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two."
+  },
+  {
+   "id": "hi.group.alter",
+   "kind": "happy",
+   "hash": "screen=group&state=alter&lang=hi",
+   "title": "Alter group company, Hindi",
+   "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.alter-two",
+   "kind": "validation-error",
+   "hash": "screen=group&state=alter-two",
+   "title": "Alter group company, below two",
+   "description": "Removing the second member is refused in words; the group file is not changed."
+  },
+  {
+   "id": "hi.group.alter-two",
+   "kind": "validation-error",
+   "hash": "screen=group&state=alter-two&lang=hi",
+   "title": "Alter group company, below two, Hindi",
+   "description": "Removing the second member is refused in words; the group file is not changed. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.trial-balance",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance",
+   "title": "Group Trial Balance",
+   "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed."
+  },
+  {
+   "id": "hi.group.trial-balance",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance&lang=hi",
+   "title": "Group Trial Balance, Hindi",
+   "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.balance-sheet",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet",
+   "title": "Group Balance Sheet",
+   "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00."
+  },
+  {
+   "id": "hi.group.balance-sheet",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet&lang=hi",
+   "title": "Group Balance Sheet, Hindi",
+   "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.profit-loss",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss",
+   "title": "Group Profit & Loss A/c",
+   "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00."
+  },
+  {
+   "id": "hi.group.profit-loss",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss&lang=hi",
+   "title": "Group Profit & Loss A/c, Hindi",
+   "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.auto-column",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column",
+   "title": "Group report, Auto Column list",
+   "description": "Alt+N lists None and Member Companies; the cursor is on None."
+  },
+  {
+   "id": "hi.group.auto-column",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column&lang=hi",
+   "title": "Group report, Auto Column list, Hindi",
+   "description": "Alt+N lists None and Member Companies; the cursor is on None. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.auto-column-member",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column-member",
+   "title": "Group report, Auto Column on Member Companies",
+   "description": "The cursor on Member Companies; Enter shows a column for each member and then the total."
+  },
+  {
+   "id": "hi.group.auto-column-member",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column-member&lang=hi",
+   "title": "Group report, Auto Column on Member Companies, Hindi",
+   "description": "The cursor on Member Companies; Enter shows a column for each member and then the total. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.trial-balance-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance-by-member",
+   "title": "Group Trial Balance, Member Companies columns",
+   "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance."
+  },
+  {
+   "id": "hi.group.trial-balance-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance-by-member&lang=hi",
+   "title": "Group Trial Balance, Member Companies columns, Hindi",
+   "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.balance-sheet-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet-by-member",
+   "title": "Group Balance Sheet, Member Companies columns",
+   "description": "Liabilities and Assets for each member, then the total."
+  },
+  {
+   "id": "hi.group.balance-sheet-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet-by-member&lang=hi",
+   "title": "Group Balance Sheet, Member Companies columns, Hindi",
+   "description": "Liabilities and Assets for each member, then the total. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.profit-loss-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss-by-member",
+   "title": "Group Profit & Loss A/c, Member Companies columns",
+   "description": "One column for each member, then the total."
+  },
+  {
+   "id": "hi.group.profit-loss-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss-by-member&lang=hi",
+   "title": "Group Profit & Loss A/c, Member Companies columns, Hindi",
+   "description": "One column for each member, then the total. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.member-refused",
+   "kind": "error",
+   "hash": "screen=group&state=member-refused",
+   "title": "Group report, a member cannot be opened",
+   "description": "A member's company file cannot be found: no report is shown, and the member is named."
+  },
+  {
+   "id": "hi.group.member-refused",
+   "kind": "error",
+   "hash": "screen=group&state=member-refused&lang=hi",
+   "title": "Group report, a member cannot be opened, Hindi",
+   "description": "A member's company file cannot be found: no report is shown, and the member is named. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.print-refused",
+   "kind": "error",
+   "hash": "screen=group&state=print-refused",
+   "title": "Group report, print refused",
+   "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export."
+  },
+  {
+   "id": "hi.group.print-refused",
+   "kind": "error",
+   "hash": "screen=group&state=print-refused&lang=hi",
+   "title": "Group report, print refused, Hindi",
+   "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.exported",
+   "kind": "happy",
+   "hash": "screen=group&state=exported",
+   "title": "Group report, exported",
+   "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen."
+  },
+  {
+   "id": "hi.group.exported",
+   "kind": "happy",
+   "hash": "screen=group&state=exported&lang=hi",
+   "title": "Group report, exported, Hindi",
+   "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.period",
+   "kind": "happy",
+   "hash": "screen=group&state=period",
+   "title": "Group report, the period field",
+   "description": "Alt+F2 opens the same From and To field as other reports, filled with the period on screen; Enter applies it, Esc leaves it."
+  },
+  {
+   "id": "group.period-refused",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused",
+   "title": "Group report, a period before the group starts",
+   "description": "Dates before the group starts are refused in words naming the group and the day it starts; no report is shown and the sub-title keeps the dates typed."
+  },
+  {
+   "id": "group.period-refused-member",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused-member",
+   "title": "Group report, a period before a member's books",
+   "description": "A period that ends before a member's books begin is refused, naming the member and the day its books begin."
+  },
+  {
+   "id": "start.switch-groups",
+   "kind": "happy",
+   "hash": "screen=start&state=switch-groups",
+   "title": "Switch company from a group report, groups listed",
+   "description": "F3 on a group's report, or from a company, lists the companies and the group companies; Enter opens either and Esc goes back to where F3 was pressed."
+  },
+  {
+   "id": "hi.group.period",
+   "kind": "happy",
+   "hash": "screen=group&state=period&lang=hi",
+   "title": "Group report, the period field, Hindi",
+   "description": "Alt+F2 opens the same From and To field as other reports, filled with the period on screen; Enter applies it, Esc leaves it. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "hi.group.period-refused",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused&lang=hi",
+   "title": "Group report, a period before the group starts, Hindi",
+   "description": "Dates before the group starts are refused in words naming the group and the day it starts; no report is shown and the sub-title keeps the dates typed. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "hi.group.period-refused-member",
+   "kind": "error",
+   "hash": "screen=group&state=period-refused-member&lang=hi",
+   "title": "Group report, a period before a member's books, Hindi",
+   "description": "A period that ends before a member's books begin is refused, naming the member and the day its books begin. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "hi.start.switch-groups",
+   "kind": "happy",
+   "hash": "screen=start&state=switch-groups&lang=hi",
+   "title": "Switch company from a group report, groups listed, Hindi",
+   "description": "F3 on a group's report, or from a company, lists the companies and the group companies; Enter opens either and Esc goes back to where F3 was pressed. In Hindi; figures and names unchanged."
   },
   {
    "id": "sales-invoice.godown-allocation",

@@ -1,4 +1,4 @@
-//! The e-Invoice report screen (S23): the period's sales invoices and credit notes in
+//! The e-Invoice report screen (S23): the period's sales invoices, credit notes and debit notes in
 //! e-invoicing scope, by section, with the company's e-invoicing settings beside them.
 //!
 //! # What it shows
@@ -166,7 +166,7 @@ pub struct EInvoiceScreen {
 }
 
 impl EInvoiceScreen {
-    /// The screen for the sales invoices and credit notes dated within `period`.
+    /// The screen for the sales invoices, credit notes and debit notes dated within `period`.
     #[must_use]
     pub fn new(period: Period) -> Self {
         Self {
