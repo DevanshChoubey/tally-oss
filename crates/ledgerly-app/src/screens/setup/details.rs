@@ -39,7 +39,10 @@ struct Draft {
     state: Option<StateCode>,
     registration: Registration,
     books_begin: String,
+    /// The record the fields change; the feature switches are changed in it.
     company: Company,
+    /// The record as it was read or last saved, which the engine compares with the books.
+    opened: Company,
 }
 
 impl Draft {
@@ -61,6 +64,7 @@ impl Draft {
             },
             books_begin: long_date(company.books_begin),
             company: company.clone(),
+            opened: company.clone(),
         }
     }
 
@@ -226,6 +230,7 @@ impl CompanyDetailsScreen {
             && d.company.registrations.len() < company.registrations.len()
         {
             d.company.registrations.clone_from(&company.registrations);
+            d.opened.registrations.clone_from(&company.registrations);
         }
     }
 
@@ -252,7 +257,7 @@ impl CompanyDetailsScreen {
         };
         let stock = self.stock.change();
         let stock_kept = self.stock.kept;
-        let opened = draft.company.clone();
+        let opened = draft.opened.clone();
         let tr = crate::i18n::current();
         self.save = Some(worker.run(move |api| {
             // Looked at first, so that a refusal leaves nothing saved.
@@ -293,6 +298,7 @@ impl CompanyDetailsScreen {
             Poll::Ready((saved, answer)) => {
                 // The next save is an alteration of the record just saved.
                 if let (Some(saved), Some(draft)) = (saved, self.draft.as_mut()) {
+                    draft.opened = saved.clone();
                     draft.company = saved;
                 }
                 Some(answer)
