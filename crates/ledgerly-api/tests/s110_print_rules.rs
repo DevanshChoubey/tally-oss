@@ -18,7 +18,7 @@ use ledgerly_api::{Api, Command, PageItem};
 use ledgerly_core::{Hsn, LedgerId, Outcome, StockItemId, VoucherId};
 use ledgerly_model::{
     Address, BaseVoucherKind, GstHistory, InventoryLine, PartyDetails, RegistrationType,
-    ReservedGroup, StockItem, Taxability, Voucher, VoucherMode,
+    ReservedGroup, ReservedLedger, StockItem, Taxability, Voucher, VoucherMode,
     party_registration::PartyRegistration,
 };
 use s23_fixture::{
@@ -137,6 +137,7 @@ fn a_saved_credit_note_prints_with_the_invoice_it_corrects() {
     let mut note = note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 2, 200_000);
     note.reference = Some("SI/0001".into());
     note.reference_date = Some(date!(2026 - 10 - 05));
+    note.id = VoucherId(2);
     let id = save_note(&mut api, "CN/0001", note);
     let t = printed(&api, id);
     assert!(has(&t, "Credit Note"), "{t:?}");
@@ -241,7 +242,9 @@ fn an_export_carries_the_endorsement_of_its_kind_and_the_country() {
     );
 
     let lines = vec![of(StockItemId(1), 1, 100_000)];
-    let id = save_note(&mut api, "SI/0002", with("with_payment", lines));
+    let mut paid = with("with_payment", lines);
+    paid.id = VoucherId(2);
+    let id = save_note(&mut api, "SI/0002", paid);
     let whole = printed(&api, id).join(" ");
     assert!(whole.contains("ON PAYMENT OF INTEGRATED TAX"), "{whole}");
     assert!(whole.contains("1,180.00"), "{whole}");
@@ -264,16 +267,21 @@ fn books_with_cash() -> (tempfile::TempDir, Api) {
 fn a_cash_sale_below_fifty_thousand_prints_without_the_buyers_address() {
     // derived: rule 46(e) asks for an unregistered recipient's address "where the value of the
     // taxable supply is fifty thousand rupees or more"; 46(f) below that only on request.
-    // 1 Widget at 49,999.00: CGST 9% 4,499.91 and SGST 9% 4,499.91, 58,998.82 in all. The value
-    // that counts is the taxable one, so the total above 50,000 changes nothing.
+    // 1 Widget at 49,999.00: CGST 9% 4,499.91 and SGST 9% 4,499.91, 58,998.82 in all, which the
+    // invoice rounds to the rupee: + 0.18 = 58,999.00. The value that counts is the taxable one, so
+    // the total above 50,000 changes nothing.
     let (_dir, mut api) = books_with_cash();
     let lines = vec![of(StockItemId(1), 1, 4_999_900)];
+    let mut round = plain(LedgerId(43), "Round off", ReservedGroup::IndirectExpenses);
+    round.reserved = Some(ReservedLedger::InvoiceRounding);
+    ok(api.execute(Command::CreateLedger(round)));
     let id = save_note(&mut api, "SI/0001", sale(CASH, Some(29), lines));
     let t = printed(&api, id);
     assert!(has(&t, "Tax Invoice"), "{t:?}");
     assert!(has(&t, "Name: Cash"), "{t:?}");
     assert!(has(&t, "GSTIN: Unregistered"), "{t:?}");
-    assert!(has(&t, "58,998.82"), "{t:?}");
+    assert!(has(&t, "49,999.00") && has(&t, "0.18"), "{t:?}");
+    assert!(has(&t, "58,999.00"), "{t:?}");
 }
 
 #[test]

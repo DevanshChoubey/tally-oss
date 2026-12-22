@@ -52,10 +52,14 @@ pub(super) fn numeric_date_text(date: Date) -> String {
     )
 }
 
-/// A period as `1 Apr 2025 to 31 Mar 2026`.
+/// A period as `1 Apr 2025 to 31 Mar 2026`, in the current language.
 #[must_use]
 pub fn period_text(period: Period) -> String {
-    format!("{} to {}", date_text(period.from()), date_text(period.to()))
+    let (from, to) = (
+        crate::ui::format::date(period.from()),
+        crate::ui::format::date(period.to()),
+    );
+    crate::i18n::tf("report.period_range", &[("from", &from), ("to", &to)])
 }
 
 /// The text of `cell` where `usual` is the side every figure is expected on: an amount on that

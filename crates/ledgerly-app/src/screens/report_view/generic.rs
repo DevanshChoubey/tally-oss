@@ -754,6 +754,14 @@ pub(super) fn certificate_lines(report: &ViewReport) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The label of a certificate line in the current language; a checkpoint's names its day.
+fn certificate_label(label: &str) -> String {
+    match label.strip_prefix("Checkpoint ") {
+        Some(day) => crate::i18n::tf("report.checkpoint", &[("day", day)]),
+        None => crate::i18n::lit(label),
+    }
+}
+
 /// The integrity certificate as the mock draws it (index.html `audit.integrity`): a card titled
 /// "Integrity certificate" with one fact per line, the label at the left and the value at the
 /// right, no column headings. A long value (the head hash) wraps inside its column.
@@ -774,7 +782,7 @@ pub(super) fn draw_certificate(ui: &mut Ui, report: &ViewReport) -> Drawn {
                 egui::FontId::proportional(TEXT_BODY)
             };
             let value = &fixed_words(value).unwrap_or_else(|| value.clone());
-            let what = &crate::i18n::lit(what);
+            let what = &certificate_label(what);
             let galley = ui.painter().layout(
                 value.clone(),
                 font,

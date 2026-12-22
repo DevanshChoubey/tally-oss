@@ -181,7 +181,6 @@ const ENGINE_TEXT: &[&str] = &[
     "Profit figures are positive",
     "Ageing counts whole days",
     "Stock is valued per item",
-    "The check covers the events",
     "Not listed because bill-wise",
     "no MSME details are recorded for them",
     // Why the MSME Year-end Disallowance of an open year is refused.
@@ -202,6 +201,14 @@ const ENGINE_TEXT: &[&str] = &[
     "ATM WDL",
     "BILLPAY",
     "CLG/CHQ",
+];
+
+/// Two texts of the import screen that hold Latin words on purpose, whole and as they are written:
+/// the first names an option as the other program shows it, so the user can find it there, and the
+/// second gives the pattern a date is typed in.
+const LATIN_ON_PURPOSE: &[&str] = &[
+    "जब दूसरा ऐप नहीं चल रहा हो, तब बही के अंतिम शेष को उस मास्टर फ़ाइल से मिलाएँ जो उसने अपने विकल्प \"Export closing balance as opening balance\" से निर्यात की है। संपत्ति और देयता खातों का मिलान होता है; आय और व्यय खातों तथा स्टॉक का नहीं, और परिणाम यह बताता है। बही में कुछ नहीं बदलता।",
+    "शेष की तारीख (DD-MM-YYYY)",
 ];
 
 fn texts(shapes: &[ClippedShape]) -> Vec<String> {
@@ -386,7 +393,9 @@ fn every_screen_speaks_hindi() {
     let mut left: Vec<String> = Vec::new();
     for screen in &screens {
         for text in &screen.texts {
-            if ENGINE_TEXT.iter().any(|e| text.contains(e)) {
+            if ENGINE_TEXT.iter().any(|e| text.contains(e))
+                || LATIN_ON_PURPOSE.contains(&text.as_str())
+            {
                 continue;
             }
             // A bank statement line's narration is the bank's own text, in capitals.

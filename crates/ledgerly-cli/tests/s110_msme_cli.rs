@@ -72,7 +72,8 @@ fn listed(file: &Path) -> String {
     String::from_utf8(run.stdout).unwrap()
 }
 
-fn dues(file: &Path) -> String {
+/// The dues of the bills up to the last day of `period`.
+fn dues(file: &Path, (from, to): (&str, &str)) -> String {
     let out = file.with_extension("csv");
     succeeds(&ledgerly(&[
         "export",
@@ -80,9 +81,9 @@ fn dues(file: &Path) -> String {
         "msme-dues",
         path(file),
         "--from",
-        "2026-10-01",
+        from,
         "--to",
-        "2026-10-31",
+        to,
         "--out",
         path(&out),
     ]));
@@ -129,27 +130,39 @@ fn an_entry_is_listed_as_it_was_set_and_removed_by_its_date() {
 fn the_dues_are_judged_by_the_entry_and_the_day_of_acceptance() {
     let (_dir, file) = company();
     set_kaveri(&file);
-    let csv = dues(&file);
+    // derived: MSMED Act s.15: paid on or before the date agreed in writing, here 3 days from the
+    // day of acceptance, which is the day of delivery (s.2(b)) and here the invoice date. 14 October
+    // + 3 = 17 October; the bill of 40,000.00 + 18% = 47,200.00 was paid on 18 October.
+    let csv = dues(&file, ("2026-10-01", "2026-10-31"));
     assert!(
         csv.contains("2026-10-14,2026-10-14,2026-10-17,47200.00,2026-10-18"),
         "{csv}"
     );
-    let bill = ["--type", "Purchase", "--number", "PB/0124"];
+    // The books are locked to 31 October, so the day of acceptance is changed on a later bill:
+    // 8 November, 64,000.00 + 18% (11,520.00) = 75,520.00, not paid by 20 November. 8 + 3 = 11.
+    let november = ("2026-11-01", "2026-11-20");
+    let csv = dues(&file, november);
+    assert!(
+        csv.contains("2026-11-08,2026-11-08,2026-11-11,75520.00"),
+        "{csv}"
+    );
+    let bill = ["--type", "Purchase", "--number", "PB/0141"];
     let mut accepted = vec!["msme", "accepted", path(&file)];
     accepted.extend(bill);
-    accepted.extend(["--on", "2026-10-13"]);
+    accepted.extend(["--on", "2026-11-06"]);
     succeeds(&ledgerly(&accepted));
-    let csv = dues(&file);
+    // Accepted on 6 November: 6 + 3 = 9.
+    let csv = dues(&file, november);
     assert!(
-        csv.contains("2026-10-14,2026-10-13,2026-10-16,47200.00,2026-10-18"),
+        csv.contains("2026-11-08,2026-11-06,2026-11-09,75520.00"),
         "{csv}"
     );
     // Without --on, the bill was accepted on the invoice date again.
     let mut cleared = vec!["msme", "accepted", path(&file)];
     cleared.extend(bill);
     succeeds(&ledgerly(&cleared));
-    let csv = dues(&file);
-    assert!(csv.contains("2026-10-14,2026-10-14,2026-10-17"), "{csv}");
+    let csv = dues(&file, november);
+    assert!(csv.contains("2026-11-08,2026-11-08,2026-11-11"), "{csv}");
 }
 
 #[test]
