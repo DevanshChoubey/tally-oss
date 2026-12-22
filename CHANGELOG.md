@@ -1124,6 +1124,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Choices made while a screen is loading** (round s110): columns, a voucher type or a tab chosen
   on a report are kept. A credit limit being typed is not written over when the books change, and
   another party's open bills no longer appear while the right ones load.
+- **Reports on a small window** (round s110): numbers, dates and times are shown whole in the edit
+  log, a ledger's vouchers, the registers and the outstanding bills. The edit log leaves out Reason,
+  Field, Before and After while they are empty. The MSME dues scroll sideways when they do not fit.
 - **Migration check** (round s110): a group with both a debit and a credit in the other program's
   Trial Balance is compared on each side. A ledger with both is listed as not compared, with the
   reason. The net profit of a later year is compared when the books have Profit & Loss A/c.
