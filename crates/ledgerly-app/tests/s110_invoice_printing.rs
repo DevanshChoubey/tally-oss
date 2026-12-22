@@ -151,8 +151,9 @@ fn one_paste_is_not_lost_to_one_esc() {
     // Tab goes through the bank list first, whose filter would take the paste, and on to the
     // signatory line, a plain text field.
     let bank = egui::Id::unique("invoice-printing-bank");
-    let on_text =
-        |ctx: &egui::Context| ctx.text_edit_focused() && ctx.memory(|m| m.focused()) != Some(bank);
+    let on_text = |ctx: &egui::Context| {
+        ctx.text_edit_focused() && ctx.memory(egui::Memory::focused) != Some(bank)
+    };
     for _ in 0..20 {
         if on_text(&ctx) {
             break;
