@@ -280,14 +280,15 @@ fn the_same_sale_one_paisa_off_is_posted_as_the_file_has_it_and_named() {
         &sale("v-1", "SI-1", "900.01", "900.00", "11800.01", SUPPLY_TAGS),
     );
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
-    // derived: CGST posted 90,001 paise against 90,000 computed; both amounts are in the warning.
+    // derived: 9 per cent of Rs 10,000.00 is Rs 900.00 of CGST and the file posts Rs 900.01; both
+    // amounts are in the warning, in rupees.
     let warning = s
         .warnings
         .iter()
         .find(|n| n.note.contains("posted as the file has it"))
         .unwrap_or_else(|| panic!("{:?}", s.warnings));
-    assert!(warning.note.contains("90001"), "{}", warning.note);
-    assert!(warning.note.contains("90000"), "{}", warning.note);
+    assert!(warning.note.contains("Rs 900.01"), "{}", warning.note);
+    assert!(warning.note.contains("Rs 900.00"), "{}", warning.note);
     let v = only_voucher(&api);
     assert!(v.gst.is_none());
     assert_eq!(v.place_of_supply, Some(ka()));
@@ -300,13 +301,13 @@ fn the_same_sale_one_paisa_off_is_posted_as_the_file_has_it_and_named() {
     let listed = ret.buckets.iter().find(|b| b.voucher == v.id).unwrap();
     assert_eq!(listed.bucket, Bucket::Mismatch);
     assert!(
-        listed.reason.as_deref().unwrap().contains("90001"),
+        listed.reason.as_deref().unwrap().contains("Rs 900.01"),
         "{listed:?}"
     );
     match api.gstr3b(&gstin(), october()).unwrap() {
         Outcome::Unsupported(u) => {
             assert!(u.reason.contains("it is not counted"), "{u:?}");
-            assert!(u.reason.contains("90001"), "{u:?}");
+            assert!(u.reason.contains("Rs 900.01"), "{u:?}");
         }
         other @ Outcome::Value(_) => {
             panic!("expected the working to name the voucher, got {other:?}")
