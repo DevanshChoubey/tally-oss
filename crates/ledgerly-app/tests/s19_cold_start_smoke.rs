@@ -115,8 +115,8 @@ fn a_fresh_install_reaches_the_welcome_and_creates_a_company_with_ai_off() {
 
     // The sidebar names the release (the crate version). A release bump updates this.
     assert!(
-        first.iter().any(|t| t == "Ledgerly 1.0.0"),
-        "the sidebar does not say Ledgerly 1.0.0: {first:?}"
+        first.iter().any(|t| t == "Ledgerly 1.1.0"),
+        "the sidebar does not say Ledgerly 1.1.0: {first:?}"
     );
 
     // Welcome: Enter takes the default card (Create a company). Then the company step.

@@ -30,9 +30,9 @@ in Rust with [egui](https://github.com/emilk/egui).
 ## Key features
 
 - **Books.** Ledgers, groups and cost-centre masters; sales, purchase, payment, receipt, journal,
-  contra, credit note and debit note vouchers; voucher numbering; period locks. Allocating a voucher
-  line to cost centres is not built yet: a ledger that needs cost centres is refused on entry.
-- **Backup and restore** (in the source tree after 1.0.0; not in the 1.0.0 packages). Settings >
+  contra, credit note and debit note vouchers; voucher numbering; period locks. Voucher
+  lines can be allocated to cost centres.
+- **Backup and restore.** Settings >
   Backups and updates backs up the company file now (Alt+B) or on
   a schedule (Daily, Weekly or Monthly, keeping 1 to 366 scheduled versions; 7 by default), and
   restores a backup to a new file after checking its audit chain. `ledgerly backup` and
@@ -55,9 +55,8 @@ in Rust with [egui](https://github.com/emilk/egui).
   statement and on the Balance Sheet, with the journal that adjusts it, for every ledger or, in a Journal of a forex
   gain/loss voucher class, for the ledgers selected (`ledgerly export forex`,
   `ledgerly forex-adjust`).
-- **Stock.** Stock items, units and godown masters; invoices for items; stock valuation. In
-  1.0.0 item invoices work in a company with one godown; with more than one, the invoice is
-  refused. Godown and batch allocation on item lines, the godown summary, the batch summary, the
+- **Stock.** Stock items, units and godown masters; invoices for items; stock valuation.
+  Godown and batch allocation on item lines, the godown summary, the batch summary, the
   stock journal (Alt+F7), delivery and receipt notes and rejections (Alt+F8, Alt+F9, Ctrl+F6,
   Ctrl+F5, `ledgerly stock note`) with invoices against their tracking numbers, the bills
   pending lists (palette, `ledgerly stock pending`), the stock, godown and batch summaries as
@@ -68,10 +67,10 @@ in Rust with [egui](https://github.com/emilk/egui).
   Pricing level applicable, the invoice's Price Level kept on the voucher, an item's Standard Cost
   and Standard Selling Price, `ledgerly stock price`), and bills of materials (the Bill of
   materials screen from the palette) with the manufacturing journal (Ctrl+H on the stock journal,
-  `ledgerly stock bom`) arrive after
-  1.0.0 (see CHANGELOG.md, Unreleased).
+  `ledgerly stock bom`).
 - **Import from Tally.** Read a Tally XML file that you exported, or pull the company from a running
-  Tally over its HTTP XML port, with a reconciliation report. Ledgerly does not export Tally XML.
+  Tally over its HTTP XML port, with a reconciliation report. `ledgerly export
+  tally-xml` writes masters and vouchers in the XML import form.
 - **Printing.** Ctrl+P opens a print preview of invoices, notes, other vouchers and the reports, with
   paper, copies and page range; Save as PDF writes the file, which you print from your PDF viewer.
   Ledgerly does not print straight to a printer.
@@ -146,13 +145,13 @@ To run the app straight from the source tree, use `cargo run --release -p ledger
 ## Quick start
 
 1. Start `ledgerly-app`. The first-run screens cover the company, the features you want, the backup
-   folder and the keyboard. After 1.0.0 the backup step stores a Daily schedule that keeps 7
-   versions; in 1.0.0 it stores nothing.
+   folder and the keyboard. The backup step stores a Daily schedule that keeps 7
+   versions.
 2. Create the company. Ledgerly stores it as a single file on your computer.
 3. Enter vouchers from the sidebar or with the function keys shown in the status bar. Press Ctrl+K
    to find any screen or master by name.
 4. Open **Balance sheet**, **Day book** or **GST returns** to see the engine's figures.
-5. Keep backups of the company file. In 1.0.0, copy the file. After 1.0.0, Settings > Backups and
+5. Keep backups of the company file. Settings > Backups and
    updates shows the backups, takes one
    now (Alt+B) and restores one to a new file. A scheduled backup is taken when you open the company
    and one is due; with Ledgerly closed, run `ledgerly backup <file> --if-due` from your system's
@@ -168,11 +167,11 @@ all options.
 | `ledgerly verify <file>` | Checks a company file: the audit chain and its checkpoints, the database, the company record, and the stored tables against the log. |
 | `ledgerly rebuild-check <file>` | Replays the event log and compares the result with the stored projection tables. |
 | `ledgerly export gstr1 <file> --gstin <GSTIN> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--out <file>]` | Writes GSTR-1 for one period as JSON, to standard output or to `--out`. |
-| `ledgerly export gstr3b <file> --gstin <GSTIN> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--out <file>]` | After 1.0.0. Writes the GSTR-3B working for one period as tab-separated text. Not a filing format. Exits `3` when a part of it is not worked out: the rest is written and each such part is named on standard error. |
+| `ledgerly export gstr3b <file> --gstin <GSTIN> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--out <file>]` | Writes the GSTR-3B working for one period as tab-separated text. Not a filing format. Exits `3` when a part of it is not worked out: the rest is written and each such part is named on standard error. |
 | `ledgerly import-tally <file> --company "<name>" [--host <host>] [--port <port>]` | Imports a company from a running Tally's HTTP XML port (default `127.0.0.1:9000`) into a company file. |
-| `ledgerly backup <file> [--to <folder>] [--if-due] [--list]` | After 1.0.0. Writes a checked backup of a company file into its backup folder (or `--to`); `--if-due` backs up only when the stored schedule is due, and rotates scheduled backups; `--list` lists the backups. |
-| `ledgerly restore <backup> <target>` | After 1.0.0. Restores a backup to a new file after checking its audit chain. It never replaces an existing file; a broken chain exits with `1`. |
-| `ledgerly check-update [--compare <file>]` | After 1.0.0. Asks the GitHub releases API for the latest release and checks that its `SHA256SUMS.txt` agrees with GitHub's record of each file; `--compare` checks a downloaded file against it. It never downloads or installs a release. |
+| `ledgerly backup <file> [--to <folder>] [--if-due] [--list]` | Writes a checked backup of a company file into its backup folder (or `--to`); `--if-due` backs up only when the stored schedule is due, and rotates scheduled backups; `--list` lists the backups. |
+| `ledgerly restore <backup> <target>` | Restores a backup to a new file after checking its audit chain. It never replaces an existing file; a broken chain exits with `1`. |
+| `ledgerly check-update [--compare <file>]` | Asks the GitHub releases API for the latest release and checks that its `SHA256SUMS.txt` agrees with GitHub's record of each file; `--compare` checks a downloaded file against it. It never downloads or installs a release. |
 | `ledgerly check-file <file> --masters <xml> --as-of <YYYY-MM-DD>` | Compares the company's ledger closing balances with a masters file exported from Tally with "Export closing balance as opening balance". The file does not state its date, so give the last day of the exported period. Exits 1 when a figure differs. |
 | `ledgerly conformance [--cases <dir>] [--pass-list <file>]` | Runs the golden conformance cases and checks the pass-list ratchet. |
 | `ledgerly mcp --company <file>` | Serves the MCP server over stdio. See the next section. |
@@ -189,7 +188,7 @@ Exit codes:
 
 ## AI and the MCP server
 
-**Release 1.0.0 ships without the AI assistant.** Every company runs with AI off, and the AI and
+**Release 1.1.0 ships without the AI assistant.** Every company runs with AI off, and the AI and
 privacy screen shows the other choices as "Not in this release". The sidebar, the search box and the
 command palette have no route to plain-words entry, Ask your books or bill photos. Nothing in the app sends anything to a model. The assistant
 never produces a figure that you see; when it comes, it will only propose drafts, and the engine
@@ -210,18 +209,18 @@ server over stdio for an AI client you run yourself. It exposes three tools:
   party data or bank data.
 - **Network use only when you ask for it.** Ledgerly makes a network connection in two cases: when
   you import from a running Tally, it connects to the HTTP XML port you give it (default
-  `127.0.0.1:9000`); and, in the source tree after 1.0.0 (1.0.0 has no update check), when you
+  `127.0.0.1:9000`); and, when you
   turn on the update check (Settings > Backups and updates > Updates, off by default) and press
   Check now, or run `ledgerly check-update`. The check asks `api.github.com` for the latest release
   of this project and reads its `SHA256SUMS.txt` from GitHub's download hosts, with the user agent
   `Ledgerly-update-check` and nothing about you, your company or your files. It never downloads or
   installs a release. There is no AI or telemetry connection.
-- **Backups** (after 1.0.0). Backups go to the folder you choose (or `Backups` beside the company
+- **Backups.** Backups go to the folder you choose (or `Backups` beside the company
   file). Each is a separate file, checked as `ledgerly verify` checks a company when it is written
   and again on a restore (a backup of changes only is checked record by record when it is written,
   and in full on a restore); a restore always writes a new file. Manual backups are never removed; scheduled ones
   are rotated.
-- **One company, two programs** (after 1.0.0). A plain company file is guarded by SQLite's own locks.
+- **One company, two programs.** A plain company file is guarded by SQLite's own locks.
   An encrypted one is guarded by a lock on `<file>.vault-lock` beside it: the second program is told
   the file is in use and nothing is saved. Do not write one encrypted file from two computers over a
   network folder: whether the lock reaches the other computer depends on the server, and that has not
@@ -261,24 +260,17 @@ The engineering rules that enforce this are in [docs/engineering-rules.md](docs/
 
 ## Project status and known gaps
 
-The latest release is Ledgerly 1.0.0 (2026-11-26), the first release. The full list of what is in
+The latest release is Ledgerly 1.1.0 (2026-12-22). The full list of what is in
 it and what is not is in [RELEASE-NOTES.md](RELEASE-NOTES.md). The changes are in
 [CHANGELOG.md](CHANGELOG.md).
 
-Not in 1.0.0:
+Not in 1.1.0:
 
 - The AI assistant (see above).
 - Printing straight to a printer (save as PDF, then print).
 - GSTR-3B JSON export, and e-invoice upload (Ledgerly writes the e-invoice JSON; you upload it).
-- E-way bill JSON, the IRP's answer and the e-Invoice screen (they arrive after 1.0.0; see
-  CHANGELOG.md, Unreleased).
-- Cost-centre allocation on vouchers, and a cost-centre report (the masters exist).
-- Item invoices in a company with more than one godown (they arrive after 1.0.0; see
-  CHANGELOG.md, Unreleased).
-- Backup and restore, and the update check (both arrive after 1.0.0; see CHANGELOG.md, Unreleased).
-  Even then, scheduled backups run only when the company is opened, or from a system scheduler with
+- Scheduled backups run only when the company is opened or closed, or from a system scheduler with
   `ledgerly backup --if-due`.
-- Export to Tally XML, and Excel import of masters or vouchers.
 - The Windows and macOS installers are not signed (see [Install](#install)). The release workflow
   has a code-signing step for the Windows installer that runs once the project's signing account
   exists; see [docs/signing.md](docs/signing.md).

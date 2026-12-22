@@ -2347,7 +2347,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "ledgerly-api"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "argon2",
  "calamine",
@@ -2385,7 +2385,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-app"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -2415,7 +2415,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-assist"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "image",
  "insta",
@@ -2438,7 +2438,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-bank"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hex",
  "ledgerly-bankfmt",
@@ -2455,7 +2455,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-bankfmt"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "calamine",
  "csv",
@@ -2470,7 +2470,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2493,7 +2493,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-conformance"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "criterion",
  "ledgerly-api",
@@ -2515,7 +2515,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "proptest",
  "rust_decimal",
@@ -2526,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-engine"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ledgerly-core",
  "ledgerly-model",
@@ -2540,7 +2540,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-gst"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "ledgerly-core",
@@ -2557,7 +2557,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-gst-formats"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "calamine",
  "insta",
@@ -2572,7 +2572,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-mcp"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "ledgerly-api",
@@ -2585,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-model"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ledgerly-core",
  "proptest",
@@ -2598,7 +2598,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-payroll"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ledgerly-core",
  "rust_decimal",
@@ -2610,7 +2610,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-print"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "harfrust",
  "image",
@@ -2631,7 +2631,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-reports"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "calamine",
  "csv",
@@ -2653,7 +2653,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-sample"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ledgerly-api",
  "ledgerly-core",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-stock"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ledgerly-core",
  "ledgerly-model",
@@ -2682,7 +2682,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-store"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -2705,7 +2705,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-tally-bridge"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "insta",
  "ledgerly-core",
@@ -2723,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-tally-xml"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "encoding_rs",
  "insta",
@@ -2737,7 +2737,7 @@ dependencies = [
 
 [[package]]
 name = "ledgerly-tds"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ledgerly-core",
  "rust_decimal",
