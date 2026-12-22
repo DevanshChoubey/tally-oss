@@ -27,7 +27,7 @@ use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::shell::submit::{self, CommandReply};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::a11y;
-use crate::ui::badge::{BadgeKind, badge, badge_with_icon};
+use crate::ui::badge::{BadgeKind, badge, badge_in_room, badge_with_icon};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
@@ -526,10 +526,12 @@ fn party_inline(
         };
         inline_cell(ui, cx, &inline, &mut copy, room);
         if let Some(gstin) = gstin {
-            ui.label(para_text(&format!("\u{b7} {gstin}"), TEXT_BODY, t.text_2));
+            let number = ui.label(para_text(&format!("\u{b7} {gstin}"), TEXT_BODY, t.text_2));
             // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
             if badge_fits {
                 badge(ui, BadgeKind::Ok, &check);
+            } else {
+                say_check(ui, number, &gstin, &check);
             }
         }
         if let Some(uin) = uin {
@@ -575,6 +577,18 @@ fn cell_text(ui: &mut Ui, text: &str, strong: bool) {
     ui.label(para_text(text, TEXT_BODY, ink));
 }
 
+/// Tells the check of a GSTIN whose badge has no room: the pointer on the number shows it, and a
+/// screen reader reads it after the number.
+fn say_check(ui: &Ui, number: egui::Response, gstin: &str, check: &str) {
+    let number = number.on_hover_text(check);
+    crate::ui::a11y::name(
+        ui,
+        &number,
+        egui::Role::Label,
+        &crate::ui::a11y::join(&[gstin, check]),
+    );
+}
+
 /// The party's GSTIN with its check badge, the B2C words for an unregistered party, or that its
 /// registration is not set.
 fn gstin_line(
@@ -597,9 +611,14 @@ fn gstin_line(
     let uin = details.and_then(|p| p.uin.as_ref());
     if let Some(gstin) = gstin {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(gstin.as_str()).size(TEXT_BODY).color(t.text));
-            // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
-            badge(ui, BadgeKind::Ok, &tr.t("invoice.check_ok"));
+            let number = ui.label(RichText::new(gstin.as_str()).size(TEXT_BODY).color(t.text));
+            // A `Gstin` exists only after `Gstin::parse`, which checks the check character. The
+            // cell is a quarter of the row: a badge wider than it would push the whole sheet, and
+            // the amounts with it, past the window's edge.
+            let check = tr.t("invoice.check_ok");
+            if badge_in_room(ui, BadgeKind::Ok, &check).is_none() {
+                say_check(ui, number, gstin.as_str(), &check);
+            }
         });
     } else if let Some(uin) = uin {
         let text = tr.tf("invoice.uin_line", &[("uin", uin.as_str())]);

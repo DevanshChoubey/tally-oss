@@ -21,16 +21,17 @@ use std::time::{Duration, Instant};
 use egui::epaint::ClippedShape;
 use egui::{Context, Pos2, RawInput, Rect, Shape, vec2};
 use ledgerly_api::{Api, Bucket as ApiBucket, GroupCompany, GroupMember, Gstr1Section};
-use ledgerly_app::i18n::Tr;
+use ledgerly_app::i18n::{Catalog, Tr};
 use ledgerly_app::screens::group_company::GroupReportScreen;
 use ledgerly_app::screens::gst::{Bucket, ExceptionItem, Feed, GstScreen, GstTab};
 use ledgerly_app::screens::home::{HomeData, HomeScreen};
-use ledgerly_app::screens::item_invoice::ItemInvoiceScreen;
+use ledgerly_app::screens::item_invoice::{Field, InvoiceMode, ItemInvoiceScreen};
 use ledgerly_app::shell::{Shell, submit};
 use ledgerly_app::ui::table::is_figure;
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{Clock, FinancialYear, Outcome, Paise, VoucherId};
+use ledgerly_model::BaseVoucherKind;
 use time::OffsetDateTime;
 use time::macros::date;
 
@@ -254,6 +255,113 @@ fn an_invoice_shows_its_amounts_and_its_total_whole() {
     }
 }
 
+/// Frames with the pointer put along `line`, from its left edge to 60 points past its right;
+/// whether one of them shows `wanted`.
+fn told_by_pointer(
+    ctx: &Context,
+    shell: &mut Shell,
+    size: (f32, f32),
+    line: Rect,
+    wanted: &str,
+) -> bool {
+    let window = Rect::from_min_size(Pos2::ZERO, vec2(size.0, size.1));
+    let mut x = line.min.x + 4.0;
+    while x < line.max.x + 60.0 {
+        // The pointer rests there a moment: a tooltip waits until it is still.
+        for step in 0..12 {
+            let at = egui::Event::PointerMoved(Pos2::new(x, line.center().y));
+            let input = RawInput {
+                screen_rect: Some(window),
+                events: if step == 0 { vec![at] } else { Vec::new() },
+                ..RawInput::default()
+            };
+            let out = ctx.run_ui(input, |ui| shell.show(ui));
+            let texts = painted(&out.shapes, window);
+            out.drop_without_applying_deltas();
+            if texts.iter().any(|p| p.text == wanted) {
+                return true;
+            }
+        }
+        x += 6.0;
+    }
+    false
+}
+
+#[test]
+fn a_partys_gstin_is_whole_and_its_check_is_told_on_every_invoice_form() {
+    // Shree Ganesh Traders' GSTIN is in the sample. The sale has it in a box of its own, a quarter
+    // of the row; the other forms have it beside the party's name.
+    const GSTIN: &str = "27ZZZZZ0005Z1ZL";
+    let dir = tempfile::tempdir().unwrap();
+    for (n, base) in [
+        BaseVoucherKind::Sales,
+        BaseVoucherKind::Purchase,
+        BaseVoucherKind::CreditNote,
+        BaseVoucherKind::DebitNote,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (m, mode) in [InvoiceMode::Item, InvoiceMode::Accounting]
+            .into_iter()
+            .enumerate()
+        {
+            for code in ["en", "hi"] {
+                let api = sample(&dir.path().join(format!("gstin{n}{m}{code}.ledgerly")));
+                let Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are read")
+                };
+                let masters = &books.masters;
+                let kind = masters
+                    .voucher_types
+                    .values()
+                    .find(|t| t.base == base)
+                    .unwrap();
+                let year = FinancialYear::april(2026).unwrap();
+                let today = date!(2026 - 11 - 21);
+                let Outcome::Value(mut screen) =
+                    ItemInvoiceScreen::open_in(&books, kind.id, year, today, mode).unwrap()
+                else {
+                    panic!("the form opens")
+                };
+                for _ in 0..10 {
+                    if screen.focus() == Field::Party {
+                        break;
+                    }
+                    screen.submit(masters);
+                }
+                screen.set_party_text("Shree Ganesh Traders");
+                screen.submit(masters);
+                let ctx = Context::default();
+                let mut shell = shell_over(&ctx, api, Box::new(screen));
+                shell.set_language(code);
+                ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+                let tr = Catalog::builtin().unwrap().tr(code);
+                let words = [tr.t("invoice.check_ok"), tr.t("masters.check_ok")];
+                for size in WINDOWS {
+                    let what = format!("{base:?} {mode:?} {code} {size:?}");
+                    let texts = settled(&ctx, &mut shell, size, &what, |texts| {
+                        texts.iter().any(|p| p.text.contains(GSTIN))
+                    });
+                    let number = texts.iter().find(|p| p.text.contains(GSTIN)).unwrap();
+                    assert!(number.whole(), "{what}: the GSTIN is whole");
+                    let past: Vec<&str> = texts
+                        .iter()
+                        .filter(|p| p.rect.max.x > size.0 + 0.5)
+                        .map(|p| p.text.as_str())
+                        .collect();
+                    assert_eq!(past, Vec::<&str>::new(), "{what}: past the right edge");
+                    let told = texts.iter().any(|p| words.contains(&p.text) && p.whole())
+                        || words
+                            .iter()
+                            .any(|w| told_by_pointer(&ctx, &mut shell, size, number.rect, w));
+                    assert!(told, "{what}: the check of the GSTIN is told");
+                }
+            }
+        }
+    }
+}
+
 // ---- GSTR-1 ---------------------------------------------------------------------------------------
 
 const REASON: &str = "The place of supply is not known: the party has no state and no GSTIN, so \
@@ -340,7 +448,9 @@ fn the_sales_chart_heading_and_its_caption_do_not_overlap() {
     for (n, size) in WINDOWS.into_iter().enumerate() {
         let api = sample(&dir.path().join(format!("home{n}.ledgerly")));
         let ctx = Context::default();
-        let home = HomeScreen::new(HomeData::default());
+        // The gateway asks for the figures when it shows Home; here Home stands alone.
+        let mut home = HomeScreen::new(HomeData::default());
+        home.request_refresh(date!(2026 - 11 - 21));
         let mut shell = shell_over(&ctx, api, Box::new(home));
         // The caption begins as `home.chart.source` and `home.chart.caption_open` do.
         let tr = Tr::default();
