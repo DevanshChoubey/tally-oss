@@ -9,6 +9,10 @@
 //!
 //! No page read says which rate a voucher fills in by itself, so the rate is always typed: `$500`
 //! alone is not valued. The base amount is [`ledgerly_model::base_value`], the engine's own rule.
+//!
+//! The FAQ's fourth way to pay bills whose rupee values do not add up is to "alter the values
+//! manually" (read 2026-12-25): the value is typed after the rate, `$1205.68 @ 74.16 = 89413.22`
+//! (round s111). The engine takes it only where it is what the line's bills are worth.
 
 use ledgerly_core::{Decimal, Outcome, Paise, Rate};
 use ledgerly_model::{ForexAmount, ForexTarget, LedgerLine, LineForex, Masters};
@@ -25,14 +29,19 @@ pub struct ForexText {
     pub amount: Decimal,
     /// The rate of exchange: rupees for one unit.
     pub rate: Rate,
+    /// The rupee value typed after the rate, when it was typed over (`= 89413.22`).
+    pub altered: Option<Paise>,
 }
 
 impl ForexText {
-    /// The rupee value: the amount times the rate, to the nearest paisa.
+    /// The rupee value: the one typed over it, or the amount times the rate to the nearest paisa.
     ///
     /// # Errors
     /// [`AmountError::Forex`] when the value cannot be worked out.
     pub fn rupees(&self) -> Result<Paise, AmountError> {
+        if let Some(altered) = self.altered {
+            return Ok(altered);
+        }
         match ledgerly_model::base_value(self.amount, self.rate) {
             Outcome::Value(paise) => Ok(paise),
             Outcome::Unsupported(u) => Err(AmountError::Forex { reason: u.reason }),
@@ -86,6 +95,17 @@ fn parse_parts(text: &str) -> Result<ForexText, AmountError> {
             )));
         }
     };
+    let (rate, altered) = match rate.split_once('=') {
+        Some((rate, value)) => {
+            let value = value.trim();
+            let paise = crate::screens::masters::parse_rupees("amount", value)
+                .ok()
+                .filter(|p| p.get() > 0)
+                .ok_or_else(|| forex_error(format!("'{value}' after the = is not an amount")))?;
+            (rate.trim(), Some(paise))
+        }
+        None => (rate, None),
+    };
     let digits_at = left
         .find(|c: char| c.is_ascii_digit() || c == '.')
         .ok_or_else(|| forex_error(format!("'{left}' has no amount before the @")))?;
@@ -113,6 +133,7 @@ fn parse_parts(text: &str) -> Result<ForexText, AmountError> {
         symbol: symbol.to_owned(),
         amount,
         rate: Rate(rate),
+        altered,
     })
 }
 

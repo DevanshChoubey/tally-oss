@@ -1385,11 +1385,21 @@ impl VoucherEntryScreen {
             };
         }
         if !(typed.is_empty() && refs.is_empty()) && settled != amount {
-            return self.fail(format!(
+            let mut text = format!(
                 "The bills settle {} of {}. Make them add up to the line, or clear them to leave it On Account.",
                 crate::ui::format::amount(settled),
                 crate::ui::format::amount(amount),
-            ));
+            );
+            let typed = self.draft.rows.get(i).map(|r| r.amount_text.trim());
+            if let Some(line) = typed.filter(|t| super::forex::is_foreign_amount(t)) {
+                // Bills rounded one by one may come to a paisa more or less than the line (s111).
+                let line = line.split('=').next().unwrap_or(line).trim();
+                text.push_str(&format!(
+                    " If only the rounding differs, type the bills' total after the rate: {line} = {}.",
+                    crate::ui::format::amount(settled)
+                ));
+            }
+            return self.fail(text);
         }
         if let Some(row) = self.draft.rows.get_mut(i) {
             row.bills = typed;

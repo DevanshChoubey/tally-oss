@@ -250,7 +250,7 @@ fn a_bill_settled_on_its_own_day_is_never_owed_the_other_way() {
     let mut t = terms(InterestBasis::Bills, "10", InterestStyle::Year365);
     t.count_day_deducted = true;
     let found = run(&b, DEBTOR, &t, APR_1, date!(2021 - 05 - 31));
-    assert!(found.parts.is_empty());
+    assert_eq!(found.parts.len(), 0);
     assert_eq!(found.payable, Outcome::Value(Paise::ZERO));
 }
 
@@ -503,7 +503,7 @@ fn a_bill_marked_as_bearing_no_interest_is_left_out() {
     let mut t = terms(InterestBasis::Bills, "10", InterestStyle::Year365);
     t.free_bills = vec!["S1".to_owned()];
     let found = run(&b, DEBTOR, &t, APR_1, date!(2021 - 05 - 31));
-    assert!(found.parts.is_empty());
+    assert_eq!(found.parts.len(), 0);
 }
 
 #[test]

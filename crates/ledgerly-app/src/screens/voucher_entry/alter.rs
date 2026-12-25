@@ -299,7 +299,24 @@ pub(crate) fn forex_text(masters: &Masters, amount: &ForexAmount) -> Option<Stri
 
 /// The foreign amount of `target` on `v` as typed, if it has one.
 fn typed_forex(v: &Voucher, masters: &Masters, target: ForexTarget) -> Option<String> {
-    v.forex_for(target).and_then(|a| forex_text(masters, a))
+    let amount = v.forex_for(target)?;
+    let text = forex_text(masters, amount)?;
+    // A line whose rupee value was typed over opens with it (round s111).
+    let altered = match target {
+        ForexTarget::Line(i) => v
+            .ledger_lines
+            .get(usize::try_from(i).ok()?)
+            .map(|line| line.amount.amount)
+            .filter(|value| {
+                !matches!(ledgerly_model::base_value(amount.amount, amount.rate),
+                    Outcome::Value(worth) if worth == *value)
+            }),
+        ForexTarget::Bill(..) | ForexTarget::Item(_) => None,
+    };
+    Some(match altered {
+        Some(value) if !amount.is_adjustment() => format!("{text} = {}", value.to_rupees()),
+        Some(_) | None => text,
+    })
 }
 
 /// The draft row of stored line `l`, the line at `at` of voucher `v` (round s33: a foreign amount

@@ -937,7 +937,7 @@ pub fn forex_bills(
 /// # Errors
 /// [`EngineError::Voucher`] for an unknown voucher type; [`EngineError::Invalid`] for bill
 /// allocations on a voucher type that does not post to ledgers.
-pub(crate) fn counts_as_of(books: &Books, v: &Voucher, as_of: Date) -> Result<bool, EngineError> {
+pub fn counts_as_of(books: &Books, v: &Voucher, as_of: Date) -> Result<bool, EngineError> {
     voucher_counts(
         books,
         v,
