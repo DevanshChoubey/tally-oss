@@ -220,7 +220,7 @@ pub(super) fn section(
     };
     heading(ui, &tr.t("payroll.employee.sec.claims"));
     for (n, y) in d.years.iter_mut().enumerate() {
-        field(ui, n, "payroll.employee.previous.year", &mut y.tax_year);
+        field(ui, n, "payroll.employee.claims.year", &mut y.tax_year);
         field(
             ui,
             n,

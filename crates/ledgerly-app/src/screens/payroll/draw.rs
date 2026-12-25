@@ -12,7 +12,6 @@ use super::fetch::PayrollData;
 use super::{Cmd, PayrollFeed, PayrollScreen, PayrollTab};
 use crate::i18n::Tr;
 use crate::screens::home::draw::{split, title};
-use crate::screens::voucher_entry::format_entry_date;
 use crate::screens::voucher_sheet::FIELD_HEIGHT;
 use crate::theme::{RADIUS_S, SPACE_3, TEXT_BODY, TEXT_INPUT, TEXT_META, border_width};
 use crate::ui::button::{ButtonKind, button};
@@ -919,22 +918,22 @@ impl PayrollScreen {
                         clicked.push(Cmd::ProcessDates);
                     }
                     ui.add_space(8.0);
-                    let mut by_ledger = false;
+                    let (mut by_ledger, mut dated) = (false, false);
                     pair(
                         ui,
                         |ui| {
                             by_ledger = field_box(ui, &tr.t("payroll.process.ledger"), &ledger);
                         },
                         |ui| {
-                            field_box(
-                                ui,
-                                &tr.t("payroll.process.date"),
-                                &format_entry_date(s.process_period.1),
-                            );
+                            dated =
+                                typed_input(ui, &tr.t("payroll.process.date"), &mut dates.voucher);
                         },
                     );
                     if by_ledger {
                         clicked.push(Cmd::Ledgers);
+                    }
+                    if dated {
+                        clicked.push(Cmd::ProcessDates);
                     }
                     if typed_fields(ui, data, typed, tr) {
                         clicked.push(Cmd::Typed);
@@ -952,6 +951,14 @@ impl PayrollScreen {
                         Some(Outcome::Unsupported(u)) => self.refused(ui, u),
                         Some(Outcome::Value(draft)) => {
                             self.draft_tables(ui, data, draft);
+                            ui.add_space(12.0);
+                            if typed_input(
+                                ui,
+                                &tr.t("payroll.process.narration"),
+                                &mut dates.narration,
+                            ) {
+                                clicked.push(Cmd::ProcessDates);
+                            }
                             ui.add_space(12.0);
                             if button(
                                 ui,
