@@ -53,7 +53,7 @@ use crate::itc_conditions::{
     RULE_37_DAYS, ReturnCycle, Rule37Reavail, UnpaidInvoice, UnpaidReversal, itc_time_limit,
     next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_from_bills,
 };
-use crate::own_supply::same_person_supplier;
+use crate::own_supply::without_consideration;
 use crate::pack::RulePack;
 use crate::registration::registration_books;
 use crate::registration_type::turned_composition_after;
@@ -216,9 +216,10 @@ pub fn build_unpaid_bills_with_facts(
         if credit == Gstr3bTaxAmounts::default() {
             continue;
         }
-        // Rule 37(1), first proviso: a supply without consideration as in Schedule I, such as one
-        // from another registration of the same person, is deemed paid (`crate::own_supply`).
-        if same_person_supplier(v, &books.masters, &books.company) {
+        // Rule 37(1), first proviso: a supply made without consideration as in Schedule I, here one
+        // from another registration of the same person that owes nothing, is deemed paid. A priced
+        // one is not (`crate::own_supply`).
+        if without_consideration(v, &books.masters, &books.company) {
             paid_in_time += 1;
             continue;
         }
