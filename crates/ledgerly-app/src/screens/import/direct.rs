@@ -10,6 +10,7 @@ use ledgerly_api::ImportSummary;
 use ledgerly_core::{Outcome, Unsupported};
 
 use super::types::TALLY_PORT;
+use crate::screens::kept_import::Kept;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::worker::ApiWorker;
 
@@ -104,17 +105,36 @@ impl DirectImport {
             return;
         };
         self.state = DirectState::Running;
+        let kept = handle.kept().pull.clone();
         self.latest.start(handle, move |api| {
             // Round s67: the one-step import takes no period; a last year chosen step by step
             // earlier in the session does not carry over.
             api.clear_import_last_year();
-            api.import_or_pull_again_tally_http(&host, port, &company)
+            let done = api
+                .import_or_pull_again_tally_http(&host, port, &company)
                 .map_err(|e| {
                     format!(
                         "could not import \"{company}\" from the other app at {host}:{port}: {e}"
                     )
-                })
+                });
+            if let Ok(Outcome::Value(summary)) = &done {
+                kept.finish(summary.clone());
+            }
+            done
         });
+    }
+
+    /// Shows the last import of the open company again when it left vouchers out and this screen has
+    /// run none (round s111): the books are not complete, and the list must not go with the screen.
+    pub(super) fn take_over(&mut self, worker: Option<&ApiWorker>) {
+        if self.state != DirectState::Idle {
+            return;
+        }
+        if let Some(Kept::Done(summary)) = worker.and_then(|w| w.kept().pull.last())
+            && !summary.left_out.is_empty()
+        {
+            self.state = DirectState::Imported(summary);
+        }
     }
 
     /// Takes a finished answer, if there is one.

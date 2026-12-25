@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ledgerly_api::{ImportWatch, SheetImportSummary};
+use ledgerly_api::{ImportSummary, ImportWatch, SheetImportSummary};
 
 use crate::screens::import::FileImportState;
 
@@ -70,6 +70,8 @@ pub struct KeptImports {
     pub file: KeptImport<FileImportState>,
     /// From a spreadsheet, or why it did not run.
     pub sheet: KeptImport<Result<SheetImportSummary, String>>,
+    /// From the other program running, or a file it exported, by either path.
+    pub pull: KeptImport<ImportSummary>,
 }
 
 /// "Importing: 120 of 350", once the file has been read.

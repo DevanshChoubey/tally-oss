@@ -63,6 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Godown and batch summaries** (round s111): an item that cannot be valued no longer stops the
   report; its values and the totals that include it say why.
 
+### Changed
+
+- **A pull no longer stops for one voucher** (round s111): the rest comes in, and each voucher left
+  out is listed first with its type, number, date and reason, under "NOT COMPLETE". Pull again once
+  it is corrected. `import-tally` then exits with 3.
+
 ### Fixed
 
 - **E-invoice of a deemed export** (round s111) had supply type B2B; it is now DEXP. Check any
@@ -72,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Delivery and receipt notes in an import** (round s111): a note and its invoice with one tracking
   number move the goods once, not twice. An invoice whose note is missing is named. Pull again to
   correct earlier pulls.
+- **Pulling again after tracking numbers** (round s111): a locked period, foreign currency amounts or
+  an address of delivery no longer stop the pull. Stored GST and an Order No. entered here are kept,
+  and what cannot be kept is named.
+- **Debit notes with a tracking number** (round s111) are imported when they fit the receipt note.
 
 ## [1.1.0] - 2026-12-22
 

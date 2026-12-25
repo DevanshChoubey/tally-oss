@@ -12,6 +12,7 @@ use super::check::{CheckRun, CheckState};
 use super::direct::{DirectImport, DirectState};
 use super::file::{FileImport, FileImportState, FileKind, FilePress, draw_file, state_lines};
 use super::file_check::{FileCheckPress, FileCheckRun, FileCheckState, draw_file_check};
+use super::left_out::{draw_left_out, draw_summary};
 use super::stepwise::{StepPull, Stepwise};
 use super::types::{
     DetectState, ImportError, ImportRequest, ImportSource, MapReport, MapState, MapStatus,
@@ -1017,6 +1018,7 @@ impl Screen for ImportScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.file.take_over(ctx.api.as_ref());
+        self.direct.take_over(ctx.api.as_ref());
         self.tick();
         self.check.tick(ctx.api.as_ref());
         if self.busy() || self.check.preview_open() {
@@ -1334,12 +1336,15 @@ fn draw_direct(
             .filter(|_| check.state == CheckState::Idle);
         if let Some(text) = import_text {
             ui.add_space(10.0);
-            let kind_of = match &direct.state {
-                DirectState::Failed(_) | DirectState::Refused(_) => NoteKind::Bad,
-                DirectState::Imported(_) => NoteKind::Ok,
-                DirectState::Idle | DirectState::Running => NoteKind::Info,
-            };
-            note(ui, kind_of, &text);
+            match &direct.state {
+                DirectState::Failed(_) | DirectState::Refused(_) => {
+                    note(ui, NoteKind::Bad, &text);
+                }
+                DirectState::Imported(summary) => draw_summary(ui, summary),
+                DirectState::Idle | DirectState::Running => {
+                    note(ui, NoteKind::Info, &text);
+                }
+            }
         }
         print = draw_check(ui, check);
     });
@@ -1806,7 +1811,7 @@ fn draw_imported(
         &crate::i18n::tf("import.wizard.imported", &[("company", company)]),
     );
     ui.add_space(6.0);
-    note(ui, NoteKind::Ok, &summary.to_string());
+    draw_summary(ui, summary);
     if from_file {
         ui.add_space(8.0);
         meta(
@@ -1864,7 +1869,10 @@ fn draw_prepared(ui: &mut Ui, prepared: &ledgerly_api::PreparedImport, clicks: &
         "import.wizard.changes",
         &[("n", &preview.events.to_string())],
     );
-    if preview.warnings.is_empty() {
+    draw_left_out(ui, &preview.left_out);
+    if preview.warnings.is_empty() && !preview.left_out.is_empty() {
+        note(ui, NoteKind::Info, &changes);
+    } else if preview.warnings.is_empty() {
         note(
             ui,
             NoteKind::Ok,

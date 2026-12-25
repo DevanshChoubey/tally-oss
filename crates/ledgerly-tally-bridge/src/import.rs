@@ -20,9 +20,11 @@
 //! # Refusals
 //!
 //! Anything the mapping cannot represent faithfully (stock the books would refuse, an unknown base voucher
-//! kind, an opening balance that is not a plain amount of at most two decimals) makes the whole
-//! import [`Outcome::Unsupported`], naming the first object. Nothing is half imported. A Tally
-//! export that does not parse is an [`ImportError`].
+//! kind, an opening balance that is not a plain amount of at most two decimals) is refused. A master
+//! makes the whole import [`Outcome::Unsupported`], naming the first one, and nothing is imported. A
+//! voucher is left out alone (round s111) and listed in [`ImportedTally::left_out`]: the rest comes in,
+//! and the caller says that the books are not complete ([`crate::left_out`] has the rules). An
+//! export that does not parse as XML is an [`ImportError`].
 //!
 //! # Opening balances (card C7)
 //!
@@ -70,15 +72,16 @@ use ledgerly_model::{Books, MasterSnapshot, VoucherType};
 use ledgerly_store::Event;
 use ledgerly_tally_xml::masters::{TallyMaster, decode_xml_bytes, parse_masters_text};
 use ledgerly_tally_xml::request::try_vouchers_request;
-use ledgerly_tally_xml::vouchers::{TVoucher, parse_vouchers_xml};
+use ledgerly_tally_xml::vouchers::{TVoucher, UnreadVoucher, read_vouchers};
 use thiserror::Error;
 
 use crate::TallyTransport;
+use crate::left_out::LeftOutVoucher;
 use crate::mapping::{MapError, UsedIds, map_above, map_onto};
 use crate::pull::{
     PullError, PullPlan, PullResult, PullWarning, PullWatch, VoucherBatch, pull_watched,
 };
-use crate::repull::rebase;
+use crate::repull::rebase_leaving;
 
 /// First day asked for when looking for vouchers before the books' beginning.
 const PROBE_EARLIEST: (i32, Month, u8) = (1900, Month::January, 1);
@@ -112,6 +115,9 @@ pub struct ImportedTally {
     pub events: Vec<Event>,
     /// Everything that was not imported, from the pull and from the mapping.
     pub warnings: Vec<ImportWarning>,
+    /// The vouchers that were not taken, each with why (round s111). When there is one, the books
+    /// are not complete: balances and stock differ from the other program's.
+    pub left_out: Vec<LeftOutVoucher>,
     /// What Tally returned.
     pub counts: ImportCounts,
     /// The ledgers whose `SGST/UTGST` head awaits the company's State (round s78); see
@@ -426,31 +432,39 @@ fn read_export(
         file: file.to_owned(),
         error: e.error,
     })?;
-    let (vouchers, voucher_warnings) =
-        parse_vouchers_xml(&text).map_err(|error| PullError::Vouchers {
-            file: file.to_owned(),
-            error,
-        })?;
-    let (inside, outside): (Vec<TVoucher>, Vec<TVoucher>) =
-        vouchers.into_iter().partition(|v| range.contains(v.date));
+    let read = read_vouchers(&text).map_err(|error| PullError::Vouchers {
+        file: file.to_owned(),
+        error,
+    })?;
+    let (inside, outside): (Vec<TVoucher>, Vec<TVoucher>) = read
+        .vouchers
+        .into_iter()
+        .partition(|v| range.contains(v.date));
+    // One with no date that can be read is not known to be outside.
+    let (unread, unread_outside): (Vec<UnreadVoucher>, Vec<UnreadVoucher>) = read
+        .unread
+        .into_iter()
+        .partition(|v| v.date.is_none_or(|d| range.contains(d)));
+    let outside: Vec<Date> = outside
+        .iter()
+        .map(|v| v.date)
+        .chain(unread_outside.iter().filter_map(|v| v.date))
+        .collect();
     let mut warnings = Vec::new();
     for (which, left) in [
         (
             "before",
             outside
                 .iter()
-                .filter(|v| v.date < range.from())
+                .filter(|d| **d < range.from())
                 .collect::<Vec<_>>(),
         ),
         (
             "after",
-            outside.iter().filter(|v| v.date > range.to()).collect(),
+            outside.iter().filter(|d| **d > range.to()).collect(),
         ),
     ] {
-        let (Some(first), Some(last)) = (
-            left.iter().map(|v| v.date).min(),
-            left.iter().map(|v| v.date).max(),
-        ) else {
+        let (Some(first), Some(last)) = (left.iter().min(), left.iter().max()) else {
             continue;
         };
         warnings.push(ImportWarning {
@@ -467,7 +481,7 @@ fn read_export(
     let parser_warnings = masters
         .warnings
         .into_iter()
-        .chain(voucher_warnings)
+        .chain(read.warnings)
         .map(|warning| PullWarning {
             file: file.to_owned(),
             warning,
@@ -481,9 +495,10 @@ fn read_export(
         batches: vec![VoucherBatch {
             window: range,
             file: file.to_owned(),
-            count: inside.len(),
+            count: inside.len().saturating_add(unread.len()),
         }],
         vouchers: inside,
+        unread,
         warnings: parser_warnings,
         manifest: PathBuf::from(file),
     };
@@ -525,6 +540,7 @@ fn map_first(pulled: &PullResult, used: UsedIds) -> Result<Outcome<ImportedTally
     Ok(Outcome::Value(ImportedTally {
         events,
         warnings,
+        left_out: unread_first(pulled, mapped.left_out),
         counts: count(pulled),
         state_pending,
     }))
@@ -628,12 +644,13 @@ fn map_again(pulled: &PullResult, onto: Onto<'_>) -> Result<Outcome<ImportedTall
         &mapped.state_pending,
         Some(base.company.state),
     );
-    let rebased = match rebase(
+    let rebased = match rebase_leaving(
         mapped.events,
         &mapped.reverse_charge_unsaid,
         &mapped.gst_unread,
         base,
         lock,
+        unread_first(pulled, mapped.left_out),
     ) {
         Ok(rebased) => rebased,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
@@ -649,9 +666,16 @@ fn map_again(pulled: &PullResult, onto: Onto<'_>) -> Result<Outcome<ImportedTall
     Ok(Outcome::Value(ImportedTally {
         events: rebased.events,
         warnings,
+        left_out: rebased.left_out,
         counts: count(pulled),
         state_pending: Vec::new(),
     }))
+}
+
+/// The vouchers of `pulled` that could not be read, then those the mapping left out.
+fn unread_first(pulled: &PullResult, mapped: Vec<LeftOutVoucher>) -> Vec<LeftOutVoucher> {
+    let unread = pulled.unread.iter().map(LeftOutVoucher::unread);
+    unread.chain(mapped).collect()
 }
 
 /// The pull's own warnings, placed at their capture file.
@@ -766,8 +790,9 @@ fn count(pulled: &PullResult) -> ImportCounts {
         *entry = entry.saturating_add(1);
     }
     let mut vouchers: BTreeMap<String, usize> = BTreeMap::new();
-    for voucher in &pulled.vouchers {
-        let entry = vouchers.entry(voucher.voucher_type.clone()).or_insert(0);
+    let read = pulled.vouchers.iter().map(|v| &v.voucher_type);
+    for name in read.chain(pulled.unread.iter().map(|v| &v.voucher_type)) {
+        let entry = vouchers.entry(name.clone()).or_insert(0);
         *entry = entry.saturating_add(1);
     }
     ImportCounts {
@@ -969,14 +994,13 @@ fn outside_warning(
             ),
         }));
     }
-    let (vouchers, _) = parse_vouchers_xml(raw).map_err(|error| PullError::Vouchers {
+    let read = read_vouchers(raw).map_err(|error| PullError::Vouchers {
         file: file.to_owned(),
         error,
     })?;
-    let (Some(first), Some(last)) = (
-        vouchers.iter().map(|v| v.date).min(),
-        vouchers.iter().map(|v| v.date).max(),
-    ) else {
+    let unread = read.unread.iter().filter_map(|v| v.date);
+    let dates: Vec<Date> = read.vouchers.iter().map(|v| v.date).chain(unread).collect();
+    let (Some(first), Some(last)) = (dates.iter().min(), dates.iter().max()) else {
         return Ok(None);
     };
     Ok(Some(ImportWarning {
@@ -984,7 +1008,7 @@ fn outside_warning(
         message: format!(
             "{} voucher(s) dated {first} to {last} are outside the import period {} to {} and \
              were not imported",
-            vouchers.len(),
+            dates.len(),
             range.from(),
             range.to()
         ),

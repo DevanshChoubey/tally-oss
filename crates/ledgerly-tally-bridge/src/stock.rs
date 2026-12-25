@@ -1537,7 +1537,10 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
 fn needs_ledger(kind: BaseVoucherKind) -> bool {
     matches!(
         kind,
-        BaseVoucherKind::Sales | BaseVoucherKind::Purchase | BaseVoucherKind::CreditNote
+        BaseVoucherKind::Sales
+            | BaseVoucherKind::Purchase
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
     )
 }
 
@@ -1581,7 +1584,13 @@ pub(crate) fn voucher_stock(
     if v.inventory_entries.is_empty() && voucher_mode.is_empty() {
         return Ok(out);
     }
-    let way = way_of(label, kind)?;
+    // Round s111: a debit note under a receipt note's tracking number moves no stock, so what it
+    // does is known.
+    let way = if kind == BaseVoucherKind::DebitNote && tracked::has_number(v) {
+        Way::Out
+    } else {
+        way_of(label, kind)?
+    };
     let mut next_batch = first_batch;
     for entry in &v.inventory_entries {
         let allocations: Vec<&RawNode> = entry
@@ -1702,6 +1711,14 @@ pub(crate) fn voucher_stock(
         )?;
         let lines = tracked::with_numbers(label, kind, &entry, line, m, &mut out.dropped)?;
         out.inventory.extend(lines);
+    }
+    let unnumbered = |l: &InventoryLine| l.refs.tracking.is_none();
+    if kind == BaseVoucherKind::DebitNote && out.inventory.iter().any(unnumbered) {
+        return Err(unsupported(
+            format!("{label} has an item with no tracking number beside one that has it"),
+            "the stock effect of a debit note's item with no tracking number is not imported yet \
+             (pending)",
+        ));
     }
     Ok(out)
 }

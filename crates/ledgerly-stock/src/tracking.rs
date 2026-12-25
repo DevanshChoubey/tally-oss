@@ -46,6 +46,7 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, Decimal, FinancialYear, LedgerId, Qty, StockItemId, VoucherId};
+use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
     BaseVoucherKind, Books, InventoryLine, Masters, RestartPeriod, ValuationMethod, Voucher,
     VoucherStatus,
@@ -179,20 +180,21 @@ pub(crate) fn restarts_between(masters: &Masters, v: &Voucher, other: &Voucher) 
 
 /// The tracked lines of the books' regular and post-dated vouchers on or before `as_of`, with each voucher's
 /// side, role and party, skipping the voucher `skip`.
-fn tracked(
-    books: &Books,
+fn tracked<'a>(
+    masters: &Masters,
+    vouchers: &'a SharedMap<VoucherId, Voucher>,
     as_of: Option<Date>,
     skip: Option<VoucherId>,
-) -> Result<Vec<Tracked<'_>>, StockError> {
+) -> Result<Vec<Tracked<'a>>, StockError> {
     let mut out = Vec::new();
-    for v in books.vouchers.values() {
+    for v in vouchers.values() {
         if Some(v.id) == skip || !is_live(v) || as_of.is_some_and(|d| v.date > d) {
             continue;
         }
         if !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some()) {
             continue;
         }
-        let kind = kind_of(&books.masters, v)?;
+        let kind = kind_of(masters, v)?;
         let Some((side, role)) = role_of(kind) else {
             continue;
         };
@@ -235,17 +237,30 @@ fn label(v: &Voucher) -> String {
 /// # Errors
 /// [`StockError::Invalid`] with the reason.
 pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
+    check_lines(v, &books.masters, &books.vouchers)
+}
+
+/// [`check_voucher`] against `vouchers` of a company with `masters`, for vouchers that are not in the
+/// books yet.
+///
+/// # Errors
+/// As [`check_voucher`].
+pub fn check_lines(
+    v: &Voucher,
+    masters: &Masters,
+    vouchers: &SharedMap<VoucherId, Voucher>,
+) -> Result<(), StockError> {
     if !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some()) {
         return Ok(());
     }
-    let kind = kind_of(&books.masters, v)?;
+    let kind = kind_of(masters, v)?;
     let Some((side, role)) = role_of(kind) else {
         return Err(invalid(
             "inventory_lines",
             "only delivery and receipt notes, rejections, sales and purchase invoices and debit notes carry a tracking number".to_owned(),
         ));
     };
-    let others = tracked(books, None, Some(v.id))?;
+    let others = tracked(masters, vouchers, None, Some(v.id))?;
     for (index, line) in v.inventory_lines.iter().enumerate() {
         let Some(number) = &line.refs.tracking else {
             continue;
@@ -254,7 +269,7 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
         if number.trim().is_empty() {
             return Err(invalid(&field, "the tracking number is empty".to_owned()));
         }
-        check_unit(&books.masters, line, &field)?;
+        check_unit(masters, line, &field)?;
         let under: Vec<&Tracked<'_>> = others.iter().filter(|o| o.number == *number).collect();
         let own = under
             .iter()
@@ -277,7 +292,7 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
             }
             if other.voucher.party != v.party {
                 let another_number = match role {
-                    Role::Note => restarts_between(&books.masters, v, other.voucher),
+                    Role::Note => restarts_between(masters, v, other.voucher),
                     Role::Rejection | Role::Bill | Role::BillReturn => own,
                 };
                 if another_number {
@@ -299,7 +314,7 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                 && other.line.item == line.item
                 && !same_rate(line, other.line)?
             {
-                check_rate_difference(books, v, line, role, other, number, &field)?;
+                check_rate_difference(masters, v, line, role, other, number, &field)?;
             }
         }
         if role == Role::BillReturn {
@@ -435,7 +450,7 @@ fn check_debit_note(
 /// purchase dated on or after the receipt note, and a difference in whole paise (two bills at
 /// different rates are both measured against the note). Everything else is refused.
 fn check_rate_difference(
-    books: &Books,
+    masters: &Masters,
     v: &Voucher,
     line: &InventoryLine,
     role: Role,
@@ -443,8 +458,7 @@ fn check_rate_difference(
     number: &str,
     field: &str,
 ) -> Result<(), StockError> {
-    let average = books
-        .masters
+    let average = masters
         .stock_items
         .get(&line.item)
         .is_some_and(|i| i.valuation == ValuationMethod::AverageCost);
@@ -535,7 +549,7 @@ pub fn pending(books: &Books, side: TrackingSide, as_of: Date) -> Result<Vec<Pen
     type Key = (String, LedgerId, StockItemId);
     let mut sums: BTreeMap<Key, (Date, Decimal, Decimal)> = BTreeMap::new();
     let overflow = || invalid("inventory_lines", "quantity overflow".to_owned());
-    for t in tracked(books, Some(as_of), None)? {
+    for t in tracked(&books.masters, &books.vouchers, Some(as_of), None)? {
         if t.side != side {
             continue;
         }

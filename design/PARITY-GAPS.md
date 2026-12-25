@@ -3478,18 +3478,24 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   imported, and is listed. Batches, cost categories and cost centres are matched by name.
 - **BUILT** (round s111) batch manufacturing and expiry dates, alternate units (when an opening or
   closing quantity shows both units), quantities in two or several units when exact, and stock
-  journals. **NOT BUILT** (pending) a billed quantity that differs from the actual one (a line holds
-  one quantity; it refuses a live pull), an item line split across ledgers, additional costs on an
-  item line, GST taxability other than Taxable, and the stock effect of debit notes, orders and
-  physical stock; each is listed where it occurs. Openings in batches that equal the ones held are
-  accepted. A file import's "Combine opening balance" for a stock item that exists, and
-  "Modify with new data" for one whose opening is in batches, are exceptions. The `CATEGORY` field
-  on a cost-centre master was not seen in a sample, so it is not read. **NOT VERIFIED**
-  `LEDMAILINGDETAILS.LIST` and `LEDGSTREGDETAILS.LIST` are read as dated lists since round s110;
-  their spelling is derived from the help's field names and was not seen in an export.
+  journals. **NOT BUILT** (pending) a billed quantity that differs from the actual one (a line
+  holds one quantity; the voucher is left out by name; the help settles amount = billed x rate and
+  stock by the actual quantity, not the HSN quantity or the e-way bill), an item line split across
+  ledgers, additional costs on an item line, GST taxability other than Taxable, and the stock
+  effect of debit note items with no tracking number, orders and physical stock; each is listed
+  where it occurs. Openings in batches that equal the ones held are accepted. A file import's
+  "Combine opening balance" for a stock item that exists, and "Modify with new data" for one whose
+  opening is in batches, are exceptions. The `CATEGORY` field on a cost-centre master was not seen
+  in a sample, so it is not read. **NOT VERIFIED** `LEDMAILINGDETAILS.LIST` and
+  `LEDGSTREGDETAILS.LIST` are read as dated lists since round s110; their spelling is derived from
+  the help's field names and was not seen in an export.
 - **FIXED** (round s111) tracking numbers in the import and the pull: a note and its invoice under
-  one number move the goods once. An invoice whose note is not there moves none and is named.
-  **NOT BUILT** a number on a credit note: refused, which stops a pull.
+  one number move the goods once. An invoice whose note is not there moves none and is named. A
+  debit note's number is taken when it fits the receipt note. **NOT BUILT** a number on a credit
+  note: that voucher is left out by name (the sales return page has only Rejections In).
+- **BUILT** (round s111) a voucher that cannot be taken is left out of a pull and listed; the
+  result says NOT COMPLETE. Masters, unreadable replies and changes to locked or relied-on vouchers
+  still refuse the whole pull (DELIBERATE, as before).
 - Fixed in s23: pulling a company again matches what the export holds to the books by GUID, alters
   what changed, creates what is new and commits nothing when nothing differs, after a backup to the
   `Backups` folder beside the company file. The import screen's one-step import (Enter) pulls

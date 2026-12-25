@@ -325,9 +325,15 @@ impl Stepwise {
         };
         let prepared = (**prepared).clone();
         self.pull = StepPull::Writing;
+        let kept = worker.kept().pull.clone();
         self.write.start(worker, move |api| {
-            api.commit_prepared_import(prepared)
-                .map_err(|e| format!("could not write the import: {e}"))
+            let done = api
+                .commit_prepared_import(prepared)
+                .map_err(|e| format!("could not write the import: {e}"));
+            if let Ok(Outcome::Value(summary)) = &done {
+                kept.finish(summary.clone());
+            }
+            done
         });
     }
 

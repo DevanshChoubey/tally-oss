@@ -16,8 +16,15 @@
 //!   its own allocations: their quantities and amounts are the export's, so nothing is divided.
 //! - The bills pending list counts the item's own unit, so a tracked line in the alternate unit goes
 //!   to the item's own when its rate is exact there.
-//! - A credit note takes no tracking number here, and it and its rejection in would both bring the
-//!   goods back, so one with a number is refused.
+//! - A credit note takes no tracking number here. The help's sales return page gives a return under a
+//!   delivery note's number as a Rejections In before the invoice, and its credit note has no number
+//!   (<https://help.tallysolutions.com/sales-return-tally/>, read 2026-12-25); no page works the two
+//!   together as the average cost page works a debit note, and both would bring the goods back. So
+//!   one with a number is refused; a pull leaves that voucher out and names it
+//!   ([`crate::left_out`]).
+//! - A debit note's number is its receipt note's: the goods went back with the rejection out, so the
+//!   line moves none ([`ledgerly_stock::tracking`]). A debit note with some lines numbered and some
+//!   not is refused.
 //! - An invoice whose note is not there moves no stock, as one typed here does; it is named, since the
 //!   goods are then missing from the stock until the note is entered ([`without_note`]).
 
@@ -26,7 +33,7 @@ use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
     BaseVoucherKind, GodownAllocation, InventoryLine, Masters, StockItem, Voucher, VoucherStatus,
 };
-use ledgerly_tally_xml::vouchers::{RawNode, TInventoryEntry};
+use ledgerly_tally_xml::vouchers::{RawNode, TInventoryEntry, TVoucher};
 
 use crate::alt_unit::says_nothing;
 use crate::mapping::{MapError, describe_voucher};
@@ -43,6 +50,20 @@ fn number_in(nodes: &[RawNode]) -> Option<String> {
         .map(|n| clean(&n.text))
 }
 
+/// Whether an item of `v` has a tracking number.
+pub(crate) fn has_number(v: &TVoucher) -> bool {
+    fn within(nodes: &[RawNode]) -> bool {
+        number_in(nodes).is_some() || nodes.iter().any(|n| within(&n.children))
+    }
+    v.inventory_entries
+        .iter()
+        .any(|e| within(&e.extra) || e.batches.iter().any(|b| within(&b.extra)))
+        || v.ledger_entries.iter().any(|e| {
+            let items = |n: &&RawNode| n.name == "INVENTORYALLOCATIONS.LIST";
+            e.extra.iter().filter(items).any(|n| within(&n.children))
+        })
+}
+
 /// Whether a voucher of `kind` has tracking numbers on its lines here.
 fn takes_numbers(kind: BaseVoucherKind) -> bool {
     match kind {
@@ -51,13 +72,13 @@ fn takes_numbers(kind: BaseVoucherKind) -> bool {
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::RejectionOut
         | BaseVoucherKind::Sales
-        | BaseVoucherKind::Purchase => true,
+        | BaseVoucherKind::Purchase
+        | BaseVoucherKind::DebitNote => true,
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
         | BaseVoucherKind::Journal
         | BaseVoucherKind::CreditNote
-        | BaseVoucherKind::DebitNote
         | BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::StockJournal
@@ -68,7 +89,7 @@ fn takes_numbers(kind: BaseVoucherKind) -> bool {
 }
 
 /// `line` in its item's own unit, when its rate is exact there.
-fn in_own_unit(line: InventoryLine, item: Option<&StockItem>) -> InventoryLine {
+pub(crate) fn in_own_unit(line: InventoryLine, item: Option<&StockItem>) -> InventoryLine {
     let converted = item.filter(|i| i.unit != line.unit).and_then(|i| {
         let per = i.alt_unit.filter(|a| a.unit == line.unit)?.base_per_alt;
         let godowns = line
@@ -166,7 +187,7 @@ pub(crate) fn with_numbers(
 }
 
 /// The kind of note a voucher of `kind` is an invoice against, and its name; `None` for any other.
-fn note_of(kind: BaseVoucherKind) -> Option<(BaseVoucherKind, &'static str)> {
+pub(crate) fn note_of(kind: BaseVoucherKind) -> Option<(BaseVoucherKind, &'static str)> {
     if kind == BaseVoucherKind::Sales {
         Some((BaseVoucherKind::DeliveryNote, "delivery note"))
     } else if kind == BaseVoucherKind::Purchase {
@@ -176,7 +197,7 @@ fn note_of(kind: BaseVoucherKind) -> Option<(BaseVoucherKind, &'static str)> {
     }
 }
 
-fn counts(v: &Voucher) -> bool {
+pub(crate) fn counts(v: &Voucher) -> bool {
     matches!(v.status, VoucherStatus::Regular | VoucherStatus::PostDated)
 }
 

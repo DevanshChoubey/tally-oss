@@ -58,7 +58,8 @@ use ledgerly_store::StoreError;
 const EXIT_CHECK_FAILED: u8 = 1;
 /// Exit code of a command that could not run.
 const EXIT_COULD_NOT_RUN: u8 = 2;
-/// Exit code of an export that was written with parts of it not worked out.
+/// Exit code of an export that was written with parts of it not worked out, or an import that left
+/// vouchers out.
 const EXIT_PARTLY_DONE: u8 = 3;
 
 /// The command line.
@@ -161,6 +162,8 @@ fn credentials() -> &'static Credentials {
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Import a company from a running TallyPrime (HTTP XML port) into a company file.
+    /// Exit 3 when vouchers were left out: they are listed with the reason, and the books are
+    /// not complete without them.
     ImportTally(ImportTallyArgs),
     /// Check a company file's closing balances against a masters file the other program
     /// exported with "Export closing balance as opening balance". Exit 1 when a figure differs.
@@ -754,7 +757,15 @@ fn import_tally(args: &ImportTallyArgs) -> anyhow::Result<ExitCode> {
     match outcome {
         Outcome::Value(summary) => {
             println!("{summary}");
-            Ok(ExitCode::SUCCESS)
+            if summary.left_out.is_empty() {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                eprintln!(
+                    "not complete: {} voucher(s) were left out",
+                    summary.left_out.len()
+                );
+                Ok(ExitCode::from(EXIT_PARTLY_DONE))
+            }
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);

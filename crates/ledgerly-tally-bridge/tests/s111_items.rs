@@ -119,6 +119,14 @@ fn left(imported: &ImportedTally) -> (Masters, Vec<Voucher>) {
     (m, vouchers)
 }
 
+/// Why the one voucher of `vouchers` is left out (round s111: the rest of a pull comes in).
+fn why_left_out(items: &str, vouchers: &str) -> String {
+    let got = try_import(items, vouchers).unwrap();
+    assert_eq!(got.left_out.len(), 1, "{got:?}");
+    assert_eq!(left(&got).1.len(), 0);
+    got.left_out[0].reason.clone()
+}
+
 fn import(items: &str, vouchers: &str) -> (ImportedTally, Masters, Vec<Voucher>) {
     let imported = try_import(items, vouchers).unwrap();
     let (m, v) = left(&imported);
@@ -326,10 +334,10 @@ fn a_rate_that_is_not_exact_in_the_unit_is_refused() {
          <OPENINGVALUE>-240.00</OPENINGVALUE><OPENINGRATE>10.00/Nos</OPENINGRATE>",
     );
     let sale = trade("Sales", "S1", "Clip", " 5 Nos", "100.00/Doz", 42, "");
-    let refused = try_import(&clip, &sale).unwrap_err();
+    let refused = why_left_out(&clip, &sale);
     assert!(
-        refused.what.contains("is not an exact rate per 'Nos'"),
-        "{refused:?}"
+        refused.contains("is not an exact rate per 'Nos'"),
+        "{refused}"
     );
 }
 
@@ -343,11 +351,8 @@ fn a_quantity_in_several_units_is_summed_when_it_is_exact() {
     let line = &v[0].inventory_lines[0];
     assert_eq!((line.qty.0, line.rate.0), (dec("2.5"), dec("120")));
     let odd = trade("Sales", "S1", "Egg", " 2 Doz 5 Nos", "120.00/Doz", 290, "");
-    let refused = try_import(&egg, &odd).unwrap_err();
-    assert!(
-        refused.what.contains("not an exact number of"),
-        "{refused:?}"
-    );
+    let refused = why_left_out(&egg, &odd);
+    assert!(refused.contains("not an exact number of"), "{refused}");
 }
 
 const DATED: &str = "<ISBATCHWISEON>Yes</ISBATCHWISEON><HASMFGDATE>Yes</HASMFGDATE>\
@@ -595,10 +600,7 @@ fn a_stock_journal_the_books_cannot_hold_is_refused_with_the_reason() {
     );
     let short = moved("ALLINVENTORYENTRIES.LIST", "Yes", "", "", "Factory Floor")
         .replace("10.000", "9.000");
-    let why = |lines: &str| {
-        let u = try_import(&acid(), &journal(lines)).unwrap_err();
-        format!("{}: {}", u.what, u.reason)
-    };
+    let why = |lines: &str| why_left_out(&acid(), &journal(lines));
     let said = why(&[sent.clone(), short].concat());
     assert!(
         said.contains("not a transfer of the whole quantity"),

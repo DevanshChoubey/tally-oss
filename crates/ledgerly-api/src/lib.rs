@@ -355,6 +355,7 @@ pub use import_watch::ImportWatch;
 pub use ledgerly_engine::vouchers::DraftTotals;
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
+pub use ledgerly_tally_bridge::left_out::LeftOutVoucher;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
 pub use ledgerly_tally_bridge::pull::{MASTER_PARTS, PartCount, PullCounts, PullWatch};
 pub use maintenance::{VoucherCheck, verify_file};

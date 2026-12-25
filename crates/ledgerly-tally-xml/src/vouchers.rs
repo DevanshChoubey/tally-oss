@@ -33,6 +33,10 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::{TallyXmlError, XmlWarning};
 
+mod unread;
+
+pub use unread::{ReadVouchers, UnreadVoucher, read_vouchers};
+
 /// Deepest element nesting accepted; deeper input is refused instead of recursed into.
 const MAX_DEPTH: usize = 128;
 
@@ -272,8 +276,14 @@ fn missing_envelope() -> TallyXmlError {
 /// [`TallyXmlError::Value`] for a bad date, an amount that is not exact paise, a flag that
 /// contradicts the sign, or a repeated single-valued tag.
 pub fn parse_vouchers_xml(text: &str) -> Result<(Vec<TVoucher>, Vec<XmlWarning>), TallyXmlError> {
+    let read = read_each(text, true)?;
+    Ok((read.vouchers, read.warnings))
+}
+
+/// Reads every voucher; the first that cannot be read is an error when `strict`.
+fn read_each(text: &str, strict: bool) -> Result<ReadVouchers, TallyXmlError> {
     let mut reader = Reader::from_str(text);
-    let mut vouchers = Vec::new();
+    let mut out = ReadVouchers::default();
     // Elements open outside any voucher, and the tree being built inside one.
     let mut outer_depth = 0usize;
     let mut stack: Vec<RawNode> = Vec::new();
@@ -285,9 +295,9 @@ pub fn parse_vouchers_xml(text: &str) -> Result<(Vec<TVoucher>, Vec<XmlWarning>)
             }
             Event::Empty(e) => {
                 open_element(&reader, &e, &mut outer_depth, &mut stack)?;
-                close_element(&mut outer_depth, &mut stack, &mut vouchers)?;
+                close_element(&mut outer_depth, &mut stack, &mut out, strict)?;
             }
-            Event::End(_) => close_element(&mut outer_depth, &mut stack, &mut vouchers)?,
+            Event::End(_) => close_element(&mut outer_depth, &mut stack, &mut out, strict)?,
             Event::Text(t) => {
                 if let Some(top) = stack.last_mut() {
                     top.text
@@ -317,7 +327,7 @@ pub fn parse_vouchers_xml(text: &str) -> Result<(Vec<TVoucher>, Vec<XmlWarning>)
             offset: offset_of(&reader),
         });
     }
-    Ok((vouchers, Vec::new()))
+    Ok(out)
 }
 
 fn resolve_ref(r: &quick_xml::events::BytesRef<'_>) -> Option<String> {
@@ -363,7 +373,8 @@ fn is_empty_list(node: &RawNode) -> bool {
 fn close_element(
     outer_depth: &mut usize,
     stack: &mut Vec<RawNode>,
-    out: &mut Vec<TVoucher>,
+    out: &mut ReadVouchers,
+    strict: bool,
 ) -> Result<(), TallyXmlError> {
     let Some(mut node) = stack.pop() else {
         *outer_depth = outer_depth.saturating_sub(1);
@@ -373,7 +384,11 @@ fn close_element(
     match stack.last_mut() {
         Some(_) if is_empty_list(&node) => {}
         Some(parent) => parent.children.push(node),
-        None => out.push(voucher_from_node(&node)?),
+        None => match voucher_from_node(&node) {
+            Ok(v) => out.vouchers.push(v),
+            Err(e) if strict => return Err(e),
+            Err(e) => out.unread.push(UnreadVoucher::of(&node, e)),
+        },
     }
     Ok(())
 }

@@ -390,7 +390,7 @@ fn a_tally_voucher_type_with_a_default_name_and_other_behaviour_is_refused() {
 }
 
 #[test]
-fn an_inventory_line_refuses_the_whole_import() {
+fn a_journal_with_an_item_is_left_out_and_the_rest_comes_in() {
     let dir = tmp();
     let mut tally = FakeTally::standard();
     let with_stock = String::from(
@@ -413,11 +413,13 @@ fn an_inventory_line_refuses_the_whole_import() {
     )
     .unwrap()
     {
-        Outcome::Unsupported(u) => {
-            assert!(u.what.contains("inventory"), "{}", u.what);
-            assert!(u.reason.contains("Nothing was imported"), "{}", u.reason);
+        // derived (round s111; the whole import was refused before): the voucher is left out.
+        Outcome::Value(got) => {
+            assert_eq!(got.left_out.len(), 1, "{:?}", got.left_out);
+            assert!(got.left_out[0].reason.contains("inventory"));
+            assert!(got.events.len() > 1);
         }
-        Outcome::Value(_) => panic!("an inventory voucher must refuse the whole import"),
+        Outcome::Unsupported(u) => panic!("one voucher must not refuse the import: {u:?}"),
     }
 }
 

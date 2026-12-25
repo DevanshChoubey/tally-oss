@@ -19,10 +19,19 @@
 //!   the reason: the working would describe a voucher that is no longer there.
 //! - A voucher entered here has cost centres that its own export leaves out
 //!   ([`crate::file_export`]), so a file that gives a line none does not take them away.
+//! - What an item line refers to here and no export says (round s111), its Order No. with the due date
+//!   and pre-closed quantity, and a share of the cost, is kept while the line has the same goods
+//!   for the same money.
+//! - A fact that rests on no amount (round s111), the address of delivery and what an advance is for,
+//!   is kept while the voucher has the same type and party.
 //! - What is left with no line to be on is named.
 
 use ledgerly_core::{Date, DrCr, LedgerId, Paise};
-use ledgerly_model::{GstHistory, LedgerLine, Masters, PartyDetails, Voucher, VoucherStatus};
+use ledgerly_model::{
+    GstHistory, InventoryLine, LedgerLine, Masters, PartyDetails, Voucher, VoucherStatus,
+};
+
+use crate::same_goods::{forex_stays, same_goods};
 
 /// A line's ledger, whether it is a debit, and its amount.
 type Posting = (LedgerId, bool, Paise);
@@ -46,6 +55,12 @@ fn postings(v: &Voucher) -> Vec<Posting> {
 /// of an export is in capitals, and an attribute starts with `@`.
 pub(crate) fn is_working(key: &str) -> bool {
     key.starts_with(|c: char| c.is_ascii_lowercase())
+}
+
+/// Whether `key` is a fact entered here that no amount of the voucher changes: the address of delivery
+/// of a sale (rule 46(o)) or what an advance is for, its rate and place (rule 50).
+pub(crate) fn is_fact(key: &str) -> bool {
+    key.starts_with("gst.delivery.") || key == "gst.advance" || key.starts_with("gst.advance.")
 }
 
 /// The date the bank cleared `line`.
@@ -164,8 +179,9 @@ pub(crate) fn rates(
 }
 
 /// Whether the GST of `a` and `b` is worked out on the same things: date and date of supply, type,
-/// mode, party, place of supply, reverse charge and lines.
-pub(crate) fn same_supply(a: &Voucher, b: &Voucher) -> bool {
+/// mode, party, place of supply, reverse charge and lines. The tracking number and the order that a
+/// line is against change no tax.
+pub(crate) fn same_supply(masters: &Masters, a: &Voucher, b: &Voucher) -> bool {
     a.date == b.date
         && a.rare.supply_date == b.rare.supply_date
         && a.type_id == b.type_id
@@ -175,7 +191,7 @@ pub(crate) fn same_supply(a: &Voucher, b: &Voucher) -> bool {
         && a.reverse_charge == b.reverse_charge
         && (a.ledger_lines == b.ledger_lines
             || crate::same_ledger::same_postings(&a.ledger_lines, &b.ledger_lines))
-        && a.inventory_lines == b.inventory_lines
+        && same_goods(masters, &a.inventory_lines, &b.inventory_lines)
 }
 
 /// Gives `after`, the voucher as an export has it, what `before`, the one in the books, holds that
@@ -212,8 +228,10 @@ pub(crate) fn keep(
         after.rare.shrink();
         return Ok(Vec::new());
     }
-    let notes = keep_lines(masters, before, after)?;
-    keep_forex(before, after)?;
+    let mut notes = keep_lines(masters, before, after)?;
+    notes.extend(keep_line_refs(masters, before, after));
+    notes.extend(keep_facts(before, after));
+    keep_forex(masters, before, after)?;
     keep_workings(before, after)?;
     after.rare.shrink();
     Ok(notes)
@@ -389,13 +407,76 @@ fn keep_due_dates(held: &LedgerLine, line: &mut LedgerLine) {
     }
 }
 
+/// What the item lines refer to that no export carries (round s111). Returns a note for each line of
+/// `before` whose goods, quantity or amount `after` does not have any more.
+fn keep_line_refs(masters: &Masters, before: &Voucher, after: &mut Voucher) -> Vec<String> {
+    let mut taken = vec![false; after.inventory_lines.len()];
+    let mut notes = Vec::new();
+    for held in &before.inventory_lines {
+        // A line with nothing to keep takes its place too, so that a later one gets its own.
+        let place = after
+            .inventory_lines
+            .iter()
+            .zip(&taken)
+            .position(|(line, used)| {
+                let (a, b) = (std::slice::from_ref(held), std::slice::from_ref(line));
+                !used && same_goods(masters, a, b)
+            });
+        let line = place.and_then(|at| {
+            if let Some(used) = taken.get_mut(at) {
+                *used = true;
+            }
+            after.inventory_lines.get_mut(at)
+        });
+        let refs = &held.refs;
+        let Some(line) = line else {
+            notes.extend(refs_lost(masters, held));
+            continue;
+        };
+        if line.refs.order.is_none() {
+            line.refs.order.clone_from(&refs.order);
+        }
+        line.refs.due = line.refs.due.or(refs.due);
+        line.refs.cost_allocation = line.refs.cost_allocation.or(refs.cost_allocation);
+        if line.refs.preclose.is_none() {
+            line.refs.preclose.clone_from(&refs.preclose);
+        }
+    }
+    notes
+}
+
+/// Names what an item line referred to here that has no line to be on.
+fn refs_lost(masters: &Masters, held: &InventoryLine) -> Option<String> {
+    let refs = &held.refs;
+    let mut what = Vec::new();
+    if let Some(order) = &refs.order {
+        what.push(format!("Order No. {order}"));
+    }
+    if refs.due.is_some() {
+        what.push("due date".to_owned());
+    }
+    if refs.preclose.is_some() {
+        what.push("pre-closed quantity".to_owned());
+    }
+    if refs.cost_allocation.is_some() {
+        what.push("share of the cost".to_owned());
+    }
+    (!what.is_empty()).then(|| {
+        format!(
+            "the {} set here on its line for '{}' could not be kept: the export has other lines, \
+             quantities or amounts for it. Check the voucher",
+            what.join(" and "),
+            masters.item_name(held.item)
+        )
+    })
+}
+
 /// The amounts in a foreign currency (round s26), kept by the position of their line.
-fn keep_forex(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
+fn keep_forex(masters: &Masters, before: &Voucher, after: &mut Voucher) -> Result<(), String> {
     if before.rare.forex.is_empty() || !after.rare.forex.is_empty() {
         return Ok(());
     }
-    if before.ledger_lines != after.ledger_lines || before.inventory_lines != after.inventory_lines
-    {
+    if !forex_stays(masters, before, after) {
         return Err(
             "it has amounts in a foreign currency, which the export does not carry, and the \
              export changes its lines"
@@ -409,7 +490,8 @@ fn keep_forex(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
 /// The workings kept with the voucher: of TDS and TCS, of pay, of an input credit adjustment, of a
 /// challan.
 fn keep_workings(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
-    let lacks = |key: &&String| is_working(key) && !after.rare.extra.contains_key(*key);
+    let lacks =
+        |key: &&String| is_working(key) && !is_fact(key) && !after.rare.extra.contains_key(*key);
     let Some(first) = before.rare.extra.keys().find(lacks) else {
         return Ok(());
     };
@@ -423,8 +505,36 @@ fn keep_workings(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
              export changes its date, type, party or amounts. Alter or delete it here first"
         ));
     }
-    copy_workings(before, after);
+    for (key, value) in before.rare.extra.iter().filter(|(k, _)| is_working(k)) {
+        if !is_fact(key) && !after.rare.extra.contains_key(key) {
+            after.rare.extra.insert(key.clone(), value.clone());
+        }
+    }
     Ok(())
+}
+
+/// The facts that rest on no amount ([`is_fact`]). Returns what to say when the export gives the voucher
+/// another type or party, whose facts they are not.
+fn keep_facts(before: &Voucher, after: &mut Voucher) -> Option<String> {
+    let lacks = |key: &&String| is_fact(key) && !after.rare.extra.contains_key(*key);
+    let first = before.rare.extra.keys().find(lacks)?;
+    if before.type_id != after.type_id || before.party != after.party {
+        let what = if first.starts_with("gst.delivery.") {
+            "address of delivery"
+        } else {
+            "details of its advance"
+        };
+        return Some(format!(
+            "the {what} set here could not be kept: the export gives the voucher another type or \
+             party. Check the voucher"
+        ));
+    }
+    for (key, value) in before.rare.extra.iter().filter(|(k, _)| is_fact(k)) {
+        if !after.rare.extra.contains_key(key) {
+            after.rare.extra.insert(key.clone(), value.clone());
+        }
+    }
+    None
 }
 
 /// Gives `after` each working of `before` that it lacks.
