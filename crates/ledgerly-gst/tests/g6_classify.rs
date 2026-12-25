@@ -5,8 +5,7 @@
 //! (`gst_supply_option` in `Voucher::extra`) is our own convention for the s.16(3) choice, which
 //! the model has no field for; the tests check that the choice is never defaulted.
 //! Nothing here is copied from the engine's output. Cases whose law is not confirmed
-//! (services to overseas recipients, exempt supplies to SEZ or overseas recipients) expect
-//! `Unsupported`.
+//! (services to overseas recipients) expect `Unsupported`.
 
 #![allow(
     clippy::unwrap_used,
@@ -584,19 +583,28 @@ fn overseas_supply_of_unknown_nature_is_unsupported() {
 }
 
 #[test]
-fn exempt_supply_to_overseas_or_sez_is_unsupported() {
-    // provenance: derived — whether an exempt supply to a zero-rated recipient is zero-rated or
-    // exempt is not decided by this card; it must not be guessed.
+fn exempt_supply_to_overseas_or_sez_is_zero_rated_without_payment() {
+    // provenance: derived (round s111 replaced the refusal) — IGST Act s.16(1) zero-rates every
+    // export and SEZ supply, s.16(2) "notwithstanding that such supply is an exempt supply", and
+    // CBIC Circular 125/44/2019-GST para 49 (https://cbic-gst.gov.in/pdf/circular-cgst-125.pdf,
+    // read 2026-12-25): exempted goods are exported "without payment of Integrated tax; LUT/bond
+    // is not required". So the supply is without payment, whatever is stated, or nothing is.
     let m = sales(
         vec![history(date!(2025 - 04 - 01), Taxability::Exempt, None)],
         Some("8501"),
     );
-    assert_unsupported(
-        &with_option(item_voucher(OVERSEAS_PARTY), "with_payment"),
-        0,
-        &m,
+    let to_sez = item_voucher(SEZ_PARTY);
+    assert_eq!(kind(&to_sez, 0, &m), SupplyKind::SezUnderLut);
+    assert_eq!(
+        kind(&with_option(to_sez, "under_lut"), 0, &m),
+        SupplyKind::SezUnderLut
     );
-    assert_unsupported(&with_option(item_voucher(SEZ_PARTY), "under_lut"), 0, &m);
+    let abroad = item_voucher(OVERSEAS_PARTY);
+    assert_eq!(kind(&abroad, 0, &m), SupplyKind::ExportUnderLut);
+    assert_eq!(
+        kind(&with_option(abroad, "with_payment"), 0, &m),
+        SupplyKind::ExportUnderLut
+    );
 }
 
 #[test]

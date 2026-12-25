@@ -71,7 +71,7 @@ fn assert_named(api: &Api) {
         why.contains("CGST of Rs 900.00 and SGST of Rs 900.00"),
         "{why}"
     );
-    assert!(gstr1.gstr1.b2b.is_empty(), "{:?}", gstr1.gstr1.b2b);
+    assert_eq!(gstr1.gstr1.b2b.len(), 0);
     match api.gstr3b(&gstin_of(COMPANY), october()).unwrap() {
         Outcome::Unsupported(u) => {
             assert!(u.reason.contains("S/1"), "{}", u.reason);

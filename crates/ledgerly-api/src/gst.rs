@@ -14,7 +14,7 @@
 //!
 //! * [`Api::gstr1_json`] writes JSON only when every in-period voucher is `Ready` or `NotRelevant`.
 //!   A voucher in any other bucket is left out of the tables, so the JSON would be a wrong return:
-//!   the answer is `Unsupported`, naming the vouchers (rule A1). So is a Table 12 row below zero.
+//!   the answer is `Unsupported`, naming the vouchers (rule A1). So is a Table 7 or Table 12 row below zero.
 //! * [`Api::gstr3b_with_pack`] refuses a period with a purchase dated in it when the pack has no
 //!   usable `itc.blocked.*` entry on that purchase's time of supply. Without them, credit under
 //!   CGST Act s.17(5) cannot be ruled out, and the working would claim it.
@@ -34,7 +34,7 @@ use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
 use crate::error::ApiError;
 use crate::facade::Api;
-use crate::gstr1_sections::hsn_below_zero;
+use crate::gstr1_sections::{b2cs_below_zero, hsn_below_zero};
 
 pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnGap, HsnSplit};
 pub use ledgerly_gst::gstr3b::{
@@ -383,6 +383,9 @@ impl Api {
         };
         if let Some(u) = incomplete(&ret, books) {
             return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(why) = b2cs_below_zero(&ret.gstr1) {
+            return Ok(Outcome::unsupported("GSTR-1 JSON", why));
         }
         // From the May 2025 return period Table 12 is written as its two tabs; before it the
         // engine says the split does not apply and the one combined table is written.

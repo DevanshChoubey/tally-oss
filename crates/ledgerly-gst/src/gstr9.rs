@@ -65,7 +65,7 @@ use time::Month;
 
 use crate::GstError;
 use crate::advance_book::advance_tables;
-use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tables};
+use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tables, exempt_note};
 use crate::gstr3b::{Gstr3bWorking, build_gstr3b_with_facts};
 use crate::pack::RulePack;
 use crate::registration::registration_books;
@@ -442,15 +442,8 @@ pub fn build_gstr9_with_facts(
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if !advance_tables(books, gstin, period, pack)?.is_empty() {
-            return Ok(Outcome::unsupported(
-                format!("GSTR-9 for {}", year.label()),
-                format!(
-                    "{} {} has advances received (GSTR-1 Tables 11A and 11B), and the advances of a year are not worked out here",
-                    from.month(),
-                    from.year()
-                ),
-            ));
+        if let Some(u) = not_in_the_rows(books, gstin, period, pack, year)? {
+            return Ok(Outcome::Unsupported(u));
         }
         add_gstr1(&gstr1, &mut sums)?;
         match ecommerce_tables(books, gstin, period, pack)? {
@@ -464,6 +457,38 @@ pub fn build_gstr9_with_facts(
         from = next_month(from)?;
     }
     Ok(Outcome::Value(assemble(gstin, year, sums, facts)?))
+}
+
+/// Why a month holds something the rows here cannot take, which refuses the year: advances
+/// received, or a credit note on exempt, nil-rated or non-GST supplies. For the note, FORM
+/// GSTR-9 instruction, row 5H: the credit notes on 5D, 5E and 5F go in a row of their own (CGST
+/// Rules Part B, <https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf>, read 2026-12-25),
+/// while Table 8 of GSTR-1 is net of them (`gstr1::nil_notes`).
+fn not_in_the_rows(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    year: FinancialYear,
+) -> Result<Option<Unsupported>, GstError> {
+    if !advance_tables(books, gstin, period, pack)?.is_empty() {
+        let from = period.from();
+        return Ok(Some(Unsupported {
+            what: format!("GSTR-9 for {}", year.label()),
+            reason: format!(
+                "{} {} has advances received (GSTR-1 Tables 11A and 11B), and the advances of a year are not worked out here",
+                from.month(),
+                from.year()
+            ),
+        }));
+    }
+    Ok(exempt_note(books, gstin, period, pack)?.map(|note| Unsupported {
+        what: format!("GSTR-9 for {}", year.label()),
+        reason: format!(
+            "{} is a credit note on exempt, nil-rated or non-GST supplies: row 5H asks for it apart from rows 5D to 5F, and GSTR-1 Table 8 holds only the net; work these rows out by hand",
+            voucher_name(books, note)
+        ),
+    }))
 }
 
 /// Whether `period` is a composition month of a year that is not wholly composition: a taxpayer who

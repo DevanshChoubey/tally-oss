@@ -352,6 +352,19 @@ pub struct HomeGst {
     pub ims_no_action: Outcome<Option<usize>>,
 }
 
+/// Why the payment of tax of `period` is not worked out from `working` at all.
+fn no_set_off(working: &Gstr3bWorking, period: Period) -> Option<&'static str> {
+    if !section_49a_in_force(period.from()) {
+        return Some("the set-off order of CGST Act s.49A applies from February 2019 only");
+    }
+    // The portal puts a liability below zero in the Negative Liability Statement and uses it in a
+    // later period (<https://tutorial.gst.gov.in/userguide/ledgers/Manual_negativeliabilitystatement.htm>,
+    // read 2026-12-25); the books do not hold that statement.
+    working.outward_below_zero().then_some(
+        "the credit notes of the period take a figure of table 3.1 below zero; the portal keeps such a liability in its Negative Liability Statement and sets it off itself, so set the tax off there",
+    )
+}
+
 impl Api {
     /// What Home shows of GST for the calendar month of `as_of`, for the company's one regular
     /// registration. A company with none, or more than one, gets `Unsupported` cash and no
@@ -441,11 +454,8 @@ impl Api {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if !section_49a_in_force(period.from()) {
-            return Ok(unsupported(
-                "GSTR-3B payment of tax",
-                "the set-off order of CGST Act s.49A applies from February 2019 only".to_owned(),
-            ));
+        if let Some(why) = no_set_off(&working, period) {
+            return Ok(unsupported("GSTR-3B payment of tax", why.to_owned()));
         }
         let reverse_charge_tax = match &working.inward_reverse_charge {
             Outcome::Value(t) => t.tax,

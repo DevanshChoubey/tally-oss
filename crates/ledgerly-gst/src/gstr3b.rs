@@ -210,10 +210,12 @@
 //!   GSTR-1 places it (the same builder, so the two returns agree: a note it leaves out, a Table 7
 //!   row the notes take below zero, a duplicate number), else the working is `Unsupported`, naming
 //!   the note and the reason. The note's period is that of its time of supply (its supply date,
-//!   else its date). A note with an exempt, nil-rated or non-GST line is `Unsupported`, as GSTR-1
-//!   places none (table 8 does not net a note). The help says negatives are not carried ("system
-//!   will provide the value as zero"), and no source read says how the rest is carried, so a
-//!   3.1(a) or 3.2 figure below zero is `Unsupported`. CGST Act s.34(2) limits when a note may
+//!   else its date). The exempt, nil-rated and non-GST lines of a note come
+//!   off 3.1(c) and 3.1(e), as they come off GSTR-1 Table 8 (round s111, module
+//!   `gstr1::nil_notes`). A 3.1(a) figure below zero is given as it is
+//!   from September 2024 ([`NEGATIVE_3_1_FROM`]); before, and in table 3.2, it is `Unsupported`:
+//!   the help says the "system will provide the value as zero", and no source read says how the
+//!   rest of a table 3.2 row is carried. CGST Act s.34(2) limits when a note may
 //!   reduce tax (round s84, text read 2026-12-20, see [`crate::itc_conditions`]): a note on an
 //!   invoice of an earlier financial year reduces tax when the return that declares it is
 //!   furnished on or before the thirtieth day of November following that year
@@ -230,8 +232,8 @@
 //!   invoices declared in Table-6A,6B" (tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, FAQ 6,
 //!   read 2026-12-20). The note's taxable value and IGST are taken off the figure, but only when
 //!   GSTR-1 places the note too (its invoice found through its reference, with the same nature),
-//!   so the two returns agree. A 3.1(b) figure that the notes would take below zero is
-//!   `Unsupported`: the portal shows zero there and how the rest is carried is not decided.
+//!   so the two returns agree. A 3.1(b) figure that the notes take below zero is given
+//!   as it is from September 2024 and is `Unsupported` before ([`NEGATIVE_3_1_FROM`]).
 //! * Outward supplies under reverse charge, receipt vouchers that carry an advance (tax on
 //!   advances needs the time-of-supply rules of card G12), outward lines that G6 classifies as
 //!   advances, and zero-rated supplies G4 cannot price (no payment or LUT choice, an exported
@@ -541,6 +543,16 @@ impl Gstr3bWorking {
         add_amounts(self.outward_tax, self.zero_rated_tax)
     }
 
+    /// Whether the credit notes of the period take a figure of table 3.1(a) or 3.1(b) below zero
+    /// (see [`NEGATIVE_3_1_FROM`]): the user enters it, as the portal fills zero.
+    #[must_use]
+    pub fn outward_below_zero(&self) -> bool {
+        self.outward_taxable_value.is_negative()
+            || self.zero_rated_value.is_negative()
+            || has_negative(self.outward_tax)
+            || has_negative(self.zero_rated_tax)
+    }
+
     /// The comparison rows whose books and portal figures differ. Empty when no portal values
     /// were given or everything agrees.
     pub fn differences(&self) -> Vec<&ComparisonRow> {
@@ -811,6 +823,10 @@ struct Totals {
     note_value: Paise,
     note_tax: Gstr3bTaxAmounts,
     note_vouchers: Vec<VoucherId>,
+    /// The exempt and nil-rated, and the non-GST, lines of credit notes, which reduce 3.1(c) and
+    /// 3.1(e) (round s111).
+    nil_exempt_notes: Paise,
+    non_gst_notes: Paise,
     /// Table 3.2 rows the ordinary credit notes reduce: taxable value and IGST.
     inter_state_notes: BTreeMap<(InterStateRecipient, StateCode), (Paise, Paise)>,
     /// Every credit note counted, to check that GSTR-1 places it too.
@@ -915,8 +931,9 @@ pub fn build_gstr3b_with_facts(
     supported!(check_notes_placed(&scope, gstin, &totals)?);
     supported!(check_operator_placed(&scope, gstin, &totals.operator_pays)?);
     supported!(net_debit_notes(&mut totals)?);
-    supported!(net_zero_rated_notes(&mut totals)?);
-    supported!(net_ordinary_notes(&mut totals)?);
+    supported!(net_zero_rated_notes(period, &mut totals)?);
+    supported!(net_ordinary_notes(period, &mut totals)?);
+    supported!(net_untaxed_notes(&mut totals)?);
     supported!(add_advances(&scope, gstin, &mut totals)?);
     let mut working = Gstr3bWorking {
         gstin: gstin.clone(),
@@ -1195,7 +1212,9 @@ fn add_advances(
     totals
         .outward_vouchers
         .extend(tables.received_vouchers.iter().copied());
-    if totals.outward_taxable_value.is_negative() || has_negative(totals.outward_tax) {
+    // Credit notes alone can take the figure below zero (see `NEGATIVE_3_1_FROM`).
+    let below_zero = totals.outward_taxable_value.is_negative() || has_negative(totals.outward_tax);
+    if below_zero && !tables.adjusted.is_empty() {
         return unsupported(
             "tax on an advance received",
             "the advances set against invoices of the period are more than the supplies and advances of the period, so table 3.1(a) would be below zero; no rule read says what the return shows then",
@@ -1371,7 +1390,8 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
             | SupplyKind::ExportUnderLut
             | SupplyKind::SezWithPayment
             | SupplyKind::SezUnderLut => {
-                if line_tax.taxability != Taxability::Taxable {
+                // An exempt or nil-rated line is zero-rated too (module `classify`).
+                if line_tax.taxability == Taxability::NonGst {
                     return Err(disagree(v));
                 }
                 zero_value = zero_value.checked_add(line_tax.taxable)?;
@@ -1524,7 +1544,11 @@ enum NoteLine {
     Ordinary,
     /// A line on a supply to an SEZ or an export: table 3.1(b), of this nature.
     ZeroRated(ZeroRatedNote),
-    /// An exempt, nil-rated, non-GST or advance line: GSTR-1 places no note like it.
+    /// An exempt or nil-rated line: table 3.1(c), which GSTR-1 Table 8 fills net of notes.
+    NilExempt,
+    /// A non-GST line: table 3.1(e), likewise.
+    NonGst,
+    /// An advance line: GSTR-1 places no note like it.
     Unplaced,
 }
 
@@ -1548,9 +1572,9 @@ fn note_line(kind: SupplyKind) -> NoteLine {
             sez: false,
             with_payment: false,
         }),
-        SupplyKind::Exempt | SupplyKind::NilRated | SupplyKind::NonGst | SupplyKind::Advance => {
-            NoteLine::Unplaced
-        }
+        SupplyKind::Exempt | SupplyKind::NilRated => NoteLine::NilExempt,
+        SupplyKind::NonGst => NoteLine::NonGst,
+        SupplyKind::Advance => NoteLine::Unplaced,
     }
 }
 
@@ -1575,6 +1599,10 @@ struct NoteScan {
     zero_nature: Option<ZeroRatedNote>,
     zero_value: Paise,
     zero_heads: HeadSums,
+    /// Exempt and nil-rated lines (3.1(c)).
+    nil_exempt: Paise,
+    /// Non-GST lines (3.1(e)).
+    non_gst: Paise,
 }
 
 /// Reads the lines of a credit note. `Unsupported` for a line GSTR-1 cannot place, or lines of
@@ -1592,9 +1620,13 @@ fn scan_note(
             NoteLine::Unplaced => {
                 return credit_note_refused(
                     v,
-                    "has an exempt, nil-rated, non-GST or advance line, and GSTR-1 places no credit note like that (table 8 does not net a note), so table 3.1(c) and 3.1(e) cannot be netted; enter the note on taxable lines only, or leave this month's 3.1(c) and 3.1(e) to the portal",
+                    "has an advance line, and GSTR-1 places no credit note like that",
                 );
             }
+            NoteLine::NilExempt => {
+                scan.nil_exempt = scan.nil_exempt.checked_add(line_tax.taxable)?;
+            }
+            NoteLine::NonGst => scan.non_gst = scan.non_gst.checked_add(line_tax.taxable)?,
             NoteLine::Ordinary => {
                 if line_tax.taxability != Taxability::Taxable {
                     return Err(disagree(v));
@@ -1607,7 +1639,7 @@ fn scan_note(
                 if scan.zero_nature.is_some_and(|n| n != this) {
                     return mixed_note(v);
                 }
-                if line_tax.taxability != Taxability::Taxable {
+                if line_tax.taxability == Taxability::NonGst {
                     return Err(disagree(v));
                 }
                 scan.zero_nature = Some(this);
@@ -1619,8 +1651,12 @@ fn scan_note(
     if scan.ordinary && scan.zero_nature.is_some() {
         return mixed_note(v);
     }
-    if !scan.ordinary && scan.zero_nature.is_none() {
-        return credit_note_refused(v, "has no taxed line");
+    let untaxed = !scan.nil_exempt.is_zero() || !scan.non_gst.is_zero();
+    if untaxed && scan.zero_nature.is_some() {
+        return mixed_note(v);
+    }
+    if !scan.ordinary && scan.zero_nature.is_none() && !untaxed {
+        return credit_note_refused(v, "has no line with a value");
     }
     Ok(Outcome::Value(scan))
 }
@@ -1709,10 +1745,20 @@ fn add_credit_note(
     }
     let priced = supported!(price(scope, v)?);
     let scan = supported!(scan_note(scope, v, &priced)?);
-    supported!(check_note_time_limit(scope, v)?);
+    if scan.ordinary || scan.zero_nature.is_some() {
+        // CGST Act s.34(2) limits a reduction of tax; a note with no taxed line reduces none.
+        supported!(check_note_time_limit(scope, v)?);
+    }
+    let untaxed = !scan.nil_exempt.is_zero() || !scan.non_gst.is_zero();
     match supply_of(scope.books, v, true) {
         Err(reason) => return credit_note_refused(v, &reason),
         Ok(Some(s)) if s.section == EcommerceSection::Pays95 => {
+            if untaxed {
+                return credit_note_refused(
+                    v,
+                    "is on a sale on which the e-commerce operator pays the tax, and has an exempt, nil-rated or non-GST line, which no source places",
+                );
+            }
             return add_operator_note(v, &scan, &mut totals.operator_pays);
         }
         Ok(Some(_) | None) => {}
@@ -1728,6 +1774,14 @@ fn add_credit_note(
         totals.zero_note_value = totals.zero_note_value.checked_add(scan.zero_value)?;
         totals.zero_note_tax = add_amounts(totals.zero_note_tax, scan.zero_heads.rounded()?)?;
         totals.zero_note_vouchers.push(v.id);
+        return Ok(Outcome::Value(()));
+    }
+    if untaxed {
+        totals.nil_exempt_notes = totals.nil_exempt_notes.checked_add(scan.nil_exempt)?;
+        totals.non_gst_notes = totals.non_gst_notes.checked_add(scan.non_gst)?;
+        totals.other_outward_vouchers.push(v.id);
+    }
+    if !scan.ordinary {
         return Ok(Outcome::Value(()));
     }
     let rounded = scan.ordinary_heads.rounded()?;
@@ -1882,10 +1936,22 @@ fn check_notes_placed(
     }
 }
 
+/// First return period in which table 3.1 takes a figure below zero. The portal's manual, "Create
+/// and Submit GSTR-3B" (<https://tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm>,
+/// read 2026-12-25): "Due to the allowing negative values in Table 3.1 and Table 3.1.1 of Form
+/// GSTR-3B from September, 2024 ... the Net Tax Payable including negative liability if any, will be
+/// displayed". The figure is the form's own: "Value of Taxable Supplies = Value of invoices +
+/// value of Debit Notes - value of credit notes + ..." (FORM GSTR-3B instruction 1, CGST Rules Part
+/// B, <https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf>, read 2026-12-25). The portal
+/// still fills such a figure as zero (GSTR-3B help FAQ 6), so the user has to enter it. Before,
+/// what became of the rest was not read. The payment of tax is not worked out from such a figure:
+/// the liability below zero goes to the Negative Liability Statement, which the books do not hold.
+pub const NEGATIVE_3_1_FROM: Date = time::macros::date!(2024 - 09 - 01);
+
 /// Takes the ordinary credit notes off table 3.1(a) and, where their supply is in it, table 3.2.
-/// The portal "will provide the value as zero" when notes take a figure below zero (GSTR-3B help
-/// FAQ 6), and no source read says how the rest is carried, so a net below zero is `Unsupported`.
-fn net_ordinary_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+/// A net below zero is given as it is from September 2024 (see [`NEGATIVE_3_1_FROM`]) and is
+/// `Unsupported` before.
+fn net_ordinary_notes(period: Period, totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     if totals.note_vouchers.is_empty() {
         return Ok(Outcome::Value(()));
     }
@@ -1896,7 +1962,7 @@ fn net_ordinary_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     let below_zero = [value, tax.integrated, tax.central, tax.state_ut, tax.cess]
         .iter()
         .any(|p| p.is_negative());
-    if below_zero {
+    if below_zero && period.from() < NEGATIVE_3_1_FROM {
         return unsupported(
             "GSTR-3B table 3.1(a) net of credit notes",
             "the credit notes of this period are more than the supplies reported in it, so a figure of 3.1(a) would be below zero; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
@@ -1940,10 +2006,30 @@ fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
     Ok(())
 }
 
-/// Takes the credit notes off table 3.1(b). The portal "will provide the value as zero" when
-/// credit notes take a table 3.1 figure below zero (GSTR-3B help FAQ 6), and how the rest is
-/// carried is not decided, so a net below zero in any figure is `Unsupported`.
-fn net_zero_rated_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+/// Takes the exempt, nil-rated and non-GST lines of credit notes off 3.1(c) and 3.1(e), as GSTR-1
+/// takes them off Table 8, which fills both rows (module `gstr1::nil_notes`, with the sources).
+fn net_untaxed_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+    let nil_exempt = totals
+        .outward_nil_exempt_value
+        .checked_sub(totals.nil_exempt_notes)?;
+    let non_gst = totals
+        .outward_non_gst_value
+        .checked_sub(totals.non_gst_notes)?;
+    if nil_exempt.is_negative() || non_gst.is_negative() {
+        return unsupported(
+            "GSTR-3B tables 3.1(c) and 3.1(e) net of credit notes",
+            "the credit notes on exempt, nil-rated or non-GST supplies of this period are more than those supplies, so the figure would be below zero; enter it in the portal by hand",
+        );
+    }
+    totals.outward_nil_exempt_value = nil_exempt;
+    totals.outward_non_gst_value = non_gst;
+    totals.other_outward_vouchers.sort_unstable();
+    Ok(Outcome::Value(()))
+}
+
+/// Takes the credit notes off table 3.1(b). A net below zero is given as it is from September
+/// 2024 (see [`NEGATIVE_3_1_FROM`]) and is `Unsupported` before.
+fn net_zero_rated_notes(period: Period, totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     if totals.zero_note_vouchers.is_empty() {
         return Ok(Outcome::Value(()));
     }
@@ -1954,7 +2040,7 @@ fn net_zero_rated_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     let below_zero = [value, tax.integrated, tax.central, tax.state_ut, tax.cess]
         .iter()
         .any(|p| p.is_negative());
-    if below_zero {
+    if below_zero && period.from() < NEGATIVE_3_1_FROM {
         return unsupported(
             "GSTR-3B table 3.1(b) net of credit notes",
             "the credit notes on SEZ and export supplies of this period are more than the supplies reported in it, so a figure of 3.1(b) would be below zero; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",

@@ -40,7 +40,7 @@
 
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{
-    Decimal, Gstin, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise,
+    Date, Decimal, Gstin, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_gst::classify::{SupplyKind, classify_line};
 use ledgerly_gst::compute::{GstBreakup, LineSource, LineTax};
@@ -52,8 +52,8 @@ use ledgerly_gst_formats::einvoice::{
     SupplyType, einvoice_to_json, validate_einvoice,
 };
 use ledgerly_model::{
-    Address, BaseVoucherKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind, Voucher,
-    VoucherStatus,
+    Address, BaseVoucherKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind, Taxability,
+    Voucher, VoucherStatus,
 };
 
 use crate::error::ApiError;
@@ -496,6 +496,24 @@ fn parties(
     Ok((seller, buyer_block, EInvState::State(pos), kind))
 }
 
+/// Whether the item of line `line` is exempt or nil-rated on `on` (its latest details not after
+/// that day).
+fn exempt_item(books: &Books, v: &Voucher, line: usize, on: Date) -> bool {
+    v.inventory_lines
+        .get(line)
+        .and_then(|l| books.masters.stock_items.get(&l.item))
+        .and_then(|item| {
+            item.gst_history
+                .iter()
+                .filter(|h| h.effective_from <= on)
+                .max_by_key(|h| h.effective_from)
+        })
+        .is_some_and(|h| match h.taxability {
+            Taxability::Exempt | Taxability::NilRated => true,
+            Taxability::Taxable | Taxability::NonGst => false,
+        })
+}
+
 /// The `TranDtls.SupTyp` of a voucher to a buyer of `kind`: `B2B` for a regular buyer, else the
 /// one zero-rated kind every item line classifies as (see the module docs).
 fn supply_type_of(
@@ -520,6 +538,18 @@ fn supply_type_of(
             Outcome::Value(k) => k,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if exempt_item(books, v, line, tos) {
+            // CGST Act s.31(3)(c): an exempt supply has a bill of supply, not the invoice that
+            // Rule 48(4) puts on the e-invoice portal.
+            return Ok(Outcome::unsupported(
+                "e-invoice",
+                format!(
+                    "item line {} is an exempt or nil-rated export or SEZ supply, which has a \
+                     bill of supply; it is not mapped",
+                    line + 1
+                ),
+            ));
+        }
         let this = match class {
             SupplyKind::ExportWithPayment => SupplyType::Expwp,
             SupplyKind::ExportUnderLut => SupplyType::Expwop,

@@ -43,6 +43,21 @@
 //!   categories is the user's declaration; it is not derived.
 //! * Advance: a receipt voucher line whose bill allocations are all advances.
 //!
+//! # Exempt goods exported (round s111)
+//!
+//! IGST Act s.16(1) makes every export and every supply to an SEZ unit or developer a zero-rated
+//! supply, and s.16(2) keeps the input credit "notwithstanding that such supply is an exempt
+//! supply". CBIC Circular 125/44/2019-GST para 49
+//! (<https://cbic-gst.gov.in/pdf/circular-cgst-125.pdf>, read 2026-12-25): for a "zero-rated supply
+//! of exempted or non-GST goods, the requirement for furnishing a bond or LUT cannot be insisted
+//! upon", and the claim is for export "without payment of Integrated tax". So an exempt or
+//! nil-rated line to an overseas or SEZ recipient is [`SupplyKind::ExportUnderLut`] or
+//! [`SupplyKind::SezUnderLut`], which stand for *without payment of tax*, whatever choice the
+//! voucher or its ledger states, and none is asked. FORM GSTR-1 reports "Exports with or without
+//! IGST" in Table 6A and SEZ supplies "with or without IGST" in 6B (instructions as substituted by
+//! Notification 26/2022-Central Tax, <https://cbic-gst.gov.in/pdf/central-tax/ct26-2022.pdf>, read
+//! 2026-12-25). A line outside GST stays [`SupplyKind::NonGst`].
+//!
 //! # The supplier's option
 //!
 //! The accounting product records the s.16(3) choice on the sales ledger, as its GST nature of
@@ -65,7 +80,7 @@
 //! recipient; a voucher with no party at all is still read as a domestic cash sale); services to
 //! an overseas recipient whose voucher does not state the s.13 place of supply, states it in
 //! India, or also names an Indian State; that statement on a party not outside India;
-//! exempt or nil-rated supplies to an overseas or SEZ recipient; a supplier whose SEZ status
+//! a supplier whose SEZ status
 //! matters (the company's SEZ status is not modelled); inward supplies from a party that is not a
 //! regular taxpayer; an option on an inward or advance line; payment before invoice without an
 //! explicit supply date; advances from an overseas, SEZ or UIN party; payment vouchers.
@@ -594,7 +609,11 @@ fn classify_outward(
             Recipient::Overseas | Recipient::Sez => match facts.taxability {
                 // outside GST whether or not the recipient is abroad: nothing to choose
                 Taxability::NonGst => Ok(Outcome::Value(SupplyKind::NonGst)),
-                Taxability::Taxable | Taxability::Exempt | Taxability::NilRated => unsupported(
+                // no tax to pay and no LUT needed: nothing to choose either
+                Taxability::Exempt | Taxability::NilRated => {
+                    Ok(zero_rated(v, facts, recipient, false, service_place))
+                }
+                Taxability::Taxable => unsupported(
                     "zero-rated supply without the payment or LUT choice",
                     "the supplier chooses between paying IGST and supplying under bond or LUT (IGST Act s.16(3)); the voucher does not say which",
                 ),
@@ -697,15 +716,12 @@ fn zero_rated(
 ) -> Outcome<SupplyKind> {
     match facts.taxability {
         Taxability::NonGst => return Outcome::Value(SupplyKind::NonGst),
-        Taxability::Exempt | Taxability::NilRated => {
-            return Outcome::unsupported(
-                "exempt or nil-rated supply to an overseas or SEZ recipient",
-                "whether such a supply is zero-rated or exempt is not decided; classify it by hand",
-            );
-        }
-        Taxability::Taxable => {}
+        Taxability::Taxable | Taxability::Exempt | Taxability::NilRated => {}
     }
-    if facts.rate_is_zero {
+    // An exempt or nil-rated export or SEZ supply bears no tax, so it is never on payment of
+    // IGST (module docs, *Exempt goods exported*).
+    let with_payment = with_payment && facts.taxability == Taxability::Taxable;
+    if facts.taxability == Taxability::Taxable && facts.rate_is_zero {
         return Outcome::unsupported(
             "a taxable line with a 0% rate",
             "a 0% rate is nil-rated supply; set the taxability to nil-rated or give the rate",
