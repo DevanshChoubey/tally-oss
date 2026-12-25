@@ -273,6 +273,15 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] for a challan
     /// this build cannot read.
     pub fn pending_salary_tax(&self) -> Result<Outcome<Vec<PendingSalaryTax>>, ApiError> {
+        self.pending_salary_tax_paid_by(None)
+    }
+
+    /// As [`Api::pending_salary_tax`], counting only the payments dated on or before
+    /// `paid_until`, when it is given.
+    pub(crate) fn pending_salary_tax_paid_by(
+        &self,
+        paid_until: Option<Date>,
+    ) -> Result<Outcome<Vec<PendingSalaryTax>>, ApiError> {
         if let Outcome::Unsupported(u) = self.payroll_gate("Salary tax", Needs::Statutory)? {
             return Ok(Outcome::Unsupported(u));
         }
@@ -285,7 +294,8 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let mut paid: BTreeMap<(VoucherId, EmployeeId), Paise> = BTreeMap::new();
-        for p in &payments {
+        let in_time = |date: Date| paid_until.is_none_or(|day| date <= day);
+        for p in payments.iter().filter(|p| in_time(p.date)) {
             for c in &p.challan.covers {
                 let e = paid.entry((c.voucher, c.employee)).or_insert(Paise::ZERO);
                 *e = add(*e, c.amount)?;

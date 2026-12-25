@@ -301,9 +301,16 @@ pub(crate) fn deductions(
     tax: TaxKind,
     office: DeductorOffice,
     government_challan: Option<bool>,
+    paid_until: Option<Date>,
 ) -> Result<Vec<PendingDeduction>, ApiError> {
     let mut paid = PaidParts::new();
-    for v in books.vouchers.values().filter(|v| counts(v)) {
+    let in_time = |v: &&Voucher| paid_until.is_none_or(|day| v.date <= day);
+    for v in books
+        .vouchers
+        .values()
+        .filter(|v| counts(v))
+        .filter(in_time)
+    {
         if let Some(Ok(c)) = stored_challan(v)
             && c.tax == tax
         {
@@ -391,12 +398,30 @@ impl Api {
             crate::security::ReportFacility::TdsReports,
             crate::security::Action::Display,
         )?;
-        self.deductions_to_pay(tax)
+        self.deductions_to_pay(tax, None)
+    }
+
+    /// [`Api::pending_deductions`] as the books stood at the end of `day`: a payment dated after it
+    /// had not been made, so its tax was still owed (round s111).
+    pub(crate) fn pending_deductions_on(
+        &self,
+        tax: TaxKind,
+        day: Date,
+    ) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
+        self.deductions_to_pay(tax, Some(day))
     }
 
     /// [`Api::pending_deductions`] for the payment drafted from them, which a level that may not
     /// see the TDS reports may still enter.
-    fn deductions_to_pay(&self, tax: TaxKind) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
+    fn deductions_to_pay(
+        &self,
+        tax: TaxKind,
+        paid_until: Option<Date>,
+    ) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
         let Some(details) = self.deductor_details(tax)? else {
             return Ok(Outcome::unsupported(
                 format!("{} not enabled", tax.label()),
@@ -415,6 +440,7 @@ impl Api {
                 tax,
                 details.office,
                 details.government_challan,
+                paid_until,
             )?
             .into_iter()
             .filter(|d| !d.pending.is_zero())
@@ -463,7 +489,7 @@ impl Api {
         id: VoucherId,
         deposit: Option<DepositDetails>,
     ) -> Result<Outcome<Voucher>, ApiError> {
-        let pending = match self.deductions_to_pay(tax)? {
+        let pending = match self.deductions_to_pay(tax, None)? {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
