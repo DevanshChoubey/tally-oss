@@ -166,7 +166,8 @@ fn an_advance_for_goods_is_paid_while_the_year_is_within_the_limit() {
     // lakh. An advance of 40 lakh is within it: no tax, the bank pays 40 lakh. A bill of 20 lakh
     // not set against it makes 60: 0.1% of 10 lakh = 1,000. The bill of 40 lakh set against the
     // advance adds nothing to the year: 60 lakh, tax taken on 10, none more. An advance of 60
-    // lakh would be taxed in part, and says what to do instead.
+    // lakh instead is taxed on 10: 1,000, and the bank pays 59,99,000 (round s111; refused
+    // until then).
     let (_dir, mut api) = tds_file();
     goods_buyer(&mut api);
     let Outcome::Value(books) = api.books().unwrap() else {
@@ -179,8 +180,11 @@ fn an_advance_for_goods_is_paid_while_the_year_is_within_the_limit() {
     let altered = api.execute(Command::AlterLedger(party)).unwrap();
     assert!(matches!(altered, Outcome::Value(_)), "{altered:?}");
 
-    let why = refusal(&api, advance(1, date!(2025 - 08 - 01), 60));
-    assert!(why.contains("Enter the party's bill first"), "{why}");
+    let above = applied(&api, advance(1, date!(2025 - 08 - 01), 60));
+    assert_eq!(
+        amount_on(&above, BANK),
+        Some(SignedAmount::cr(rs(59 * LAKH + 99_000)))
+    );
 
     let paid = applied(&api, advance(1, date!(2025 - 08 - 01), 40));
     assert_eq!(

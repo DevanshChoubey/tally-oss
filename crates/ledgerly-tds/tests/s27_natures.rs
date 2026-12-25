@@ -748,7 +748,7 @@ fn every_nature_in_2023_24_takes_the_2023_text_never_a_2024_25_one() {
     // TDS half asserts that each 2023-24 rule cites a 2023 source. Round s61 built TCS for 2023-24
     // from s.206C as it stood in 2023, so the TCS half, which asserted a refusal naming 2024-25,
     // now asserts the same as the TDS half.
-    // Round s110 added rent from 1-4-2026 only, so in 2023-24 it must be refused by name.
+    // Rent is worked from 1-4-2025 only, so in 2023-24 it must be refused by name.
     for nature in TdsNature::ALL {
         for date in [date!(2023 - 04 - 01), date!(2024 - 03 - 31)] {
             match ledgerly_tds::pack::tds_rule(nature, date) {

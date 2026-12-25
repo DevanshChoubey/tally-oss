@@ -15,16 +15,20 @@
 //! with the tax. Rates, thresholds, PAN and certificate rules are those of `deduct_tds`; the
 //! sums of the year it counts include the advance once.
 //!
+//! An advance with GST in it is worked on the amount without that GST when the user gives the GST
+//! that the agreement (or the proforma it was asked for on) shows separately (round s111; the
+//! `gst` module has the source and what it does to the bill).
+//!
 //! Where no source settles a case the payment is refused naming itself: an advance that includes
-//! GST, a party outside India, an advance for goods that takes the year past Rs 50 lakh, a nature
+//! GST not shown separately, or GST on goods, a party outside India, a nature
 //! other than contractors, commission, professional fees, technical fees, director remuneration
 //! and goods, a payment with other debit lines.
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, Unsupported};
+use ledgerly_core::{DrCr, LedgerId, Outcome, Paise};
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher};
-use ledgerly_tds::{TdsNature, TdsWorking};
+use ledgerly_tds::TdsNature;
 use serde::{Deserialize, Serialize};
 
 use super::several::{ItemLines, has_marked_items, item_lines};
@@ -58,6 +62,23 @@ impl AdvanceTds {
         serde_json::from_str(text).map_err(|e| e.to_string())
     }
 
+    /// The text to keep under [`ADVANCE_TDS_KEY`] with `gst`, the GST in the advance that the
+    /// agreement shows separately ([`stored_advance_gst`] reads it back). It is kept beside the
+    /// answers, so a payment saved before round s111 reads as one with no such figure.
+    ///
+    /// # Errors
+    /// [`ApiError::BadSetting`] when the value cannot be written.
+    pub fn to_text_with_gst(&self, gst: Option<Paise>) -> Result<String, ApiError> {
+        let answers = WithGst {
+            answers: *self,
+            gst: gst.filter(|_| self.includes_gst),
+        };
+        serde_json::to_string(&answers).map_err(|e| ApiError::BadSetting {
+            key: ADVANCE_TDS_KEY.to_owned(),
+            value: e.to_string(),
+        })
+    }
+
     /// The text to keep under [`ADVANCE_TDS_KEY`].
     ///
     /// # Errors
@@ -79,6 +100,24 @@ pub fn stored_advance_tds(voucher: &Voucher) -> Option<Result<AdvanceTds, String
         .extra
         .get(ADVANCE_TDS_KEY)
         .map(|s| AdvanceTds::parse(s))
+}
+
+/// The answers with the GST beside them, as they are kept.
+#[derive(Serialize, Deserialize)]
+struct WithGst {
+    #[serde(flatten)]
+    answers: AdvanceTds,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gst: Option<Paise>,
+}
+
+/// The GST in the advance payment `voucher` that its agreement shows separately, when the user
+/// said the amount includes GST and gave it.
+#[must_use]
+pub fn stored_advance_gst(voucher: &Voucher) -> Option<Paise> {
+    let text = voucher.rare.extra.get(ADVANCE_TDS_KEY)?;
+    let kept: WithGst = serde_json::from_str(text).ok()?;
+    kept.gst.filter(|_| kept.answers.includes_gst)
 }
 
 /// How a voucher is named in a refusal: its number, else its id, else "this payment".
@@ -125,8 +164,8 @@ fn is_payment(books: &Books, v: &Voucher) -> bool {
     books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(BaseVoucherKind::Payment)
 }
 
-/// The nature and the sum of the advance `v` pays to `party`, when `v` is a payment the user
-/// chose a nature for.
+/// The nature and the sum of the advance `v` pays to `party`, without the GST its agreement shows
+/// separately, when `v` is a payment the user chose a nature for.
 pub(super) fn advance_amount(
     books: &Books,
     roles: &BTreeMap<LedgerId, TdsLedgerRole>,
@@ -147,16 +186,22 @@ pub(super) fn advance_amount(
                 .map_err(ledgerly_tds::TdsError::from)?;
         }
     }
-    Ok((!total.is_zero()).then_some((details.nature, total)))
+    if total.is_zero() {
+        return Ok(None);
+    }
+    let sum = total
+        .checked_sub(stored_advance_gst(v).unwrap_or(Paise::ZERO))
+        .map_err(ledgerly_tds::TdsError::from)?;
+    Ok(Some((details.nature, sum)))
 }
 
 /// The natures an advance is worked for, as a refusal names them.
 pub(super) const ADVANCE_NATURES: &str = "contractors, commission, professional fees, technical \
-     fees, director remuneration and, while the year's purchases stay within Rs 50 lakh, goods";
+     fees, director remuneration and goods";
 
 /// Whether an advance can be worked for `nature`: those whose threshold the working tests on
-/// the whole sum, and the purchase of goods, which [`goods_advance_refusal`] stops once tax is
-/// due on it. The others (interest, benefits and perquisites, virtual digital assets) have a
+/// the whole sum, and the purchase of goods, taxed on what the year's sums exceed a limit by (see
+/// the `goods` module). The others (interest, benefits and perquisites, virtual digital assets) have a
 /// payer rule, a limit or a base the advance's timing is not worked out for.
 fn nature_supported(nature: TdsNature) -> bool {
     match nature {
@@ -174,34 +219,6 @@ fn nature_supported(nature: TdsNature) -> bool {
     }
 }
 
-/// The refusal of an advance for goods that `worked` takes tax on: the tax is only on what the
-/// year's purchases exceed Rs 50 lakh by, so a bill set against the advance would be paid partly
-/// by a taxed and partly by an untaxed sum, which the books do not tell apart. `None` for any
-/// other voucher and for an advance no tax is due on.
-pub(super) fn goods_advance_refusal(
-    v: &Voucher,
-    shape: &TdsShape,
-    worked: &[TdsWorking],
-) -> Option<Unsupported> {
-    shape.bank?;
-    let w = worked
-        .iter()
-        .find(|w| w.nature == TdsNature::PurchaseOfGoods && !w.total_tax.is_zero())?;
-    Some(Unsupported {
-        what: format!(
-            "TDS on an advance for goods above Rs 50 lakh ({})",
-            voucher_name(v)
-        ),
-        reason: format!(
-            "With this advance the year's purchases from the party come to {}, above Rs 50 lakh, \
-             so tax is due on the part above it, and an advance taxed in part is not worked out. \
-             Enter the party's bill first and pay against it, or pay in advance only what keeps \
-             the year within Rs 50 lakh.",
-            w.year_total.to_rupees()
-        ),
-    })
-}
-
 /// The user's answers for the advance, or the refusal that says what to do.
 fn answers(v: &Voucher) -> Option<Outcome<AdvanceTds>> {
     let name = voucher_name(v);
@@ -213,12 +230,25 @@ fn answers(v: &Voucher) -> Option<Outcome<AdvanceTds>> {
         ));
     };
     if details.includes_gst {
-        return Some(Outcome::unsupported(
-            format!("TDS on an advance that includes GST ({name})"),
-            "Whether tax is deducted on an advance with the GST in it, or without, is not \
-             settled, so no tax is worked out. Pay the advance without the GST, or enter the party's \
-             bill first and pay against it.",
-        ));
+        let what = format!("TDS on an advance that includes GST ({name})");
+        if details.nature == TdsNature::PurchaseOfGoods {
+            return Some(Outcome::unsupported(
+                what,
+                "Tax on goods paid for before the bill is on the whole amount, the GST included, \
+                 and tax at the bill is on the amount without it, so how much of the bill such an \
+                 advance covers is not settled. Pay the advance without the GST, or enter the \
+                 party's bill first and pay against it.",
+            ));
+        }
+        if stored_advance_gst(v).is_none() {
+            return Some(Outcome::unsupported(
+                what,
+                "The GST is left out of the tax only when the agreement with the party (or the \
+                 proforma) shows it separately, and that figure is not given, so no tax is worked \
+                 out. Give the GST on the payment (Alt+J), or enter the party's bill first and pay \
+                 against it.",
+            ));
+        }
     }
     if !nature_supported(details.nature) {
         return Some(Outcome::unsupported(
@@ -324,6 +354,10 @@ pub(super) fn advance_shape(
         return unsupported("TDS on an advance payment", "The party line is missing.");
     };
     let name = voucher_name(v);
+    let base = match super::gst::without_gst(v, party_index, base)? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
     match residence(books, party) {
         Residence::India => {}
         Residence::Outside | Residence::Unlisted(_) => {

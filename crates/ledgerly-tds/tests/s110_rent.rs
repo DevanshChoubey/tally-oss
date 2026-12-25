@@ -123,8 +123,8 @@ fn what_the_act_does_not_settle_is_refused() {
     assert!(why(&small(TdsNature::RentLandBuilding, 55_000)).contains("2(i)"));
     let w = worked(&small(TdsNature::RentMachinery, 55_000));
     assert_eq!(w.status, DeductionStatus::NotRequired);
-    // Before 1-4-2026.
-    let old = input(TdsNature::RentLandBuilding, date!(2026 - 03 - 31), 60_000);
+    // Before 1-4-2025 (round s111 built 2025-26; this asked for a refusal before 1-4-2026).
+    let old = input(TdsNature::RentLandBuilding, date!(2025 - 03 - 31), 60_000);
     assert!(why(&old).contains("194-I"));
 }
 
@@ -147,8 +147,10 @@ fn form_140_has_a_code_for_each_kind_of_rent() {
         code(form, TdsNature::RentLandBuilding),
         Outcome::Value("1009")
     );
-    assert!(matches!(
+    // published: Form 26Q file format 7.8 of 27-5-2025, Annexure 2: "194I (a)" 4IA (round s111;
+    // refused until rent of 2025-26 was worked).
+    assert_eq!(
         code(StatementForm::Form26Q, TdsNature::RentMachinery),
-        Outcome::Unsupported(_)
-    ));
+        Outcome::Value("4IA")
+    );
 }
