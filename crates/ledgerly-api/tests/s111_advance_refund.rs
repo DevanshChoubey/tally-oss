@@ -124,8 +124,8 @@ fn worked(v: &Voucher) -> TdsWorking {
 fn an_advance_paid_back_leaves_its_deduction_and_is_no_longer_open() {
     // derived: advance 50,000 of 1 Aug 2025, 2% = 1,000. All of it comes back on 20 Aug: the
     // deduction and its row in the quarter stay (50,000 and 1,000). A bill of 40,000 on 25 Aug with
-    // no reference is then not beside an open advance: 40,000 is above 30,000, so 2% = 800 whether
-    // the advance is counted (90,000 in the year) or not (40,000).
+    // an On Account part (nothing said of the link) is then not beside an open advance: 40,000 is
+    // above 30,000, so 2% = 800 whether the advance is counted (90,000 in the year) or not (40,000).
     let (_dir, mut api) = file();
     save(&mut api, advance(1, date!(2025 - 08 - 01), 50_000, "A1"));
     let receipt = refund(2, date!(2025 - 08 - 20), 50_000);
@@ -137,7 +137,12 @@ fn an_advance_paid_back_leaves_its_deduction_and_is_no_longer_open() {
     assert_eq!(rows, vec![(rs(50_000), rs(1_000))]);
     let v = save(
         &mut api,
-        journal(3, date!(2025 - 08 - 25), CONTRACT, BUILDER, 40_000),
+        bill(
+            3,
+            date!(2025 - 08 - 25),
+            40_000,
+            &[(BillRefKind::OnAccount, "", 40_000)],
+        ),
     );
     assert_eq!(worked(&v).total_tax, rs(800));
     assert_eq!(worked(&v).open_advances.len(), 0);
