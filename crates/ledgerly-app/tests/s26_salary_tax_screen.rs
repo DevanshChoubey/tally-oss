@@ -18,7 +18,7 @@
 //! * Its challan is typed: BSR 0004329, challan 00107 of 21-11-2026, interest and fee 0.00.
 //! * Before the challan is entered, the quarter 3 file is refused, naming payment 7 (as
 //!   `Api::form_138_file` says, crates/ledgerly-api/src/payroll/form138.rs). After it, the file
-//!   is `PNEK07788D_138_Q3_2026-27.txt` (TAN PNEK07788D, quarter 3 of 2026-27) with one
+//!   is `138Q326.txt` (Form 138, quarter 3 of 2026-27) with one
 //!   deductee row: Meera's 1,56,250.00 paid and 13,867.00 deducted (DD fields 20, 24 and 25);
 //!   Ravi Patil and Arjun Rao had salary and no tax in the quarter, so they are named as left
 //!   out.

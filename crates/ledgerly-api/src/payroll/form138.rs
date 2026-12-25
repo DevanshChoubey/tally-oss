@@ -21,7 +21,7 @@ use ledgerly_payroll::masters::{EmployeeId, PanEntry, PayHeadType, StatutoryType
 use ledgerly_tds::DeductorOffice;
 use ledgerly_tds::statement::{
     RowReason, SALARY_OTHER_THAN_GOVERNMENT, StatementChallan, StatementForm, StatementRow,
-    write_statement,
+    statement_file_name, write_statement,
 };
 use serde::{Deserialize, Serialize};
 use time::Month;
@@ -856,7 +856,7 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         Ok(Outcome::Value(Form138File {
-            file_name: format!("{}_138_Q{quarter}_2026-27.txt", details.tan),
+            file_name: statement_file_name(StatementForm::Form138, 2026, quarter),
             text,
             left_out,
         }))

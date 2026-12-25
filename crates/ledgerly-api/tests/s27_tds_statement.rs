@@ -147,7 +147,9 @@ fn refusal(api: &Api, tax: TaxKind, q: u8, o: &StatementOptions) -> String {
 
 /// Q2 of 2025-26 holds the August bill. The challan deposits 1,500.00 (CD fields 22 and 27, BH
 /// field 47: the deposit "as per Challan"), of which the quarter's row is 700.00 (CD fields 29,
-/// 30 and 33). Deductee code 02 (a firm is "other than companies"), reference 10 (the ledger),
+/// 30 and 33). Deductee code 2 (a firm is "other than companies"), reference 10 (the ledger, with
+/// zeros before it to ten characters; both corrected in round s111, the utility FVU 9.5 refuses
+/// "02" and a shorter reference),
 /// section code 94C (Annexure 2 for 194C). Deductor category K, state 19 (Maharashtra, GST 27).
 #[test]
 #[allow(
@@ -158,7 +160,8 @@ fn the_second_quarter_file_holds_the_august_bill_under_the_whole_challan() {
     let (_dir, api) = paid_file(&full_company());
     let f = file(&api, TaxKind::Tds, 2, &options());
     assert_eq!(f.form, "Form 26Q");
-    assert_eq!(f.file_name, "PNEF12345C_26Q_Q2_2025-26.txt");
+    // Corrected in round s111: the utility stops at a file name of more than 12 characters.
+    assert_eq!(f.file_name, "26QQ225.txt");
     let fh = record(
         18,
         &[
@@ -248,9 +251,9 @@ fn the_second_quarter_file_holds_the_august_bill_under_the_whole_challan() {
             (4, "1"),
             (5, "1"),
             (6, "O"),
-            (8, "02"),
+            (8, "2"),
             (10, "AAAFS1234K"),
-            (12, "10"),
+            (12, "0000000010"),
             (13, "Shah Builders"),
             (14, "700.00"),
             (15, "0.00"),
@@ -401,7 +404,8 @@ fn a_tcs_file_needs_the_collectees_confirmed_and_writes_who_opted_out() {
             "118000.00",
             "118000.00",
             "1.0000",
-            "N",
+            // Field 31: no value for a row with a PAN (corrected in round s111, FVU 9.5, T-FV-4339).
+            "",
             "E",
             "N"
         )

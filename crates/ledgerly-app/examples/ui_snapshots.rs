@@ -4931,12 +4931,12 @@ impl SaveTarget {
                 path
             }
             SaveTarget::TdsStatement => {
-                let path = dir.join("PNEI04521K_140_Q2_2026-27.txt");
+                let path = dir.join("140Q226.txt");
                 let _removed = std::fs::remove_file(&path);
                 path
             }
             SaveTarget::Form138 => {
-                let path = dir.join("PNEK07788D_138_Q3_2026-27.txt");
+                let path = dir.join("138Q326.txt");
                 let _removed = std::fs::remove_file(&path);
                 path
             }

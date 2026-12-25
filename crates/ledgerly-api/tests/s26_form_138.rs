@@ -180,7 +180,8 @@ fn a_salary_tax_ledger_with_a_tds_duty_role_is_refused() {
 fn the_first_quarter_file_holds_each_salary_month_under_its_challan() {
     let (_dir, api) = paid_books();
     let f: Form138File = value(api.form_138_file(1, &options()));
-    assert_eq!(f.file_name, "PNEF12345C_138_Q1_2026-27.txt");
+    // Corrected in round s111: the utility stops at a file name of more than 12 characters.
+    assert_eq!(f.file_name, "138Q126.txt");
     assert_eq!(f.left_out, vec!["Ravi Patil".to_owned()]);
     let fh = record(
         18,
@@ -229,6 +230,9 @@ fn the_first_quarter_file_holds_each_salary_month_under_its_challan() {
             (44, "91"),
             (45, "9800000001"),
             (47, "27734.00"),
+            // Corrected in round s111: the validation utility (FVU 1.2) refuses an empty count of
+            // salary details (T-FV-2127), and Protean\'s sample file 138RQ1.txt has 0.
+            (49, "0"),
             (52, "N"),
             (59, "ABCPK1234D"),
         ],

@@ -201,6 +201,9 @@ fn form_138_lays_out_a_challan_with_two_salary_months() {
             (44, "91"),
             (45, "9876543210"),
             (47, "5000.00"),
+            // Corrected in round s111: the validation utility (FVU 1.2) refuses an empty count of
+            // salary details (T-FV-2127), and Protean\'s sample file 138RQ1.txt has 0.
+            (49, "0"),
             (52, "N"),
             (59, "ABCPK1234D"),
         ],

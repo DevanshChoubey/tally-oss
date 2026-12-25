@@ -157,7 +157,8 @@ fn contact_details_are_kept_and_the_statement_file_is_written() {
     assert!(lines[0].starts_with("1^FH^NS1^R^15102025^1^D^PNEF12345C^1^Ledgerly"));
     let cd: Vec<&str> = lines[2].split('^').collect();
     let dd: Vec<&str> = lines[3].split('^').collect();
-    assert_eq!((cd[26], dd[7], dd[32]), ("700.00", "02", "94C"));
+    // Deductee code "2" (was "02" until round s111; the utility FVU 9.5 refuses it, T-FV-4056).
+    assert_eq!((cd[26], dd[7], dd[32]), ("700.00", "2", "94C"));
 }
 
 #[test]
