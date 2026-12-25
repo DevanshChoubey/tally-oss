@@ -91,6 +91,7 @@ use crate::alt_unit::{self, says_nothing};
 use crate::batch_dates::{self, BatchDates};
 use crate::mapping::{MapError, extra_text, normalize_parent, parse_yes_no};
 use crate::quantity::{read_qty, read_rate};
+use crate::tracked;
 
 /// The godown every company has (sample-xml: "the default value in masters and transactions").
 pub(crate) const MAIN_LOCATION_NAME: &str = "Main Location";
@@ -1666,11 +1667,9 @@ pub(crate) fn voucher_stock(
                 ));
             }
         };
-        for node in entry
-            .extra
-            .iter()
-            .filter(|n| n.name != "ACCOUNTINGALLOCATIONS.LIST" && !is_blank(n))
-        {
+        for node in entry.extra.iter().filter(|n| {
+            n.name != "ACCOUNTINGALLOCATIONS.LIST" && n.name != tracked::TAG && !is_blank(n)
+        }) {
             out.dropped.push(format!(
                 "<{}> on stock item '{}' is not imported",
                 node.name, entry.stock_item
@@ -1679,12 +1678,14 @@ pub(crate) fn voucher_stock(
         let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
         // The item keeps its own cost centres: its ledger line may hold those of other items too.
         line.refs.cost = item_cost.into();
-        out.inventory.push(line);
+        let lines = tracked::with_numbers(label, kind, entry, line, m, &mut out.dropped)?;
+        out.inventory.extend(lines);
     }
     for (ledger_entry, node) in voucher_mode {
         let entry = inventory_entry_of(node).map_err(|e| read(label, &e))?;
         let ledger = ledger_of(&ledger_entry.ledger_name)?;
-        for extra in entry.extra.iter().filter(|n| !is_blank(n)) {
+        let unread = |n: &&RawNode| n.name != tracked::TAG && !is_blank(n);
+        for extra in entry.extra.iter().filter(unread) {
             out.dropped.push(format!(
                 "<{}> on stock item '{}' is not imported",
                 extra.name, entry.stock_item
@@ -1699,7 +1700,8 @@ pub(crate) fn voucher_stock(
             &mut out,
             &mut next_batch,
         )?;
-        out.inventory.push(line);
+        let lines = tracked::with_numbers(label, kind, &entry, line, m, &mut out.dropped)?;
+        out.inventory.extend(lines);
     }
     Ok(out)
 }
@@ -1915,6 +1917,7 @@ fn allocation(
             "DESTINATIONGODOWNNAME",
             batch_dates::MFG_TAG,
             batch_dates::EXPIRY_TAG,
+            tracked::TAG,
         ]
         .contains(&node.name.as_str());
         if !read && !is_blank(node) {

@@ -372,11 +372,7 @@ fn a_pending_order_s_value_is_its_balance_at_the_order_s_rate() {
                 Some(Rate(Decimal::from(1_250))),
                 Ok(Paise::new(625_000))
             ),
-            (
-                "6",
-                Some(Rate(Decimal::from(640))),
-                Ok(Paise::new(768_000))
-            ),
+            ("6", Some(Rate(Decimal::from(640))), Ok(Paise::new(768_000))),
         ]
     );
 }

@@ -57,6 +57,12 @@ fn sale(buyer: LedgerId) -> Voucher {
     note_of(BaseVoucherKind::Sales, buyer, Some(29), 1, 100_000)
 }
 
+/// `v` as the second voucher of the books.
+fn second(mut v: Voucher) -> Voucher {
+    v.id = VoucherId(2);
+    v
+}
+
 fn delivered(buyer: LedgerId, address: &str, code: &str) -> Voucher {
     let mut v = sale(buyer);
     for (key, value) in [(DELIVERY_ADDRESS_KEY, address), (DELIVERY_STATE_KEY, code)] {
@@ -103,7 +109,7 @@ fn the_buyers_own_address_is_not_repeated() {
         "SI/1",
         delivered(KA_BUYER, "7 buyer lane, Bengaluru 560001", "29"),
     );
-    let none = save_note(&mut api, "SI/2", sale(KA_BUYER));
+    let none = save_note(&mut api, "SI/2", second(sale(KA_BUYER)));
     for id in [same, none] {
         let t = printed(&api, id);
         assert!(!t.contains("Address of delivery"), "{t}");
@@ -124,7 +130,7 @@ fn an_address_of_delivery_without_its_state_is_refused() {
 fn the_declaration_prints_only_where_no_e_invoice_is_required() {
     let (_dir, mut api) = file();
     let to_registered = save_note(&mut api, "SI/1", sale(KA_BUYER));
-    let to_consumer = save_note(&mut api, "SI/2", sale(WALK_IN));
+    let to_consumer = save_note(&mut api, "SI/2", second(sale(WALK_IN)));
     let carries = |api: &Api, id| printed(api, id).contains(RULE_46S_DECLARATION);
     // Nothing says the turnover is above the notified amount.
     assert!(!carries(&api, to_registered));

@@ -624,6 +624,10 @@ impl State {
         for voucher in vouchers {
             self.map_voucher(voucher)?;
         }
+        for (object, note) in crate::tracked::without_note(&self.masters, &self.vouchers, |_| true)
+        {
+            self.warn(&object, note);
+        }
         Ok(())
     }
 

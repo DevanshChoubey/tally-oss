@@ -2187,17 +2187,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the generation file's `"1.1"`). Which rows Space marks for cancellation is Ledgerly's own: the
   product's pending-cancellation list comes from vouchers cancelled in it, which these books keep
   as recorded events instead; with nothing marked, Ctrl+E never lines up a cancellation.
-- **NOT BUILT** (round s57, was FIX) the export is not recorded, so the e-Invoice report has no
-  Exported section (the product lists exported vouchers there, "For IRN generation", same page): an
-  exported invoice stays under Pending until its IRN is recorded (Ctrl+O or Alt+S). Re-read on
-  2026-12-08: the e-Invoice report page
-  (<https://help.tallysolutions.com/how-to-view-e-invoice-report-and-get-irn-information-tallyhelp/>)
-  says only that transactions "successfully sent to IRP for IRN generation or cancellation" appear
-  in Exported, and that Get IRN Info "updates the vouchers in sections like Pending, Exported, or
-  Rejected"; neither it nor the offline page says when a voucher leaves Exported (once its IRN is
-  recorded, when it is altered after the export, or when it is exported again) or whether it shows
-  under Pending too meanwhile. A section that kept or dropped a voucher at a guessed moment would
-  misstate what is left to do. Missing source: when a voucher leaves Exported.
+- **BUILT** (round s111) the export for IRN generation is recorded (`EDocEvent::IrnExported`) and
+  the invoice is listed under Exported until its IRN is recorded; it is written again when marked,
+  and a failed export records nothing. **DELIBERATE** an invoice whose e-invoice JSON changed since
+  is Pending again, with the export named: the e-Invoice report page and the offline page
+  (<https://help.tallysolutions.com/how-to-view-e-invoice-report-and-get-irn-information-tallyhelp/>,
+  <https://help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/>, read 2026-12-25) do not
+  say when an altered voucher leaves Exported. **NOT BUILT** "For IRN Cancellation" under Exported:
+  a cancellation export is not recorded.
 - **DELIBERATE** the sample GSTIN is synthetic and the rule pack reads "2026.1-slabs".
 - **DELIBERATE (round s32, was FIX)** the save toast has no Undo Ctrl+Z: the product keeps no undo
   of a saved voucher. It opens the previously saved one with Page Up, cancels it with Alt+X and
@@ -2690,14 +2687,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   `.print-sent`, `.print-send-failed`, `.print-no-printer`; `ledgerly-app/tests/s49_print_device.rs`.
 - **DELIBERATE** "Sent to the printer", never "printed": the print service queues the job and its
   own queue says when it is printed.
-- **NOT BUILT** printing to a device on Windows: there is no `lp` to ask, so the card says to save
+- **NOT BUILT** (checked again round s111) printing to a device on Windows: there is no `lp` to ask, so the card says to save
   the PDF and print it from its viewer. Sending a PDF to a chosen Windows printer needs a PDF
   renderer we do not have.
-- **NOT BUILT** (round s57, was FIX) a voucher of any other kind than sales, credit note, debit
-  note, payment, receipt, journal, contra and purchase, and since round s110 a delivery note (as a
-  delivery challan, rule 55) and a sales or purchase order: receipt notes, rejections, stock and
-  manufacturing journals and physical stock are refused by name (so are memorandum
-  and cancelled vouchers, an
+- **FIXED in part (round s111)** receipt notes, rejections in and out, stock and manufacturing
+  journals and physical stock print under their voucher's name with what they hold
+  (`pdf/goods_doc.rs`; no help page gives a layout). **NOT BUILT** memorandum and reversing journal
+  vouchers, and a goods voucher with ledger lines: refused by name (so are
+  cancelled vouchers, an
   optional credit or debit note and an optional accounting voucher answer Unsupported with the
   reason). Re-read on 2026-12-08: the print page
   (<https://help.tallysolutions.com/print-invoices-reports/>) names one rule, "If the voucher is
@@ -3296,10 +3293,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   address is refused (rule 46(e)).
 - **DELIBERATE** (round s110) with nothing chosen, an invoice with no IRN prints as "Original for
   recipient" and is signed "Authorised signatory".
-- **NOT BUILT** (round s110) the declaration of rule 46(s), an address of delivery that differs
-  from the buyer's, receipt and refund vouchers (rules 50 and 51), a delivery challan to a place
-  outside India, with cess or with other charges, and an order with ledger lines. The CGST Rules
-  were read as amended to 1 January 2022; not every later amendment was checked.
+- **FIXED (round s111)** the declaration of rule 46(s), an address of delivery that differs from
+  the buyer's, and receipt and refund vouchers (rules 50 and 51). **NOT BUILT** an e-way bill JSON
+  with a ship-to place (refused), the ship-to details of an e-invoice JSON (optional in FORM GST
+  INV-1; left out), a refund voucher for an advance partly invoiced, an advance whose place of
+  supply is not known, a delivery challan to a place outside India, with cess or with other
+  charges, and an order with ledger lines. The CGST Rules were read as amended to 1 January 2022,
+  with Notification 14/2022-Central Tax; not every later amendment was checked.
 
 ## Accessibility, themes, keys
 
@@ -3468,15 +3468,20 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **DELIBERATE** cost-centre allocations and stock lines are stored as amounts without sign, on the
   side of the line they belong to; an allocation or stock line against its line's side is not
   imported, and is listed. Batches, cost categories and cost centres are matched by name.
-- **NOT BUILT** (pending) batch manufacturing and expiry dates, alternate units, compound
-  quantities on voucher lines, a billed quantity that differs from the actual one, an item line
-  split across ledgers, additional costs on an item line, GST taxability other than Taxable, and
-  the stock effect of voucher kinds other than sales and purchase are not imported; each is listed
-  where it occurs. A file import's "Combine opening balance" for a stock item that exists, and
+- **BUILT** (round s111) batch manufacturing and expiry dates, alternate units (when an opening or
+  closing quantity shows both units), quantities in two or several units when exact, and stock
+  journals. **NOT BUILT** (pending) a billed quantity that differs from the actual one (a line holds
+  one quantity; it refuses a live pull), an item line split across ledgers, additional costs on an
+  item line, GST taxability other than Taxable, and the stock effect of debit notes, orders and
+  physical stock; each is listed where it occurs. Openings in batches that equal the ones held are
+  accepted. A file import's "Combine opening balance" for a stock item that exists, and
   "Modify with new data" for one whose opening is in batches, are exceptions. The `CATEGORY` field
   on a cost-centre master was not seen in a sample, so it is not read. **NOT VERIFIED**
   `LEDMAILINGDETAILS.LIST` and `LEDGSTREGDETAILS.LIST` are read as dated lists since round s110;
   their spelling is derived from the help's field names and was not seen in an export.
+- **FIXED** (round s111) tracking numbers in the import and the pull: a note and its invoice under
+  one number move the goods once. An invoice whose note is not there moves none and is named.
+  **NOT BUILT** a number on a credit note: refused, which stops a pull.
 - Fixed in s23: pulling a company again matches what the export holds to the books by GUID, alters
   what changed, creates what is new and commits nothing when nothing differs, after a backup to the
   `Backups` folder beside the company file. The import screen's one-step import (Enter) pulls
@@ -4028,10 +4033,10 @@ Open, with the reason:
   e-Invoice screen records the bulk result on Ctrl+O and alters its settings on Ctrl+Enter. The
   accounting product reaches these from its e-invoice report's and voucher's own buttons; its key
   letters are not copied.
-- **NOT BUILT** the e-invoice report (the e-Invoice screen and `ledgerly edoc report`) has the five
-  sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
-  Uncertain, Rejected or User-Excluded section (Ledgerly records no upload attempt or exclusion);
-  the Exported section is NOT BUILT (round s48, relabelled round s57, above).
+- The e-invoice report (the e-Invoice screen and `ledgerly edoc report`) has six sections:
+  Missing/Invalid Information, Pending, Exported (round s111), Mismatch, IRN Generated and IRN
+  Cancelled. **NOT BUILT** Uncertain, Rejected and User-Excluded: Ledgerly records no upload
+  attempt or exclusion.
 - **BUILT, PARTLY REFUSED** (round s107) debit note (DBN) e-invoice
   JSON for a debit note raised on a customer (`customer_debit_note`): document type `DBN`, the
   invoice it raises (found as GSTR-1 finds it: party, number in any case, and the reference date
@@ -4054,9 +4059,9 @@ Open, with the reason:
   `Qty` x `UnitPrice` is skipped for a debit note line with both zero and kept everywhere else); a
   goods unit with no code is refused. A note GSTR-1 leaves out is refused with GSTR-1's reason
   (round s110). A quantity on the note is refused when it is saved (a price
-  rise moves no stock). **NOT BUILT, REFUSED naming the note** an SEZ,
-  overseas, reverse-charge, e-commerce operator, deemed export, exempt, nil-rated, non-GST or
-  advance line, and an e-way bill (no goods move). A debit note to a supplier is still refused as
+  rise moves no stock). **BUILT** (round s111) notes on exports, SEZ supplies and deemed exports.
+  **NOT BUILT, REFUSED naming the note** a reverse-charge, e-commerce operator, exempt, nil-rated,
+  non-GST or advance line, and an e-way bill (no goods move). A debit note to a supplier is still refused as
   the purchase-side document. **NOT VERIFIED** the portal's own acceptance of a line with
   no quantity (service) or quantity 0 (goods) and unit price 0, which was not observed; **NOT READ** the portal FAQ page on credit and debit notes (the
   addresses tried answered 404), the reporting time limit for notes, and the product's help page
@@ -4099,11 +4104,9 @@ Open, with the reason:
   `ledgerly-model/tests/s43_port.rs`, `s23_export_invoice_screen.rs::a_listed_port_code_shows_its_ports_name`,
   seen failing). An unlisted code is taken as typed, with no name under it: no product page read
   says a code outside the master is refused.
-- **NOT BUILT** picking the port from the Port Codes list on the export head: the code is typed.
-  No product page read shows a port list to pick from: the GSTR-1 data capture page (read
-  2026-12-07) says the code is entered in the Statutory Details screen, and the export e-invoice
-  page (read 2026-12-07) names only the Port Code (coordinator ruling, round s44). The port's
-  name under a listed code stays as built (the FIXED line above).
+- **BUILT** (round s111) the export head searches the Port Codes list by code or name; Down or a
+  click picks, and Enter keeps the typed code. No product page read shows a port list to pick from,
+  so the list is Ledgerly's own.
 - **NOT BUILT** (no source) the State field of a party outside India is shown as for any party: no
   product page read says how the product shows it, except the UAE's Emirates option (export
   e-invoice page), which is not built.
@@ -4222,7 +4225,7 @@ Open, with the reason:
   the Transport Document Number is mandatory with it, and it is live for web users but for API
   users only in the sandbox ("The availability of the facility in the API Production environment
   will be communicated separately"). The advisory does not say whether the JSON upload this app
-  writes counts as web or API, so mode 6 stays not offered.
+  writes counts as web or API, so mode 6 stays not offered. Round s111: nothing new could be read.
 - **FIXED (round s59)** 14-digit e-way bill numbers: GSTN's advisory "Revision in E-Way Bill and
   Consolidated E-Way Bill Numbering Formats w.e.f. 1 January 2027" of 4 November 2026
   (<https://docs.ewaybillgst.gov.in/Documents/ewb_no_14digits_advisory.pdf>, read 2026-12-08 with
@@ -4250,8 +4253,9 @@ Open, with the reason:
   (`RCMIMP`), the voluntary window from 15 December 2026 (its advisory was not opened), the QR code
   on the printed self-invoice, and goods booked on a ledger. **NOT VERIFIED** that the portal
   accepts version 1.2 files made here.
-- **OPEN** (round s110) an e-invoice is refused when its items' taxes, each rounded, miss the
-  voucher's tax by a paisa: the portal's tolerance was not read.
+- **OPEN** (round s111) an e-invoice is refused when its items' taxes, each rounded, miss the
+  voucher's tax by a paisa: the portal's validation pages could not be reached on 2026-12-25, so
+  its tolerance is unread and no amount is changed to fit.
 
 ## Inventory depth (`sales-invoice.godown-allocation`, `godown-summary.*`, round s25)
 
@@ -4325,13 +4329,13 @@ create a New Number", so New Number is offered on sales and purchases alike).
 - **DELIBERATE** the new batches of an invoice are created before the voucher is posted, each as a
   separate change; if the post is then refused, the new batch stays (with no stock), and saving
   the invoice again uses it.
-- **NOT BUILT** rules for an expired batch (a warning or a refusal when selling from one): only
-  archived pages of the older release describe them, and the current help does not (checked
-  2026-12-01: <https://help.tallysolutions.com/sales-with-batches/> says only to select an active
-  batch, and <https://help.tallysolutions.com/batch-summary/> offers an "Expired Batches only"
-  filter on the report, which is not built either).
-- **NOT BUILT** an expiry given as a shelf life (a period after the manufacturing date); the
-  expiry date is typed as a date. The current help does not describe the period form.
+- **BUILT** (round s111) a sale or delivery note from a batch whose recorded expiry is before the
+  voucher's date says so and is not blocked (our choice: no current page says what voucher entry
+  does). **NOT BUILT** the "Expired Batches only" filter of the batch summary
+  (<https://help.tallysolutions.com/batch-summary/>).
+- **BUILT** (round s111) an expiry typed as days, weeks, months or years after the manufacturing
+  date (<https://help.tallysolutions.com/batches-setup/>, read 2026-12-25); the date it comes to is
+  shown and stored. A month without that day is refused, since no page gives the rule.
 - The batch summary screen shows each batch's Inwards and Outwards quantities of the period
   before its closing Quantity (round s27, mock `batch-summary.default`; the Batch Summary page
   <https://help.tallysolutions.com/batch-summary/>, read 2026-11-29: each batch's inward and
@@ -4373,9 +4377,9 @@ Destination (Production) side").
   journal (see "Bills of materials and the manufacturing journal" below). **NOT BUILT** the
   additional cost as a percentage, the "Allow zero-valued transactions" option, stock
   discrepancies and transfers at another rate: no page gives how each is valued.
-- **NOT BUILT** a stock journal from a workbook (a sheet row does not say which side a line is
-  on), from a file import (refused with the reason) and in the file export (vouchers with
-  inventory lines are left out with the reason); printing a stock journal.
+- **BUILT** (round s111) a stock journal from a workbook (the Side column), from a file or a pull,
+  and in the file export; it is written to read back equal, and it prints. **NOT BUILT** one with
+  additional costs or cost shares in the import and export, and a batch item from a workbook.
 - The stock journal screen (Alt+F7; bare F7 stays the journal): a Source (Consumption) and a
   Destination (Production) list, each line an item, its godown (asked when the company has more
   than one), quantity, rate and amount; each side's total comes from the model; Enter on an empty
@@ -4444,11 +4448,10 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - The sales side needs nothing: average cost and FIFO ignore an issue's own value, so a sales
   invoice at another rate than its delivery note changes no stock value. A Rejection In comes back
   at cost, as a credit note's goods do (round s110); no page gives its effect on average cost.
-- **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's 11
-  April entry, which it shows changing nothing): debit notes carry no tracking number here. The
-  current pages (<https://help.tallysolutions.com/receipt-note/> and
-  <https://help.tallysolutions.com/sales-return-tally/>, checked 2026-12-01) link a credit or debit
-  note only by its original invoice and bill-wise reference.
+- **FIXED (round s111)** a debit note line against a receipt note's tracking number moves no stock
+  and comes off the billed quantity (the average cost page's 11 April entry). **DELIBERATE**
+  refused at another rate than the receipt note, or above what was billed or rejected out: the
+  example does not cover them.
 - **NOT VERIFIED** (round s110) last purchase cost takes every receipt as a purchase except goods
   a customer returned and goods received free, and uses the opening rate until the first purchase;
   no page says which receipts set that cost.
@@ -4486,12 +4489,8 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   invoice. An existing batch's dates are its master's, shown and not typed.
 - **DIFFERENT** one batch per note line: a quantity from two batches is two lines, where the
   product opens an allocation box with a row per godown and batch. The figures are the same.
-- **NOT BUILT** an invoice line that bills only part of a note's quantity under the number of one
-  line and the rest without: every stock line of the invoice takes the number. The receipt note page
-  (<https://help.tallysolutions.com/receipt-note/>) and Purchase Bills Pending
-  (<https://help.tallysolutions.com/purchase-bills-pending/>), checked 2026-12-01, keep a partly
-  billed receipt note pending with the quantity still to bill; the sales side
-  (<https://help.tallysolutions.com/track-sales-bill/>) does not say.
+- **FIXED (round s111)** each invoice line has a tick for the tracking number; a cleared line moves
+  its own stock. **DIFFERENT** one number per invoice, and the rest of a quantity is a second line.
 - **DELIBERATE** an invoice line with no tracking number moves stock as before. An older release's
   receipt note page (<https://help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Inventory_Vouchers/Receipt_Note_Voucher_GRN.htm>)
   says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the
@@ -4523,11 +4522,14 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   deleted purchase, an item alteration) that would leave a posted count above the book quantity.
 - `Api::stock_positions` and `ledgerly stock held --on`: the quantity held per item, godown and
   batch on a date, the book side of a count.
-- **NOT BUILT** a count above the book quantity (an excess): it would be an inward, and no page
-  gives the value it comes in at. The engine refuses it with that reason.
-- **NOT BUILT** a count that shares item and godown with another movement on the same date: no
-  page says which is applied first.
-  An optional voucher is not a movement (round s110).
+- **FIXED in part (round s111)** a count above the book is an inward with no value of its own at
+  last purchase cost (which needs a purchase or opening stock) and standard cost; the stock summary
+  gives no inwards value for it. **NOT BUILT** at average cost and FIFO: no page gives its value;
+  the refusal says to enter a stock journal first, then the count.
+- **FIXED in part (round s111)** movements entered before a count on its date are in the book it is
+  compared with (<https://help.tallysolutions.com/docs/te9rel65/>, PSV.htm, read 2026-12-25). **NOT
+  BUILT** a movement entered after the count that day (the page's two sentences disagree), or a
+  second count that day. An optional voucher is not a movement (round s110).
 - The screen (Ctrl+F7, round s25, mock `physical-stock.*`): the date, then per line the item,
   its godown (asked when the company has more than one) and the quantity counted. Book is the
   engine's quantity held at the end of the day before the count (`Api::stock_positions`), and
@@ -4558,12 +4560,12 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - `Api::order_outstanding` and `ledgerly stock orders --side --on`: per Order No., party and
   item, ordered, done (moved by the notes and invoices against it) and pending, with the Due on
   date; a fully met line leaves the list.
-- **NOT BUILT** an invoice line with both a tracking number and an Order No.: the note moved the
-  goods, and no page read says whether the order counts them again. Refused.
-- **NOT BUILT** a rejection against an order: the current pages
-  (<https://help.tallysolutions.com/sales-return-tally/>,
-  <https://help.tallysolutions.com/receipt-note/>, checked 2026-12-01) show a rejection only
-  against a note's tracking number.
+- **FIXED (round s111)** an invoice line with both a tracking number and an Order No.: the order
+  counts the note alone (<https://help.tallysolutions.com/receipt-notes/>, read 2026-12-25: both
+  numbers are filled from the note). Refused when no note under the number is against the order, or
+  more is billed than it moved. **NOT BUILT** the Order No. filled from the note.
+- **NOT BUILT** a rejection against an order: the pages, read again 2026-12-25, show a rejection
+  only against a tracking number, and none says whether the order reopens.
 - Pre-closing an order (round s27). The pre-close page
   (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01): a Pre-Close
   Quantity with a Reason for Pre-Close, on the order (Alt+W, the Reason and the Closed on date),
@@ -4612,10 +4614,10 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   (mock `stock-note.alter`) with each line's Pre-Close Quantity and Reason as saved; cleared and
   saved, the order's rest is pending again in the order outstandings
   (`ledgerly-app/tests/s27_preclose_screens.rs`, 10 ordered, 4 + 4 delivered: 2 pending).
-- **NOT BUILT** the value of a pending order: the outstandings page
-  (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
-  rate and value by stock group, but does not give the rounding of pending quantity at the order
-  rate, so a computed value could be a wrong number.
+- **FIXED (round s111)** the value of a pending order is its balance at the order's rate less
+  discount, when that is exact to the paisa, and the order's own amount while all of it is pending;
+  otherwise no value, with the reason. Shown for the selected row. **NOT BUILT** a total, a stock
+  group view, and the value in the CLI.
 - The screens (round s25): Ctrl+F8 Sales Order and Ctrl+F9 Purchase Order (mock `order.*`), each
   line an item, its Order No. (starting at the number the engine predicts for the order), Due on,
   quantity and rate, with the engine's total and no godown. A delivery or receipt note shows an
@@ -4644,11 +4646,10 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   (seen failing: `s44-seen-failing/order-nos-stubbed.log`, `order-nos-mutated-forget-and-skip.log`).
 - **DIFFERENT** how several orders are picked under Order No(s): neither page says, so each Enter
   on an order picks or unpicks it and End of List leaves the list (our choice).
-- **NOT BUILT** the quantity and rate on a line filled from Order No(s): they stay to be typed.
-  The receipt note page (read 2026-12-07) says the quantity and rate are filled from the purchase
-  order, but not whether the ordered or the pending quantity is meant, nor which rate when the
-  order holds the item at two rates; the engine's order outstandings carry no rate. Waits for a
-  source (or an observation of the product).
+- **FIXED in part (round s111)** the rate on a line filled from Order No(s) unless it is
+  discounted, and the quantity while nothing of the order has moved or been pre-closed. **NOT
+  BUILT** the quantity of a part-delivered order: no page says whether the ordered or the pending
+  figure is filled.
 
 ### Price levels and price lists (round s25, engine, API and CLI)
 
@@ -4682,8 +4683,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   a date before its first list, no list for the item), `price_for` and `ledgerly stock price`
   (without `--level`) give the standard selling price of the date, with no discount. A price
   below zero or two for one date is refused.
-- **NOT BUILT** price lists, standard selling prices and a party's price level from the XML
-  import or live pull: an import or pull again keeps the ones entered here.
+- **BUILT** (round s111) price lists, standard selling prices, standard costs and a party's price
+  level from the import and the pull. An import again adds what is missing, keeps what is here and
+  names each difference (<https://help.tallysolutions.com/import-data-faq/>, read 2026-12-25:
+  updating a price list "is not supported currently"). **NOT VERIFIED** the ledger's `PRICELEVEL`
+  tag.
 - The screens (app, round s25). Sources as above, and the set up price list page
   (<https://help.tallysolutions.com/set-up-price-list/>, read 2026-11-29).
   - The party ledger form's field is labelled "Pricing level applicable", the help page's words
@@ -6360,11 +6364,13 @@ beside the mock. What differs:
   credit notes, and a customer's debit note adds its value and tax (FORM GSTR-9, instructions for
   tables 17 and 18; GSTN advisory of 25 April 2025). **REFUSED** the JSON file of a month where a
   row falls below zero; the row is shown.
-- **NOT BUILT, REFUSED naming the note** a customer debit note that is an export, SEZ, deemed
-  export, nil-rated, exempt or non-GST, to a UIN holder or an overseas party, through an
-  e-commerce operator, under reverse charge, in a composition company, not tied to exactly one
-  invoice, whose invoice is not in a table, whose place of supply or tax heads differ from the
-  invoice's, whose rate is not one of the invoice's, or whose supply date is not its date.
+- **BUILT** (round s111) a customer debit note on an export, an SEZ supply or a deemed export:
+  Table 9B and GSTR-3B 3.1(b), or 3.1(a) for a deemed export (GSTN help pages, read 2026-12-25).
+  **NOT BUILT, REFUSED naming the note** one that is nil-rated, exempt or non-GST, has two kinds of
+  supply, is to a UIN holder, through an e-commerce operator, under reverse charge, in a
+  composition company, not tied to exactly one invoice, whose invoice is not in a table, whose kind
+  of supply, place of supply, tax heads or rate differ from the invoice's, or whose supply date is
+  not its date.
 - **BUILT** the debit note (DBN) e-invoice (round s107, see the item above). The customer's bill is
   settled as any bill (test written in round s106, `s106_customer_debit_cases.rs`, not run
   locally).

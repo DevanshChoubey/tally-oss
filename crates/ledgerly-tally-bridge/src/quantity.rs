@@ -47,9 +47,14 @@ pub(crate) struct ItemQty {
 }
 
 /// `a / b` when it is exact.
+///
+/// A quotient that does not end is cut at 28 digits, and multiplying it back can round to `a` again
+/// (100 / 12), so the product has to be exact too: it then has all the decimals of its two factors.
 pub(crate) fn exact_div(a: Decimal, b: Decimal) -> Option<Decimal> {
-    let q = a.checked_div(b)?;
-    (q.checked_mul(b)? == a).then(|| q.normalize())
+    let (q, b) = (a.checked_div(b)?.normalize(), b.normalize());
+    let back = q.checked_mul(b)?;
+    let whole = back.is_zero() || back.scale() == q.scale().checked_add(b.scale())?;
+    (whole && back == a).then_some(q)
 }
 
 fn symbol(m: &Masters, id: UnitId) -> &str {

@@ -26,6 +26,7 @@ mod same_ledger;
 mod seam;
 mod stock;
 mod supply;
+mod tracked;
 pub mod transport;
 
 pub use seam::{TallyTransport, TransportError};

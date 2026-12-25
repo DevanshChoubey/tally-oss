@@ -233,7 +233,9 @@ pub(crate) fn read(
             entry.rate = Some(rate);
             entry.amount = Some(amount);
         }
-        for node in entry.extra.iter().filter(|n| !is_blank(n)) {
+        let of_places = entry.batches.iter().flat_map(|b| &b.extra);
+        let numbers = of_places.filter(|n| n.name == crate::tracked::TAG);
+        for node in entry.extra.iter().chain(numbers).filter(|n| !is_blank(n)) {
             out.dropped.push(format!(
                 "<{}> on stock item '{}' is not imported",
                 node.name, entry.stock_item

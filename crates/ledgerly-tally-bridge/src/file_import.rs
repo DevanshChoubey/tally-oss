@@ -53,6 +53,7 @@
 
 use std::str::FromStr;
 
+pub use crate::tracked::without_note;
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{
     BatchId, Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount,

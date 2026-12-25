@@ -347,12 +347,14 @@ fn open_element(
 
 /// Whether `node` is a list with nothing in it. An export writes every list a voucher could have,
 /// the empty ones as spaces between the tags: a voucher with no stock has
-/// `<ALLINVENTORYENTRIES.LIST>      </ALLINVENTORYENTRIES.LIST>`, and a line with no batch the same
-/// for `BATCHALLOCATIONS.LIST` (TallyPrime 7.2, 2026-11-03, the capture
+/// `<ALLINVENTORYENTRIES.LIST>      </ALLINVENTORYENTRIES.LIST>` (TallyPrime 7.2, 2026-11-03, the capture
 /// `stock_movement_mixed_window_stock_lines_shape_lab_live` of github.com/ComplyEaze/bridge at
-/// `3b34a8dd`, read 2026-12-25). It is no entry, not an entry with no name.
+/// `3b34a8dd`, read 2026-12-25). It is no entry, not an entry with no name. An
+/// empty `BATCHALLOCATIONS.LIST` is kept: every field of a batch allocation can be absent, and the
+/// writer writes one that way.
 fn is_empty_list(node: &RawNode) -> bool {
-    node.name.strip_suffix(".LIST").is_some()
+    node.name != "BATCHALLOCATIONS.LIST"
+        && node.name.strip_suffix(".LIST").is_some()
         && node.attrs.is_empty()
         && node.children.is_empty()
         && node.text.is_empty()

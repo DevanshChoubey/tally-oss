@@ -11,7 +11,6 @@ use ledgerly_core::{DrCr, LedgerId, Outcome, Rate};
 use ledgerly_gst::advance_voucher::{
     AdvanceCharge, AdvanceDocument, receipt_document, refund_document,
 };
-use ledgerly_gst::pack::load_pack;
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, registrations_for};
 use ledgerly_print::pdf::{AdvanceHead, AdvanceVoucher, PrintedDocument, render_advance_pages};
 use ledgerly_print::setup::PrintSetup;
@@ -19,7 +18,7 @@ use ledgerly_print::template::PrintError;
 
 use crate::error::ApiError;
 use crate::facade::Api;
-use crate::gst::BUNDLED_RATE_PACK;
+use crate::gst::bundled_pack;
 
 /// Which of the two vouchers of an advance a voucher can print as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +134,7 @@ fn facts_of(books: &Books, v: &Voucher) -> Result<Result<AdvanceDocument, String
                 .to_owned(),
         ));
     };
-    let pack = load_pack(BUNDLED_RATE_PACK)?;
+    let pack = bundled_pack()?;
     let found = match base_of(books, v) {
         Some(BaseVoucherKind::Receipt) => receipt_document(books, &own.gstin, &pack, v.id),
         Some(BaseVoucherKind::Payment) => refund_document(books, &own.gstin, &pack, v.id),
