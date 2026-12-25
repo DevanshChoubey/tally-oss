@@ -5281,6 +5281,7 @@ name = "हिन्दी"
 "schedule3.say.maturity" = "बारह महीने में देय हिस्सा, जो अल्पकालिक उधार में जाता है, इनके लिए नहीं बताया गया है: {names}।"  # unsourced
 "schedule3.say.previous" = "पिछली अवधि के आँकड़े नहीं दिखाए गए: {why}।"  # unsourced
 "schedule3.say.begin" = "बही {date} से शुरू होती है; उससे पहले का कुछ इन आँकड़ों में नहीं है।"  # unsourced
+"schedule3.say.lengths" = "दोनों स्तंभ अलग-अलग लंबाई की अवधियों के हैं, {this} और पूरा वर्ष {last}, इसलिए इनकी सीधी तुलना नहीं हो सकती।"  # unsourced
 "schedule3.head.01" = "अंश पूँजी"  # unsourced
 "schedule3.head.02" = "आरक्षितियाँ और अधिशेष"  # unsourced
 "schedule3.head.03" = "अंश वारंट के बदले प्राप्त धन"  # unsourced
