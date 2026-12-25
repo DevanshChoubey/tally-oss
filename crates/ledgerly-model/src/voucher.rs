@@ -605,12 +605,15 @@ impl InventoryLine {
     /// Whether this line moves stock on a voucher of `kind`. A sales or purchase invoice line
     /// with a tracking number moves none: its goods move with the delivery or receipt note of
     /// that number, which updates the stock (<https://help.tallysolutions.com/delivery-note/>,
-    /// read 2026-11-29; round s25).
+    /// read 2026-11-29; round s25). Nor does a debit note line with one: its goods went back with
+    /// the rejection out of that number (round s111, `ledgerly_stock::tracking`).
     #[must_use]
     pub fn moves_stock(&self, kind: crate::BaseVoucherKind) -> bool {
         let bill = matches!(
             kind,
-            crate::BaseVoucherKind::Sales | crate::BaseVoucherKind::Purchase
+            crate::BaseVoucherKind::Sales
+                | crate::BaseVoucherKind::Purchase
+                | crate::BaseVoucherKind::DebitNote
         );
         !(bill && self.refs.tracking.is_some())
     }

@@ -452,8 +452,9 @@ fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_orders(v, books)?;
     check_counts_with(books, &lines_items(Some(v)), |vouchers| {
         let mut new = v.clone();
-        if vouchers.contains_key(&new.id) {
-            // An id the engine assigns on posting: any free id does for the projection.
+        if new.id.0 == 0 || vouchers.contains_key(&new.id) {
+            // An id the engine assigns on posting: the next one, so that a count comes after what
+            // was entered before it on its date.
             let free = vouchers
                 .keys()
                 .map(|k| k.0)
@@ -536,8 +537,8 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
 }
 
 /// Refuses a voucher change that leaves a physical stock count the stock engine cannot apply
-/// (round s25, `ledgerly_store::stock_load`): an excess over the book quantity, whose value no
-/// page gives, or a negative count. `change` edits a copy of the books' vouchers.
+/// (round s25, `ledgerly_store::stock_load`): an excess over the book quantity whose value no
+/// page gives, a movement entered after the count on its date, or a negative count. `change` edits a copy of the books' vouchers.
 ///
 /// `items` are the items on the lines the change adds, alters or removes: when no count has one of
 /// them every count stays as it was, and the counts are not worked out again (over a large

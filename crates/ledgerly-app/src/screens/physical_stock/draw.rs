@@ -48,7 +48,7 @@ fn columns(batch: bool) -> Vec<(Col, Cell)> {
 const NEXT_ITEM_HINT: &str = "Next item, or Enter on empty to end the list";
 
 /// What the foot says before anything happens.
-const HINT: &str = "Book is the quantity the stock engine holds on the date. A count below it takes the shortage out at the item's costing method; a count above it is refused, since no page gives the value of an excess.";
+const HINT: &str = "Book is the quantity the stock engine holds on the date. A count below it takes the shortage out at the item's costing method. A count above it adds the goods found for an item at last purchase cost or standard cost; at average cost or FIFO, record them in a stock journal first.";
 
 /// What the widgets reported this frame, applied after drawing.
 enum Event {

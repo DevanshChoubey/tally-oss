@@ -2878,7 +2878,7 @@ window.HI={
 "Out of Period": "अवधि से बाहर",
 "The list was lost. Open it again.": "सूची खो गई। इसे फिर खोलें।",
 "A negative pending quantity is a bill made before its goods.": "ऋणात्मक बाकी मात्रा का अर्थ है माल से पहले बना बिल। सूची स्टॉक इंजन से आती है।",
-"Book is the quantity the stock engine holds on the date. A count below it takes the shortage out at the item's costing method; a count above it is refused, since no page gives the value of an excess.": "बही वह मात्रा है जो स्टॉक इंजन उस तारीख को रखता है। इससे कम गिनती पर कमी आइटम की लागत पद्धति से निकाली जाती है; इससे अधिक गिनती अस्वीकार होती है, क्योंकि किसी पृष्ठ में अधिकता का मूल्य नहीं दिया गया।",
+"Book is the quantity the stock engine holds on the date. A count below it takes the shortage out at the item's costing method. A count above it adds the goods found for an item at last purchase cost or standard cost; at average cost or FIFO, record them in a stock journal first.": "बही वह मात्रा है जो स्टॉक इंजन उस तारीख को रखता है। इससे कम गिनती पर कमी आइटम की लागत पद्धति से निकाली जाती है। इससे अधिक गिनती पर अंतिम खरीद लागत या मानक लागत वाले आइटम में मिला माल जुड़ता है; औसत लागत या FIFO वाले आइटम का मिला माल पहले स्टॉक जर्नल में दर्ज करें।",
 "Physical stock": "भौतिक स्टॉक",
 "the quantity counted in each godown · the books are adjusted to the count": "हर गोदाम में गिनी गई मात्रा · बही गिनती के अनुसार बदली जाती है",
 "Purchase bills pending": "खरीद बिल बाकी",

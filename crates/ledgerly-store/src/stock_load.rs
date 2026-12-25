@@ -37,11 +37,23 @@
 //!   quantity gives no movement. A count below it gives an outward of the shortage (round s25: the
 //!   Physical Stock Register page, te9rel65, read 2026-11-29: "the difference in stock is
 //!   automatically added as inwards or outwards"), with no value of its own, since the costing
-//!   method values every issue. A count above it would be an inward whose value no page gives, so
-//!   it is refused; so is a negative count (the closing balance mismatch page, te9rel64: "The
-//!   quantity in a physical stock voucher cannot be a negative value"). A count sharing item and
-//!   godown with any other movement on the same date is refused, because the page does not say
-//!   which is applied first. An optional physical-stock voucher gives no movement.
+//!   method values every issue. A count above it is an inward of the excess (round s111) with no
+//!   value, for an item at last purchase cost or standard cost: those methods take their rate from
+//!   elsewhere (`ledgerly_stock::journal`, with the sources). At last purchase cost the item needs
+//!   that rate by the count's date, from a purchase or its opening stock. Under average cost and
+//!   FIFO the excess is refused, because its value changes the closing value and no page gives it.
+//!   A negative count is refused (the closing balance mismatch page, te9rel64: "The quantity in a
+//!   physical stock voucher cannot be a negative value"). An optional physical-stock voucher gives
+//!   no movement.
+//! - A count and other movements of its item, godown and batch on one date (round s111). The
+//!   Physical Stock Voucher page (te9rel65 PSV.htm, read 2026-12-25): "all transactions subsequent
+//!   to the physical stock voucher will use the balance as mentioned in that voucher", and
+//!   "Physical Stock quantity will be displayed as Actual Stock in the Stock Summary from the date
+//!   of entry of the Physical Stock"; the register page: the count is "the actual balance of stock
+//!   in hand as on the date of voucher entry". So the date closes at the count. A movement
+//!   entered before the count (a lower voucher id) is in the book it is compared with. A movement
+//!   entered after it is refused: "subsequent" would take it off the count, and the date's
+//!   closing stock would then not be the count. A second count of the key that day is refused.
 //! - Debit note (round s96): a debit note with items sends the goods back to the supplier, an
 //!   outward of the returned quantity. The purchase-return pages (<https://help.tallysolutions.com/tally/purchase-returns-tally/>
 //!   and <https://help.tallysolutions.com/tally-prime/purchase-process/purchase-returns-tally/>,
@@ -57,8 +69,9 @@
 //!   read 2026-12-20: it "will not affect the regular books until its voucher date becomes
 //!   effective"; silent on stock, so stock follows the books of accounts).
 //! - Typed `StoreError::Unsupported` (the voucher is valid input whose effect is not handled): a
-//!   stock journal line with no Source or Destination side; a non-stock kind with items; a post-dated physical count; a physical count above the book quantity or below zero; a
-//!   physical count that shares a key with another movement on the same date.
+//!   stock journal line with no Source or Destination side; a non-stock kind with items; a post-dated physical count; a physical count below zero, or above the book
+//!   quantity where the excess needs a value; a physical count that shares a key with another count,
+//!   or with a movement entered after it, on the same date.
 //! - `StoreError::Encoding` (stored data does not fit the model): an unknown item, godown, batch,
 //!   unit or voucher type; a batch of another item (round s25); allocation quantities or amounts that do not add up to the line; a unit
 //!   that cannot be converted to the item's base unit.
@@ -70,8 +83,8 @@ use ledgerly_core::{
 };
 use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
-    BaseVoucherKind, InventoryLine, JournalSide, Masters, StockItem, StockMove, UnitKind, Voucher,
-    VoucherStatus,
+    BaseVoucherKind, InventoryLine, JournalSide, Masters, StockItem, StockMove, UnitKind,
+    ValuationMethod, Voucher, VoucherStatus,
 };
 
 use crate::load::{in_period, load_all};
@@ -131,9 +144,9 @@ pub fn moves_from_vouchers(
     }
     // Stable sort: moves of one voucher keep line and allocation order.
     carried.sort_by_key(|m: &StockMove| (m.date, m.voucher));
-    let shortages = apply_counts(masters, &carried, counts)?;
-    if !shortages.is_empty() {
-        carried.extend(shortages);
+    let differences = apply_counts(masters, &carried, counts)?;
+    if !differences.is_empty() {
+        carried.extend(differences);
         carried.sort_by_key(|m: &StockMove| (m.date, m.voucher));
     }
     Ok(carried)
@@ -224,6 +237,22 @@ struct CountLine {
     godown: GodownId,
     batch: Option<BatchId>,
     count: Decimal,
+}
+
+impl CountLine {
+    fn key(&self) -> BookKey {
+        (self.item, self.godown, self.batch)
+    }
+}
+
+impl PhysicalCount {
+    /// The count refused for `reason`.
+    fn refused(&self, reason: String) -> StoreError {
+        StoreError::Unsupported {
+            voucher: self.voucher,
+            reason,
+        }
+    }
 }
 
 /// Book quantity key: item, godown and batch.
@@ -401,15 +430,12 @@ fn opening_book(masters: &Masters) -> Result<BTreeMap<BookKey, Decimal>, StoreEr
 }
 
 /// Applies every physical count to the book quantity at its date, returning the outward of each
-/// shortage.
+/// shortage and the inward of each excess.
 ///
-/// The book quantity is opening stock plus the regular movements dated before the count, per item,
-/// godown and batch, with each earlier count's quantity in place of the book's. Each movement and
-/// each count line is counted per (date, item, godown, batch); a count whose key is counted more
-/// than once that day is refused. Two batches of one item are two keys (round s27): the book of
-/// one batch does not depend on the order of the other batch's movements that day. A count below the book quantity gives an outward of the difference
-/// with no value of its own (the costing method values issues); a count above it, an inward whose
-/// value no page gives, is refused, and so is a negative count.
+/// The book quantity is opening stock plus the movements dated before the count or entered before
+/// it on its date, per item, godown and batch, with each earlier count's quantity in place of the
+/// book's (module docs). Two batches of one item are two keys (round s27): the book of one batch
+/// does not depend on the order of the other batch's movements that day.
 fn apply_counts(
     masters: &Masters,
     carried: &[StockMove],
@@ -417,28 +443,28 @@ fn apply_counts(
 ) -> Result<Vec<StockMove>, StoreError> {
     counts.sort_by_key(|c| (c.date, c.voucher));
     let mut per_day: BTreeMap<(Date, BookKey), usize> = BTreeMap::new();
-    // An optional voucher is not in the stock, so it is no movement to be before or after.
-    for m in carried.iter().filter(|m| counts_in_books(m.status)) {
-        bump(&mut per_day, (m.date, (m.item, m.godown, m.batch)));
-    }
     for count in &counts {
         for line in &count.lines {
-            bump(
-                &mut per_day,
-                (count.date, (line.item, line.godown, line.batch)),
-            );
+            bump(&mut per_day, (count.date, line.key()));
         }
     }
-
-    let mut book = opening_book(masters)?;
-
-    // Only regular movements change the book quantity. `carried` is sorted by date.
+    // Only the books' own movements change the book quantity: an optional voucher is not in the
+    // stock, so it is no movement to be before or after. `carried` is sorted by date.
     let regular: Vec<&StockMove> = carried
         .iter()
         .filter(|m| counts_in_books(m.status))
         .collect();
+    let mut on_day: BTreeMap<(Date, BookKey), Vec<&StockMove>> = BTreeMap::new();
+    for m in &regular {
+        let key = (m.date, (m.item, m.godown, m.batch));
+        if per_day.contains_key(&key) {
+            on_day.entry(key).or_default().push(m);
+        }
+    }
+
+    let mut book = opening_book(masters)?;
     let mut next = 0_usize;
-    let mut shortages = Vec::new();
+    let mut found = Vec::new();
     for count in &counts {
         while let Some(m) = regular.get(next) {
             if m.date >= count.date {
@@ -449,55 +475,130 @@ fn apply_counts(
             next = next.saturating_add(1);
         }
         for line in &count.lines {
-            let shared = per_day
-                .get(&(count.date, (line.item, line.godown, line.batch)))
-                .copied()
-                .unwrap_or(0);
-            if shared > 1 {
-                return Err(StoreError::Unsupported {
-                    voucher: count.voucher,
-                    reason: "the count shares item and godown with another movement on the same date, and the page does not say which is applied first".to_owned(),
-                });
+            let key = line.key();
+            if per_day.get(&(count.date, key)).copied().unwrap_or(0) > 1 {
+                return Err(count.refused("the count shares item and godown with another count on the same date, and no page says which stands".to_owned()));
             }
             if line.count.is_sign_negative() && !line.count.is_zero() {
-                return Err(StoreError::Unsupported {
-                    voucher: count.voucher,
-                    reason: format!(
-                        "the physical count {} is negative; a physical stock quantity cannot be negative",
-                        line.count
-                    ),
-                });
+                return Err(count.refused(format!(
+                    "the physical count {} is negative; a physical stock quantity cannot be negative",
+                    line.count
+                )));
             }
-            let key = (line.item, line.godown, line.batch);
-            let book_qty = book.get(&key).copied().unwrap_or(Decimal::ZERO);
-            if line.count > book_qty {
-                return Err(StoreError::Unsupported {
-                    voucher: count.voucher,
-                    reason: format!(
-                        "the physical count {} is an excess over the book quantity {}; no page gives the value of an excess",
-                        line.count, book_qty
-                    ),
-                });
-            }
-            if line.count < book_qty {
-                let shortage = book_qty.checked_sub(line.count).ok_or_else(overflow)?;
-                shortages.push(StockMove {
-                    voucher: count.voucher,
-                    date: count.date,
-                    item: line.item,
-                    godown: line.godown,
-                    batch: line.batch,
-                    qty_in: Qty(Decimal::ZERO),
-                    qty_out: Qty(shortage),
-                    value: Paise::ZERO,
-                    status: VoucherStatus::Regular,
-                    customer_return: false,
-                });
-                book.insert(key, line.count);
+            let day = day_before(
+                count,
+                on_day
+                    .get(&(count.date, key))
+                    .map_or(&[][..], Vec::as_slice),
+            )?;
+            let at_start = book.get(&key).copied().unwrap_or(Decimal::ZERO);
+            let book_qty = at_start.checked_add(day).ok_or_else(overflow)?;
+            if let Some(m) = difference(masters, &regular, count, line, book_qty)? {
+                found.push(m);
+                // The day's own movements are added when the loop passes the date, so that the
+                // date closes at the count.
+                let start = line.count.checked_sub(day).ok_or_else(overflow)?;
+                book.insert(key, start);
             }
         }
     }
-    Ok(shortages)
+    Ok(found)
+}
+
+/// The net of the day's movements of a counted key entered before the count; one entered after it is refused
+/// (module docs).
+fn day_before(count: &PhysicalCount, moves: &[&StockMove]) -> Result<Decimal, StoreError> {
+    let mut net = Decimal::ZERO;
+    for m in moves {
+        if m.voucher > count.voucher {
+            return Err(count.refused("the count shares item and godown with a movement entered after it on the same date, and no page says whether the count or the movement comes last that day; date the later voucher the next day, or enter the count again after it".to_owned()));
+        }
+        net = net
+            .checked_add(m.qty_in.0)
+            .and_then(|n| n.checked_sub(m.qty_out.0))
+            .ok_or_else(overflow)?;
+    }
+    Ok(net)
+}
+
+/// The movement that takes the book quantity `book_qty` to the count, `None` when they agree.
+fn difference(
+    masters: &Masters,
+    regular: &[&StockMove],
+    count: &PhysicalCount,
+    line: &CountLine,
+    book_qty: Decimal,
+) -> Result<Option<StockMove>, StoreError> {
+    if line.count == book_qty {
+        return Ok(None);
+    }
+    let excess = line.count > book_qty;
+    if excess {
+        check_excess(masters, regular, count, line, book_qty)?;
+    }
+    let by = line.count.checked_sub(book_qty).ok_or_else(overflow)?.abs();
+    let (qty_in, qty_out) = if excess {
+        (Qty(by), Qty::ZERO)
+    } else {
+        (Qty::ZERO, Qty(by))
+    };
+    Ok(Some(StockMove {
+        voucher: count.voucher,
+        date: count.date,
+        item: line.item,
+        godown: line.godown,
+        batch: line.batch,
+        qty_in,
+        qty_out,
+        value: Paise::ZERO,
+        status: VoucherStatus::Regular,
+        customer_return: false,
+    }))
+}
+
+/// Refuses an excess whose item has no value for it (module docs): at average cost or FIFO, and at
+/// last purchase cost with neither a purchase by the count's date nor an opening stock.
+fn check_excess(
+    masters: &Masters,
+    regular: &[&StockMove],
+    count: &PhysicalCount,
+    line: &CountLine,
+    book_qty: Decimal,
+) -> Result<(), StoreError> {
+    let refuse = |why: &str| {
+        Err(count.refused(format!(
+            "the physical count {} is an excess over the book quantity {book_qty}; {why}",
+            line.count
+        )))
+    };
+    let Some(item) = masters.stock_items.get(&line.item) else {
+        return refuse("its item is not in the masters");
+    };
+    let has_rate = match item.valuation {
+        ValuationMethod::AverageCost | ValuationMethod::Fifo => {
+            return refuse(
+                "no page gives the value of an excess of an item at average cost or FIFO. Record the goods found in a stock journal, on the Destination side with their rate, and then the count",
+            );
+        }
+        ValuationMethod::LastPurchaseCost => {
+            item.opening.iter().any(|o| o.qty.0 > Decimal::ZERO)
+                || regular.iter().any(|m| {
+                    m.item == line.item
+                        && m.date <= count.date
+                        && m.qty_in.0 > Decimal::ZERO
+                        && !m.customer_return
+                        && !m.value.is_zero()
+                })
+        }
+        ValuationMethod::StandardCost => true,
+    };
+    if has_rate {
+        Ok(())
+    } else {
+        refuse(
+            "the item is at last purchase cost and nothing was purchased by that date, so the goods found have no rate. Enter the opening stock or the purchase first",
+        )
+    }
 }
 
 /// Whether a movement of a voucher in this status is in the books' stock: a regular voucher's, and

@@ -7,8 +7,10 @@
 //! When the party has orders still pending in the engine's order outstandings, the head offers
 //! their Order Nos.; the one picked goes on the stock lines of the items the engine lists as
 //! pending on that order ([`super::InvoiceDraft::order`]). The screen shows the engine's pending
-//! quantities and works out nothing itself; a line that carries both a tracking number and an
-//! Order No. is refused by the engine, and its reason is the notice shown.
+//! quantities and works out nothing itself. A line may carry both a tracking number and an Order
+//! No. when the note under the number is against that order (round s111,
+//! `ledgerly_stock::order_tracking`); the engine refuses any other, and its reason is the notice
+//! shown.
 
 use egui::Ui;
 use ledgerly_api::{OrderOutstanding, TrackingSide};

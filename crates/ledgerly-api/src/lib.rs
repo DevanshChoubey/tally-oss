@@ -243,6 +243,7 @@ pub use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarge
 pub use ledgerly_reports::cheque_register::ChequeRange;
 pub use ledgerly_reports::trial_balance::LedgerClosing;
 pub use ledgerly_stock::manufacture::{BomFill, Manufactured};
+pub use ledgerly_stock::order_terms::OrderTerms;
 pub use ledgerly_stock::orders::Outstanding as OrderOutstanding;
 pub use ledgerly_stock::orders::PrecloseRequest;
 pub use ledgerly_stock::positions::Position as StockPosition;

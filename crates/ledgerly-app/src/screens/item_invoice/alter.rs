@@ -213,6 +213,22 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     Outcome::Value(draft)
 }
 
+/// The one tracking number the stock lines carry, if any does; a line may carry none (round s111).
+fn one_tracking(v: &Voucher) -> Result<Option<String>, String> {
+    let mut held: Option<&String> = None;
+    for number in v
+        .inventory_lines
+        .iter()
+        .filter_map(|l| l.refs.tracking.as_ref())
+    {
+        if held.is_some_and(|h| h != number) {
+            return Err("the stock lines carry different tracking numbers".to_owned());
+        }
+        held = Some(number);
+    }
+    Ok(held.cloned())
+}
+
 /// Fills the stock lines, the sales or purchase ledger and the tracking and order numbers of an
 /// item invoice.
 fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Result<(), String> {
@@ -241,17 +257,7 @@ fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resul
     draft.account = Some(account);
     draft.account_text.clone_from(&account_ledger.name);
     item_marks(draft, v, account)?;
-    let tracking: Vec<Option<&String>> = v
-        .inventory_lines
-        .iter()
-        .map(|l| l.refs.tracking.as_ref())
-        .collect();
-    if let Some(first) = tracking.first() {
-        if tracking.iter().any(|t| t != first) {
-            return Err("the stock lines carry different tracking numbers".to_owned());
-        }
-        draft.tracking = first.cloned();
-    }
+    draft.tracking = one_tracking(v)?;
     let orders: Vec<&String> = v
         .inventory_lines
         .iter()
@@ -293,7 +299,9 @@ fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resul
             let forex = u32::try_from(at)
                 .ok()
                 .and_then(|i| v.forex_for(ledgerly_model::ForexTarget::Item(i)));
-            row_of(l, masters, forex)
+            let mut row = row_of(l, masters, forex)?;
+            row.off_note = draft.tracking.is_some() && l.refs.tracking.is_none();
+            Ok(row)
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(())

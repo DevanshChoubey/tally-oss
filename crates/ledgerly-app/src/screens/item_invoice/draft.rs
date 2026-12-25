@@ -43,6 +43,9 @@ pub struct InvoiceRow {
     /// The line's cost centres as typed (round s47, the `cost` module), when the sales or
     /// purchase ledger takes them.
     pub cost: Vec<super::CostPart>,
+    /// The line is not under the invoice's tracking number (round s111): it bills goods the note
+    /// did not move, so it moves its own stock.
+    pub off_note: bool,
 }
 
 /// What the engine gave for a line ([`ledgerly_api::Api::price_for`]), and the text it put in the
@@ -438,7 +441,8 @@ pub struct InvoiceDraft {
     /// The address of delivery of a sale, where it is not the buyer's (round s111, `delivery`).
     pub delivery: super::delivery::DeliveryDraft,
     /// The tracking number of a delivery or receipt note the invoice bills (round s25,
-    /// `tracking`): every stock line carries it and so moves no stock, the note moved it.
+    /// `tracking`): every stock line carries it and so moves no stock, the note moved it, except
+    /// a line marked [`InvoiceRow::off_note`].
     pub tracking: Option<String>,
     /// The sales or purchase order the invoice bills, with the items the engine lists as pending
     /// on it (round s25, `order`): the stock lines of those items carry its Order No.
@@ -1169,7 +1173,9 @@ impl InvoiceDraft {
                             Err(e) => return Err(e),
                         }
                     }
-                    line.refs.tracking.clone_from(&self.tracking);
+                    if !row.off_note {
+                        line.refs.tracking.clone_from(&self.tracking);
+                    }
                     if let Some(pick) = self.order.as_ref().filter(|p| p.items.contains(&line.item))
                     {
                         line.refs.order = Some(pick.number.clone());

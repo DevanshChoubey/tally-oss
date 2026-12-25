@@ -122,7 +122,10 @@ struct Choice {
 type PendingTicket = Ticket<Result<Outcome<Vec<Pending>>, String>>;
 
 /// The order outstandings asked of the engine.
-type OrdersTicket = Ticket<Result<Outcome<Vec<OrderOutstanding>>, String>>;
+type OrdersTicket = Ticket<(
+    Result<Outcome<Vec<OrderOutstanding>>, String>,
+    Vec<ledgerly_api::OrderTerms>,
+)>;
 
 /// The delivery note, receipt note and rejection entry screen.
 pub struct StockNoteScreen {
@@ -154,6 +157,8 @@ pub struct StockNoteScreen {
     /// The engine's order outstandings of a delivery or receipt note's side, as on the date they
     /// were asked for.
     orders: Option<(Date, Vec<OrderOutstanding>)>,
+    /// The rate and value of those orders, from the same answer (round s111).
+    order_terms: Vec<ledgerly_api::OrderTerms>,
     orders_ticket: Option<(Date, OrdersTicket)>,
     /// The saved note or order this screen alters (round s33), with the draft it opened as.
     alteration: Option<Box<StockAlteration<NoteDraft>>>,
@@ -243,6 +248,7 @@ impl StockNoteScreen {
             pending: None,
             pending_ticket: None,
             orders: None,
+            order_terms: Vec::new(),
             orders_ticket: None,
             alteration: None,
             number: NumberBox::new(NumberingMethod::Automatic),
@@ -807,6 +813,7 @@ impl StockNoteScreen {
         if let Some(row) = self.draft.rows.get_mut(i) {
             row.order_text = value;
         }
+        self.fill_from_order(i);
     }
 
     /// The orders row `i` of a delivery or receipt note may be against, filtered by what is
@@ -1213,13 +1220,14 @@ impl StockNoteScreen {
                     self.orders_ticket = Some((date, ticket));
                     crate::ui::skeleton::poll_repaint(ui.ctx());
                 }
-                Poll::Ready(reply) => {
+                Poll::Ready((reply, terms)) => {
                     // No list offers no order; the engine still checks an Order No. typed.
                     let rows = match reply {
                         Ok(Outcome::Value(rows)) => rows,
                         Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
                     };
                     self.orders = Some((date, rows));
+                    self.order_terms = terms;
                     ui.ctx().request_repaint();
                 }
                 Poll::Lost => self.orders = Some((date, Vec::new())),
@@ -1243,7 +1251,13 @@ impl StockNoteScreen {
             TrackingSide::Purchase
         };
         let ticket = worker.run(move |api: &mut ledgerly_api::Api| {
-            api.order_outstanding(side, date).map_err(|e| e.to_string())
+            let terms = match api.order_terms(side, date) {
+                Ok(Outcome::Value(terms)) => terms,
+                // The orders are still offered; the rate is then typed.
+                Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
+            };
+            let rows = api.order_outstanding(side, date).map_err(|e| e.to_string());
+            (rows, terms)
         });
         self.orders_ticket = Some((date, ticket));
         ui.ctx().request_repaint();

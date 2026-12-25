@@ -1024,11 +1024,14 @@ fn a_later_count_starts_from_the_earlier_count() {
     assert_eq!(got, vec![(1, Decimal::ZERO), (2, Decimal::from(2))]);
 }
 
-// provenance: derived. The page does not say whether a count is applied before or after another
-// movement on the same date, so a count sharing item and godown with another movement that day is
-// refused. Purchase 5 pcs and count 5 pcs both on 4 Apr in godown 1.
+// provenance: derived. The Physical Stock Voucher page (te9rel65 PSV.htm, read 2026-12-25): "all
+// transactions subsequent to the physical stock voucher will use the balance as mentioned in that
+// voucher", and the count "will be displayed as Actual Stock in the Stock Summary from the date of
+// entry". A purchase of 5 pcs entered before a count of 5 pcs, both on 4 Apr in godown 1, is in the
+// book the count is compared with: 5 = 5, so the count moves nothing. (Before round s111 this was
+// refused.)
 #[test]
-fn physical_stock_on_the_same_day_as_another_movement_is_unsupported() {
+fn a_count_includes_the_day_s_movements_entered_before_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = new_store(dir.path());
     let purchase = voucher(
@@ -1044,7 +1047,35 @@ fn physical_stock_on_the_same_day_as_another_movement_is_unsupported() {
         vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
     );
     post(&mut store, vec![purchase, count]);
-    assert_unsupported(&stock_moves(&store, None), 2, "same date");
+    let moved: Vec<u64> = stock_moves(&store, None)
+        .unwrap()
+        .iter()
+        .map(|m| m.voucher.0)
+        .collect();
+    assert_eq!(moved, vec![1]);
+}
+
+// provenance: derived. The same day with the count entered first (voucher 1) and the purchase
+// after it (voucher 2): "subsequent" would add the purchase to the count, and the count would then
+// not be the stock "from the date of entry". The two sentences disagree, so it is refused.
+#[test]
+fn physical_stock_on_the_same_day_as_another_movement_is_unsupported() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let count = voucher(
+        1,
+        PHYSICAL_STOCK,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 0, 0, vec![alloc(1, None, 0, 0)])],
+    );
+    let purchase = voucher(
+        2,
+        PURCHASE,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
+    );
+    post(&mut store, vec![count, purchase]);
+    assert_unsupported(&stock_moves(&store, None), 1, "same date");
 }
 
 // provenance: derived. Opening stock is the book quantity at books-begin. Opening 4 pcs in godown 1

@@ -24,7 +24,8 @@
 //!   does) and a zero opening quantity is worth zero. Anything else is `Unsupported`.
 //! * **Inwards value** is the sum of the voucher values of the receiving movements (a transaction
 //!   value, research R3). When a godown transfer in the period receives the item, the inwards
-//!   value is `Unsupported`: a transfer's receiving value is not a purchase value.
+//!   value is `Unsupported`: a transfer's receiving value is not a purchase value. So is that of an
+//!   item of which a physical count in the period found more than the book (round s111).
 //! * **Outwards value** is the cost consumed: opening + inwards - closing value, which is the
 //!   definition of consumption under periodic average cost and annual FIFO (R3 dataset: 1,776.32
 //!   and 1,650.00). Last purchase and standard cost have no verified consumption rule, so it is
@@ -505,6 +506,10 @@ impl Flow {
 }
 
 /// Everything known about one item's quantities.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate fact about the period's movements"
+)]
 #[derive(Default)]
 struct ItemFlow {
     by_godown: BTreeMap<GodownId, Flow>,
@@ -526,11 +531,25 @@ struct ItemFlow {
     /// Receipt note tracking numbers change the item's inward cost inside the period (round
     /// s25): a bill at another rate than its note, or a rejection out against one.
     revalued: bool,
+    /// A physical count found more than the book inside the period (round s111): goods in with no
+    /// value of their own.
+    found: bool,
     /// Customers returned goods inside the period.
     returned: bool,
 }
 
 impl ItemFlow {
+    /// Why the item has no inwards value for the period, when a receipt in it has none.
+    fn unvalued(&self) -> Option<&'static str> {
+        if self.revalued {
+            Some(REVALUED)
+        } else if self.found {
+            Some(FOUND)
+        } else {
+            None
+        }
+    }
+
     /// A voucher in the period both receives and issues the item (a godown transfer).
     fn has_transfer(&self) -> bool {
         self.directions
@@ -693,6 +712,8 @@ fn collect_flows(
             seen.0 |= !m.qty_in.0.is_zero() && !m.customer_return;
             seen.1 |= !m.qty_out.0.is_zero() || m.customer_return;
             item_flow.returned |= m.customer_return;
+            item_flow.found |=
+                !m.qty_in.0.is_zero() && ledgerly_stock::journal::is_count(books, m.voucher);
         }
     }
     for ((item, _), lines) in &moved {
@@ -859,12 +880,21 @@ struct BuiltItem {
 /// value (round s25, `ledgerly_stock::tracking_value`).
 const REVALUED: &str = "a purchase against a receipt note at another rate, or a rejection out against one, changes this item's inward cost in the period, and no page says how the stock summary shows it";
 
+/// Why an item of which a physical count found more than the book has no inwards value (round
+/// s111, `ledgerly_stock::journal`).
+const FOUND: &str = "a physical stock voucher in the period found more than the book quantity, and no page gives the goods found a value";
+
 /// Inwards value of a row: the voucher values of the receiving movements. A godown transfer in
 /// the period makes it `Unsupported`, since a transfer's receiving value is not a purchase value;
-/// so does a receipt note revaluation (`revalued`).
-fn inwards_value(name: &str, in_value: Paise, transfer: bool, revalued: bool) -> Val {
-    if revalued {
-        Val::unsupported(format!("stock summary: inwards value of {name}"), REVALUED)
+/// so does a receipt with no value to give (`unvalued`, [`ItemFlow::unvalued`]).
+fn inwards_value(
+    name: &str,
+    in_value: Paise,
+    transfer: bool,
+    unvalued: Option<&'static str>,
+) -> Val {
+    if let Some(why) = unvalued {
+        Val::unsupported(format!("stock summary: inwards value of {name}"), why)
     } else if transfer {
         Val::unsupported(
             format!("stock summary: inwards value of {name}"),
@@ -900,7 +930,7 @@ fn build_item(
     let rate = closing_rate(item, &closing, qty_close, table)?;
     let vals = Vals {
         opening,
-        inwards: inwards_value(&item.name, sum.in_value, transfer, flow.revalued),
+        inwards: inwards_value(&item.name, sum.in_value, transfer, flow.unvalued()),
         outwards,
         closing,
         rate,
@@ -980,7 +1010,7 @@ fn godown_rows(
                     &item.name,
                     part.in_value,
                     flow.has_transfer() || flow.transfer_into(*id),
-                    flow.revalued,
+                    flow.unvalued(),
                 ),
                 outwards: by_item("outwards"),
                 closing: by_item("closing"),
