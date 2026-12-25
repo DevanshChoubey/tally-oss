@@ -362,7 +362,7 @@ pub fn check_debit_notes(before: &Books, after: &Books) -> Result<(), StockError
 /// [`check_debit_note`] for each tracked line of debit note `v` against the other vouchers of
 /// `books`.
 fn check_debit_note_lines(v: &Voucher, books: &Books) -> Result<(), StockError> {
-    let others = tracked(books, None, Some(v.id))?;
+    let others = tracked(&books.masters, &books.vouchers, None, Some(v.id))?;
     for (index, line) in v.inventory_lines.iter().enumerate() {
         if let Some(number) = &line.refs.tracking {
             let field = format!("inventory line {}", index.saturating_add(1));
