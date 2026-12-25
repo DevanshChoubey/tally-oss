@@ -67,7 +67,7 @@ pub use ledger::{
 };
 pub use line_rare::{ItcMarkReason, LineRare, LineRareFields};
 pub use masters::{MasterSnapshot, Masters};
-pub use msme::{EnterpriseClass, MsmeFact, MsmeHistory};
+pub use msme::{BankRate, BankRates, EnterpriseClass, MsmeFact, MsmeHistory};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use registration_history::RegistrationCancellation;

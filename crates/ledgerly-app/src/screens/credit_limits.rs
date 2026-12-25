@@ -6,7 +6,8 @@
 //! (<https://help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/Credit_Limits.htm>,
 //! read 2026-12-21); this is the list. Ctrl+A saves every change on the screen: the limits as one
 //! change in the books ([`ledgerly_api::Command::SetCreditTerms`]), the company's choice as a
-//! company setting. The engine checks them; the screen only reads the amounts typed.
+//! company setting. The engine checks them; the screen only reads the amounts typed. What is typed
+//! while a save runs stays on the screen, to be saved next.
 
 use egui::Ui;
 use ledgerly_api::{Api, CreditPolicy, CreditTermsRow, ReportKind};
@@ -74,6 +75,8 @@ pub struct CreditLimitsScreen {
     call: Latest<Reply>,
     asked: bool,
     save: Option<Changes>,
+    /// The rows and the choice as they stood when the save running now was asked for.
+    sent: Option<(Vec<Row>, CreditPolicy)>,
     notice: Option<(NoteKind, String)>,
     /// Esc was pressed with changes not saved: the question whether to drop them is open.
     leaving: bool,
@@ -226,11 +229,42 @@ impl CreditLimitsScreen {
             self.notice = Some((NoteKind::Info, self.tr.t("credit.screen.no_change")));
             return;
         }
+        self.sent = Some((self.rows.clone(), self.policy));
         self.save = Some(Changes {
             opened,
             terms,
             policy,
         });
+    }
+
+    /// Takes what was saved, and puts back what was typed or chosen after the save was asked for:
+    /// it was not in the save.
+    fn take_saved(&mut self, kept: Kept) {
+        let typed = std::mem::take(&mut self.rows);
+        let chosen = self.policy;
+        self.take(kept);
+        let Some((sent, sent_policy)) = self.sent.take() else {
+            return;
+        };
+        if chosen != sent_policy {
+            self.policy = chosen;
+        }
+        for (now, then) in typed.into_iter().zip(sent) {
+            let ledger = now.stored.terms.ledger;
+            let Some(row) = self
+                .rows
+                .iter_mut()
+                .find(|r| r.stored.terms.ledger == ledger)
+            else {
+                continue;
+            };
+            if now.limit != then.limit {
+                row.limit = now.limit;
+            }
+            if now.check_overdue != then.check_overdue {
+                row.check_overdue = now.check_overdue;
+            }
+        }
     }
 
     fn take(&mut self, kept: Kept) {
@@ -247,7 +281,7 @@ impl CreditLimitsScreen {
             Some(Done::Ready(Reply::Read(Ok(_)))) if self.is_changed() => self.asked = false,
             Some(Done::Ready(Reply::Read(Ok(kept)))) => self.take(kept),
             Some(Done::Ready(Reply::Saved(Ok(kept)))) => {
-                self.take(kept);
+                self.take_saved(kept);
                 self.notice = Some((NoteKind::Info, self.tr.t("credit.screen.saved")));
             }
             Some(Done::Ready(Reply::Read(Err(why)) | Reply::Saved(Err(why)))) => {

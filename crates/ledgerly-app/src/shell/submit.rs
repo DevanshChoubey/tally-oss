@@ -301,6 +301,31 @@ pub fn send_master_alteration(
     })
 }
 
+/// [`send`] for a party ledger with what its form changes of its credit limit and MSME details, in
+/// one commit ([`Api::save_party_ledger`]). `opened` is the ledger altered and those facts, as the
+/// form showed them.
+#[must_use]
+pub fn send_party_ledger(
+    worker: &ApiWorker,
+    opened: Option<(ledgerly_model::MasterSnapshot, ledgerly_api::PartyTerms)>,
+    cmd: Command,
+    terms: ledgerly_api::PartyTerms,
+) -> Ticket<CommandReply> {
+    let tr = crate::i18n::current();
+    worker.run(
+        move |api| match api.save_party_ledger(opened.as_ref(), &cmd, &terms) {
+            Ok(Outcome::Value(result)) => {
+                if result.receipt.is_some() {
+                    note_changed();
+                }
+                CommandReply::Booked(Box::new(result))
+            }
+            Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
+            Err(e) => CommandReply::Failed(changed_or(&tr, &e)),
+        },
+    )
+}
+
 /// `error` in the words of `tr` when another user's change is the reason; the lists are then read
 /// again.
 pub(crate) fn changed_or(tr: &crate::i18n::Tr, error: &ledgerly_api::ApiError) -> String {

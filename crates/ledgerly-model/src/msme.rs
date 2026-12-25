@@ -19,7 +19,7 @@
 //! * s.15 lets the buyer pay by "the date agreed upon between him and the supplier in writing":
 //!   the days agreed in writing.
 
-use ledgerly_core::Date;
+use ledgerly_core::{Date, Decimal};
 use serde::{Deserialize, Serialize};
 
 /// The class of an enterprise on its Udyam certificate.
@@ -149,6 +149,73 @@ impl MsmeHistory {
     #[must_use]
     pub fn on(&self, date: Date) -> Option<&MsmeFact> {
         self.0.iter().rev().find(|f| f.from <= date)
+    }
+}
+
+/// The bank rate the Reserve Bank notified, from a day until the next entry's day: what MSMED Act
+/// s.16 takes three times of for the interest on a late payment (round s111). The user enters it
+/// from the Reserve Bank's notification; none comes with the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BankRate {
+    /// The first day the rate applies.
+    pub from: Date,
+    /// The rate, percent a year.
+    pub percent: Decimal,
+}
+
+/// The bank rates recorded, in date order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct BankRates(Vec<BankRate>);
+
+impl BankRates {
+    /// The most decimal places a rate is kept with.
+    pub const PLACES: u32 = 4;
+
+    /// `rates`, put in date order.
+    ///
+    /// # Errors
+    /// The reason, in words, when two rates start on one day, or a rate is not above zero and
+    /// below 100 with at most [`BankRates::PLACES`] decimal places.
+    pub fn new(mut rates: Vec<BankRate>) -> Result<Self, String> {
+        rates.sort_by_key(|r| r.from);
+        for pair in rates.windows(2) {
+            if let [a, b] = pair
+                && a.from == b.from
+            {
+                return Err(format!(
+                    "two rates start on {}; keep one for each date",
+                    a.from
+                ));
+            }
+        }
+        for r in &mut rates {
+            r.percent = r.percent.normalize();
+            if r.percent <= Decimal::ZERO
+                || r.percent >= Decimal::ONE_HUNDRED
+                || r.percent.scale() > Self::PLACES
+            {
+                return Err(format!(
+                    "{} is not a bank rate: it is a percentage above 0 and below 100, with at most \
+                     {} decimal places",
+                    r.percent,
+                    Self::PLACES
+                ));
+            }
+        }
+        Ok(BankRates(rates))
+    }
+
+    /// The rates, in date order.
+    #[must_use]
+    pub fn rates(&self) -> &[BankRate] {
+        &self.0
+    }
+
+    /// The rate that applies on `day`; `None` before the first one.
+    #[must_use]
+    pub fn on(&self, day: Date) -> Option<BankRate> {
+        self.0.iter().rev().find(|r| r.from <= day).copied()
     }
 }
 

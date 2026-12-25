@@ -76,6 +76,7 @@ mod optional_guard;
 mod own_transfers;
 mod paid_from;
 mod party_docs;
+mod party_terms;
 pub mod password;
 pub mod payroll;
 pub mod plain_invoice;
@@ -125,8 +126,9 @@ pub use ai_drafts::{
     AI_CONFIDENCE_THRESHOLD_PERMILLE, Accepted, AiActivityEntry, AiDecision, AiDraft, AiLogRow,
     AiOutput, DraftEdits, NewAiDraft,
 };
-pub use msme::MSME_SUPPLIER_PREFIX;
+pub use msme::{MSME_BANK_RATE_KEY, MSME_SUPPLIER_PREFIX};
 pub use paid_from::{PaidFrom, PaymentInstrument};
+pub use party_terms::PartyTerms;
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).
 pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
 pub use ai_explain::{ExplainRead, ExplanationFigures, ExplanationView};
@@ -155,7 +157,8 @@ pub use composition::{
     cmp08_not_worked_out, cmp08_text, composition_category_from_stored, composition_category_stored,
 };
 pub use credit_limit::{
-    CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
+    CREDIT_POLICY_KEY, CREDIT_POST_DATED_PREFIX, CreditPolicy, CreditRefusal, CreditTermsRow,
+    credit_text,
 };
 pub use delete_voucher::DeletionPreview;
 pub use einvoice::{

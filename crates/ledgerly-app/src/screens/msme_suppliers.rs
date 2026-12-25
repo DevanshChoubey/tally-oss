@@ -104,6 +104,10 @@ pub struct EntryForm {
 struct Changed {
     name: String,
     deleted: bool,
+    /// The entry saved or deleted.
+    entry: (LedgerId, MsmeFact),
+    /// The form it was sent from, by its number, as it stood then.
+    sent: (u64, EntryForm),
     result: Result<(), String>,
 }
 
@@ -115,6 +119,8 @@ pub struct MsmeSuppliersScreen {
     started: bool,
     selected: usize,
     form: Option<EntryForm>,
+    /// The number of the form opened last, so a reply finds the form it belongs to.
+    form_no: u64,
     /// The entry being altered as it was when the form opened.
     opened: Option<MsmeFact>,
     form_error: Option<String>,
@@ -146,6 +152,7 @@ impl MsmeSuppliersScreen {
             started: false,
             selected: 0,
             form: None,
+            form_no: 0,
             opened: None,
             form_error: None,
             job: Latest::default(),
@@ -225,9 +232,13 @@ impl MsmeSuppliersScreen {
                 return;
             }
         };
+        // The form may have been closed since, or another entry opened.
+        let its_form = self.form.is_some() && self.form_no == changed.sent.0;
         match changed.result {
             Ok(()) => {
-                self.close_form();
+                if its_form {
+                    self.settle_form(&changed);
+                }
                 let key = if changed.deleted {
                     "msme.deleted"
                 } else {
@@ -235,12 +246,36 @@ impl MsmeSuppliersScreen {
                 };
                 self.note = Some((NoteKind::Ok, tf(key, &[("name", &changed.name)])));
             }
-            Err(why) => self.form_error = Some(tf("currencies.not_saved", &[("why", &why)])),
+            Err(why) => {
+                let why = tf("currencies.not_saved", &[("why", &why)]);
+                if its_form {
+                    self.form_error = Some(why);
+                } else {
+                    self.note = Some((NoteKind::Bad, why));
+                }
+            }
+        }
+    }
+
+    /// The entry of the open form was saved or deleted. A form typed in since stays open with what
+    /// was typed: as an alteration of the entry saved, or, when another supplier was picked in it,
+    /// as a new entry.
+    fn settle_form(&mut self, changed: &Changed) {
+        let (ledger, fact) = &changed.entry;
+        let Some(form) = self.form.as_mut() else {
+            return;
+        };
+        if changed.deleted || *form == changed.sent.1 {
+            self.close_form();
+        } else if form.supplier == Some(*ledger) {
+            form.altering = Some((*ledger, fact.from));
+            self.opened = Some(fact.clone());
         }
     }
 
     fn open(&mut self, ctx: &egui::Context, form: EntryForm) {
         self.form = Some(form);
+        self.form_no = self.form_no.wrapping_add(1);
         self.opened = None;
         self.form_error = None;
         form::focus_first(ctx, form_id());
@@ -280,10 +315,13 @@ impl MsmeSuppliersScreen {
             Ok((ledger, fact)) => {
                 let name = party_name(read, ledger);
                 let out = self.opened.clone();
+                let sent = (self.form_no, form);
                 self.form_error = None;
                 self.job.start(worker, move |api: &mut Api| Changed {
                     name,
                     deleted: false,
+                    entry: (ledger, fact.clone()),
+                    sent,
                     result: replace(api, ledger, out.as_ref(), Some(fact)),
                 });
             }
@@ -300,10 +338,13 @@ impl MsmeSuppliersScreen {
             return;
         };
         let name = party_name(read, ledger);
+        let sent = (self.form_no, form.clone());
         self.form_error = None;
         self.job.start(worker, move |api: &mut Api| Changed {
             name,
             deleted: true,
+            entry: (ledger, out.clone()),
+            sent,
             result: replace(api, ledger, Some(&out), None),
         });
     }
@@ -365,19 +406,21 @@ impl MsmeSuppliersScreen {
         }
     }
 
-    fn draw(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
-        let mut new = false;
+    /// Draws the screen; `true` when its bank rates were asked for.
+    fn draw(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> bool {
+        let (mut new, mut rates) = (false, false);
         page_head_with(
             ui,
             &t("msme.title"),
             |ui| {
                 let tk = tokens(ui);
-                ui.set_max_width((ui.available_width() - 220.0).max(160.0));
+                ui.set_max_width((ui.available_width() - 360.0).max(160.0));
                 ui.add(egui::Label::new(para_text(&t("msme.sub"), TEXT_BODY, tk.text_2)).wrap());
             },
             |ui| {
                 new =
                     button(ui, &t("msme.btn.new"), Some("Alt+C"), ButtonKind::Secondary).clicked();
+                rates = button(ui, &t("msme.rates.btn"), None, ButtonKind::Secondary).clicked();
             },
         );
         if new {
@@ -412,6 +455,7 @@ impl MsmeSuppliersScreen {
             self.selected = index;
         }
         self.act(asked, worker);
+        rates
     }
 }
 
@@ -478,14 +522,20 @@ fn form_of(row: &EntryRow) -> EntryForm {
     EntryForm {
         altering: Some((row.ledger, row.fact.from)),
         supplier: Some(row.ledger),
-        from: format_entry_date(row.fact.from),
-        class: Some(row.fact.class),
-        udyam: row.fact.udyam.clone().unwrap_or_default(),
-        trader: row.fact.trader,
-        agreed_days: row
-            .fact
-            .agreed_days
-            .map_or_else(String::new, |n| n.to_string()),
+        ..form_of_fact(&row.fact)
+    }
+}
+
+/// The fields of `fact`, with no supplier named.
+pub(crate) fn form_of_fact(fact: &MsmeFact) -> EntryForm {
+    EntryForm {
+        altering: None,
+        supplier: None,
+        from: format_entry_date(fact.from),
+        class: Some(fact.class),
+        udyam: fact.udyam.clone().unwrap_or_default(),
+        trader: fact.trader,
+        agreed_days: fact.agreed_days.map_or_else(String::new, |n| n.to_string()),
     }
 }
 
@@ -543,7 +593,7 @@ fn replace(
     })?
 }
 
-fn class_label(class: EnterpriseClass) -> String {
+pub(crate) fn class_label(class: EnterpriseClass) -> String {
     t(match class {
         EnterpriseClass::Micro => "msme.class.micro",
         EnterpriseClass::Small => "msme.class.small",
@@ -811,7 +861,15 @@ impl Screen for MsmeSuppliersScreen {
         self.handle_keys(ui, worker);
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| self.draw(ui, worker));
-        ScreenAction::Stay
+            .show(ui, |ui| {
+                if self.draw(ui, worker) {
+                    ScreenAction::Push(Box::new(
+                        crate::screens::msme_bank_rates::MsmeBankRatesScreen::new(),
+                    ))
+                } else {
+                    ScreenAction::Stay
+                }
+            })
+            .inner
     }
 }

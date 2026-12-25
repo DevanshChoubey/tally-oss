@@ -71,7 +71,10 @@ pub fn default_report_params(kind: ReportKind, books: &Books) -> Result<ReportPa
     let year_to_date = default_report_period(books)?;
     let period = if kind == ReportKind::DayBook {
         Period::new(year_to_date.to(), year_to_date.to())?
-    } else if kind == ReportKind::Analysis(AnalysisKind::MsmeYearEnd) {
+    } else if matches!(
+        kind,
+        ReportKind::Analysis(AnalysisKind::MsmeYearEnd | AnalysisKind::MsmePaidLater)
+    ) {
         // It is worked out for a whole financial year only.
         FinancialYear {
             start: books.company.fy_start,

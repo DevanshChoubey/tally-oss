@@ -31,6 +31,13 @@ pub(crate) enum AnalysisReport {
     /// MSME Year-end Disallowance: what a closed financial year may not deduct because it was not
     /// paid to a micro or small supplier in time. The period must be the whole year.
     MsmeYearEnd,
+    /// MSME Interest on Late Payment: the compound interest of MSMED Act s.16 for the whole months
+    /// a micro or small supplier was paid late, at three times the bank rates entered with
+    /// `ledgerly msme bank-rate`.
+    MsmeInterest,
+    /// MSME Deductions on Payment: what an earlier year could not deduct and this financial year
+    /// can, because it was paid in it. The period must be the whole year.
+    MsmePaidLater,
     /// Parties Over Credit Limit: the parties past their credit limit, or with overdue bills
     /// where that is checked, on the last day.
     CreditLimits,
@@ -46,6 +53,8 @@ impl AnalysisReport {
             AnalysisReport::FundsFlowSummary => AnalysisKind::FundsFlowSummary,
             AnalysisReport::MsmeDues => AnalysisKind::MsmeDues,
             AnalysisReport::MsmeYearEnd => AnalysisKind::MsmeYearEnd,
+            AnalysisReport::MsmeInterest => AnalysisKind::MsmeInterest,
+            AnalysisReport::MsmePaidLater => AnalysisKind::MsmePaidLater,
             AnalysisReport::CreditLimits => AnalysisKind::CreditLimits,
         }
     }
