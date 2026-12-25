@@ -107,14 +107,13 @@ pub(super) fn year(
             let ten = percent(salary, 10)?;
             match n.government {
                 Some(true) => percent(salary, 14)?,
-                Some(false) => ten,
                 None if given > ten => {
                     return Ok(Outcome::unsupported(
                         what,
                         "the employer's NPS contribution is above 10% of basic pay and dearness allowance: in the regular regime the limit is 14% for a Government employer and 10% for any other, and the books do not record which this is; enter the deductor type (and the category of a Government office) in the TDS details",
                     ));
                 }
-                None => ten,
+                Some(false) | None => ten,
             }
         }
     };

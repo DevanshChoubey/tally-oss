@@ -374,6 +374,13 @@ pub enum TaxComponent {
     /// House rent allowance, exempt within limits in the regular regime
     /// ([`crate::tax_claims::rent_exempt`]).
     HouseRent,
+    /// An allowance or reimbursement for travel on tour or transfer, the daily charges of it, or
+    /// conveyance in the performance of duties, spent in full on them: not taxed in either
+    /// regime. Schedule III Table Sl. 12 with Rule 280(1)(a) to (d) exempts it to the extent the
+    /// expense is incurred, under s.202(1) too (ICAI's unit on salaries for 2026-27, 3.25 to
+    /// 3.29, resource.cdn.icai.org/93396bos-aps5909-ch3u1.pdf, read 2026-12-25). What is not
+    /// spent is taxable, and belongs in a pay head of its own.
+    OnDuty,
 }
 
 impl TaxComponent {
@@ -417,6 +424,12 @@ impl TaxBasis {
 }
 
 impl PayHead {
+    /// Whether the pay head is an earning the tax on salary counts.
+    #[must_use]
+    pub fn taxed(&self) -> bool {
+        self.kind.is_earning() && self.taxable && self.tax_component != TaxComponent::OnDuty
+    }
+
     /// Whether the months left in the tax year are estimated to pay the head too.
     #[must_use]
     pub fn projected(&self) -> bool {

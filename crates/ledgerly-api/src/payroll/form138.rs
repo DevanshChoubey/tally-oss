@@ -663,7 +663,7 @@ impl Api {
                 };
                 let unsettled = match h.kind {
                     PayHeadType::Earnings if h.statutory.is_none() => {
-                        if h.taxable {
+                        if h.taxed() {
                             amount = add(amount, l.amount)?;
                             None
                         } else {

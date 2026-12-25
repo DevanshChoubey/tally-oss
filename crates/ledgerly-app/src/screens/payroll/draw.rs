@@ -918,21 +918,21 @@ impl PayrollScreen {
                         clicked.push(Cmd::ProcessDates);
                     }
                     ui.add_space(8.0);
-                    let (mut by_ledger, mut dated) = (false, false);
+                    let (mut by_ledger, mut date_done) = (false, false);
                     pair(
                         ui,
                         |ui| {
                             by_ledger = field_box(ui, &tr.t("payroll.process.ledger"), &ledger);
                         },
                         |ui| {
-                            dated =
+                            date_done =
                                 typed_input(ui, &tr.t("payroll.process.date"), &mut dates.voucher);
                         },
                     );
                     if by_ledger {
                         clicked.push(Cmd::Ledgers);
                     }
-                    if dated {
+                    if date_done {
                         clicked.push(Cmd::ProcessDates);
                     }
                     if typed_fields(ui, data, typed, tr) {

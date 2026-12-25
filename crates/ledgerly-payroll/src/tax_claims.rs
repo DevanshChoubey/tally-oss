@@ -245,7 +245,7 @@ fn employed_part(e: &Employee, month: Date) -> Result<Decimal, PayrollError> {
     let last = e
         .resigned
         .filter(|r| same_month(*r))
-        .map_or(days, |r| r.day());
+        .map_or(days, Date::day);
     div(
         Decimal::from((last + 1).saturating_sub(first)),
         Decimal::from(days),

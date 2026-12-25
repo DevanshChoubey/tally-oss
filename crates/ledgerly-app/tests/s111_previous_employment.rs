@@ -2,7 +2,7 @@
 //!
 //! provenance: derived, by hand. What an employee who joined during the year declares of an
 //! earlier employer (Income-tax Act 2025 s.392(4)) is read as typed: "4,50,000.50" is 4,50,000.50
-//! rupees = 4_50_000_50 paise. The payroll sample's employees by name are Arjun Rao, Meera Shah,
+//! rupees, `4_50_000_50` paise. The payroll sample's employees by name are Arjun Rao, Meera Shah,
 //! Ravi Patil.
 
 #![allow(
@@ -70,10 +70,10 @@ fn settle(screen: &mut PayrollScreen, app: &mut AppCtx, events: &[Event]) {
 }
 
 fn masters(s: &PayrollScreen) -> PayrollMasters {
-    match s.feed() {
-        PayrollFeed::Ready(d) => d.masters.clone(),
-        other => panic!("{other:?}"),
-    }
+    let PayrollFeed::Ready(d) = s.feed() else {
+        panic!("{:?}", s.feed())
+    };
+    d.masters.clone()
 }
 
 /// The alter form of Arjun Rao, the first employee by name.
@@ -146,7 +146,10 @@ fn a_row_that_does_not_read_is_refused_not_dropped() {
         type_row(&mut s, year, "450000", tax);
         settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
         assert!(s.masters().employee().is_some(), "the form closed");
-        assert!(masters(&s).employees[&ARJUN].previous_employment.is_empty());
+        assert_eq!(
+            masters(&s).employees[&ARJUN].previous_employment,
+            Vec::new()
+        );
     }
 }
 

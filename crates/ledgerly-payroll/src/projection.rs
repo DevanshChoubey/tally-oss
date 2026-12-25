@@ -172,7 +172,9 @@ fn month(input: &PayInput<'_>, lines: &[PayLine], share: Decimal) -> Result<Mont
         if head.kind.is_earning() {
             worked.earnings = worked.earnings.checked_add(amount)?;
             if fixed {
-                m.pay = m.pay.checked_add(amount)?;
+                if head.tax_component != TaxComponent::OnDuty {
+                    m.pay = m.pay.checked_add(amount)?;
+                }
                 m.held_at_current |= estimate.is_none();
                 if head.tax_component == TaxComponent::HouseRent {
                     m.house_rent = m.house_rent.checked_add(amount)?;

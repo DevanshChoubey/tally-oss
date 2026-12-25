@@ -63,7 +63,7 @@ impl ProcessDates {
         self.voucher = date_text(date);
         s.process_period = period;
         s.process_date = (date != period.1).then_some(date);
-        s.process_narration = self.narration.trim().to_owned();
+        self.narration.trim().clone_into(&mut s.process_narration);
         self.shown_for = Some(period);
         Ok(())
     }

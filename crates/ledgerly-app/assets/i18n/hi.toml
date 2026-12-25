@@ -3672,6 +3672,7 @@ name = "हिन्दी"
 "payroll.head.field.tax_component" = "आयकर घटक"  # unsourced
 "payroll.head.component.taxable" = "अन्य आय या भत्ते (पूरी तरह कर योग्य)"  # unsourced
 "payroll.head.component.house_rent" = "मकान किराया भत्ता"  # unsourced
+"payroll.head.component.on_duty" = "यात्रा, दैनिक या वाहन भत्ता, पूरा कर्तव्य पर खर्च (कर नहीं)"  # unsourced
 "payroll.employee.sec.claims" = "घोषित कटौतियाँ (केवल सामान्य कर व्यवस्था)"  # unsourced
 "payroll.employee.sec.rent" = "मकान किराया भत्ते के लिए घोषित किराया (केवल सामान्य कर व्यवस्था)"  # unsourced
 "payroll.employee.claims.year" = "घोषणा का कर वर्ष (जैसे 2026-27)"  # unsourced

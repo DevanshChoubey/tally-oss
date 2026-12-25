@@ -258,7 +258,7 @@ fn tax_to_date(
                     Some(StatutoryType::IncomeTax) => &mut t.tax_deducted,
                     Some(StatutoryType::ProfessionalTax) => &mut t.professional_tax,
                     Some(StatutoryType::NpsTier1) if employer_nps(h) => &mut t.employer_nps,
-                    None if h.kind.is_earning() && h.taxable => {
+                    None if h.taxed() => {
                         if h.nps_salary {
                             t.nps_salary = t
                                 .nps_salary

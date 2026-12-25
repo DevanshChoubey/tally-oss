@@ -87,15 +87,13 @@ fn on_process(name: &str) -> (PayrollScreen, AppCtx) {
 
 /// The date and narration of the voucher on show.
 fn on_show(s: &PayrollScreen) -> (Date, String) {
-    match s.feed() {
-        PayrollFeed::Ready(d) => match &d.draft {
-            Some(Outcome::Value(draft)) => {
-                (draft.voucher.date, draft.voucher.narration.to_string())
-            }
-            other => panic!("no voucher on show: {other:?}"),
-        },
-        other => panic!("{other:?}"),
-    }
+    let PayrollFeed::Ready(d) = s.feed() else {
+        panic!("{:?}", s.feed())
+    };
+    let Some(Outcome::Value(draft)) = &d.draft else {
+        panic!("no voucher on show: {:?}", d.draft)
+    };
+    (draft.voucher.date, draft.voucher.narration.to_string())
 }
 
 #[test]

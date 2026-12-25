@@ -281,7 +281,7 @@ fn side_body(
             d.office == ledgerly_api::tds::rules::DeductorOffice::Government
                 && d.government_challan == Some(false)
         });
-        let [bsr, bsr_hint, number, number_hint, date] = if book_entry {
+        let [bsr, bsr_hint, number, number_hint, paid_on] = if book_entry {
             [
                 "tds.chl.receipt",
                 "tds.chl.receipt_hint",
@@ -321,7 +321,7 @@ fn side_body(
             pair(
                 ui,
                 |ui| {
-                    field(ui, &tr.t(date), &mut f.date, "dd-mm-yyyy");
+                    field(ui, &tr.t(paid_on), &mut f.date, "dd-mm-yyyy");
                 },
                 |_| {},
             );

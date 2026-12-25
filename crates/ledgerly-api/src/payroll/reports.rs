@@ -378,7 +378,7 @@ pub(crate) fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise,
         };
         if h.statutory == Some(StatutoryType::IncomeTax) {
             tax = add(tax, l.amount)?;
-        } else if h.statutory.is_none() && h.kind.is_earning() && h.taxable {
+        } else if h.statutory.is_none() && h.taxed() {
             paid = add(paid, l.amount)?;
         }
     }
@@ -804,6 +804,33 @@ struct YearPaid {
     rent_months: Vec<RentMonth>,
 }
 
+/// The salary and tax of the year's other employers.
+fn previous_employers(e: &Employee) -> Result<(Paise, Paise), ApiError> {
+    let (mut salary, mut tax) = (Paise::ZERO, Paise::ZERO);
+    for p in e
+        .previous_employment
+        .iter()
+        .filter(|p| p.tax_year == TAX_YEAR.0.year())
+    {
+        salary = add(salary, p.salary)?;
+        tax = add(tax, p.tax_deducted)?;
+    }
+    Ok((salary, tax))
+}
+
+/// What the employee claims against the tax of the year, on the year's house rent allowance.
+fn claimed(e: &Employee, months: &[RentMonth]) -> Result<Outcome<Relief>, ApiError> {
+    let declared = e.tax_claims.declared(TAX_YEAR.0.year());
+    let exempt = match e.tax_regime {
+        TaxRegime::Section202 => Outcome::Value(Paise::ZERO),
+        TaxRegime::Regular => rent_exempt(e, months)?,
+    };
+    Ok(exempt.map(|rent_exempt| Relief {
+        rent_exempt,
+        declared: declared.copied().unwrap_or_default(),
+    }))
+}
+
 /// The salary of the tax year's months, each in the quarter of its voucher date.
 fn year_paid(
     m: &PayrollMasters,
@@ -1107,29 +1134,11 @@ impl Api {
             Outcome::Value(y) => y,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let (mut previous_salary, mut previous_tax) = (Paise::ZERO, Paise::ZERO);
-        for p in e
-            .previous_employment
-            .iter()
-            .filter(|p| p.tax_year == TAX_YEAR.0.year())
-        {
-            previous_salary = add(previous_salary, p.salary)?;
-            previous_tax = add(previous_tax, p.tax_deducted)?;
-        }
-        let mut relief = Relief {
-            rent_exempt: Paise::ZERO,
-            declared: e
-                .tax_claims
-                .declared(TAX_YEAR.0.year())
-                .copied()
-                .unwrap_or_default(),
+        let (previous_salary, previous_tax) = previous_employers(e)?;
+        let relief = match claimed(e, &rent_months)? {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if e.tax_regime == TaxRegime::Regular {
-            relief.rent_exempt = match rent_exempt(e, &rent_months)? {
-                Outcome::Value(v) => v,
-                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-            };
-        }
         let year = TaxInput {
             regime: e.tax_regime,
             resident: e.resident,

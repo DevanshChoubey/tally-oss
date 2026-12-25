@@ -415,6 +415,10 @@ fn special_allowance() -> PayHead {
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "a pay head of each calculation, every field written out"
+)]
 fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
     let mut api = file("s26_ph_alter_variants.ledgerly");
     let expenses = group(&api, ReservedGroup::IndirectExpenses);

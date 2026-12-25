@@ -584,10 +584,10 @@ impl PayHeadDraft {
             },
             taxable,
             nps_salary: self.nps_salary && kind.is_earning(),
-            tax_component: if kind.is_earning() {
-                self.tax_component
-            } else {
-                TaxComponent::FullyTaxable
+            tax_component: match (kind, self.tax_component) {
+                (PayHeadType::Earnings, c) => c,
+                (PayHeadType::Reimbursements, TaxComponent::OnDuty) => TaxComponent::OnDuty,
+                (_, _) => TaxComponent::FullyTaxable,
             },
             tax_basis: if kind.is_earning() {
                 self.tax_basis
@@ -790,8 +790,12 @@ pub(super) fn options(
         HeadPick::TaxComponent => [
             (TaxComponent::FullyTaxable, "payroll.head.component.taxable"),
             (TaxComponent::HouseRent, "payroll.head.component.house_rent"),
+            (TaxComponent::OnDuty, "payroll.head.component.on_duty"),
         ]
         .into_iter()
+        .filter(|(c, _)| {
+            *c != TaxComponent::HouseRent || d.kind != Some(PayHeadType::Reimbursements)
+        })
         .map(|(c, key)| (tr.t(key), HeadValue::TaxComponent(c)))
         .collect(),
         HeadPick::TaxBasis => tax_basis_options(tr),

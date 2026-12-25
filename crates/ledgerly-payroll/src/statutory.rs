@@ -23,7 +23,7 @@ use crate::esi::{EsiInput, EsiPay, esi_shares};
 use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds_with, tax_year};
 use crate::masters::{
     CalcPeriod, Calculation, ComputeOn, IncomeType, PayHead, PayHeadType, StatutoryType, TaxBasis,
-    TaxRegime,
+    TaxComponent, TaxRegime,
 };
 use crate::pf::{PfInput, pf_shares};
 use crate::projection::project;
@@ -372,13 +372,20 @@ pub fn income_tax(
         };
         let after = position.is_some_and(|p| i > p);
         let problem = match h.kind {
-            PayHeadType::Earnings if !h.taxable => {
-                Some("an earning marked not taxable (exemptions are not built)")
+            PayHeadType::Earnings | PayHeadType::Reimbursements
+                if h.tax_component == TaxComponent::OnDuty && !after =>
+            {
+                None
             }
+            PayHeadType::Earnings if !h.taxable => Some(
+                "an earning marked not taxable (exemptions are not built); an allowance spent in full on travel or conveyance on duty has an income tax component of its own in the pay head",
+            ),
             PayHeadType::Earnings if after => {
                 Some("an earning listed after the income tax pay head; list income tax last")
             }
-            PayHeadType::Reimbursements => Some("a reimbursement (its tax treatment is not built)"),
+            PayHeadType::Reimbursements => Some(
+                "a reimbursement (its tax treatment is not built); one of travel or conveyance on duty, listed before the income tax pay head, has an income tax component of its own in the pay head",
+            ),
             PayHeadType::EmployerStatutoryContributions if after && employer_nps(h) => Some(
                 "an employer NPS contribution listed after the income tax pay head; list income tax last",
             ),
@@ -441,6 +448,7 @@ pub fn income_tax(
         government: to_date.government_employer,
         ..NpsInput::default()
     };
+    let mut on_duty = Paise::ZERO;
     // Earnings whose tax is deducted in the month they are paid.
     let mut in_month = Paise::ZERO;
     for l in lines {
@@ -453,13 +461,18 @@ pub fn income_tax(
         if h.kind == PayHeadType::Earnings && h.nps_salary {
             nps.salary_this_month = nps.salary_this_month.checked_add(l.amount)?;
         }
-        if h.kind.is_earning() && h.tax_basis == TaxBasis::ActualInMonth {
+        if h.kind.is_earning() && h.tax_component == TaxComponent::OnDuty {
+            on_duty = on_duty.checked_add(l.amount)?;
+        }
+        if h.taxed() && h.tax_basis == TaxBasis::ActualInMonth {
             in_month = in_month.checked_add(l.amount)?;
         }
         if h.statutory == Some(StatutoryType::ProfessionalTax) {
             pt_this_month = pt_this_month.checked_add(l.amount)?;
         }
     }
+    // What is spent on duty is not income.
+    let earnings = earnings.checked_sub(on_duty)?;
     let year = tax_year(input.from);
     let (mut previous_salary, mut previous_tax) = (Paise::ZERO, Paise::ZERO);
     for p in e.previous_employment.iter().filter(|p| p.tax_year == year) {
