@@ -13,7 +13,7 @@
 //!   carries GST: every return is worked out from it; and never to composition over a period whose
 //!   GSTR-1 or GSTR-3B is marked filed. A change from a later day is recorded by
 //!   [`crate::Api::record_registration_change`], never here;
-//! - a GSTIN that a voucher records stays (round s110);
+//! - a GSTIN that a voucher records (round s110) or a godown is under (round s111) stays;
 //! - a feature in use cannot be switched off, so no screen hides what the books hold.
 //!
 //! Only the administrator alters a company when users are on ("Company Alteration which are
@@ -21,7 +21,9 @@
 
 use ledgerly_core::{Gstin, Outcome};
 use ledgerly_model::voucher_registration::voucher_name;
-use ledgerly_model::{Books, Company, Flag, GstRegistration, GstTypeChange, VoucherStatus};
+use ledgerly_model::{
+    Books, Company, Flag, GodownPlace, GstRegistration, GstTypeChange, VoucherStatus,
+};
 use ledgerly_store::Event;
 use ledgerly_store::commit::COMPANY_RECORD_KEY;
 
@@ -180,7 +182,7 @@ fn registration_refusal(new: &Company) -> Option<String> {
 }
 
 /// The registrations of a company with several GSTINs (round s110): each GSTIN once; one that a
-/// voucher records stays; and the State and type of one kept after the first do not change once
+/// voucher records, or a godown is under, stays; and the State and type of one kept after the first do not change once
 /// vouchers carry GST (the first is checked with the company's own State and type).
 fn held_registration_refusal(books: &Books, new: &Company) -> Option<String> {
     for (i, r) in new.registrations.iter().enumerate() {
@@ -201,6 +203,17 @@ fn held_registration_refusal(books: &Books, new: &Company) -> Option<String> {
             return Some(format!(
                 "the GSTIN {gstin} cannot be changed or removed: {} records it",
                 voucher_name(v)
+            ));
+        }
+    }
+    for g in books.masters.godowns.values() {
+        if let Some(GodownPlace::Registration(gstin)) = &g.gst_place
+            && held(gstin).is_none()
+        {
+            return Some(format!(
+                "the GSTIN {gstin} cannot be changed or removed: the godown {} is under it; alter \
+                 the godown first",
+                g.name
             ));
         }
     }

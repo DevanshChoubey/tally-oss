@@ -105,6 +105,7 @@ fn a_purchase_split_across_two_godowns_shows_in_the_godown_summary() {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     })));
     // provenance: derived. Purchase of 100 Widgets at 100.00 = 10,000.00: 60 (6,000.00) to the
     // Store Room and 40 (4,000.00) to Main Location. Sale of 30 from the Store Room at 150.00 =
@@ -175,6 +176,7 @@ fn allocations_that_do_not_add_up_to_the_line_are_refused() {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     })));
     // 60 + 30 = 90, but the line is for 100.
     let out = save(

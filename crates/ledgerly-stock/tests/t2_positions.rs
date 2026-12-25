@@ -96,6 +96,7 @@ fn godown(id: GodownId, name: &str) -> Godown {
         name: name.to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     }
 }
 

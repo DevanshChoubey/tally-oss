@@ -270,11 +270,11 @@ use crate::gstr1::{ZeroRatedNote, first_unplaced_note, supply_of, zero_rated_not
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility, purchase_line_of};
 use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
+use crate::own_transfers::books_for_return;
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
-use crate::registration::registration_books;
 use crate::return_facts::{CreditTiming, ReturnFacts, credit_note_timing, credit_timing};
 use crate::rule37_period::rule37_in_period_with_facts;
 use crate::stray_outward::{is_money_ledger, stray_outward};
@@ -899,7 +899,7 @@ pub fn build_gstr3b_with_facts(
     portal: Option<&Gstr3bPortalValues>,
     facts: &ReturnFacts,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
-    let view = supported!(registration_books(books, gstin)?);
+    let view = supported!(books_for_return(books, gstin, period, "GSTR-3B")?);
     let books = view.as_ref();
     supported!(check_registration(books, gstin, period)?);
     let scope = Scope {
@@ -1030,7 +1030,7 @@ fn apply_adjustments(
 }
 
 /// The registration files GSTR-3B for the period. `books` are one registration's
-/// ([`registration_books`]); books that still hold several are refused.
+/// ([`crate::registration::registration_books`]); books that still hold several are refused.
 pub(crate) fn check_registration(
     books: &Books,
     gstin: &Gstin,

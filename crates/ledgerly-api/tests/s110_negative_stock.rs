@@ -267,6 +267,7 @@ fn a_godown_that_holds_too_little_counts() {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     })));
     // derived: 120 in Main Location and none in the Store Room: 10 from there leave -10, while the
     // item as a whole has 110.

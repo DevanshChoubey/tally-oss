@@ -37,8 +37,8 @@ use ledgerly_core::{
     StockItemId, UnitId,
 };
 use ledgerly_model::{
-    Batch, Books, CostCategory, CostCentre, Godown, MasterSnapshot, StockGroup, StockItem,
-    Taxability, Unit, UnitKind, Voucher,
+    Batch, Books, CostCategory, CostCentre, Godown, GodownPlace, MasterSnapshot, StockGroup,
+    StockItem, Taxability, Unit, UnitKind, Voucher,
 };
 use ledgerly_store::Event;
 
@@ -768,10 +768,37 @@ fn check_godown(g: &Godown, books: &Books) -> Result<(), EngineError> {
     Ok(())
 }
 
+/// Refuses a GSTIN the company does not hold, and a State recorded as having no GSTIN of the
+/// company when it has one (round s111).
+fn check_godown_place(g: &Godown, books: &Books) -> Result<(), EngineError> {
+    const FIELD: &str = "GSTIN of the godown";
+    let held = &books.company.registrations;
+    match &g.gst_place {
+        None | Some(GodownPlace::ThirdParty) => Ok(()),
+        Some(GodownPlace::Registration(gstin)) if held.iter().any(|r| r.gstin == *gstin) => Ok(()),
+        Some(GodownPlace::Registration(gstin)) => Err(invalid(
+            FIELD,
+            format!("{gstin} is not a registration of the company"),
+        )),
+        Some(GodownPlace::Unregistered(state)) => match held.iter().find(|r| r.state == *state) {
+            None => Ok(()),
+            Some(r) => Err(invalid(
+                FIELD,
+                format!(
+                    "the company has the GSTIN {} in {}; choose the GSTIN the godown is under",
+                    r.gstin,
+                    state.name()
+                ),
+            )),
+        },
+    }
+}
+
 /// Create a godown.
 ///
 /// # Errors
-/// [`EngineError::Duplicate`] for a taken id or name; [`EngineError::Invalid`] for an empty name;
+/// [`EngineError::Duplicate`] for a taken id or name; [`EngineError::Invalid`] for an empty name,
+/// or a GSTIN or State that does not fit the company's registrations;
 /// [`EngineError::NotFound`] for a missing parent; [`EngineError::GroupCycle`] when the godown is
 /// its own parent.
 pub fn create_godown(g: Godown, books: &Books) -> Result<Outcome<Vec<Event>>, EngineError> {
@@ -779,10 +806,11 @@ pub fn create_godown(g: Godown, books: &Books) -> Result<Outcome<Vec<Event>>, En
         return Err(exists(format!("godown id {}", g.id.0)));
     }
     check_godown(&g, books)?;
+    check_godown_place(&g, books)?;
     created(MasterSnapshot::Godown(g))
 }
 
-/// Alter a godown (rename or move it).
+/// Alter a godown (rename or move it, or say which GSTIN it is under).
 ///
 /// # Errors
 /// As [`create_godown`], plus [`EngineError::NotFound`] when it does not exist and
@@ -794,6 +822,10 @@ pub fn alter_godown(g: Godown, books: &Books) -> Result<Outcome<Vec<Event>>, Eng
         .get(&g.id)
         .ok_or_else(|| missing(format!("godown id {}", g.id.0)))?;
     check_godown(&g, books)?;
+    // A place the registrations have since outgrown does not stop another change of the godown.
+    if before.gst_place != g.gst_place {
+        check_godown_place(&g, books)?;
+    }
     altered(
         *before != g,
         MasterSnapshot::Godown(before.clone()),

@@ -568,6 +568,7 @@ fn the_pending_list_counts_a_note_in_any_godown() {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     })));
     let mut rn = note(
         2,

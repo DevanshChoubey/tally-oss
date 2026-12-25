@@ -155,7 +155,7 @@ fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
     kind!(groups, merge::group, Group);
     kind!(units, merge::unit, Unit);
     kind!(stock_groups, merge::stock_group, StockGroup);
-    kind!(godowns, merge::fresh, Godown);
+    kind!(godowns, merge::godown, Godown);
     kind!(cost_categories, merge::fresh, CostCategory);
     kind!(cost_centres, merge::fresh, CostCentre);
     kind!(stock_items, merge::stock_item, StockItem);
@@ -779,10 +779,19 @@ fn missing(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
 /// How a changed object is merged: the export's fields, with the company's for what the export
 /// does not carry (see the module documentation). Each takes `(company, export)`.
 mod merge {
-    use ledgerly_model::{Batch, Group, Ledger, StockGroup, StockItem, Unit, Voucher, VoucherType};
+    use ledgerly_model::{
+        Batch, Godown, Group, Ledger, StockGroup, StockItem, Unit, Voucher, VoucherType,
+    };
 
     pub(super) fn fresh<V: Clone>(_base: &V, fresh: &V) -> V {
         fresh.clone()
+    }
+
+    pub(super) fn godown(base: &Godown, fresh: &Godown) -> Godown {
+        Godown {
+            gst_place: base.gst_place.clone(),
+            ..fresh.clone()
+        }
     }
 
     pub(super) fn group(base: &Group, fresh: &Group) -> Group {

@@ -58,6 +58,7 @@ fn company(dir: &tempfile::TempDir) -> Api {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     }))
     .unwrap();
     api

@@ -21,6 +21,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod godowns;
 mod gst_facts;
 mod gst_type;
 mod gstins;
@@ -340,6 +341,12 @@ enum Cmd {
         #[command(subcommand)]
         what: gstins::GstinCmd,
     },
+    /// The company's godowns: list them, and record which GSTIN the stock in each is under.
+    Godown {
+        /// What to do.
+        #[command(subcommand)]
+        what: godowns::GodownCmd,
+    },
 }
 
 /// Arguments of `backup`.
@@ -642,6 +649,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
         Cmd::Gstin { what } => in_span("gstin", || gstins::run(what)),
+        Cmd::Godown { what } => in_span("godown", || godowns::run(what)),
         Cmd::Msme { what } => in_span("msme", || msme::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }

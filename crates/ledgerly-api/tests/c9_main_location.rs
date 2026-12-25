@@ -62,6 +62,7 @@ fn a_new_company_holds_main_location_as_its_only_godown() {
         name: "Main Location".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     };
     assert_eq!(MAIN_LOCATION, GodownId(1));
     assert_eq!(default_godowns(), vec![expected.clone()]);
@@ -97,6 +98,7 @@ fn a_second_godown_named_main_location_is_refused() {
         name: "Main Location".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     }));
     assert!(matches!(out, Err(ApiError::Engine(_))), "{out:?}");
 }

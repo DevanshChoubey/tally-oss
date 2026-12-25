@@ -727,6 +727,7 @@ fn bill_wise_party_godowns_and_batches_are_unsupported_not_guessed() {
             name: "Main".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         },
     );
     let mut s = open(&with_godown, T_SALES);
@@ -755,6 +756,7 @@ fn bill_wise_party_godowns_and_batches_are_unsupported_not_guessed() {
             name: "Store Room".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         },
     );
     let mut s = open(&with_godown, T_SALES);
@@ -1532,6 +1534,7 @@ fn two_godowns() -> Books {
                 name: name.to_owned(),
                 parent: None,
                 tally: None,
+                gst_place: None,
             },
         );
     }
@@ -1670,6 +1673,7 @@ fn syrup_books() -> Books {
             name: "Main Location".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         },
     );
     let syrup = b.masters.stock_items.get_mut(&BATCHED).unwrap();
