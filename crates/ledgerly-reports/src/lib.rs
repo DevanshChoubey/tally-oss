@@ -7,6 +7,7 @@ pub mod balance_sheet;
 pub mod budget_columns;
 pub mod budgets;
 pub mod cash_flow;
+pub mod cash_flow_projection;
 pub mod cheque_register;
 pub mod columns;
 pub mod cost_centres;

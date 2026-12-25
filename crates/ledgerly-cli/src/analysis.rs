@@ -21,6 +21,11 @@ pub(crate) enum AnalysisReport {
     CashFlow,
     /// Cash Flow Summary: the period's cash in and out by group.
     CashFlowSummary,
+    /// Cash Flow Projection: the bank balance expected for each month from `--to` to the end of its
+    /// financial year, from the bills falling due.
+    CashFlowProjection,
+    /// Cash Flow Projection with the cash account and the overdue bills in it.
+    CashFlowProjectionAll,
     /// Funds Flow: the working capital before and after each month and its movement.
     FundsFlow,
     /// Funds Flow Summary: the period's sources and applications of funds.
@@ -42,6 +47,14 @@ impl AnalysisReport {
             AnalysisReport::RatioAnalysis => AnalysisKind::RatioAnalysis,
             AnalysisReport::CashFlow => AnalysisKind::CashFlow,
             AnalysisReport::CashFlowSummary => AnalysisKind::CashFlowSummary,
+            AnalysisReport::CashFlowProjection => AnalysisKind::CashFlowProjection {
+                cash: false,
+                overdue: false,
+            },
+            AnalysisReport::CashFlowProjectionAll => AnalysisKind::CashFlowProjection {
+                cash: true,
+                overdue: true,
+            },
             AnalysisReport::FundsFlow => AnalysisKind::FundsFlow,
             AnalysisReport::FundsFlowSummary => AnalysisKind::FundsFlowSummary,
             AnalysisReport::MsmeDues => AnalysisKind::MsmeDues,

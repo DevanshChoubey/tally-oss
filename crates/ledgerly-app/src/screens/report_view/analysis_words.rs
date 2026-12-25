@@ -40,6 +40,14 @@ const ANALYSIS_WORDS: &[&str] = &[
     "(for the period)",
     "(from the Profit & Loss A/c)",
     "Balances are as on the report date; sales, purchases and profit are for the period.",
+    // The cash flow projection (`ledgerly_reports::cash_flow_projection`).
+    "Cash Flow Projection",
+    "Current Balance",
+    "Receivables",
+    "Payables",
+    "Overdue Receivables",
+    "Overdue Payables",
+    "Nett Balance",
     // The cash flow and funds flow engines (`ledgerly_reports::cash_flow`, `funds_flow`).
     "Cash Flow",
     "Cash Flow Summary",

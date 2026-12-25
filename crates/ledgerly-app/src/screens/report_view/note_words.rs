@@ -5,7 +5,7 @@
 //! not know is shown as the report wrote it.
 
 /// The words around the value of a note, and the string that says the same.
-const PATTERNS: [(&[&str], &[&str], &str); 8] = [
+const PATTERNS: [(&[&str], &[&str], &str); 13] = [
     (
         &["Scenario: Actual. Balances as of ", "."],
         &["date"],
@@ -64,6 +64,46 @@ const PATTERNS: [(&[&str], &[&str], &str); 8] = [
         ],
         &["date"],
         "schedule3.say.begin",
+    ),
+    (
+        &[
+            "Projected from ",
+            ": the balance on that day, and the bills as they fall due.",
+        ],
+        &["date"],
+        "projection.say.from",
+    ),
+    (
+        &["Left out, overdue bills: receivable ", ", payable ", "."],
+        &["in", "out"],
+        "projection.say.overdue",
+    ),
+    (
+        &[
+            "Left out, bills without a due date: receivable ",
+            ", payable ",
+            ".",
+        ],
+        &["in", "out"],
+        "projection.say.no_due",
+    ),
+    (
+        &[
+            "Left out, amounts on account: receivable ",
+            ", payable ",
+            ".",
+        ],
+        &["in", "out"],
+        "projection.say.on_account",
+    ),
+    (
+        &[
+            "Left out, bills due after this financial year: receivable ",
+            ", payable ",
+            ".",
+        ],
+        &["in", "out"],
+        "projection.say.after",
     ),
 ];
 

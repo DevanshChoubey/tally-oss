@@ -15,6 +15,7 @@ use ledgerly_reports::balance_sheet::balance_sheet;
 use ledgerly_reports::budget_columns::{base_params, budget_columns, budget_of};
 use ledgerly_reports::budgets::budget_variance;
 use ledgerly_reports::cash_flow::{cash_flow, cash_flow_summary};
+use ledgerly_reports::cash_flow_projection::cash_flow_projection;
 use ledgerly_reports::credit_limits::credit_limits;
 use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_dates};
 use ledgerly_reports::msme::dues::msme_dues;
@@ -40,6 +41,9 @@ pub(crate) fn run(
         AnalysisKind::RatioAnalysis => ratios(books, p),
         AnalysisKind::CashFlow => Ok(cash_flow(books, p)?),
         AnalysisKind::CashFlowSummary => Ok(cash_flow_summary(books, p)?),
+        AnalysisKind::CashFlowProjection { cash, overdue } => {
+            Ok(cash_flow_projection(books, p, *cash, *overdue)?)
+        }
         AnalysisKind::FundsFlow => funds(books, p, false),
         AnalysisKind::FundsFlowSummary => funds(books, p, true),
         AnalysisKind::CreditLimits => Ok(credit_limits(books, p)?),
