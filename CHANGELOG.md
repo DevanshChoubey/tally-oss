@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written as JSON, all or none, and prints the voucher numbers. Stock lines are not taken.
 - **Open for reading only** (round s111): the app opens a company it cannot write, says so above
   every screen, and refuses changes with the reason.
-- **Wide tables by keyboard** (round s111): Alt+PageDown and Alt+PageUp scroll them sideways, also
+- **Wide tables by keyboard** (round s111): Alt+PgDn and Alt+PgUp scroll them sideways, also
   while typing. The keys are in the keyboard map.
 - **A long ledger says that its card is under the table** (round s111): a click on the line goes to
   the card.

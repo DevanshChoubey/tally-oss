@@ -12,7 +12,7 @@
 
 use egui::{Context, Event, Key, Modifiers, Pos2, RawInput, Rect, Shape, vec2};
 use ledgerly_app::i18n::{Catalog, Tr};
-use ledgerly_app::keymap::{Action, PRESET_NAMES, preset};
+use ledgerly_app::keymap::{Action, Chord, PRESET_NAMES, preset};
 use ledgerly_app::screens::keymap_map::layout;
 use ledgerly_app::shell::Shell;
 use ledgerly_app::ui::mock_table::{Width, table, text};
@@ -148,10 +148,13 @@ fn both_presets_bind_the_keys_and_the_keyboard_map_lists_them_in_hindi_too() {
     for name in PRESET_NAMES {
         let keys = preset(name).unwrap();
         for (action, chord) in [
-            (Action::ScrollLeft, "Alt+PageUp"),
-            (Action::ScrollRight, "Alt+PageDown"),
+            (Action::ScrollLeft, "Alt+PgUp"),
+            (Action::ScrollRight, "Alt+PgDn"),
         ] {
             assert_eq!(keys.shortcut_label(action).as_deref(), Some(chord));
+            // Written as on the key, and read back; the long name is read too.
+            let long = chord.replace("PgUp", "PageUp").replace("PgDn", "PageDown");
+            assert_eq!(chord.parse::<Chord>().unwrap(), long.parse().unwrap());
         }
     }
     let rows: Vec<&str> = layout()

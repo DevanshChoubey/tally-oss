@@ -469,8 +469,28 @@ impl fmt::Display for Chord {
             f.write_str(ModifierName::Shift.text())?;
             f.write_str("+")?;
         }
-        f.write_str(self.key.name())
+        f.write_str(key_name(self.key))
     }
+}
+
+/// The name of a key as every screen writes it: `PgUp` and `PgDn` as they stand on the keys (round
+/// s111), and egui's name for the rest.
+fn key_name(key: Key) -> &'static str {
+    if key == Key::PageUp {
+        "PgUp"
+    } else if key == Key::PageDown {
+        "PgDn"
+    } else {
+        key.name()
+    }
+}
+
+/// The key `text` names: as [`key_name`] writes it, or egui's name.
+fn key_named(text: &str) -> Option<Key> {
+    [Key::PageUp, Key::PageDown]
+        .into_iter()
+        .find(|key| key_name(*key) == text)
+        .or_else(|| Key::from_name(text))
 }
 
 impl FromStr for Chord {
@@ -505,8 +525,8 @@ impl FromStr for Chord {
         if ModifierName::parse(key_text).is_some() {
             return Err(ChordParseError::NoKey);
         }
-        let key = Key::from_name(key_text)
-            .ok_or_else(|| ChordParseError::UnknownKey(key_text.to_owned()))?;
+        let key =
+            key_named(key_text).ok_or_else(|| ChordParseError::UnknownKey(key_text.to_owned()))?;
         Ok(Chord {
             command: seen_command,
             alt: seen_alt,

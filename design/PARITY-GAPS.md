@@ -3321,7 +3321,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   on the screen, not the mock's fixed list.
 - **DELIBERATE** (round s110) Post-dated is Ctrl+Shift+T, as Ctrl+T is New tab here, and only a
   payment, receipt or contra takes it (the product: Ctrl+T, help.tallysolutions.com).
-- **FIXED (round s111; was OPEN)** a wide table scrolls sideways with Alt+PageDown and Alt+PageUp,
+- **FIXED (round s111; was OPEN)** a wide table scrolls sideways with Alt+PgDn and Alt+PgUp,
   our own keys (`ledgerly-app/src/ui/sideways.rs`). The message box of a bill sent to a cloud model
   still takes the mouse only.
 - **OPEN** (round s111) some notes and messages are still in English under Hindi, most in GST return
