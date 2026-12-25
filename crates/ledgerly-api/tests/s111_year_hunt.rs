@@ -10,12 +10,15 @@
 
 mod s23_fixture;
 
-use ledgerly_api::Api;
-use ledgerly_core::{FinancialYear, Outcome, Paise, VoucherId};
+use ledgerly_api::{Api, Command};
+use ledgerly_core::{FinancialYear, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_gst::gstr9::{Gstr9Amounts, Table4Row};
-use ledgerly_model::{BaseVoucherKind, Voucher, VoucherMode};
+use ledgerly_model::{
+    BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, LedgerLine, LineRare,
+    ReservedGroup, Voucher, VoucherMode,
+};
 use s23_fixture::{
-    COMPANY, KA_BUYER, SALES, company_file, gstin_of, invoice, items, ok, save_note,
+    COMPANY, KA_BUYER, SALES, company_file, gstin_of, invoice, items, ok, plain, save_note,
 };
 use time::Date;
 use time::macros::date;
@@ -84,4 +87,74 @@ fn a_month_with_only_a_credit_note_does_not_hold_back_the_reverse_charge_of_the_
         w.row4(Table4Row::I),
         Some(&Outcome::Value(row(20_000, 1_800)))
     );
+}
+
+/// A receipt of Rs 500.00 against bill `SI/1` of the Karnataka buyer, stored under id 900 and
+/// numbered 7. Cancelling the invoice is refused, and the refusal names the receipt by the type,
+/// number and date a person can find it by, not by its id in the file.
+#[test]
+fn a_refusal_names_the_voucher_that_settles_the_bill_by_its_number() {
+    let bank = LedgerId(40);
+    let (_dir, mut api) = company_file();
+    ok(api.execute(Command::CreateLedger(plain(
+        bank,
+        "Bank",
+        ReservedGroup::BankAccounts,
+    ))));
+    let mut buyer = ok(api.books())
+        .masters
+        .ledgers
+        .get(&KA_BUYER)
+        .unwrap()
+        .clone();
+    buyer.bill_wise = Some(BillWiseConfig {
+        default_credit_days: None,
+    });
+    ok(api.execute(Command::AlterLedger(buyer)));
+    supply(
+        &mut api,
+        1,
+        BaseVoucherKind::Sales,
+        date!(2026 - 05 - 10),
+        10,
+        100_000,
+    );
+    let half = Paise::new(50_000);
+    let line = |ledger: LedgerId, amount: SignedAmount, bills: Vec<BillAllocation>| LedgerLine {
+        rare: LineRare::new(),
+        ledger,
+        amount,
+        bills: bills.into(),
+        cost: Vec::new().into(),
+    };
+    let against = BillAllocation {
+        kind: BillRefKind::Against,
+        name: "SI/1".to_owned(),
+        due_date: None,
+        credit_days: None,
+        amount: SignedAmount::cr(half),
+    };
+    let lines = vec![
+        line(bank, SignedAmount::dr(half), Vec::new()),
+        line(KA_BUYER, SignedAmount::cr(half), vec![against]),
+    ];
+    ok(api.execute(Command::PostVoucher(Voucher {
+        id: VoucherId(900),
+        number: Some("7".into()),
+        date: date!(2026 - 06 - 01),
+        party: None,
+        ..invoice(
+            BaseVoucherKind::Receipt,
+            VoucherMode::AsVoucher,
+            KA_BUYER,
+            None,
+            lines,
+        )
+    })));
+    let why = match api.execute(Command::CancelVoucher(VoucherId(1))) {
+        Err(e) => e.to_string(),
+        Ok(other) => panic!("expected a refusal, got {other:?}"),
+    };
+    assert!(why.contains("Receipt voucher 7 dated 2026-06-01"), "{why}");
+    assert!(!why.contains("900"), "{why}");
 }

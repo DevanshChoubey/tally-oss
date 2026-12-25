@@ -280,7 +280,7 @@ fn ledger_label(books: &Books, ledger: LedgerId) -> String {
 }
 
 /// A voucher as the user knows it: `Debit Note voucher 1 dated 2026-05-01`.
-fn voucher_label(books: &Books, v: &Voucher) -> String {
+pub(crate) fn voucher_label(books: &Books, v: &Voucher) -> String {
     format!(
         "{} voucher {} dated {}",
         books
