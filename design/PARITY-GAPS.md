@@ -1362,7 +1362,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   **DELIBERATE** lines of two files are compared by balance, reference and count per day, and a
   file with the newest line first is accepted when its running balance proves the order: both are
   our own rules. **NOT BUILT** finding bank charges already booked twice.
-- **OPEN** `bank.in-books` is drawn in the mock (round s110) and has no app or mock capture.
+- **FIXED (round s111)** `bank.in-books` has its app and mock captures.
 
 ## Payment, receipt, contra, journal (`payment.*`, `receipt.*`, `contra.*`, `journal.*`)
 
@@ -3321,7 +3321,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   on the screen, not the mock's fixed list.
 - **DELIBERATE** (round s110) Post-dated is Ctrl+Shift+T, as Ctrl+T is New tab here, and only a
   payment, receipt or contra takes it (the product: Ctrl+T, help.tallysolutions.com).
-- **OPEN** (round s110) a very wide table on a small window scrolls sideways with the mouse only.
+- **FIXED (round s111; was OPEN)** a wide table scrolls sideways with Alt+PageDown and Alt+PageUp,
+  our own keys (`ledgerly-app/src/ui/sideways.rs`). The message box of a bill sent to a cloud model
+  still takes the mouse only.
+- **OPEN** (round s111) some notes and messages are still in English under Hindi, most in GST return
+  notes, report notes, the audit screen and engine reasons.
 
 ## Import (`import.*`)
 
@@ -6412,8 +6416,8 @@ What fits no section above.
 - **NOT VERIFIED** the tag `CMPGSTIN`, from the help's list of tags
   (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21); no export
   carrying it was seen.
-- **OPEN** no mock state shows the GSTIN row of the entry screens, and the captures of the GSTINs
-  screen are not taken.
+- **FIXED (round s111)** `sales-invoice.gstin-choose`, `.gstin-chosen` and `payment.gstin-choose`
+  show the GSTIN row of the entry screens, and the captures of the GSTINs screen are taken.
 
 ### Credit limits per party
 
@@ -6440,13 +6444,14 @@ What fits no section above.
 - **DELIBERATE** the letters are saved as PDF files and not sent, and are in English unless the
   company words them otherwise.
 - **NOT VERIFIED** the keys (Alt+L, Alt+W, 1 to 3) are Ledgerly's own.
-- **OPEN** the mock has no state for the Statements and letters screen or its Alt+L button.
+- **FIXED (round s111)** the mock has `party-docs.*` and the Alt+L button, with captures.
 
 ### The ledger's vouchers and the card beside them (`balance-sheet.ledger`)
 
 - **DELIBERATE** the mock (index.html:1609) has the ledger's card at the right of its vouchers. The
   app puts it there only when the particulars keep 150 points, as on a 1920 window; on narrower
-  ones (1024, 1280, 1366) the card is under the table, reached by the wheel or Tab. Beside the card
+  ones (1024, 1280, 1366) the card is under the table, reached by the wheel or Tab; since round s111 a
+  line under the table says so while the card is out of sight, and a click goes there. Beside the card
   a name was cut to "Sapta..." and the card's bills to "SI/0...". Coordinator's decision of
   2026-12-22. `ledgerly-app/tests/s110_figures_fit.rs`.
 - **DELIBERATE** the edit log (`audit.default`) leaves out Reason, Field, Before and After while no

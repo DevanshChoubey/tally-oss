@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written as JSON, all or none, and prints the voucher numbers. Stock lines are not taken.
 - **Open for reading only** (round s111): the app opens a company it cannot write, says so above
   every screen, and refuses changes with the reason.
+- **Wide tables by keyboard** (round s111): Alt+PageDown and Alt+PageUp scroll them sideways, also
+  while typing. The keys are in the keyboard map.
+- **A long ledger says that its card is under the table** (round s111): a click on the line goes to
+  the card.
 
 ### Fixed
 
@@ -55,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Assistant answers** (round s111): an answer in several parts, or after the model's thinking, is
   read. One that was cut off or declined is not used, and the message says so. The assistant stays
   off unless you turn it on.
+- **Words and columns are whole on a 1024 window** (round s111): the count of open bills, the day
+  book's Origin column, CMP-08's rows, the bank lines' card and a ledger's open bills.
+- **More of the app is in Hindi** (round s111): GSTR-1 table names, the bill and cost centre boxes,
+  the import steps, the audit card and the totals of a voucher.
+- **A message ends with one full stop** (round s111): a reason that brought its own no longer gets a
+  second.
 
 ## [1.1.0] - 2026-12-22
 
