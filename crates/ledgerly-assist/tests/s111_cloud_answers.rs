@@ -66,14 +66,14 @@ fn read(provider: CloudProvider, body: &Value) -> Result<DifferenceCause, Assist
     .explain_difference(&question, &CancelToken::new())
 }
 
-fn messages(content: Value, stop_reason: &str) -> Result<DifferenceCause, AssistError> {
+fn messages(content: &Value, stop_reason: &str) -> Result<DifferenceCause, AssistError> {
     read(
         CloudProvider::Anthropic,
         &json!({"content": content, "stop_reason": stop_reason}),
     )
 }
 
-fn chat(message: Value, finish_reason: &str) -> Result<DifferenceCause, AssistError> {
+fn chat(message: &Value, finish_reason: &str) -> Result<DifferenceCause, AssistError> {
     read(
         CloudProvider::OpenAiCompatible,
         &json!({"choices": [{"message": message, "finish_reason": finish_reason}]}),
@@ -91,7 +91,7 @@ fn refused(out: Result<DifferenceCause, AssistError>) -> String {
 fn an_answer_after_a_thinking_block_is_read() {
     for thinking in ["", "The {taxable} value is higher."] {
         let out = messages(
-            json!([
+            &json!([
                 {"type": "thinking", "thinking": thinking, "signature": "c2ln"},
                 {"type": "text", "text": ANSWER},
             ]),
@@ -105,7 +105,7 @@ fn an_answer_after_a_thinking_block_is_read() {
 fn an_answer_split_over_several_text_blocks_is_joined() {
     let (head, tail) = ANSWER.split_at(12);
     let out = messages(
-        json!([
+        &json!([
             {"type": "text", "text": head},
             {"type": "a_block_of_a_later_day", "text": "not the answer"},
             {"type": "text", "text": tail},
@@ -117,9 +117,9 @@ fn an_answer_split_over_several_text_blocks_is_joined() {
 
 #[test]
 fn an_answer_with_no_text_block_is_refused() {
-    let out = messages(json!([{"type": "thinking", "thinking": "x"}]), "end_turn");
+    let out = messages(&json!([{"type": "thinking", "thinking": "x"}]), "end_turn");
     assert!(refused(out).contains("no text"));
-    assert!(refused(messages(json!([]), "end_turn")).contains("no text"));
+    assert!(refused(messages(&json!([]), "end_turn")).contains("no text"));
 }
 
 /// Even when the text that arrived reads as a whole answer.
@@ -130,44 +130,44 @@ fn a_cut_off_answer_is_not_used() {
         "model_context_window_exceeded",
         "server_timeout",
     ] {
-        let out = messages(json!([{"type": "text", "text": ANSWER}]), reason);
+        let out = messages(&json!([{"type": "text", "text": ANSWER}]), reason);
         assert!(refused(out).contains("cut off"), "{reason}");
     }
     // All the room went on thinking: said as cut off, not as "no text".
-    let out = messages(json!([{"type": "thinking", "thinking": ""}]), "max_tokens");
+    let out = messages(&json!([{"type": "thinking", "thinking": ""}]), "max_tokens");
     assert!(refused(out).contains("cut off"));
-    let out = chat(json!({"content": ANSWER}), "length");
+    let out = chat(&json!({"content": ANSWER}), "length");
     assert!(refused(out).contains("cut off"));
 }
 
 #[test]
 fn a_refused_answer_says_the_provider_declined() {
-    assert!(refused(messages(json!([]), "refusal")).contains("declined"));
+    assert!(refused(messages(&json!([]), "refusal")).contains("declined"));
     let part = json!([{"type": "text", "text": ANSWER}]);
-    assert!(refused(messages(part, "refusal")).contains("declined"));
+    assert!(refused(messages(&part, "refusal")).contains("declined"));
     let words = json!({"content": null, "refusal": "I cannot help with that."});
-    assert!(refused(chat(words, "stop")).contains("declined"));
+    assert!(refused(chat(&words, "stop")).contains("declined"));
     let filtered = json!({"content": ANSWER});
-    assert!(refused(chat(filtered, "content_filter")).contains("declined"));
+    assert!(refused(chat(&filtered, "content_filter")).contains("declined"));
 }
 
 /// A reason that does not mean the answer is complete is not taken for one.
 #[test]
 fn an_unfinished_answer_names_its_stop_reason() {
     for reason in ["tool_use", "pause_turn", "schema_enforcement_failed", "new"] {
-        let out = messages(json!([{"type": "text", "text": ANSWER}]), reason);
+        let out = messages(&json!([{"type": "text", "text": ANSWER}]), reason);
         assert!(refused(out).contains(reason));
     }
-    let out = chat(json!({"content": ANSWER}), "tool_calls");
+    let out = chat(&json!({"content": ANSWER}), "tool_calls");
     assert!(refused(out).contains("tool_calls"));
 }
 
 #[test]
 fn a_complete_answer_is_still_read() {
     for reason in ["end_turn", "stop_sequence"] {
-        let out = messages(json!([{"type": "text", "text": ANSWER}]), reason);
+        let out = messages(&json!([{"type": "text", "text": ANSWER}]), reason);
         assert_eq!(out.unwrap(), DifferenceCause::LineMissingFromVoucher);
     }
-    let out = chat(json!({"content": ANSWER, "refusal": null}), "stop");
+    let out = chat(&json!({"content": ANSWER, "refusal": null}), "stop");
     assert_eq!(out.unwrap(), DifferenceCause::LineMissingFromVoucher);
 }
