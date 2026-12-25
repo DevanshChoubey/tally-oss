@@ -284,6 +284,9 @@ fn auto_column_has_halves_and_years() {
     let mut desk = Desk::new("halves");
     let mut screen = desk.report(ReportKind::ProfitAndLoss);
     let _stay = desk.frame(&mut screen, Some((Key::N, Modifiers::ALT)));
+    desk.until(&mut screen, "the Auto Column list did not open", |s| {
+        s.auto_column_list_open()
+    });
     let offered = screen.auto_column_choices();
     assert!(offered.contains(&AutoColumns::HalfYearly));
     assert!(offered.contains(&AutoColumns::Yearly));
