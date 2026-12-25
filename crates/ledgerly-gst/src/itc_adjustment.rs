@@ -52,7 +52,11 @@
 //!   naming the voucher (the books can hold one after an import, or after the reversal was
 //!   altered or deleted). The API refuses to save one ([`room_at`]).
 //! * The reasons are s.16(2)(b) (not received), s.16(2)(c) (supplier has not paid the tax) and
-//!   other. The 180-day rule (Rule 37) is **not** a reason: [`crate::rule37_period`] works its
+//!   other. Rule 37A (the supplier has not furnished GSTR-3B by 30 September after the year; the
+//!   credit is reversed by 30 November and re-availed when he does; Notification 26/2022-Central
+//!   Tax para 6, <https://cbic-gst.gov.in/pdf/central-tax/ct26-2022.pdf>, read 2026-12-25) is a case
+//!   of s.16(2)(c): what the supplier filed is not in the books, so the user enters both journals.
+//!   The 180-day rule (Rule 37) is **not** a reason: [`crate::rule37_period`] works its
 //!   reversals out from the unpaid bills, and the help does not say how an entered one is kept
 //!   from counting twice, so none is offered.
 

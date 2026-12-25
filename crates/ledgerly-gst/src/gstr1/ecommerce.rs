@@ -27,10 +27,15 @@
 //!   the invoice, which was issued.
 //!
 //! A credit note takes the operator and section of the invoice it corrects, found through its
-//! reference, and reduces that operator's row. The sources do not say what Table 14 shows when a
-//! period's notes take an operator's row below zero (the amendment tables 14A take negative
-//! figures, and the books keep no record of what was filed earlier), so such a row is not written
-//! and each note in it is named. A sale that is a deemed export, a supply to an SEZ, an export or
+//! reference, and reduces that operator's row. A row that a period's notes take below zero is given as it is from
+//! September 2024 (round s111): GSTR-3B 3.1.1(ii), filled from Table 14(b), takes negative values
+//! "from September,2024 onwards" (manual "Create and Submit GSTR-3B", step 8.2(b),
+//! <https://tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm>), and the amounts
+//! of Table 14, as amended in 14A, "can be positive or negative as it is reported at summary level"
+//! (manual "Creation of Outward Supplies Return in GSTR-1", note 21.5.1,
+//! <https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm>;
+//! both read 2026-12-25). No page read says so for an earlier period: there such a row is not
+//! written and each note in it is named. A sale that is a deemed export, a supply to an SEZ, an export or
 //! to a UIN holder, a section 9(5) sale with an exempt, nil-rated or non-GST line or with a line
 //! of goods, a sale naming a ledger that is not marked as an operator, and a credit note whose
 //! invoice cannot be found while the books hold sales through an operator, are left out with
@@ -50,6 +55,7 @@ use super::{
     needs, original_invoice,
 };
 use crate::GstError;
+use crate::gstr3b::NEGATIVE_3_1_FROM;
 use crate::pack::RulePack;
 use crate::registration::registration_books;
 
@@ -88,7 +94,8 @@ pub struct EcoTables {
     pub collects_52: Vec<EcoRow>,
     /// Row (b): operators liable to pay the tax under section 9(5), by GSTIN.
     pub pays_95: Vec<EcoRow>,
-    /// Credit notes that take a row below zero; the row is not in the lists above.
+    /// Vouchers that hold a row back: debit notes, and before September 2024 the credit notes that
+    /// take a row below zero (that row is not in the lists above).
     pub issues: Vec<EcoIssue>,
 }
 
@@ -120,7 +127,7 @@ pub fn ecommerce_tables(
         Outcome::Value(e) => e,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    let mut tables = tables_from_evals(books, &evals)?;
+    let mut tables = tables_from_evals(books, &evals, period)?;
     debit_note_issues(books, period, &mut tables);
     Ok(Outcome::Value(tables))
 }
@@ -320,7 +327,7 @@ fn taxable_services(c: &Ctx<'_>, classes: &[LineClass]) -> Step<()> {
 }
 
 /// The two lists of Table 14 from the placed vouchers.
-fn tables_from_evals(books: &Books, evals: &[Eval]) -> Result<EcoTables, GstError> {
+fn tables_from_evals(books: &Books, evals: &[Eval], period: Period) -> Result<EcoTables, GstError> {
     let mut rows: BTreeMap<(EcommerceSection, Gstin), Sums> = BTreeMap::new();
     let mut notes: BTreeMap<(EcommerceSection, Gstin), Vec<VoucherId>> = BTreeMap::new();
     for e in evals {
@@ -336,7 +343,7 @@ fn tables_from_evals(books: &Books, evals: &[Eval]) -> Result<EcoTables, GstErro
     }
     let mut out = EcoTables::default();
     for ((section, operator), sums) in rows {
-        if sums.below_zero() {
+        if sums.below_zero() && period.from() < NEGATIVE_3_1_FROM {
             let ids = notes
                 .get(&(section, operator.clone()))
                 .cloned()
@@ -346,7 +353,7 @@ fn tables_from_evals(books: &Books, evals: &[Eval]) -> Result<EcoTables, GstErro
                     voucher: id,
                     section,
                     reason: format!(
-                        "{}: the credit notes of this period take the Table 14({}) row of operator {operator} below zero; a return of a sale of an earlier period belongs in the amendment table 14A, which the books cannot work out",
+                        "{}: the credit notes of this period take the Table 14({}) row of operator {operator} below zero, and no source read says the portal took that before September 2024; enter it on the portal by hand",
                         voucher_name(books, id),
                         if section == EcommerceSection::Collects52 { "a" } else { "b" },
                     ),

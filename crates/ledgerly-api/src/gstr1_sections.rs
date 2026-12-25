@@ -216,7 +216,7 @@ fn advance_rows(tables: &AdvanceTables) -> Result<Vec<Gstr1Section>, MoneyError>
 }
 
 /// Tables 14(a) and 14(b), the supplies made through e-commerce operators (round s99). A table
-/// with no row is left out unless a credit note takes a row below zero; both rows then show,
+/// with no row is left out unless a note holds a row back; both rows then show,
 /// marked as needing correction, with the first note's reason on each.
 fn ecommerce_rows(tables: &EcoTables) -> Result<Vec<Gstr1Section>, MoneyError> {
     let stuck = !tables.issues.is_empty();
@@ -486,7 +486,7 @@ impl Gstr1Return {
         if !self.ecommerce.issues.is_empty() {
             return Ok(Outcome::unsupported(
                 "comparing GSTR-1 Table 14(b) with GSTR-3B table 3.1.1(ii)",
-                "a credit note takes a row of Table 14 below zero",
+                "a note holds a row of Table 14 back",
             ));
         }
         let mut gstr1 = Paise::ZERO;

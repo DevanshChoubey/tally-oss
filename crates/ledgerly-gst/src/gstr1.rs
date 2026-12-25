@@ -93,6 +93,10 @@
 //!     all read 2026-12-25.
 //!   * The exempt, nil-rated and non-GST lines of a credit note come off Table 8 (round s111, the
 //!     `nil_notes` module); its taxable lines go where the rules above send them.
+//! * A note to a UIN holder is a CDNR note under the UIN (round s111): the page "Credit / Debit
+//!   Notes (Registered) - Add Note" has the field "Receiver GSTIN/UIN" and says what happens "On
+//!   entering UIN number in Recipient GSTIN/UIN field" (the same manual, sections 6.3 and 6.8,
+//!   read 2026-12-25), as Table 4A holds the sale.
 //! * A credit note on a supply to an SEZ or on an export (round s82) is placed by the invoice it
 //!   corrects, found as above through the note's reference. The GSTN manual's Table 9B (read
 //!   2026-12-20, <https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm>)
@@ -731,7 +735,7 @@ enum Placement {
     NilOnly,
     B2b(RecipientId, B2bInvoice),
     B2cl(StateCode, B2clInvoice),
-    Cdnr(Gstin, CdnrNote),
+    Cdnr(RecipientId, CdnrNote),
     /// Table 9B for an unregistered recipient: a note on a B2CL invoice.
     Cdnur(CdnurNote),
     /// Table 7: a B2CS invoice, or a credit note that reduces Table 7 (`credit`).
@@ -1585,19 +1589,10 @@ fn placement(
                 items: inv.items,
             },
         ))),
-        (Recipient::Registered(ctin), true) => Ok(Ok(Placement::Cdnr(
-            ctin.clone(),
-            CdnrNote {
-                kind: NoteKind::Credit,
-                num: inv.number,
-                date,
-                value: inv.value,
-                pos: inv.pos,
-                reverse_charge: false,
-                inv_type: inv.inv_type,
-                items: inv.items,
-            },
-        ))),
+        (Recipient::Registered(ctin), true) => {
+            Ok(Ok(registered_note(ctin.clone().into(), inv, date)))
+        }
+        (Recipient::UinHolder(uin), true) => Ok(Ok(registered_note(uin.clone().into(), inv, date))),
         (Recipient::UinHolder(uin), false) => Ok(Ok(Placement::B2b(
             RecipientId::Uin(uin.clone()),
             B2bInvoice {
@@ -1610,15 +1605,29 @@ fn placement(
                 items: inv.items,
             },
         ))),
-        (Recipient::UinHolder(_), true) => Ok(Err(needs(
-            "unsupported: a credit note to a UIN holder: the sources read do not say which table of GSTR-1 takes a note to a UIN holder",
-        ))),
         (Recipient::Unregistered, true) => unregistered_note(c, inv, groups),
         (Recipient::Unregistered, false) => unregistered_invoice(c, inv, groups),
         (Recipient::Overseas, true | false) => Ok(Err(needs(
             "unsupported: a supply to a party outside India that is not an export of goods",
         ))),
     }
+}
+
+/// A credit note of Table 9B, "Credit/Debit Notes (Registered)", to `ctin`.
+fn registered_note(ctin: RecipientId, inv: Inv, date: Date) -> Placement {
+    Placement::Cdnr(
+        ctin,
+        CdnrNote {
+            kind: NoteKind::Credit,
+            num: inv.number,
+            date,
+            value: inv.value,
+            pos: inv.pos,
+            reverse_charge: false,
+            inv_type: inv.inv_type,
+            items: inv.items,
+        },
+    )
 }
 
 /// B2CL when inter-state and strictly above the pack's threshold, otherwise B2CS.
@@ -2130,7 +2139,7 @@ fn flag_duplicates(evals: &mut [Eval]) {
 struct Agg {
     b2b: BTreeMap<RecipientId, Vec<B2bInvoice>>,
     b2cl: BTreeMap<StateCode, Vec<B2clInvoice>>,
-    cdnr: BTreeMap<Gstin, Vec<CdnrNote>>,
+    cdnr: BTreeMap<RecipientId, Vec<CdnrNote>>,
     cdnur: Vec<CdnurNote>,
     b2cs: BTreeMap<(StateCode, bool, Decimal), Sums>,
     nil: BTreeMap<NilKey, NilAmounts>,

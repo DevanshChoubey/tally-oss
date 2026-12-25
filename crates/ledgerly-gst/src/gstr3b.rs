@@ -174,7 +174,8 @@
 //! sale and note must also be placed by GSTR-1 in Table 14(b), else the working is `Unsupported`
 //! naming it, so 3.1.1(ii) is Table 14(b). A line that is not taxable, or a credit note whose
 //! invoice cannot be found while the books hold sales through an operator, is `Unsupported`; a net
-//! below zero makes only [`Gstr3bWorking::ecommerce_pays`] `Unsupported`. The operator's own side
+//! below zero is given from September 2024 and before makes only
+//! [`Gstr3bWorking::ecommerce_pays`] `Unsupported` ([`NEGATIVE_3_1_FROM`]). The operator's own side
 //! (3.1.1(i), Table 15) is not worked out.
 //!
 //! # Not decided (the result is `Unsupported`)
@@ -381,7 +382,7 @@ pub struct Gstr3bWorking {
     pub itc_reverse_charge: Outcome<ItcReverseCharge>,
     /// Table 3.1.1(ii): services sold through an e-commerce operator that pays the tax under
     /// CGST Act s.9(5), net of the credit notes on them. These sales are not in 3.1(a) or 3.2.
-    /// `Unsupported` when the credit notes take a figure below zero.
+    /// Before September 2024, `Unsupported` when the credit notes take a figure below zero.
     pub ecommerce_pays: Outcome<EcommercePays>,
     /// Books against portal, one row per figure; `None` when no portal values were given.
     pub comparison: Option<Vec<ComparisonRow>>,
@@ -543,7 +544,8 @@ impl Gstr3bWorking {
         add_amounts(self.outward_tax, self.zero_rated_tax)
     }
 
-    /// Whether the credit notes of the period take a figure of table 3.1(a) or 3.1(b) below zero
+    /// Whether the credit notes, or the advances set against invoices, of the period take a figure
+    /// of table 3.1(a) or 3.1(b) below zero
     /// (see [`NEGATIVE_3_1_FROM`]): the user enters it, as the portal fills zero.
     #[must_use]
     pub fn outward_below_zero(&self) -> bool {
@@ -965,7 +967,7 @@ pub fn build_gstr3b_with_facts(
             Some(u) => Outcome::Unsupported(u),
             None => Outcome::Value(totals.itc_rc),
         },
-        ecommerce_pays: net_operator_pays(&totals.operator_pays)?,
+        ecommerce_pays: net_operator_pays(period, &totals.operator_pays)?,
         comparison: None,
     };
     let (unplaced, other) = (totals.table_4_unsupported, totals.itc_other_ineligible);
@@ -1180,8 +1182,10 @@ fn check_no_stray_supply(
 /// it is added (GSTR-1 Table 11A), the part of an earlier advance set against an invoice of the
 /// period is taken off (Table 11B), because the invoice carries its full tax
 /// ([`crate::advance_book`]). `Unsupported` while an advance entry of the period cannot be worked
-/// out, naming it, and when the net of a head is below zero (the portal does not consider a
-/// negative value, and no page read says what the return then shows). Before the October 2025
+/// out, naming it. A net below zero, such as an inter-State advance set against an intra-State
+/// invoice (its integrated tax comes off, the invoice adds central and State tax), is given as it
+/// is from September 2024 ([`NEGATIVE_3_1_FROM`]; "Value of Taxable Supplies = ... - value of
+/// advances adjusted against invoices", FORM GSTR-3B instruction 1) and refused before. Before the October 2025
 /// return period an inter-State advance is also in Table 3.2, which is then refused.
 fn add_advances(
     scope: &Scope<'_>,
@@ -1212,12 +1216,11 @@ fn add_advances(
     totals
         .outward_vouchers
         .extend(tables.received_vouchers.iter().copied());
-    // Credit notes alone can take the figure below zero (see `NEGATIVE_3_1_FROM`).
     let below_zero = totals.outward_taxable_value.is_negative() || has_negative(totals.outward_tax);
-    if below_zero && !tables.adjusted.is_empty() {
+    if below_zero && !tables.adjusted.is_empty() && scope.period.from() < NEGATIVE_3_1_FROM {
         return unsupported(
             "tax on an advance received",
-            "the advances set against invoices of the period are more than the supplies and advances of the period, so table 3.1(a) would be below zero; no rule read says what the return shows then",
+            "the advances set against invoices of the period are more than the supplies and advances of the period, so table 3.1(a) would be below zero; the portal took no such figure before September 2024, and what it carried forward was not read",
         );
     }
     let inter = tables
@@ -1486,18 +1489,23 @@ fn add_operator_sale(
     Ok(Outcome::Value(()))
 }
 
-/// Table 3.1.1(ii) net of the credit notes. A figure below zero makes the table `Unsupported`:
-/// the portal's help does not say how it is carried.
-fn net_operator_pays(pays: &OperatorPays) -> Result<Outcome<EcommercePays>, GstError> {
+/// Table 3.1.1(ii) net of the credit notes. A figure below zero is given as it is from September
+/// 2024: "From September,2024 onwards taxpayer can enter the negative values in each cell"
+/// (portal manual, step 8.2(b) on row 3.1.1(ii); the page and the date read are at
+/// [`NEGATIVE_3_1_FROM`]). Before, it is `Unsupported`.
+fn net_operator_pays(
+    period: Period,
+    pays: &OperatorPays,
+) -> Result<Outcome<EcommercePays>, GstError> {
     let value = pays.value.checked_sub(pays.note_value)?;
     let tax = sub_amounts(pays.tax, pays.note_tax)?;
     let below_zero = [value, tax.integrated, tax.central, tax.state_ut, tax.cess]
         .iter()
         .any(|p| p.is_negative());
-    if below_zero {
+    if below_zero && period.from() < NEGATIVE_3_1_FROM {
         return Ok(Outcome::unsupported(
             "GSTR-3B table 3.1.1(ii)",
-            "the credit notes of this period on sales through an e-commerce operator are more than the sales of it, so a figure would be below zero; the return of an earlier month's sale is not worked out; enter it in the portal by hand",
+            "the credit notes of this period on sales through an e-commerce operator are more than the sales of it, so a figure would be below zero, which the portal took only from September 2024",
         ));
     }
     let mut vouchers = pays.vouchers.clone();
@@ -2297,7 +2305,7 @@ fn add_debit_note(
 }
 
 /// `true` when any head of `amounts` is below zero.
-fn has_negative(amounts: Gstr3bTaxAmounts) -> bool {
+pub(crate) fn has_negative(amounts: Gstr3bTaxAmounts) -> bool {
     [
         amounts.integrated,
         amounts.central,
@@ -3024,6 +3032,25 @@ fn rc_credit(
         );
     }
     Ok(Outcome::Value(credit))
+}
+
+/// The claimable credit the debit note `note` to a supplier takes off 4(A)(5) in the working of its
+/// month, for the 180-day rule ([`crate::rule37_settled`]); `Unsupported` where that working is.
+pub(crate) fn debit_note_credit(
+    books: &Books,
+    pack: &RulePack,
+    note: &Voucher,
+    facts: &ReturnFacts,
+) -> Result<Outcome<Gstr3bTaxAmounts>, GstError> {
+    let scope = Scope {
+        books,
+        period: month_containing(note.date)?,
+        pack,
+        facts,
+    };
+    let mut totals = Totals::default();
+    supported!(add_debit_note(&scope, note, &mut totals)?);
+    Ok(Outcome::Value(totals.debit.eligible))
 }
 
 /// The claimable input tax credit of one purchase, as the GSTR-3B working of `month` (the month
