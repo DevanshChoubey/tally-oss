@@ -8,6 +8,10 @@
 //! voucher as a mismatch and GSTR-3B names it, as they do for a tax line that differs
 //! ([`crate::posted_tax`]).
 //!
+//! A sale can also be a bill of before the books began, entered as a voucher to bring it forward. Its
+//! tax was charged and returned then, and a supply is taxed once, so the reason names the party's
+//! opening bills for it beside saving a new sale with its tax.
+//!
 //! Only a voucher that is posted whole is judged: one whose debits equal its credits. The store
 //! saves no other; a draft asked about before its tax lines are made has nothing to compare.
 
@@ -71,6 +75,10 @@ fn has_tax_line(v: &Voucher, masters: &Masters) -> bool {
     })
 }
 
+/// What to do about a sale (a sales voucher is cancelled, as its number is never freed, and a bill
+/// that another voucher settles cannot be cancelled before that voucher is changed): its tax is entered, unless it is an old bill, taxed before the books began.
+const SALE_WAY_OUT: &str = "for a sale of this period, open the voucher and save it with its tax (if the amount typed already includes the tax, lower it to the value before tax first), or correct the rate or taxability of its item or ledger; for a bill from before the books begin, already taxed then, add no tax: cancel this voucher and enter the bill, with its own date, in the party's opening balance (Opening bills on the Currencies screen, for a party that keeps bills). A receipt set against the bill goes On Account first, and back against the bill after";
+
 /// Why `v` cannot be reported with the tax of `charged`: it is an outward supply posted whole with
 /// no GST line, and the masters give tax. `None` when it is anything else, when it stores a GST
 /// block, and when no tax is due (an exempt supply, one under LUT, or one on which the e-commerce
@@ -110,8 +118,17 @@ pub fn untaxed_supply(
     if due.is_empty() {
         return Ok(None);
     }
+    let sale = masters
+        .voucher_types
+        .get(&v.type_id)
+        .is_some_and(|t| t.base == BaseVoucherKind::Sales);
+    let way_out = if sale {
+        SALE_WAY_OUT
+    } else {
+        "open the voucher and save it with its tax, or correct the rate or taxability of its item or ledger"
+    };
     Ok(Some(format!(
-        "the voucher posts no GST but the masters give {}; open the voucher and save it with its tax, or correct the rate or taxability of its item or ledger",
+        "the voucher posts no GST but the masters give {}; {way_out}",
         due.join(" and ")
     )))
 }
