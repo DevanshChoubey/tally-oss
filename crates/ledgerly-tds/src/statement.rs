@@ -1618,6 +1618,12 @@ fn batch_header(h: &StatementHeader, challans: usize, total: Paise) -> Record {
         // AO approval: "Value should be N".
         bh.set(51, "N");
     }
+    if h.form == StatementForm::Form138 {
+        // "Count of Salary Details Records", which only quarter 4 has. The sheet asks for no
+        // value, but the File Validation Utility 1.2 answers an empty field with T-FV-2127 and
+        // takes 0, as Protean's sample `138RQ1.txt` has it (2026-12-25).
+        bh.set(49, "0");
+    }
     bh
 }
 
