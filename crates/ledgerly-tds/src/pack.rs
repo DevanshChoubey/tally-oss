@@ -278,6 +278,16 @@ const C393_2II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 2(ii): rent paid 
      (Act as enacted, resource.cdn.icai.org/87647dtc-aps2139-inceome-tax-act-2025.pdf, and as \
      amended by the Finance Act 2026, resource.cdn.icai.org/94601bos-aps5939-ch13.pdf, 13.22 and \
      13.23, read 2026-12-21).";
+const C194I_FY25: &str = "Income-tax Act 1961 s.194-I: 2% on rent of machinery, plant or equipment \
+     (clause (a)) and 10% on rent of land, a building, furniture or fittings (clause (b)); proviso \
+     as substituted by Act 7 of 2025 w.e.f. 1-4-2025: no deduction where the rent credited or paid \
+     for a month or part of a month does not exceed Rs 50,000; not for an individual or HUF within \
+     the turnover limit; a voucher is taken as rent of the month of its date; s.206AA: 20% without \
+     PAN (as ICAI sets the section out for 2025-26, resource.cdn.icai.org/\
+     88894bos-aps2299-m3-ch13.pdf, 13.3.14, read 2026-12-25).";
+const RENT_WITHIN_LIMIT_1961: &str = "An individual or HUF within the turnover limit deducts on \
+     rent of land or a building above Rs 50,000 a month under section 194-IB: once, on the last \
+     month's rent of the year or of the tenancy, for all its months. That is not worked out here.";
 const RENT_WITHIN_LIMIT: &str = "An individual or HUF within the turnover limit deducts on rent of \
      land or a building above Rs 50,000 a month under section 393(1) Table Sl. 2(i): once, on the \
      last month's rent of the tax year or of the tenancy, for all its months. That is not worked \
@@ -833,6 +843,38 @@ pub fn tds_rules() -> Vec<TdsRule> {
                 None,
             )
         },
+        // Rent in 2025-26 (round s111). Before it the limit was one for the year.
+        rule(
+            RentMachinery,
+            Act1961,
+            "194-I(a)",
+            C194I_FY25,
+            FY25_START,
+            Some(LAST_1961),
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(50_000)),
+            Some(RentLandBuilding),
+        ),
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::RefusedAbove(rupees(50_000), RENT_WITHIN_LIMIT_1961),
+            },
+            ..rule(
+                RentLandBuilding,
+                Act1961,
+                "194-I(b)",
+                C194I_FY25,
+                FY25_START,
+                Some(LAST_1961),
+                pct(10, 0),
+                pct(10, 0),
+                None,
+                Some(rupees(50_000)),
+                Some(RentMachinery),
+            )
+        },
         rule(
             RentMachinery,
             Act2025,
@@ -878,8 +920,8 @@ pub fn tds_rule(nature: TdsNature, date: Date) -> Outcome<TdsRule> {
             None => Outcome::unsupported(
                 format!("TDS on {} on {date}", nature.label()),
                 if nature.limited_by_month() {
-                    "Rent is worked from 1-4-2026, under the Income-tax Act 2025. The text of \
-                     section 194-I of the 1961 Act was not read; work an earlier deduction out by \
+                    "Rent is worked from 1-4-2025. Before it section 194-I had a limit for the year, \
+                     and its text of those years was not read; work an earlier deduction out by \
                      hand."
                 } else {
                     "Ledgerly has no rule version for this nature on this date."

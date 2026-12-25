@@ -27,10 +27,11 @@ pub enum TdsNature {
     /// Interest other than interest on securities (1961 s.194A; 2025 s.393(1) Table Sl. 5(ii)
     /// and 5(iii)).
     Interest,
-    /// Rent of machinery, plant or equipment (2025 s.393(1) Table Sl. 2(ii) D(a); round s110).
+    /// Rent of machinery, plant or equipment (1961 s.194-I(a); 2025 s.393(1) Table Sl. 2(ii)
+    /// D(a)).
     RentMachinery,
-    /// Rent of land, a building, land appurtenant to one, furniture or fittings (2025 Sl. 2(ii)
-    /// D(b); round s110).
+    /// Rent of land, a building, land appurtenant to one, furniture or fittings (1961 s.194-I(b);
+    /// 2025 Sl. 2(ii) D(b)).
     RentLandBuilding,
 }
 

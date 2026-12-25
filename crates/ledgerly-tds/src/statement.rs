@@ -1869,12 +1869,10 @@ pub fn tds_section_code(
                 );
             }
         },
-        (StatementForm::Form26Q, TdsNature::RentMachinery | TdsNature::RentLandBuilding) => {
-            return Outcome::unsupported(
-                "Section code",
-                "rent is worked from 1-4-2026, and Form 26Q is for deductions before it",
-            );
-        }
+        // Annexure 2 of the 26Q sheet, version 7.8 (read again 2026-12-25): "194I (a)" 4IA and
+        // "194I (b)" 4IB, from FY 2013-14.
+        (StatementForm::Form26Q, TdsNature::RentMachinery) => "4IA",
+        (StatementForm::Form26Q, TdsNature::RentLandBuilding) => "4IB",
         // Annexure 2 of Form 140: Sl. 2(ii).D(a) and Sl. 2(ii).D(b).
         (StatementForm::Form140, TdsNature::RentMachinery) => "1008",
         (StatementForm::Form140, TdsNature::RentLandBuilding) => "1009",
