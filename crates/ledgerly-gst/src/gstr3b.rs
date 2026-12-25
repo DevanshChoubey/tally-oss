@@ -1298,6 +1298,9 @@ fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
             reason: format!("{}: {}; it is not counted", label(v), d.describe()),
         }));
     }
+    if let Some(why) = crate::untaxed_supply::untaxed_supply(v, masters, &charged)? {
+        return unsupported("GSTR-3B", format!("{}: {why}", label(v)));
+    }
     if let Some(d) = crate::posted_tax::stored_tax_difference(v, &charged)? {
         return Ok(Outcome::Unsupported(Unsupported {
             what: "GSTR-3B".to_owned(),

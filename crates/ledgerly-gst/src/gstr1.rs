@@ -1522,9 +1522,12 @@ fn stored_gst_mismatch(c: &Ctx<'_>) -> Result<Option<String>, GstError> {
         // No stored block (an imported or pulled voucher): the tax posted to its GST ledgers is
         // compared with the computed one, so the return never shows a figure the books lack
         // (round s78).
+        let masters = &c.books.masters;
         return Ok(
-            crate::posted_tax::posted_tax_difference(c.v, &c.books.masters, &charged)?
-                .map(|d| d.describe()),
+            match crate::posted_tax::posted_tax_difference(c.v, masters, &charged)? {
+                Some(d) => Some(d.describe()),
+                None => crate::untaxed_supply::untaxed_supply(c.v, masters, &charged)?,
+            },
         );
     };
     if let Some(d) = crate::posted_tax::stored_tax_difference(c.v, &charged)? {

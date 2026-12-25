@@ -1,0 +1,117 @@
+//! An outward supply the books hold with no tax although the masters give one (round s111).
+//!
+//! CGST Act s.31(1) with Rule 46(l) and (m) has a tax invoice state the rate and the amount of tax
+//! charged, and s.37 and s.39 have the returns report the supplies made. A sale entered as an
+//! invoice with no tax line, on an item or ledger that is taxable, says two things at once: its
+//! masters give tax, its ledgers and its party's balance hold none. A return that showed the tax
+//! worked out would show a figure the books do not hold (engineering rule A1), so GSTR-1 lists the
+//! voucher as a mismatch and GSTR-3B names it, as they do for a tax line that differs
+//! ([`crate::posted_tax`]).
+//!
+//! Only a voucher that is posted whole is judged: one whose debits equal its credits. The store
+//! saves no other; a draft asked about before its tax lines are made has nothing to compare.
+
+use ledgerly_core::{DrCr, Paise};
+use ledgerly_model::{BaseVoucherKind, Masters, TaxLedgerKind, Voucher, VoucherMode};
+
+use crate::GstError;
+use crate::compute::GstBreakup;
+
+/// Whether `v` is of a kind that reports an outward supply: a sale, a credit note, or a debit note
+/// raised on a customer.
+fn is_outward(v: &Voucher, base: BaseVoucherKind) -> bool {
+    match base {
+        BaseVoucherKind::Sales | BaseVoucherKind::CreditNote => true,
+        BaseVoucherKind::DebitNote => v.rare.customer_debit_note,
+        BaseVoucherKind::Purchase
+        | BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => false,
+    }
+}
+
+/// Whether the ledger lines of `v` are a whole entry: there are some, and debits equal credits.
+fn balances(v: &Voucher) -> Result<bool, GstError> {
+    let (mut dr, mut cr) = (Paise::ZERO, Paise::ZERO);
+    for line in &v.ledger_lines {
+        match line.amount.side {
+            DrCr::Dr => dr = dr.checked_add(line.amount.amount)?,
+            DrCr::Cr => cr = cr.checked_add(line.amount.amount)?,
+        }
+    }
+    Ok(!dr.is_zero() && dr == cr)
+}
+
+/// Whether `v` has a line on a GST tax ledger, whatever its amount.
+fn has_tax_line(v: &Voucher, masters: &Masters) -> bool {
+    v.ledger_lines.iter().any(|line| {
+        masters
+            .ledgers
+            .get(&line.ledger)
+            .and_then(|l| l.tax)
+            .is_some_and(|t| match t.kind {
+                TaxLedgerKind::Cgst
+                | TaxLedgerKind::Sgst
+                | TaxLedgerKind::Utgst
+                | TaxLedgerKind::Igst
+                | TaxLedgerKind::Cess => true,
+                TaxLedgerKind::Tds | TaxLedgerKind::Tcs | TaxLedgerKind::Other => false,
+            })
+    })
+}
+
+/// Why `v` cannot be reported with the tax of `charged`: it is an outward supply posted whole with
+/// no GST line, and the masters give tax. `None` when it is anything else, when it stores a GST
+/// block, and when no tax is due (an exempt supply, one under LUT, or one on which the e-commerce
+/// operator pays the tax, whose `charged` breakup has none).
+///
+/// # Errors
+/// [`GstError`] when a sum overflows.
+pub fn untaxed_supply(
+    v: &Voucher,
+    masters: &Masters,
+    charged: &GstBreakup,
+) -> Result<Option<String>, GstError> {
+    match v.mode {
+        VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => {}
+        VoucherMode::AsVoucher => return Ok(None),
+    }
+    let outward = masters
+        .voucher_types
+        .get(&v.type_id)
+        .is_some_and(|t| is_outward(v, t.base));
+    if !outward || v.gst.is_some() || has_tax_line(v, masters) || !balances(v)? {
+        return Ok(None);
+    }
+    let t = charged.totals;
+    let heads = [
+        ("CGST", t.cgst),
+        ("SGST", t.sgst),
+        ("UTGST", t.utgst),
+        ("IGST", t.igst),
+        ("cess", t.cess),
+    ];
+    let due: Vec<String> = heads
+        .iter()
+        .filter(|(_, tax)| !tax.is_zero())
+        .map(|(head, tax)| format!("{head} of Rs {}", tax.to_rupees()))
+        .collect();
+    if due.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "the voucher posts no GST but the masters give {}; open the voucher and save it with its tax, or correct the rate or taxability of its item or ledger",
+        due.join(" and ")
+    )))
+}

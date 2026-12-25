@@ -35,6 +35,7 @@ pub mod setoff;
 mod stray_outward;
 pub mod time_of_supply;
 pub mod unpaid_bills;
+pub mod untaxed_supply;
 mod voucher_label;
 
 pub use error::GstError;
