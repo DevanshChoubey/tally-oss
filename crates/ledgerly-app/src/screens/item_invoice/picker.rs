@@ -265,6 +265,9 @@ impl ItemInvoiceScreen {
     /// The lines of the list as drawn: the choices, then "Create" with the typed name
     /// (`design/mock-v2/index.html`, `taDraw`).
     pub(super) fn list_rows(&self, masters: &Masters) -> Vec<String> {
+        if self.on_port_code() {
+            return self.port_rows();
+        }
         let mut rows = self.pick_labels(masters);
         if let Some(name) = self.typed_name() {
             let key = match self.pick_kind() {

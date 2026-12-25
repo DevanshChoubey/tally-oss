@@ -552,10 +552,13 @@ impl ItemInvoiceScreen {
                     Err(e) => self.refuse(e.to_string()),
                 }
             }
-            ExportField::PortCode => match self.draft.export.port_code() {
-                Ok(_) => Step::Next,
-                Err(e) => self.refuse(e.to_string()),
-            },
+            ExportField::PortCode => {
+                self.take_listed_port();
+                match self.draft.export.port_code() {
+                    Ok(_) => Step::Next,
+                    Err(e) => self.refuse(e.to_string()),
+                }
+            }
             ExportField::ShippingBillNo => Step::Next,
             ExportField::ServicePlace => match self.draft.export.service_place() {
                 Ok(Some(stored)) => {

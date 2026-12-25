@@ -883,6 +883,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         Field::Party => "Parties",
         Field::Item(_) => "Stock items",
         Field::Account | Field::Ledger(_) => "Ledgers",
+        Field::Export(ExportField::PortCode) => "Port codes",
         Field::Date
         | Field::Number
         | Field::ReceivedIn

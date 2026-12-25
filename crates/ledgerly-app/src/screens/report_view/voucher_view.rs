@@ -566,10 +566,14 @@ impl VoucherViewScreen {
                     // invoice objects (`EINVOICE_SCHEMA.xlsx`, sheet "Sample JSON"), as the
                     // e-Invoice list's export writes it: one invoice is a one-element array.
                     Some(path) => match std::fs::write(&path, format!("[{json}]")) {
-                        Ok(()) => Notice::Info(crate::i18n::tf(
-                            "voucher_view.exported",
-                            &[("path", &crate::ui::shown_path::shown_path(&path))],
-                        )),
+                        Ok(()) => {
+                            let shown = crate::ui::shown_path::shown_path(&path);
+                            self.edoc.exported(json, path);
+                            Notice::Info(crate::i18n::tf(
+                                "voucher_view.exported",
+                                &[("path", &shown)],
+                            ))
+                        }
                         Err(e) => Notice::Error(crate::i18n::tf(
                             "voucher_view.not_saved",
                             &[

@@ -614,7 +614,9 @@ impl Api {
                 None
             }
             (None, _) => Some(match self.einvoice_document(v.id)? {
-                Outcome::Value(_) => (EInvoiceSection::Pending, String::new()),
+                Outcome::Value((_, json)) => {
+                    crate::einvoice_exported::waiting_section(&status, &json)
+                }
                 Outcome::Unsupported(u) => (EInvoiceSection::MissingInformation, u.reason),
             }),
         })
