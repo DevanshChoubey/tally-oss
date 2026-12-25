@@ -1618,6 +1618,12 @@ fn batch_header(h: &StatementHeader, challans: usize, total: Paise) -> Record {
         // AO approval: "Value should be N".
         bh.set(51, "N");
     }
+    if h.form == StatementForm::Form138 {
+        // "Count of Salary Details Records", which only quarter 4 has. The sheet asks for no
+        // value, but the File Validation Utility 1.2 answers an empty field with T-FV-2127 and
+        // takes 0, as Protean's sample `138RQ1.txt` has it (2026-12-25).
+        bh.set(49, "0");
+    }
     bh
 }
 
@@ -1886,10 +1892,14 @@ fn row_record(
 /// the collectee is not resident (31) and has a permanent establishment in India (32), and the
 /// opt-out of the new regime (49).
 ///
-/// The sheet asks fields 31 and 32 of every row, but the File Validation Utility 9.5 (2026-12-25)
-/// takes them only beside a missing PAN, where s.206CC asks which collectees they are: with a PAN it
-/// answers any value with T-FV-4339, "No value to be provided under this field", on rows with tax
-/// and without, of 2023-24 and 2025-26; without one it asks for Y or N (T-FV-4351).
+/// The sheet asks fields 31 and 32 of every row, but the File Validation Utility takes them only
+/// beside a missing PAN, where s.206CC asks which collectees they are. Run on 2026-12-25 with
+/// version 9.5: hand-written files, of rows with tax under a Government office's book entry and rows
+/// with none under a nil challan, in which any value beside a PAN was answered with T-FV-4339, "No
+/// value to be provided under this field", and no value beside a missing PAN with T-FV-4351; and
+/// then the engine's own files of 2023-24, 2024-25 and 2025-26, laid out as here, which it found
+/// valid (kept in `tests/fvu/`). Rows under a bank challan it does not read without the
+/// department's challan (.csi) file.
 fn set_27eq_fields(dd: &mut Record, r: &StatementRow) {
     dd.set(21, amount(r.amount));
     if matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID") {

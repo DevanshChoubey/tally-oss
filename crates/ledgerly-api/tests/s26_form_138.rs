@@ -233,6 +233,8 @@ fn the_first_quarter_file_holds_each_salary_month_under_its_challan() {
             (44, "91"),
             (45, "9800000001"),
             (47, "27734.00"),
+            // `observed`: File Validation Utility 1.2, 2026-12-25 (T-FV-2127 when empty).
+            (49, "0"),
             (52, "N"),
             (59, "ABCPK1234D"),
         ],
