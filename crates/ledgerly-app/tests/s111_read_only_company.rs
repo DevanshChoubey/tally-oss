@@ -83,7 +83,7 @@ fn refuses_every_change(blocked: Blocked) {
         panic!("the sample's books are computed");
     };
     let mut ledger = books.masters.ledgers.values().next().unwrap().clone();
-    ledger.name = "Another name".to_owned();
+    "Another name".clone_into(&mut ledger.name);
     let changes: [Result<(), ApiError>; 5] = [
         api.execute(Command::AlterLedger(ledger)).map(|_| ()),
         api.execute(Command::LockPeriod(date!(2026 - 04 - 30)))
