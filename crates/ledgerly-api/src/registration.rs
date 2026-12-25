@@ -9,9 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{Date, Gstin, Outcome, Unsupported, VoucherId};
 use ledgerly_engine::registration::record_registration;
 use ledgerly_gst::GstError;
+use ledgerly_gst::own_supply::own_supply_refusal;
 use ledgerly_gst::pack::RulePack;
 use ledgerly_gst::posted_tax::{posted_tax_difference, stored_tax_difference};
-use ledgerly_gst::registration::{needs_registration, own_registration_party, own_supply_reason};
+use ledgerly_gst::registration::needs_registration;
 use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{
     Address, Books, Company, GstRegistration, Voucher, VoucherStatus, registration_address,
@@ -20,6 +21,7 @@ use ledgerly_model::{
 use ledgerly_store::{AuditRecord, Event};
 
 use crate::command::Command;
+use crate::composition::COMPOSITION_CATEGORY_KEY;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::bundled_pack;
@@ -46,14 +48,14 @@ pub(crate) fn document_registration<'a>(
     let Some(own) = own.filter(|_| company.registrations.len() > 1) else {
         return Ok(own);
     };
-    if let Some(party) = own_registration_party(v, &books.masters, company) {
-        return Err(own_supply_reason(v, party));
+    if let Some(reason) = own_supply_refusal(v, &books.masters, company) {
+        return Err(reason);
     }
     Ok(Some(own))
 }
 
 /// What stops a voucher a user enters in a company with several GSTINs, or `None`: a supply
-/// between two of its registrations, or a registration not in force on the date while another is
+/// between two of its registrations that is not settled ([`ledgerly_gst::own_supply`]), or a registration not in force on the date while another is
 /// ([`is_too_early`]). One that records
 /// none is let through, as the returns name it; the screens ask with [`registration_question`].
 ///
@@ -67,8 +69,8 @@ pub(crate) fn entry_refusal(v: &Voucher, books: &Books) -> Result<Option<String>
     {
         return Ok(None);
     }
-    if let Some(own) = own_registration_party(v, &books.masters, company) {
-        return Ok(Some(own_supply_reason(v, own)));
+    if let Some(reason) = own_supply_refusal(v, &books.masters, company) {
+        return Ok(Some(reason));
     }
     let Ok(own) = registration_for(company, v) else {
         return Ok(None);
@@ -181,16 +183,16 @@ pub fn registration_question(v: &Voucher, books: &Books) -> Result<bool, GstErro
         && needs_registration(v, &books.masters)?)
 }
 
-/// The refusal of a voucher made without an entry screen, which has nowhere to say which of the
-/// company's GSTINs it belongs to; `None` when it needs none.
+/// The refusal of a voucher made without an entry screen and with no GSTIN given; `None` when it
+/// needs none.
 ///
 /// # Errors
 /// [`GstError::NotFound`] when the voucher type is missing.
 pub(crate) fn unasked(v: &Voucher, books: &Books) -> Result<Option<Unsupported>, GstError> {
     Ok(registration_question(v, books)?.then(|| Unsupported {
         what: "a voucher with GST of a company with several GSTINs".to_owned(),
-        reason: "it cannot be said here which GSTIN it belongs to; enter it on the voucher \
-                 screen, which asks"
+        reason: "it carries GST and does not say which GSTIN of the company it belongs to; choose \
+                 the GSTIN and save again"
             .to_owned(),
     }))
 }
@@ -248,7 +250,7 @@ fn unrecorded(books: &Books, from: Date, to: Date) -> Result<Vec<VoucherId>, Gst
 }
 
 /// What the company file holds of `gstin`'s returns, in words that follow "it cannot be removed:",
-/// or `None`. The filing frequency chosen for it is no such record.
+/// or `None`. The filing frequency or composition category chosen for it is no such record.
 fn return_record(records: &[AuditRecord], gstin: &Gstin) -> Option<String> {
     let its = |text: &str| crate::recon::same_gstin(text, gstin.as_str());
     let mut settings: BTreeMap<&str, &str> = BTreeMap::new();
@@ -278,7 +280,9 @@ fn return_record(records: &[AuditRecord], gstin: &Gstin) -> Option<String> {
                 ));
             }
             Event::SettingChanged { key, after, .. }
-                if key.split('.').any(its) && !key.starts_with(GST_FILING_KEY) =>
+                if key.split('.').any(its)
+                    && !key.starts_with(GST_FILING_KEY)
+                    && !key.starts_with(COMPOSITION_CATEGORY_KEY) =>
             {
                 settings.insert(key, after);
             }

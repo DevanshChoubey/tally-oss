@@ -85,7 +85,7 @@
 
 use ledgerly_core::{Date, FinancialYear, Gstin, Month, Outcome, Paise, Period, VoucherId};
 use ledgerly_gst::gstr1::{IssuedDocument, IssuedKind};
-use ledgerly_gst::rcm_documents::{registration_on, validate_serial};
+use ledgerly_gst::rcm_documents::{recipient_of, registration_on, validate_serial};
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 use ledgerly_print::pdf::{PrintedDocument, ReportPage};
 use ledgerly_print::setup::PrintSetup;
@@ -310,13 +310,15 @@ fn bad(key: &str, value: &str) -> ApiError {
     }
 }
 
-/// The GSTIN the purchase's documents are issued under, or why there is none: the one registration
-/// of the company in force on the purchase's date (the books record no GSTIN on a voucher).
+/// The GSTIN the purchase's documents are issued under, or why there is none: the one the purchase
+/// records, or the company's only one in force on its date.
 fn gstin_of(books: &Books, purchase: VoucherId) -> Result<String, String> {
     let Some(v) = books.vouchers.get(&purchase) else {
         return Err("the purchase is not in the books".to_owned());
     };
-    registration_on(&books.company, v.date).map_err(|why| format!("the books do not hold {why}"))
+    recipient_of(&books.company, v)
+        .map(|own| own.gstin.to_string())
+        .map_err(|why| format!("the books do not hold {why}"))
 }
 
 /// Why `serial` cannot be given to `subject`'s document: another document of the year holds it, or

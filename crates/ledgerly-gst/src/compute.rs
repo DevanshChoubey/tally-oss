@@ -89,8 +89,8 @@ use ledgerly_model::{
 
 use crate::GstError;
 use crate::classify::{SUPPLY_OPTION_KEY, SupplyKind, classify_line};
+use crate::own_supply::own_supply_refusal;
 use crate::pack::{PackEntry, RuleSet};
-use crate::registration::{own_registration_party, own_supply_reason};
 use crate::voucher_label::voucher_label;
 
 /// Pack entry ids that hold a rate slab (`igst_percent`, `cgst_percent`, `sgst_percent` params).
@@ -823,11 +823,8 @@ fn check_scope(
             );
         }
     };
-    if let Some(own) = own_registration_party(v, masters, company) {
-        return unsupported(
-            "GST between two registrations of the company",
-            own_supply_reason(v, own),
-        );
+    if let Some(reason) = own_supply_refusal(v, masters, company) {
+        return unsupported("GST between two registrations of the company", reason);
     }
     match v.mode {
         VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => Ok(Outcome::Value(supplier)),

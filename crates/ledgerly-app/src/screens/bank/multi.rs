@@ -8,7 +8,7 @@
 //! (<https://help.tallysolutions.com/auto-create-vouchers/>, read 2026-12-20). Here Space marks a
 //! waiting line with no suggestion, and Alt+C with lines marked opens one dialog for them all: a
 //! common ledger for the lines that have none of their own, and a ledger field per line. Ctrl+A
-//! saves through [`ledgerly_api::Api::vouchers_from_bank_lines`], which posts every voucher and
+//! saves through [`ledgerly_api::Api::vouchers_from_bank_lines_of`], which posts every voucher and
 //! matches each to its line in one commit, or writes nothing and names the line it refused. Esc
 //! goes back with nothing saved.
 //!
@@ -19,11 +19,12 @@
 
 use egui::{RichText, Ui};
 use ledgerly_api::{Api, BankLineVoucher};
-use ledgerly_core::{BankStatementId, Date, Outcome, Paise};
+use ledgerly_core::{BankStatementId, Date, Gstin, Outcome, Paise};
 
-use super::make::{DialogChoice, buttons, show_dialog};
+use super::make::{DialogChoice, buttons, gstin_field, show_dialog};
 use super::{BankScreen, BankScreenError, Flow, LineStatus, format_line_date};
 use crate::i18n::Tr;
+use crate::screens::gstin_choice::GstinChoice;
 use crate::screens::wire::{Done, unsupported_text};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::icon::{self, Icon};
@@ -61,6 +62,8 @@ pub(super) struct MultiDialog {
     pub(super) rows: Vec<MultiRow>,
     /// The ledger for each line that has none of its own.
     pub(super) common: String,
+    /// Which of the company's GSTINs the vouchers on a GST ledger belong to (round s111).
+    pub(super) gstin: GstinChoice,
     /// Why the last save was refused, shown under the fields.
     pub(super) error: Option<String>,
     /// A save is running on the worker.
@@ -74,6 +77,8 @@ pub(super) struct MultiDialog {
 pub(super) struct MultiRequest {
     statement: BankStatementId,
     entries: Vec<(u32, String, String)>,
+    /// The GSTIN chosen, if any.
+    gstin: Option<Gstin>,
 }
 
 /// The lines saved, and the saved vouchers' types and numbers in words in the same order, or why
@@ -160,6 +165,7 @@ impl BankScreen {
         self.multi = Some(MultiDialog {
             rows,
             common: String::new(),
+            gstin: GstinChoice::default(),
             error: None,
             saving: false,
             focused: false,
@@ -233,8 +239,13 @@ impl BankScreen {
         }
         d.error = None;
         d.saving = true;
+        let gstin = d.gstin.chosen().cloned();
         if let Some(run) = self.run.as_mut() {
-            run.multi_pending = Some(MultiRequest { statement, entries });
+            run.multi_pending = Some(MultiRequest {
+                statement,
+                entries,
+                gstin,
+            });
         }
     }
 
@@ -325,7 +336,7 @@ fn make_vouchers(api: &mut Api, request: &MultiRequest) -> Result<Outcome<Vec<St
         });
     }
     let made = match api
-        .vouchers_from_bank_lines(request.statement, &entries)
+        .vouchers_from_bank_lines_of(request.statement, &entries, request.gstin.as_ref())
         .map_err(|e| e.to_string())?
     {
         Outcome::Value(made) => made,
@@ -376,6 +387,7 @@ fn fields(ui: &mut Ui, d: &mut MultiDialog, tr: &Tr) -> DialogChoice {
     egui::ScrollArea::vertical()
         .max_height(ROWS_HEIGHT)
         .show(ui, |ui| rows(ui, d, tr));
+    gstin_field(ui, &mut d.gstin, tr);
     ui.add_space(8.0);
     para(ui, &tr.t("bank.voucher.bills"), TEXT_META, t.text_3);
     if let Some(error) = &d.error {

@@ -71,8 +71,8 @@ use crate::itc_conditions::{
     ReturnCycle, rule42_annual_recomputation, rule42_common_credit, split_difference,
     tax_period_containing,
 };
+use crate::own_transfers::{books_for_return, untaxed_transfers};
 use crate::pack::RulePack;
-use crate::registration::several_gstins;
 use crate::registration_type::change_reason;
 use crate::return_facts::ReturnFacts;
 
@@ -88,10 +88,6 @@ macro_rules! supported {
 
 /// The `what` of the working's refusals.
 const WHAT: &str = "the Rule 42 reversal of input credit";
-
-/// Why the working is refused for a company with several GSTINs (round s110).
-const MARKS_WHY: &str =
-    "the purchases marked for Rule 42 are kept for a return period, not for each GSTIN";
 
 /// How many earlier tax periods are looked at for the last one with turnover.
 const LOOK_BACK: usize = 24;
@@ -469,9 +465,11 @@ pub fn rule42_month_with_facts(
     pack: &RulePack,
     marks: Rule42Marks,
 ) -> Result<Outcome<Rule42Month>, GstError> {
-    if let Some(reason) = several_gstins(&books.company, MARKS_WHY) {
-        return Ok(Outcome::unsupported(WHAT, reason));
-    }
+    // The turnover, the credit and the journals of this registration only: it is a distinct person
+    // (CGST Act s.25(4); see `crate::registration`), and `marks` are its own.
+    let all = books;
+    let view = supported!(books_for_return(books, gstin, period, WHAT)?);
+    let books = view.as_ref();
     let Some(cycle) = facts.cycle else {
         return Ok(no_cycle());
     };
@@ -488,6 +486,15 @@ pub fn rule42_month_with_facts(
         && let Some((before, turnover)) =
             last_with_turnover(books, gstin, period, (cycle, facts), pack)?
     {
+        // A transfer to another GSTIN is turnover that is in no return, so the last period with
+        // turnover would be another one.
+        let since = Period::new(before.from(), period.to()).map_err(|e| GstError::Invalid {
+            field: "period".to_owned(),
+            reason: e.to_string(),
+        })?;
+        if let Some(why) = untaxed_transfers(all, gstin, since)? {
+            return Ok(Outcome::unsupported(WHAT, why));
+        }
         inputs.last_period_turnover = Some(turnover);
         earlier = Some(before);
     }
@@ -741,9 +748,10 @@ pub fn rule42_year_with_facts(
     marks: &BTreeMap<Date, Rule42Marks>,
     today: Date,
 ) -> Result<Outcome<Rule42Year>, GstError> {
-    if let Some(reason) = several_gstins(&books.company, MARKS_WHY) {
-        return Ok(Outcome::unsupported(WHAT, reason));
-    }
+    // The turnover, the credit and the journals of this registration only: it is a distinct person
+    // (CGST Act s.25(4); see `crate::registration`), and `marks` are its own.
+    let view = supported!(books_for_return(books, gstin, fy.period()?, WHAT)?);
+    let books = view.as_ref();
     let Some(cycle) = facts.cycle else {
         return Ok(no_cycle());
     };

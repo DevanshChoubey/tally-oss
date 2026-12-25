@@ -11,9 +11,10 @@
 use egui::Ui;
 
 use ledgerly_api::{
-    AdjustmentKind, AdjustmentReason, Api, Gstr3bTaxAmounts, HeadLedgers, RcmHead, SaveVerdict,
+    AdjustmentKind, AdjustmentReason, Api, Gstr3bTaxAmounts, HeadLedgers, ItcAdjustmentDraft,
+    RcmHead, SaveVerdict,
 };
-use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
+use ledgerly_core::{Date, Gstin, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::{Masters, TaxLedgerKind, Voucher};
 
 use super::amount::eval_amount;
@@ -34,6 +35,8 @@ pub(crate) struct ItcAsk {
     amounts: Gstr3bTaxAmounts,
     other: Option<LedgerId>,
     ledgers: HeadLedgers,
+    /// The GSTIN chosen on the voucher, for a company with several.
+    gstin: Option<Gstin>,
 }
 
 /// What the engine answered.
@@ -114,11 +117,12 @@ fn amounts_of(heads: [Paise; 4]) -> Gstr3bTaxAmounts {
 }
 
 fn ask(api: &mut Api, q: &ItcAsk) -> ItcAnswer {
-    let room = match api.itc_adjustment_room_for(q.date, q.skip, q.reason.is_rule_42()) {
-        Ok(Outcome::Value(r)) => Ok(r),
-        Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
-        Err(e) => Err(e.to_string()),
-    };
+    let room =
+        match api.itc_adjustment_room_of(q.gstin.as_ref(), q.date, q.skip, q.reason.is_rule_42()) {
+            Ok(Outcome::Value(r)) => Ok(r),
+            Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
+            Err(e) => Err(e.to_string()),
+        };
     let none = q.amounts == Gstr3bTaxAmounts::default();
     let (Some(other), false) = (q.other, none) else {
         return ItcAnswer {
@@ -127,7 +131,15 @@ fn ask(api: &mut Api, q: &ItcAsk) -> ItcAnswer {
             refusal: None,
         };
     };
-    let drafted = api.itc_adjustment_draft(q.date, q.kind, q.reason, q.amounts, other, q.ledgers);
+    let wanted = ItcAdjustmentDraft {
+        date: q.date,
+        kind: q.kind,
+        reason: q.reason,
+        amounts: q.amounts,
+        other,
+        tax_ledgers: q.ledgers,
+    };
+    let drafted = api.itc_adjustment_draft_of(q.gstin.as_ref(), &wanted);
     let (draft, mut refusal) = match drafted {
         Ok(Outcome::Value(v)) => (Some(v), None),
         Ok(Outcome::Unsupported(u)) => (None, Some(unsupported_text(&u))),
@@ -185,12 +197,12 @@ impl ItcCard {
 
     /// Asks the engine, while the card is open, whenever what it was asked changes or the books
     /// change. `true` while a call is out. `skip` is the journal being altered, left out of the
-    /// amount left.
+    /// amount left, and `gstin` the one chosen on the voucher.
     pub(crate) fn drive(
         &mut self,
         worker: &ApiWorker,
         date: Option<Date>,
-        skip: Option<VoucherId>,
+        (skip, gstin): (Option<VoucherId>, Option<&Gstin>),
         open: bool,
     ) -> bool {
         if let Some(done) = self.call.poll() {
@@ -199,7 +211,10 @@ impl ItcCard {
                 Done::Lost => None,
             };
         }
-        let wanted = date.filter(|_| open).map(|date| self.question(date, skip));
+        let wanted = date.filter(|_| open).map(|date| ItcAsk {
+            gstin: gstin.cloned(),
+            ..self.question(date, skip)
+        });
         if wanted != self.asked {
             self.answer = None;
         }
@@ -238,6 +253,7 @@ impl ItcCard {
             amounts,
             other: self.other,
             ledgers: self.ledgers,
+            gstin: None,
         }
     }
 

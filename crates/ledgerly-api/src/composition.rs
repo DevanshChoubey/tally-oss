@@ -13,9 +13,29 @@ use ledgerly_gst::composition::{Cmp08Working, CompositionCategory, build_cmp08};
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::bundled_pack;
+use ledgerly_model::Books;
 
 /// The setting key under which the company's composition category is stored.
-const COMPOSITION_CATEGORY_KEY: &str = "gst.composition_category";
+pub(crate) const COMPOSITION_CATEGORY_KEY: &str = "gst.composition_category";
+
+/// The key of `gstin`'s category: the company's for its first GSTIN, which had the only one before
+/// a company could have several; any other GSTIN follows it after a full stop (round s111).
+fn category_key(books: &Books, gstin: &Gstin) -> String {
+    match books.company.registrations.first() {
+        Some(first) if first.gstin != *gstin => format!("{COMPOSITION_CATEGORY_KEY}.{gstin}"),
+        Some(_) | None => COMPOSITION_CATEGORY_KEY.to_owned(),
+    }
+}
+
+/// Whether the category is one of s.10(2A), as against s.10(1).
+fn under_2a(category: CompositionCategory) -> bool {
+    match category {
+        CompositionCategory::Section10_2A => true,
+        CompositionCategory::Manufacturer
+        | CompositionCategory::ScheduleIIRestaurant
+        | CompositionCategory::OtherSupplier => false,
+    }
+}
 
 /// The word a category is stored as in the company file.
 #[must_use]
@@ -48,7 +68,27 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the log cannot be read.
     pub fn composition_category(&self) -> Result<Outcome<Option<CompositionCategory>>, ApiError> {
-        match self.setting(COMPOSITION_CATEGORY_KEY)? {
+        self.category_at(COMPOSITION_CATEGORY_KEY)
+    }
+
+    /// The composition category of `gstin`: each registration of a company with several has its own,
+    /// and one with none recorded is asked for it, never given another's.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read; [`ApiError::Stale`] after a saved change
+    /// whose reload failed.
+    pub fn composition_category_of(
+        &self,
+        gstin: &Gstin,
+    ) -> Result<Outcome<Option<CompositionCategory>>, ApiError> {
+        match self.cached_books()? {
+            Outcome::Value(books) => self.category_at(&category_key(books, gstin)),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
+    }
+
+    fn category_at(&self, key: &str) -> Result<Outcome<Option<CompositionCategory>>, ApiError> {
+        match self.setting(key)? {
             None => Ok(Outcome::Value(None)),
             Some(word) if word.is_empty() => Ok(Outcome::Value(None)),
             Some(word) => match composition_category_from_stored(&word) {
@@ -76,6 +116,45 @@ impl Api {
         )
     }
 
+    /// Stores the category of `gstin` ([`Api::composition_category_of`]).
+    ///
+    /// # Errors
+    /// As [`Api::set_composition_category`]; [`ApiError::Stale`] after a saved change whose reload
+    /// failed.
+    pub fn set_composition_category_of(
+        &mut self,
+        gstin: &Gstin,
+        category: CompositionCategory,
+    ) -> Result<Outcome<()>, ApiError> {
+        let key = match self.cached_books()? {
+            Outcome::Value(books) => category_key(books, gstin),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        self.change_setting(&key, composition_category_stored(category))?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// The GSTIN of the company whose category is under the other sub-section than `category`:
+    /// s.10(1) for one of s.10(2A) and the other way round.
+    fn other_sub_section(
+        &self,
+        books: &Books,
+        gstin: &Gstin,
+        category: CompositionCategory,
+    ) -> Result<Option<Gstin>, ApiError> {
+        for other in books.company.registrations.iter().map(|r| &r.gstin) {
+            if other == gstin {
+                continue;
+            }
+            if let Outcome::Value(Some(its)) = self.category_at(&category_key(books, other))?
+                && under_2a(its) != under_2a(category)
+            {
+                return Ok(Some(other.clone()));
+            }
+        }
+        Ok(None)
+    }
+
     /// The CMP-08 working of `gstin` for the quarter starting on `quarter_start`, for the stored
     /// composition category, using the bundled rule pack. `Unsupported` when no category is
     /// stored.
@@ -93,7 +172,7 @@ impl Api {
             crate::security::ReportFacility::GstReports,
             crate::security::Action::Display,
         )?;
-        let category = match self.composition_category()? {
+        let category = match self.composition_category_of(gstin)? {
             Outcome::Value(Some(c)) => c,
             Outcome::Value(None) => {
                 return Ok(Outcome::unsupported(
@@ -108,6 +187,16 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(other) = self.other_sub_section(books, gstin, category)? {
+            return Ok(Outcome::unsupported(
+                "CMP-08 working",
+                format!(
+                    "GSTIN {gstin} and GSTIN {other} are recorded under different sub-sections of \
+                     CGST Act s.10, (1) and (2A); all registrations on a PAN opt under the same one \
+                     (provisos to s.10(2) and s.10(2A)). Correct the category of one of them"
+                ),
+            ));
+        }
         Ok(build_cmp08(
             books,
             gstin,

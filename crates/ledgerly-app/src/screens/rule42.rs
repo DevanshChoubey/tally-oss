@@ -5,7 +5,7 @@
 //! Every figure is the engine's ([`ledgerly_api::Api::rule42_month`] and
 //! [`ledgerly_api::Api::rule42_year`]); the screen adds nothing up. What the books cannot know,
 //! the credit on inputs used for one purpose only, is typed in the form (E) and kept by
-//! [`ledgerly_api::Api::set_rule42_marks`]. The notes the engine returns are all shown.
+//! [`ledgerly_api::Api::set_rule42_marks_of`]. The notes the engine returns are all shown.
 
 use egui::Ui;
 use ledgerly_api::{
@@ -338,8 +338,8 @@ impl Rule42Screen {
                         api,
                         "rule42.form.title",
                         &opened,
-                        |api| api.rule42_marks(from),
-                        |api| api.set_rule42_marks(from, marks),
+                        |api| api.rule42_marks_of(Some(&gstin), from),
+                        |api| api.set_rule42_marks_of(Some(&gstin), from, marks),
                     );
                     let refused = match saved {
                         Ok(Outcome::Value(())) => None,
@@ -352,13 +352,13 @@ impl Rule42Screen {
                         return Answer {
                             feed,
                             kept: marks,
-                            stored: api.rule42_marks(from).unwrap_or(opened),
+                            stored: api.rule42_marks_of(Some(&gstin), from).unwrap_or(opened),
                             export_refused: None,
                         };
                     }
                     crate::shell::submit::note_changed();
                 }
-                match api.rule42_marks(from) {
+                match api.rule42_marks_of(Some(&gstin), from) {
                     Ok(kept) => Answer {
                         feed: fetch(api, &gstin, period, view),
                         kept,

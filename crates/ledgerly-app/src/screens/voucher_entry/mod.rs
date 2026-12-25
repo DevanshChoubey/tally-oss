@@ -531,13 +531,16 @@ impl VoucherEntryScreen {
             month,
             parse_entry_date(&self.draft.date_text, self.fy).ok(),
             skip,
+            self.draft.registration.chosen(),
         );
         let bank = match self.draft.rows.first().and_then(|r| r.ledger.as_ref()) {
             Some(LedgerRef::Chosen(id)) => Some(*id),
             Some(LedgerRef::Pending(_)) | None => None,
         };
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
-        let pay_busy = self.pay_card.drive(worker, date, bank);
+        let pay_busy = self
+            .pay_card
+            .drive(worker, date, bank, self.draft.registration.chosen());
         self.offer_bills();
         if number_busy
             || balance_busy

@@ -2937,6 +2937,7 @@ impl ItemInvoiceScreen {
                     self.draft
                         .registration
                         .row(ui, "invoice-gstin", &tr.t("gstin_choice.hint"));
+                    self.draw_own_supply(ui, masters);
                     self.draw_ecommerce(ui, masters);
                     self.draw_customer_debit(ui, masters);
                     self.draw_tax_ledgers(ui, masters);

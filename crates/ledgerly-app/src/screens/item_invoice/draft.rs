@@ -419,6 +419,8 @@ pub struct InvoiceDraft {
     pub export: ExportDraft,
     /// The e-commerce operator a sale went through and the section that applies (round s99).
     pub ecommerce: EcommerceDraft,
+    /// What the value of an invoice to another GSTIN of the company rests on (round s111).
+    pub own_supply: Option<ledgerly_api::Rule28Value>,
     /// Which of the company's GSTINs the invoice belongs to (round s110).
     pub registration: GstinChoice,
     /// A debit note stated to be raised on a customer's invoice (round s105): an outward
@@ -520,6 +522,7 @@ impl InvoiceDraft {
             bills: Vec::new(),
             export: ExportDraft::default(),
             ecommerce: EcommerceDraft::default(),
+            own_supply: None,
             registration: GstinChoice::default(),
             customer_debit_note: false,
             reverse_charge: None,
@@ -893,12 +896,13 @@ impl InvoiceDraft {
         // An export's place of supply is outside India: it is not asked, and the engine does not
         // read one (IGST Act s.7(5)).
         let place = self.place(zero_rated)?;
-        let extra = match self.kind {
+        let mut extra = match self.kind {
             InvoiceKind::Sales => self.export.extra(zero_rated, fy)?,
             InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
                 BTreeMap::new()
             }
         };
+        extra.extend(self.own_supply_field(masters));
         let ecommerce = self.ecommerce_supply()?;
         let (mode, ledger_lines, inventory_lines, forex) = self.entry_lines(masters, lenient)?;
         // The supply date is the engine's to check: an empty one goes through, and the engine

@@ -212,6 +212,9 @@ pub struct VoucherEntryScreen {
     /// The mark Fill the lines put on the journal: the extra field's name and value, added to the
     /// voucher the draft builds.
     pub(super) stat_mark: Option<(super::kind::EntryKind, String, String)>,
+    /// The lines filled from a card are the tax of the GSTIN chosen, so it is not changed under
+    /// them (round s111).
+    pub(super) mark_gstin: bool,
     /// The second mark of an input credit journal, its reason (round s93).
     pub(super) stat_extra: Option<(super::kind::EntryKind, String, String)>,
     /// The class for forex gain/loss adjustments, when the journal's type has one.
@@ -314,6 +317,7 @@ impl VoucherEntryScreen {
             advance_card: super::advance_card::AdvanceCard::default(),
             advance_tds_card: super::advance_tds_card::AdvanceTdsCard::default(),
             stat_mark: None,
+            mark_gstin: false,
             stat_extra: None,
             forex_class: super::forex_class::ForexClass::default(),
             alteration: None,
