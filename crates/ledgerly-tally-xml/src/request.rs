@@ -426,10 +426,17 @@ impl ClosingObject {
             ClosingObject::StockItem => "Stock Item",
         }
     }
-}
 
-/// The `FETCH` list of [`closing_balances_request`].
-const CLOSING_FETCH: &str = "GUID, AlterID, Name, Parent, ClosingBalance";
+    /// The `FETCH` list of [`closing_balances_request`]. A stock item's `$ClosingValue` "shows the
+    /// closing value" in the example of the `Line` attribute
+    /// (<https://help.tallysolutions.com/line-definition-attributes/>, read 2026-12-25).
+    const fn fetch(self) -> &'static str {
+        match self {
+            ClosingObject::Ledger => "GUID, AlterID, Name, Parent, ClosingBalance",
+            ClosingObject::StockItem => "GUID, AlterID, Name, Parent, ClosingBalance, ClosingValue",
+        }
+    }
+}
 
 /// The request for the closing balance of every ledger or stock item of `company` for the
 /// period `from` to `to`.
@@ -461,7 +468,7 @@ pub fn closing_balances_request(
     let def = CollectionDef {
         name: object.collection_name(),
         object_type: object.object_type(),
-        fetch: CLOSING_FETCH,
+        fetch: object.fetch(),
     };
     Ok(render("Collection", def.name, &variables, Some(&def)))
 }
