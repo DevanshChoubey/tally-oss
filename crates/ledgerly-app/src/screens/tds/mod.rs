@@ -134,6 +134,9 @@ pub struct ChallanForm {
     pub deposit: DepositForm,
     /// The deposit details the payment holds, so an unchanged form does not alter the voucher.
     held: Option<DepositDetails>,
+    /// The BSR code and challan number the payment holds: kept as they are, whatever their
+    /// lengths, until they are changed (round s111).
+    held_challan: (String, String),
     /// The BSR code field is still to take the keyboard, as the form opens.
     focus: bool,
 }
@@ -1519,6 +1522,10 @@ impl TdsScreen {
                         cheque_date: c.cheque_date.map_or_else(String::new, format_entry_date),
                         deposit: deposit_form(c.deposit.as_ref(), data),
                         held: c.deposit.clone(),
+                        held_challan: (
+                            c.bsr_code.clone().unwrap_or_default(),
+                            c.challan_number.clone().unwrap_or_default(),
+                        ),
                         focus: true,
                     };
                     self.challan_form = Some(form);
@@ -1612,6 +1619,20 @@ impl TdsScreen {
             };
             self.refuse(self.tr.t(need));
             return;
+        }
+        for (what, typed, held, problem) in [
+            ("tds.bsr", bsr, &f.held_challan.0, bsr_problem(bsr)),
+            (
+                "tds.challan_no",
+                number,
+                &f.held_challan.1,
+                challan_number_problem(number),
+            ),
+        ] {
+            if let Some(problem) = problem.filter(|_| typed != held) {
+                self.refuse(format!("{}: {problem}", self.tr.t(what)));
+                return;
+            }
         }
         let Some(challan_date) = self.date(&f.date) else {
             self.refuse(self.tr.t("tds.chl.bad_date"));
