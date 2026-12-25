@@ -50,6 +50,13 @@ pub enum AnalysisKind {
     Interest,
     /// The workings of one ledger's interest ([`crate::interest`]).
     LedgerInterest(ledgerly_core::LedgerId),
+    /// A financial statement in a foreign currency at the rate the user gave
+    /// ([`crate::in_currency`]).
+    InCurrency(
+        crate::in_currency::CurrencyStatement,
+        ledgerly_core::CurrencyId,
+        ledgerly_core::Rate,
+    ),
 }
 
 impl AnalysisKind {
@@ -70,6 +77,7 @@ impl AnalysisKind {
             AnalysisKind::CreditLimits => crate::credit_limits::TITLE,
             AnalysisKind::Interest => crate::interest::TITLE,
             AnalysisKind::LedgerInterest(_) => crate::interest::LEDGER_TITLE,
+            AnalysisKind::InCurrency(statement, ..) => statement.title(),
         }
     }
 }

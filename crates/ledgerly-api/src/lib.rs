@@ -127,6 +127,7 @@ pub use ai_drafts::{
     AiOutput, DraftEdits, NewAiDraft,
 };
 pub use interest::{INTEREST_PREFIX, InterestLedger};
+pub use ledgerly_reports::in_currency::CurrencyStatement;
 pub use msme::MSME_SUPPLIER_PREFIX;
 pub use paid_from::{PaidFrom, PaymentInstrument};
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).

@@ -373,6 +373,10 @@ impl InterestScreen {
     /// The ledgers with settings, or the note saying there are none. Returns the row clicked.
     fn draw_list(&self, ui: &mut Ui) -> Option<usize> {
         if self.read.is_none() {
+            // What could not be read is said above; nothing more is on its way.
+            if matches!(self.note, Some((NoteKind::Bad, _))) {
+                return None;
+            }
             crate::ui::skeleton::lines(
                 ui,
                 &crate::ui::skeleton::loading(&t("interest.title")),
@@ -570,7 +574,11 @@ pub fn terms_of(f: &InterestForm, fy: FinancialYear) -> Result<(LedgerId, Intere
         balances: f.balances.ok_or_else(|| t("interest.err.balances"))?,
         rates,
         rounding,
-        free_bills: f.free_bills.split(',').map(str::to_owned).collect(),
+        // The field is shown only for interest on each bill.
+        free_bills: match f.basis {
+            Some(InterestBasis::Bills) => f.free_bills.split(',').map(str::to_owned).collect(),
+            Some(InterestBasis::Balance) | None => Vec::new(),
+        },
     };
     Ok((ledger, terms.checked()?))
 }

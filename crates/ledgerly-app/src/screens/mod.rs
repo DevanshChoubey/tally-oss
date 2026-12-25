@@ -29,6 +29,7 @@ pub mod gst;
 pub mod gstin_choice;
 pub mod home;
 pub mod import;
+pub mod in_currency;
 pub mod interest;
 pub mod item_invoice;
 pub mod kept_import;

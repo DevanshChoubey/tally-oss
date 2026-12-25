@@ -1394,10 +1394,10 @@ impl VoucherEntryScreen {
             if let Some(line) = typed.filter(|t| super::forex::is_foreign_amount(t)) {
                 // Bills rounded one by one may come to a paisa more or less than the line (s111).
                 let line = line.split('=').next().unwrap_or(line).trim();
-                text.push_str(&format!(
-                    " If only the rounding differs, type the bills' total after the rate: {line} = {}.",
+                text = format!(
+                    "{text} If only the rounding differs, type the bills' total after the rate: {line} = {}.",
                     crate::ui::format::amount(settled)
-                ));
+                );
             }
             return self.fail(text);
         }
