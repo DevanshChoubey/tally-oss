@@ -214,7 +214,7 @@ pub fn set_credit_terms(
 
 /// Whether a voucher of this type, status and date is in a party's balance. `regular_until` cuts
 /// regular vouchers for a balance on a date; the check of a change passes `None`.
-fn counts(
+pub(crate) fn counts(
     books: &Books,
     type_id: VoucherTypeId,
     status: VoucherStatus,

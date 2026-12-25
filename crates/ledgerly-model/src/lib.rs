@@ -12,6 +12,7 @@ pub mod delivery_purpose;
 pub mod ecommerce;
 mod error;
 mod group;
+mod interest;
 mod inventory;
 mod ledger;
 pub mod line_rare;
@@ -56,6 +57,10 @@ pub use error::VoucherError;
 pub use extra_fields::ExtraFields;
 pub use group::{Group, Nature, ReservedGroup};
 pub use gst_type::{GstTypeChange, TypeOver};
+pub use interest::{
+    InterestBalances, InterestBasis, InterestRate, InterestRounding, InterestRoundingMethod,
+    InterestStyle, InterestTerms, RateStart,
+};
 pub use inventory::{
     AltUnit, Batch, Bom, BomLine, BomLineKind, CostCategory, CostCentre, Godown, GstHistory,
     OpeningStock, PriceList, PriceSlab, StandardCost, StockGroup, StockItem, Unit, UnitKind,
