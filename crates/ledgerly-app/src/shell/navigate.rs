@@ -484,6 +484,9 @@ pub const PAYROLL_ATTENDANCE_KEY: &str = "payroll-create-attendance";
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the currencies screen (S26).
 pub const CURRENCIES_KEY: &str = "currencies";
+/// The palette key of the opening bills of a party (round s111): the currencies screen with that
+/// form open, which a company that keeps only rupees would not look for there.
+pub const OPENING_BILLS_KEY: &str = "opening-bills";
 /// The palette key of the MSME suppliers screen (s110).
 pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 /// The palette key of the Credit limits screen (round s110), reached from the palette.
@@ -597,7 +600,7 @@ fn report_icon(key: &str) -> Icon {
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
         TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY | GSTINS_KEY => Icon::File,
-        BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
+        BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY | OPENING_BILLS_KEY => Icon::Bank,
         MASTERS_KEY
         | CREDIT_LIMITS_KEY
         | SECURITY_KEY
@@ -650,6 +653,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_ATTENDANCE_KEY, "Create attendance voucher"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
+        screen(OPENING_BILLS_KEY, "Opening bills of a party"),
         screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
@@ -1319,6 +1323,10 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
+        }),
+        OPENING_BILLS_KEY => company_open(ctx, "Opening bills of a party").map(|()| {
+            Box::new(crate::screens::currencies::CurrenciesScreen::at_opening_bills())
+                as Box<dyn Screen>
         }),
         IMPORT_KEY => ImportScreen::new(today())
             .map(|s| Box::new(s) as Box<dyn Screen>)
