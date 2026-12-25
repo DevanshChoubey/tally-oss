@@ -26,7 +26,8 @@
 //! * a note with an e-commerce operator on it or on its invoice;
 //! * a note with an exempt, nil-rated or non-GST line, or one on a deemed export, a supply to an
 //!   SEZ or an export (no source read places them);
-//! * a note to a UIN holder or to a party outside India;
+//! * a note to a party outside India (one to a UIN holder is a CDNR note under the UIN, round s111;
+//!   the source is in the `gstr1` module docs);
 //! * a note whose invoice cannot be found through its reference, whose invoice is not placed in
 //!   this return's tables, or whose place of supply, tax heads or rate differ from the invoice's
 //!   (a rate changed in between: the tax on the increase would not be the rate that applied);
@@ -211,9 +212,9 @@ fn gate(c: &Ctx<'_>, classes: &[LineClass], recipient: &Recipient) -> Result<(),
         )));
     }
     match recipient {
-        Recipient::Registered(_) | Recipient::Unregistered => Ok(()),
-        Recipient::UinHolder(_) | Recipient::Overseas => Err(needs(format!(
-            "unsupported: {name}: a debit note to a UIN holder or to a party outside India: no source read places it"
+        Recipient::Registered(_) | Recipient::UinHolder(_) | Recipient::Unregistered => Ok(()),
+        Recipient::Overseas => Err(needs(format!(
+            "unsupported: {name}: a debit note to a party outside India: no source read places it"
         ))),
     }
 }
@@ -304,9 +305,9 @@ fn place(
     groups: &[Group],
 ) -> Result<Placement, Stop> {
     let name = label(c.v);
-    match (recipient, basis.table) {
-        (Recipient::Registered(ctin), Table::B2b) => Ok(Placement::Cdnr(
-            ctin.clone(),
+    let registered = |ctin: RecipientId, inv: Inv| {
+        Placement::Cdnr(
+            ctin,
             CdnrNote {
                 kind: NoteKind::Debit,
                 num: inv.number,
@@ -317,7 +318,11 @@ fn place(
                 inv_type: B2bInvoiceType::Regular,
                 items: inv.items,
             },
-        )),
+        )
+    };
+    match (recipient, basis.table) {
+        (Recipient::Registered(ctin), Table::B2b) => Ok(registered(ctin.clone().into(), inv)),
+        (Recipient::UinHolder(uin), Table::B2b) => Ok(registered(uin.clone().into(), inv)),
         (Recipient::Unregistered, Table::B2cl) => Ok(Placement::Cdnur(CdnurNote {
             ur_type: CdnurType::B2cl { pos: inv.pos },
             kind: NoteKind::Debit,
@@ -332,14 +337,12 @@ fn place(
             groups: groups.to_vec(),
             credit: false,
         }),
-        (Recipient::Registered(_), Table::B2cl | Table::B2cs)
+        (Recipient::Registered(_) | Recipient::UinHolder(_), Table::B2cl | Table::B2cs)
         | (Recipient::Unregistered, Table::B2b) => Err(needs(format!(
             "{name}: its recipient is not registered as its invoice's recipient was; correct the party or the reference"
         ))),
-        (Recipient::UinHolder(_) | Recipient::Overseas, Table::B2b | Table::B2cl | Table::B2cs) => {
-            Err(needs(format!(
-                "unsupported: {name}: a debit note to a UIN holder or to a party outside India"
-            )))
-        }
+        (Recipient::Overseas, Table::B2b | Table::B2cl | Table::B2cs) => Err(needs(format!(
+            "unsupported: {name}: a debit note to a party outside India"
+        ))),
     }
 }

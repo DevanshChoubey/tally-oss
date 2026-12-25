@@ -44,8 +44,8 @@
 //!   (needs correction, or the books disagree with themselves). A partial year is never added up.
 //! * 4G1 when the company has not said whether it pays tax as an operator under s.9(5), or has
 //!   said that it does: Table 15 is not worked out.
-//! * 5C1 when a month's Table 14(b) is short: its credit notes are more than its sales, or a debit
-//!   note is on such a sale. The voucher is named.
+//! * 5C1 when a month's Table 14(b) is short: a debit note is on such a sale, or, before
+//!   September 2024, its credit notes are more than its sales. The voucher is named.
 //! * 4K, 4L, 5J and 5K: amendments are corrections to returns already filed, and the books keep
 //!   no record of what was filed. So 4M, 4N, 5L, 5M and 5N are not worked out either, and the
 //!   amended figures are where the books hold them, in 4A to 5F.

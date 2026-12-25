@@ -296,10 +296,13 @@ fn a_note_to_an_sez_unit_is_refused_naming_the_note() {
     assert_refused_in_both(&api, "SEZ", "not an ordinary taxable supply");
 }
 
-// derived: a UIN holder is not a registered person and no source read places a debit note to one:
-// GSTR-1 holds it back naming it, and GSTR-3B shows no figure because GSTR-1 does not place it.
+// derived: the portal's page "Credit / Debit Notes (Registered) - Add Note" takes a UIN in its field
+// "Receiver GSTIN/UIN" for a debit or a credit note (GSTR-1 manual, sections 6.3, 6.7 and 6.8, read
+// 2026-12-25). So the note on the October sale (Table 4A under the UIN) is a debit note of Table 9B:
+// 1,000.00 inter-State at 18 per cent, IGST 180.00, value 1,180.00, and GSTR-3B 3.1(a) has the same.
+// (Before that page was read for UIN holders, this test asserted a refusal.)
 #[test]
-fn a_note_to_a_uin_holder_is_refused_naming_the_note() {
+fn a_note_to_a_uin_holder_is_a_9b_note_under_its_uin() {
     let (_dir, mut api) = company_file();
     let mut holder = plain(UIN_HOLDER, "Embassy", ReservedGroup::SundryDebtors);
     holder.party = Some(PartyDetails {
@@ -314,8 +317,21 @@ fn a_note_to_a_uin_holder_is_refused_naming_the_note() {
         registration_changes: Vec::new(),
     });
     create(&mut api, holder);
+    post_sale(&mut api, 1, "INV/0001", UIN_HOLDER, (27, 1_000_000));
     let _ = post(&mut api, "DN/0001", customer_note(UIN_HOLDER, 27, 100_000));
-    assert_refused_in_both(&api, "UIN holder", "does not place it");
+    let gstin = gstin_of(COMPANY);
+    let nov = ok(api.gstr1(&gstin, november()));
+    assert_eq!(nov.gstr1.cdnr.len(), 1);
+    assert_eq!(nov.gstr1.cdnr[0].ctin.as_str(), "2724XYZ00123UN2");
+    let note = &nov.gstr1.cdnr[0].notes[0];
+    assert_eq!(note.value, Paise::new(118_000));
+    assert_eq!(
+        note.items,
+        vec![rate_row(100_000, ItemTax::Igst(Paise::new(18_000)))]
+    );
+    let three_b = ok(api.gstr3b(&gstin, november()));
+    assert_eq!(three_b.outward_taxable_value, Paise::new(100_000));
+    assert_eq!(three_b.outward_tax.integrated, Paise::new(18_000));
 }
 
 // derived: a sale through an e-commerce operator (section 52: the operator collects tax at source

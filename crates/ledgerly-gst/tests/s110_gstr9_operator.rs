@@ -395,15 +395,16 @@ fn row_4g1_of_an_operator_is_refused_naming_table_15() {
 }
 
 #[test]
-fn row_5c1_is_refused_naming_the_note_that_takes_a_month_below_zero() {
+fn row_5c1_nets_a_month_whose_notes_are_more_than_its_sales() {
     // derived: January 14(b) is 500,000. February has goods of 700,000 and CN/2 of 200,000 on
-    // S/1, so operator B's row for February would be -200,000, which Table 14(b) does not hold
-    // (`s99_ecommerce_gstr1.rs`). 5C1 is refused with the note's number, never 500,000.
+    // S/1, so operator B's row for February is -200,000, which Table 14(b) holds from September
+    // 2024 (round s111, sources in `s99_ecommerce_gstr1.rs`; it was refused before they were
+    // read). 5C1 is the year's Table 14(b): 500,000 - 200,000 = 300,000.
     let b = books(vec![
         sale(1, date!(2026 - 01 - 15), SERVICE, 500_000, Some(OPERATOR_B)),
         note(2, date!(2026 - 02 - 12), 200_000, "S/1"),
         sale(3, date!(2026 - 02 - 10), GOODS, 700_000, None),
     ]);
     let w = working(&b, Some(false));
-    assert!(reason(w.row5(Table5Row::C1)).contains("CN/2"));
+    assert_eq!(w.row5(Table5Row::C1), Some(&Outcome::Value(paise(300_000))));
 }

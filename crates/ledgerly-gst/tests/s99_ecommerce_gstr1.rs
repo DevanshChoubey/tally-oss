@@ -587,12 +587,13 @@ fn a_return_in_a_later_month_nets_against_that_months_sales_through_the_operator
 }
 
 #[test]
-fn a_return_that_takes_a_row_below_zero_is_refused_naming_the_note() {
+fn a_return_that_takes_a_row_below_zero_is_given_with_its_sign() {
     // derived: S/1 in January through B (500,000). In February a sale S/2 of 700,000 through no
     // operator keeps Table 7 above zero, and CN/1 of 200,000 on S/1 is the only thing in B's row:
-    // the row would be -200,000 and no source says what Table 14 shows then (14A carries a
-    // revision of an earlier period, which the books cannot work out). The row is not written
-    // and the note is named.
+    // the row is 0 - 200,000 = -200,000, IGST 18% -36,000, "net of credit / debit note" (round
+    // s111; it was refused before (manual "Create and Submit GSTR-3B", step 8.2(b): "From September,2024 onwards taxpayer can
+    // enter the negative values in each cell"; note 21.5.1 of the GSTR-1 manual: Table 14 amounts
+    // "can be positive or negative as it is reported at summary level"; both read 2026-12-25)).
     let mut feb = sale(2, "S/2", GUJARAT, 700_000, None);
     feb.date = date!(2026 - 02 - 10);
     let b = books(vec![
@@ -601,10 +602,11 @@ fn a_return_that_takes_a_row_below_zero_is_refused_naming_the_note() {
         note(3, "CN/1", date!(2026 - 02 - 12), GUJARAT, 200_000, "S/1"),
     ]);
     let t = tables(&b, february());
-    assert_eq!(t.collects_52, Vec::<EcoRow>::new());
-    let issue = t.issues.first().unwrap();
-    assert_eq!(issue.voucher, VoucherId(3));
-    assert!(issue.reason.contains("CN/1"), "{}", issue.reason);
+    assert_eq!(
+        t.collects_52,
+        vec![row(OPERATOR_B_GSTIN, -200_000, -36_000, 0, 0)]
+    );
+    assert_eq!(t.issues, vec![]);
 }
 
 #[test]
@@ -782,9 +784,13 @@ fn a_return_of_a_section_9_5_sale_in_a_later_month_takes_3_1_1_ii_down_not_3_1_a
 }
 
 #[test]
-fn a_return_below_zero_makes_only_3_1_1_ii_unsupported() {
+fn a_return_below_zero_is_in_3_1_1_ii_with_its_sign() {
     // derived: in February only CN/1 of 100,000 on January's S/1 (through A under s.9(5)) and an
-    // ordinary sale S/2 of 200,000 in Karnataka: 3.1.1(ii) would be -100,000, which is refused;
+    // ordinary sale S/2 of 200,000 in Karnataka: 3.1.1(ii) is 0 - 100,000 = -100,000 with
+    // IGST -18,000 (round s111; it was refused before the source was read:
+    // (manual "Create and Submit GSTR-3B", step 8.2(b): "From September,2024 onwards taxpayer can
+    // enter the negative values in each cell"; note 21.5.1 of the GSTR-1 manual: Table 14 amounts
+    // "can be positive or negative as it is reported at summary level"; both read 2026-12-25)).
     // 3.1(a) is S/2 alone, 200,000.
     let mut cn = note(3, "CN/1", date!(2026 - 02 - 12), GUJARAT, 100_000, "S/1");
     cn.inventory_lines = vec![line(SERVICE, 100_000)].into();
@@ -797,7 +803,11 @@ fn a_return_below_zero_makes_only_3_1_1_ii_unsupported() {
     ]);
     let w = value(&b, february());
     assert_eq!(w.outward_taxable_value, paise(200_000));
-    assert!(matches!(w.ecommerce_pays, Outcome::Unsupported(_)));
+    let Outcome::Value(pays) = &w.ecommerce_pays else {
+        panic!("3.1.1(ii) was not worked out");
+    };
+    assert_eq!(pays.taxable_value, paise(-100_000));
+    assert_eq!(pays.tax, heads(-18_000, 0, 0));
 }
 
 #[test]
