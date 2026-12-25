@@ -74,6 +74,11 @@
 //! the credit lines of the marked journals and the debit lines of the marked payments over every
 //! tax ledger of a head, so they are the same whichever ledgers the two sides use.
 //!
+//! # Several GSTINs (round s111)
+//!
+//! Each GSTIN's liability is its own ([`crate::rcm_marks`]): the journals and payments are read by
+//! the GSTIN they record, and the drafts record it.
+//!
 //! Raising the month again offers only the difference of the month's liability over what the
 //! marked journals already credit (the page raises the tax of "that month"; it does not say what
 //! a second journal does, so only the new part is drafted). Amounts are exact to the paisa; the
@@ -85,7 +90,6 @@ use std::collections::BTreeMap;
 use ledgerly_core::{Date, DrCr, Gstin, LedgerId, Month, Outcome, Paise, Period, SignedAmount};
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::Gstr3bTaxAmounts;
-use ledgerly_gst::registration::several_gstins;
 use ledgerly_model::{
     BaseVoucherKind, Books, LedgerLine, LineRare, RareFields, TaxLedgerKind, Voucher, VoucherMode,
     VoucherStatus,
@@ -93,6 +97,7 @@ use ledgerly_model::{
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::rcm_marks::{Marked, chosen_gstin, minus};
 use crate::tax_pick::TaxLedgerCandidate;
 
 /// The extra field a stat-adjustment journal carries: the return month it raises tax for, as
@@ -216,7 +221,7 @@ impl Head {
         }
     }
 
-    fn of_kind(kind: TaxLedgerKind) -> Option<Head> {
+    pub(crate) fn of_kind(kind: TaxLedgerKind) -> Option<Head> {
         match kind {
             TaxLedgerKind::Igst => Some(Head::Integrated),
             TaxLedgerKind::Cgst => Some(Head::Central),
@@ -236,7 +241,7 @@ pub(crate) fn get(a: &Gstr3bTaxAmounts, head: Head) -> Paise {
     }
 }
 
-fn set(a: &mut Gstr3bTaxAmounts, head: Head, value: Paise) {
+pub(crate) fn set(a: &mut Gstr3bTaxAmounts, head: Head, value: Paise) {
     match head {
         Head::Integrated => a.integrated = value,
         Head::Central => a.central = value,
@@ -247,22 +252,6 @@ fn set(a: &mut Gstr3bTaxAmounts, head: Head, value: Paise) {
 
 fn is_zero(a: &Gstr3bTaxAmounts) -> bool {
     HEADS.iter().all(|h| get(a, *h).is_zero())
-}
-
-/// `a - b` per head, or the first head where `b` is more than `a`.
-fn minus(
-    a: &Gstr3bTaxAmounts,
-    b: &Gstr3bTaxAmounts,
-) -> Result<Result<Gstr3bTaxAmounts, Head>, GstError> {
-    let mut out = Gstr3bTaxAmounts::default();
-    for head in HEADS {
-        let (x, y) = (get(a, head), get(b, head));
-        if y > x {
-            return Ok(Err(head));
-        }
-        set(&mut out, head, x.checked_sub(y)?);
-    }
-    Ok(Ok(out))
 }
 
 /// `YYYY-MM` of a month.
@@ -281,43 +270,6 @@ fn month_period(year: i32, month: Month) -> Result<Period, GstError> {
     let last = Date::from_calendar_date(year, month, time::util::days_in_month(month, year))
         .map_err(|e| invalid(format!("{year}-{month}: {e}")))?;
     Period::new(first, last).map_err(|e| invalid(e.to_string()))
-}
-
-/// Whether a voucher of this status is in the books for the sums below (as GSTR-3B counts).
-fn counted(status: VoucherStatus) -> bool {
-    match status {
-        VoucherStatus::Regular | VoucherStatus::PostDated => true,
-        VoucherStatus::Optional | VoucherStatus::Cancelled => false,
-    }
-}
-
-/// The amounts on `side` of the tax ledgers of the vouchers carrying `key` = `month`.
-fn marked_sum(
-    books: &Books,
-    key: &str,
-    month: &str,
-    side: DrCr,
-) -> Result<Gstr3bTaxAmounts, GstError> {
-    let mut sum = Gstr3bTaxAmounts::default();
-    for v in books.vouchers.values() {
-        let marked = v.rare.extra.as_map().get(key).is_some_and(|m| m == month);
-        if !marked || !counted(v.status) {
-            continue;
-        }
-        for line in v.ledger_lines.iter().filter(|l| l.amount.side == side) {
-            let head = books
-                .masters
-                .ledgers
-                .get(&line.ledger)
-                .and_then(|l| l.tax)
-                .and_then(|t| Head::of_kind(t.kind));
-            if let Some(head) = head {
-                let total = get(&sum, head).checked_add(line.amount.amount)?;
-                set(&mut sum, head, total);
-            }
-        }
-    }
-    Ok(sum)
 }
 
 /// The ledger a side of a head posts to.
@@ -448,36 +400,6 @@ fn candidates(books: &Books, ids: &[LedgerId]) -> Vec<TaxLedgerCandidate> {
         .collect()
 }
 
-/// The ledgers the marked journals of `month` credit for `head`, in the order of their ids.
-fn raised_ledgers(books: &Books, month: &str, head: Head) -> Vec<LedgerId> {
-    let mut out: Vec<LedgerId> = Vec::new();
-    for v in books.vouchers.values() {
-        let marked = v
-            .rare
-            .extra
-            .as_map()
-            .get(RCM_ADJUSTMENT_KEY)
-            .is_some_and(|m| m == month);
-        if !marked || !counted(v.status) {
-            continue;
-        }
-        for line in v.ledger_lines.iter().filter(|l| l.amount.side == DrCr::Cr) {
-            let of_head = books
-                .masters
-                .ledgers
-                .get(&line.ledger)
-                .and_then(|l| l.tax)
-                .and_then(|t| Head::of_kind(t.kind))
-                .is_some_and(|h| h == head);
-            if of_head && !out.contains(&line.ledger) {
-                out.push(line.ledger);
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
 pub(crate) fn line(ledger: LedgerId, side: DrCr, amount: Paise) -> LedgerLine {
     LedgerLine {
         rare: LineRare::new(),
@@ -535,11 +457,6 @@ pub(crate) fn draft_voucher(
     })
 }
 
-/// Why the journal and the payment are refused for a company with several GSTINs (round s110):
-/// both are marked with the month only.
-const NOT_APART: &str =
-    "the reverse-charge journals and payments are marked for a month, not for a GSTIN";
-
 impl Api {
     /// The reverse-charge liability of the return month `month` of `year` in the books: the tax of
     /// GSTR-3B table 3.1(d), what marked journals already raise, and the draft journal for the
@@ -572,11 +489,6 @@ impl Api {
         month: Month,
         ledgers: &RcmLedgers,
     ) -> Result<Outcome<RcmJournal>, ApiError> {
-        if let Outcome::Value(books) = self.cached_books()?
-            && let Some(reason) = several_gstins(&books.company, NOT_APART)
-        {
-            return Ok(Outcome::unsupported("reverse-charge tax journal", reason));
-        }
         let period = month_period(year, month)?;
         let working = match self.gstr3b_worked(gstin, period, &crate::gst::bundled_pack()?)? {
             Outcome::Value(w) => w,
@@ -608,39 +520,36 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        position(books, (period, year, month), liability, ledgers)
+        position(books, gstin, (period, year, month), liability, ledgers)
     }
 
     /// The tax raised, paid and still due for the return month, read from the marked journals and
-    /// payments (module docs). `Unsupported` when more is paid than raised.
+    /// payments (module docs). `Unsupported` when more is paid than raised, and for a company with
+    /// several GSTINs, whose months are each GSTIN's own ([`Api::rcm_position_of`]).
     ///
     /// # Errors
     /// [`ApiError::Gst`] when the arithmetic fails; [`ApiError::Stale`] after a saved change whose
     /// reload failed.
     pub fn rcm_position(&self, year: i32, month: Month) -> Result<Outcome<RcmPosition>, ApiError> {
+        self.rcm_position_of(None, year, month)
+    }
+
+    /// [`Api::rcm_position`] for the journals and payments of `gstin` (round s111). A company with
+    /// one GSTIN need give none.
+    ///
+    /// # Errors
+    /// As [`Api::rcm_position`].
+    pub fn rcm_position_of(
+        &self,
+        gstin: Option<&Gstin>,
+        year: i32,
+        month: Month,
+    ) -> Result<Outcome<RcmPosition>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
-            return Ok(Outcome::unsupported(
-                "payment of reverse-charge tax",
-                reason,
-            ));
-        }
-        let key = month_key(year, month);
-        let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
-        let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
-        Ok(match minus(&raised, &paid)? {
-            Ok(due) => Outcome::Value(RcmPosition { raised, paid, due }),
-            Err(head) => Outcome::unsupported(
-                "payment of reverse-charge tax",
-                format!(
-                    "more {} tax is paid for {key} than the journals raise",
-                    head.label()
-                ),
-            ),
-        })
+        Ok(month_marks(books, gstin, &month_key(year, month))?.map(|m| m.position))
     }
 
     /// The heads of the month's liability still to pay that the marked journals credited to
@@ -655,28 +564,34 @@ impl Api {
         month: Month,
         liability: &HeadLedgers,
     ) -> Result<Outcome<Vec<RcmLedgerQuestion>>, ApiError> {
+        self.rcm_payment_questions_of(None, year, month, liability)
+    }
+
+    /// [`Api::rcm_payment_questions`] for the journals of `gstin` (round s111).
+    ///
+    /// # Errors
+    /// As [`Api::rcm_payment_draft`].
+    pub fn rcm_payment_questions_of(
+        &self,
+        gstin: Option<&Gstin>,
+        year: i32,
+        month: Month,
+        liability: &HeadLedgers,
+    ) -> Result<Outcome<Vec<RcmLedgerQuestion>>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
-            return Ok(Outcome::unsupported(
-                "payment of reverse-charge tax",
-                reason,
-            ));
-        }
-        let key = month_key(year, month);
-        let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
-        let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
-        let Ok(due) = minus(&raised, &paid)? else {
-            return Ok(Outcome::Value(Vec::new()));
+        let marks = match month_marks(books, gstin, &month_key(year, month))? {
+            Outcome::Value(m) => m,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let mut ask = Vec::new();
         for head in HEADS {
-            if get(&due, head).is_zero() || liability.of(head).is_some() {
+            if get(&marks.position.due, head).is_zero() || liability.of(head).is_some() {
                 continue;
             }
-            let ids = raised_ledgers(books, &key, head);
+            let ids = marks.marked.raised_ledgers(head);
             if ids.len() > 1 {
                 ask.push(RcmLedgerQuestion {
                     slot: head,
@@ -720,48 +635,44 @@ impl Api {
         on: Date,
         liability: &HeadLedgers,
     ) -> Result<Outcome<Option<Voucher>>, ApiError> {
+        self.rcm_payment_draft_of(None, (year, month), bank, on, liability)
+    }
+
+    /// [`Api::rcm_payment_draft_with`] for the liability of `gstin` (round s111); the draft records
+    /// it when the company has several.
+    ///
+    /// # Errors
+    /// As [`Api::rcm_payment_draft`].
+    pub fn rcm_payment_draft_of(
+        &self,
+        gstin: Option<&Gstin>,
+        (year, month): (i32, Month),
+        bank: LedgerId,
+        on: Date,
+        liability: &HeadLedgers,
+    ) -> Result<Outcome<Option<Voucher>>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
-            return Ok(Outcome::unsupported(
-                "payment of reverse-charge tax",
-                reason,
-            ));
-        }
         if !books.masters.ledgers.contains_key(&bank) {
             return Ok(Outcome::unsupported(
-                "payment of reverse-charge tax",
+                PAYING,
                 "the bank ledger is not in the books",
             ));
         }
         let key = month_key(year, month);
-        let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
-        let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
-        let due = match minus(&raised, &paid)? {
-            Ok(d) => d,
-            Err(head) => {
-                return Ok(Outcome::unsupported(
-                    "payment of reverse-charge tax",
-                    format!(
-                        "more {} tax is paid for {key} than the journals raise",
-                        head.label()
-                    ),
-                ));
-            }
+        let marks = match month_marks(books, gstin, &key)? {
+            Outcome::Value(m) => m,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        let due = marks.position.due;
         if is_zero(&due) {
             return Ok(Outcome::Value(None));
         }
-        let heads = match liability_ledgers(books, &key, &due, liability) {
+        let heads = match liability_ledgers(books, &marks.marked, &key, &due, liability) {
             Ok(h) => h,
-            Err(reason) => {
-                return Ok(Outcome::unsupported(
-                    "payment of reverse-charge tax",
-                    reason,
-                ));
-            }
+            Err(reason) => return Ok(Outcome::unsupported(PAYING, reason)),
         };
         let mut lines = Vec::new();
         let mut total = Paise::ZERO;
@@ -771,22 +682,72 @@ impl Api {
         }
         lines.push(line(bank, DrCr::Cr, total));
         let narration = format!("Reverse-charge tax of {key} paid in cash");
-        Ok(draft_voucher(
+        let drafted = draft_voucher(
             books,
             BaseVoucherKind::Payment,
             on,
             lines,
             (RCM_PAYMENT_KEY, key),
             narration,
-        )
-        .map(Some))
+        );
+        Ok(drafted.map(|v| Some(recorded(v, marks.own))))
     }
+}
+
+/// The `what` of the payment's refusals.
+const PAYING: &str = "payment of reverse-charge tax";
+
+/// The marked vouchers of a month and what they come to.
+struct MonthMarks<'a> {
+    /// The GSTIN they are of, when the company has several.
+    own: Option<&'a Gstin>,
+    marked: Marked<'a>,
+    position: RcmPosition,
+}
+
+/// The marked vouchers of `month` of `gstin`; `Unsupported` when the GSTIN is not told, a marked
+/// voucher records none, or more is paid than raised.
+fn month_marks<'a>(
+    books: &'a Books,
+    gstin: Option<&Gstin>,
+    month: &str,
+) -> Result<Outcome<MonthMarks<'a>>, GstError> {
+    let found = chosen_gstin(&books.company, gstin)
+        .and_then(|own| Marked::of(books, own, month).map(|marked| (own, marked)));
+    let (own, marked) = match found {
+        Ok(found) => found,
+        Err(reason) => return Ok(Outcome::unsupported(PAYING, reason)),
+    };
+    let (raised, paid) = (marked.raised()?, marked.paid()?);
+    Ok(match minus(&raised, &paid)? {
+        Ok(due) => Outcome::Value(MonthMarks {
+            own,
+            marked,
+            position: RcmPosition { raised, paid, due },
+        }),
+        Err(head) => Outcome::unsupported(
+            PAYING,
+            format!(
+                "more {} tax is paid for {month} than the journals raise",
+                head.label()
+            ),
+        ),
+    })
+}
+
+/// `v` as a voucher of `own`, when the company has several GSTINs.
+pub(crate) fn recorded(mut v: Voucher, own: Option<&Gstin>) -> Voucher {
+    if let Some(own) = own {
+        v.rare.gst_registration = Some(own.clone());
+    }
+    v
 }
 
 /// The ledger each head of a payment is debited on, with its amount: the one given, else the one
 /// ledger the month's marked journals credited, else the refusal asking for a choice.
 fn liability_ledgers(
     books: &Books,
+    marked: &Marked<'_>,
     month: &str,
     due: &Gstr3bTaxAmounts,
     given: &HeadLedgers,
@@ -809,7 +770,7 @@ fn liability_ledgers(
             }
             continue;
         }
-        match raised_ledgers(books, month, head).as_slice() {
+        match marked.raised_ledgers(head).as_slice() {
             [only] => out.push((*only, amount)),
             [] => {
                 return Err(format!(
@@ -831,13 +792,19 @@ fn liability_ledgers(
 /// The month's position and, when something is left to raise, its journal.
 fn position(
     books: &Books,
+    gstin: &Gstin,
     (period, year, month): (Period, i32, Month),
     liability: Gstr3bTaxAmounts,
     given: &RcmLedgers,
 ) -> Result<Outcome<RcmJournal>, ApiError> {
     let key = month_key(year, month);
-    let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
-    let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
+    let found = chosen_gstin(&books.company, Some(gstin))
+        .and_then(|own| Marked::of(books, own, &key).map(|marked| (own, marked)));
+    let (own, marked) = match found {
+        Ok(found) => found,
+        Err(reason) => return Ok(Outcome::unsupported("reverse-charge tax journal", reason)),
+    };
+    let (raised, paid) = (marked.raised()?, marked.paid()?);
     let to_raise = match minus(&liability, &raised)? {
         Ok(d) => d,
         Err(head) => {
@@ -889,7 +856,7 @@ fn position(
             narration,
         ) {
             Outcome::Value(v) => {
-                out.draft = Some(v);
+                out.draft = Some(recorded(v, own));
                 Outcome::Value(out)
             }
             Outcome::Unsupported(u) => Outcome::Unsupported(u),

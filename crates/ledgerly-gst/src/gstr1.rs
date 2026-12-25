@@ -83,11 +83,16 @@
 //!     invoice's place of supply; a B2CS invoice makes it a Table 7 reduction. No reference, no
 //!     match, several matches, an invoice that is itself not placed, an invoice in another table,
 //!     or a place of supply or tax heads that differ from the invoice's are `NeedsCorrection`.
-//!   * A Table 7 row that credit notes take below zero is not written: no source read says the
-//!     portal takes a negative row, so every credit note in it is `NeedsCorrection`
-//!     (`unsupported:`).
-//!
-//!   Notes carrying exempt, nil-rated or non-GST lines are `NeedsCorrection` (`unsupported:`).
+//!   * A Table 7 row that credit notes take below zero is given as it is (round s111). FORM
+//!     GSTR-1's instructions: "Negative value can be mentioned in this table, if required"
+//!     (instruction 12(ii), CGST Rules Part B, <https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf>);
+//!     since Notification 26/2022-Central Tax "Values shall be net of credit and debit notes"
+//!     (<https://cbic-gst.gov.in/pdf/central-tax/ct26-2022.pdf>), and GSTR-3B is filled from the
+//!     tables of GSTR-1 with "Net negative values" taken as zero there (GSTN advisory,
+//!     <https://tutorial.gst.gov.in/downloads/news/auto_population_of_details_in_gstr3b_5122020.pdf>);
+//!     all read 2026-12-25.
+//!   * The exempt, nil-rated and non-GST lines of a credit note come off Table 8 (round s111, the
+//!     `nil_notes` module); its taxable lines go where the rules above send them.
 //! * A credit note on a supply to an SEZ or on an export (round s82) is placed by the invoice it
 //!   corrects, found as above through the note's reference. The GSTN manual's Table 9B (read
 //!   2026-12-20, <https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm>)
@@ -166,8 +171,8 @@ use crate::classify::{
 use crate::compute::{
     GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax, rounded_shares,
 };
+use crate::own_transfers::books_for_return;
 use crate::pack::{RulePack, RuleSet};
-use crate::registration::registration_books;
 use crate::stray_outward::{is_money_ledger, stray_outward};
 use crate::voucher_label::registration_not_set;
 
@@ -228,7 +233,7 @@ pub fn build_gstr1(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
-    let view = match registration_books(books, gstin)? {
+    let view = match books_for_return(books, gstin, period, "GSTR-1")? {
         Outcome::Value(view) => view,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -326,7 +331,7 @@ fn evaluate_period(
         return Ok(Outcome::Unsupported(u));
     }
     // Only the vouchers of this registration (round s110).
-    let view = match registration_books(books, gstin)? {
+    let view = match books_for_return(books, gstin, period, "GSTR-1")? {
         Outcome::Value(view) => view,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -341,7 +346,7 @@ fn evaluate_period(
         evals.push(evaluate(books, v, pack, &advances)?);
     }
     flag_duplicates(&mut evals);
-    flag_table_7_below_zero(&mut evals)?;
+    nil_notes::flag_table_8_below_zero(&mut evals)?;
     Ok(Outcome::Value(evals))
 }
 
@@ -470,10 +475,12 @@ macro_rules! sup {
 mod debit;
 mod ecommerce;
 pub mod filed;
+mod nil_notes;
 pub use self::debit::customer_debit_invoice;
 use self::ecommerce::EcoShare;
 pub use self::ecommerce::{EcoIssue, EcoRow, EcoTables, ecommerce_tables};
 pub(crate) use self::ecommerce::{operator_gstin, supply_of};
+pub(crate) use self::nil_notes::exempt_note;
 
 fn stop(bucket: Bucket, reason: impl Into<String>) -> Stop {
     Stop {
@@ -1109,7 +1116,7 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
     if c.v.rare.customer_debit_note {
         return debit::build(c, number, recipient, &classes);
     }
-    let shape = go!(shape(is_note, &classes));
+    let shape = go!(shape(&classes));
     let groups = go!(rate_groups(c, &classes)?);
     if let Some(reason) = stored_gst_mismatch(c)? {
         return Ok(Err(stop(Bucket::Mismatch, reason)));
@@ -1132,7 +1139,7 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
         }));
     }
     let (hsn, hsn_gap) = hsn_parts(c, is_note)?;
-    let nil = nil_parts(c, &classes, recipient);
+    let nil = nil_parts(c, &classes, recipient, is_note)?;
     let value = c
         .breakup
         .total_before_round_off
@@ -1394,12 +1401,7 @@ fn is_nil(class: LineClass) -> bool {
 }
 
 /// Checks that the lines can be reported together and returns where they go.
-fn shape(is_note: bool, classes: &[LineClass]) -> Result<Shape, Stop> {
-    if is_note && classes.iter().any(|c| is_nil(*c)) {
-        return Err(needs(
-            "unsupported: a credit note with exempt, nil-rated or non-GST lines: no official page says that Table 8 is net of notes; adjust Table 8 for this note in the portal by hand",
-        ));
-    }
+fn shape(classes: &[LineClass]) -> Result<Shape, Stop> {
     let mut kinds: Vec<LineClass> = classes.iter().copied().filter(|c| !is_nil(*c)).collect();
     kinds.sort();
     kinds.dedup();
@@ -1522,9 +1524,12 @@ fn stored_gst_mismatch(c: &Ctx<'_>) -> Result<Option<String>, GstError> {
         // No stored block (an imported or pulled voucher): the tax posted to its GST ledgers is
         // compared with the computed one, so the return never shows a figure the books lack
         // (round s78).
+        let masters = &c.books.masters;
         return Ok(
-            crate::posted_tax::posted_tax_difference(c.v, &c.books.masters, &charged)?
-                .map(|d| d.describe()),
+            match crate::posted_tax::posted_tax_difference(c.v, masters, &charged)? {
+                Some(d) => Some(d.describe()),
+                None => crate::untaxed_supply::untaxed_supply(c.v, masters, &charged)?,
+            },
         );
     };
     if let Some(d) = crate::posted_tax::stored_tax_difference(c.v, &charged)? {
@@ -1947,20 +1952,28 @@ fn rupee_param(rules: &RuleSet, id: &str, key: &str) -> Step<Paise> {
 // ---------------------------------------------------------------------------------------------
 // Tables 8 and 12
 
+/// The Table 8 amounts of the voucher's exempt, nil-rated and non-GST lines, below zero for a
+/// credit note (see the `nil_notes` module).
 fn nil_parts(
     c: &Ctx<'_>,
     classes: &[LineClass],
     recipient: &Recipient,
-) -> Vec<(NilKey, NilClass, Paise)> {
+    credit: bool,
+) -> Result<Vec<(NilKey, NilClass, Paise)>, GstError> {
     let registered = recipient.registered();
     let key = NilKey::of(is_inter(c.breakup.heads), registered);
     let mut out = Vec::new();
     for (line, class) in c.breakup.lines.iter().zip(classes) {
         if let LineClass::Nil(n) = class {
-            out.push((key, *n, line.taxable));
+            let value = if credit {
+                Paise::ZERO.checked_sub(line.taxable)?
+            } else {
+                line.taxable
+            };
+            out.push((key, *n, value));
         }
     }
-    out
+    Ok(out)
 }
 
 fn credit_note_hsn(rules: &RuleSet) -> Step<HsnNotes> {
@@ -2111,56 +2124,6 @@ fn flag_duplicates(evals: &mut [Eval]) {
             e.part = None;
         }
     }
-}
-
-/// Lists every credit note in a Table 7 row whose net is below zero: no source read says the
-/// portal takes such a row, so the row is not written (module docs).
-fn flag_table_7_below_zero(evals: &mut [Eval]) -> Result<(), GstError> {
-    let mut rows: BTreeMap<(StateCode, bool, Decimal), Sums> = BTreeMap::new();
-    for part in evals.iter().filter_map(|e| e.part.as_ref()) {
-        if let Placement::B2cs {
-            pos,
-            intra,
-            groups,
-            credit,
-        } = &part.placement
-        {
-            for g in groups {
-                let slot = rows.entry((*pos, *intra, g.rate)).or_default();
-                *slot = slot.signed(g.amt, *credit)?;
-            }
-        }
-    }
-    let below: Vec<(StateCode, bool, Decimal)> = rows
-        .into_iter()
-        .filter(|(_, s)| s.below_zero())
-        .map(|(k, _)| k)
-        .collect();
-    for e in &mut *evals {
-        let Some(Placement::B2cs {
-            pos,
-            intra,
-            groups,
-            credit: true,
-        }) = e.part.as_ref().map(|p| &p.placement)
-        else {
-            continue;
-        };
-        if let Some(g) = groups
-            .iter()
-            .find(|g| below.contains(&(*pos, *intra, g.rate)))
-        {
-            e.reason = Some(format!(
-                "unsupported: credit notes take the Table 7 row of place {} at {}% below zero this period; whether the portal takes a negative Table 7 row is not decided",
-                pos.get(),
-                g.rate.normalize()
-            ));
-            e.bucket = Bucket::NeedsCorrection;
-            e.in_tables = false;
-            e.part = None;
-        }
-    }
-    Ok(())
 }
 
 #[derive(Default)]

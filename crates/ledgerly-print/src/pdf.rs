@@ -15,7 +15,7 @@
 //! * a character no built-in font has;
 //! * a voucher that is not a sales invoice, credit note or debit note, is cancelled, or is an
 //!   optional credit or debit note (an optional sale prints as a Proforma Invoice, round s56);
-//! * a company with several GSTINs or a composition registration;
+//! * a GSTIN of the company whose address is not entered, or a composition registration;
 //! * item or tax tables that cannot be tied to the stored GST (stored GST lines carry no HSN, and
 //!   item lines carry no tax rate, so an HSN or rate column is printed only when one code or one
 //!   rate covers the whole invoice);
@@ -40,7 +40,7 @@ mod data {
     use ledgerly_model::{
         Address, BaseVoucherKind, Books, ForexTarget, GstLine, GstRegistration, InventoryLine,
         Ledger, PartyDetails, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
-        VoucherStatus, registrations_for,
+        VoucherStatus, registration_address, registrations_for,
     };
 
     use crate::template::{ItemColumn, PrintError, Slot, TaxColumn};
@@ -598,16 +598,9 @@ mod data {
                     date_text(self.v.date)
                 ))
             })?;
-            // Rule 46(a) asks for the supplier's address; the company keeps one, of its first
-            // GSTIN.
-            if self.books.company.registrations.first() != Some(first) {
-                return Err(unsupported(format!(
-                    "{}: the company's address on record is of its first GSTIN; the address of {} \
-                     is not kept, and the invoice must show it",
-                    self.label(),
-                    first.gstin
-                )));
-            }
+            // Refused here, so that no layout prints the invoice without it.
+            registration_address(&self.books.company, first)
+                .map_err(|e| unsupported(format!("{}: {e}", self.label())))?;
             if first.composition_on(self.v.date) {
                 return Err(unsupported(format!(
                     "{}: a composition taxpayer issues a bill of supply, not a tax invoice",
@@ -615,6 +608,17 @@ mod data {
                 )));
             }
             Ok(first)
+        }
+
+        /// The address of the registration the voucher is of: "name, address and Goods and Services
+        /// Tax Identification Number of the supplier" (rule 46(a),
+        /// <https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf>, read
+        /// 2026-12-25), each registration being a distinct person (CGST Act s.25(4)).
+        fn own_address(&self) -> Result<String, PrintError> {
+            let own = self.registration()?;
+            let address = registration_address(&self.books.company, own)
+                .map_err(|e| unsupported(format!("{}: {e}", self.label())))?;
+            address_text(address).ok_or_else(|| missing("the company has no address"))
         }
 
         fn party(&self) -> Result<&'a Ledger, PrintError> {
@@ -641,9 +645,7 @@ mod data {
                         .clone()
                         .unwrap_or_else(|| company.name.clone()),
                 )),
-                Slot::CompanyAddress => address_text(&company.address)
-                    .map(|a| ("", a))
-                    .ok_or_else(|| missing("the company has no address")),
+                Slot::CompanyAddress => self.own_address().map(|a| ("", a)),
                 Slot::CompanyGstin => Ok(("GSTIN", self.registration()?.gstin.as_str().to_owned())),
                 Slot::DocumentTitle => {
                     self.registration()?;

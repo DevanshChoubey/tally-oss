@@ -8,7 +8,7 @@
 //! account on this screen. Alt+C on a waiting line with no suggestion opens the dialog: the line,
 //! its amount, the voucher it makes (a payment for a withdrawal, a receipt for a deposit, dated the
 //! line's date), the ledger to type and the narration, filled from the line. Ctrl+A saves through
-//! [`ledgerly_api::Api::voucher_from_bank_line`], which posts the voucher and matches it to the
+//! [`ledgerly_api::Api::voucher_from_bank_line_of`], which posts the voucher and matches it to the
 //! line in one commit; the line then shows as matched. Esc goes back with nothing saved.
 //!
 //! Round s48: on a line a saved bank rule fits, the dialog opens with the rule's ledger filled in
@@ -23,10 +23,11 @@
 
 use egui::{Area, Frame, Margin, Order, RichText, Sense, Stroke, Ui, pos2};
 use ledgerly_api::{Api, BankLineVoucher};
-use ledgerly_core::{BankStatementId, Date, Outcome, Paise};
+use ledgerly_core::{BankStatementId, Date, Gstin, Outcome, Paise};
 
 use super::{BankScreen, BankScreenError, Flow, LineStatus, format_line_date};
 use crate::i18n::Tr;
+use crate::screens::gstin_choice::GstinChoice;
 use crate::screens::wire::{Done, unsupported_text};
 use crate::theme::{self, RADIUS_L, SPACE_3, TEXT_BODY, TEXT_META, border_width};
 use crate::ui::button::{ButtonKind, button, button_icon};
@@ -64,6 +65,9 @@ pub(super) struct VoucherDialog {
     pub(super) in_books: Option<super::InBooks>,
     /// The person said the line is another transaction than that voucher.
     pub(super) another: bool,
+    /// Which of the company's GSTINs the voucher belongs to, asked of a company with several
+    /// (round s111).
+    pub(super) gstin: GstinChoice,
     /// Why the last save was refused, shown under the fields.
     pub(super) error: Option<String>,
     /// A save is running on the worker.
@@ -94,6 +98,8 @@ pub(super) struct MakeRequest {
     rule: Option<usize>,
     /// The person said the line is another transaction than the one the books have.
     another: bool,
+    /// The GSTIN chosen, if any.
+    gstin: Option<Gstin>,
 }
 
 /// The line, the rule that filled the ledger, and the saved voucher's type and number in words
@@ -144,6 +150,7 @@ impl BankScreen {
             rule,
             in_books,
             another: false,
+            gstin: GstinChoice::default(),
             error: None,
             saving: false,
             focused: false,
@@ -219,6 +226,7 @@ impl BankScreen {
             narration: d.narration.clone(),
             rule: d.rule.as_ref().map(|r| r.rule),
             another: d.in_books.is_some() && d.another,
+            gstin: d.gstin.chosen().cloned(),
         };
         if let Some(run) = self.run.as_mut() {
             run.make_pending = Some(request);
@@ -334,11 +342,12 @@ fn make_voucher(api: &mut Api, request: &MakeRequest) -> Result<Outcome<(String,
         ledger,
         narration: request.narration.clone(),
     };
-    let saved = if request.another {
-        api.voucher_from_repeated_bank_line(request.statement, &entry)
-    } else {
-        api.voucher_from_bank_line(request.statement, &entry)
-    };
+    let saved = api.voucher_from_bank_line_of(
+        request.statement,
+        &entry,
+        request.gstin.as_ref(),
+        request.another,
+    );
     let result = match saved.map_err(|e| e.to_string())? {
         Outcome::Value(result) => result,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -478,6 +487,7 @@ fn fields(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoi
         &narration_label,
         crate::ui::form::line(&mut d.narration).desired_width(f32::INFINITY),
     );
+    gstin_field(ui, &mut d.gstin, tr);
     ui.add_space(8.0);
     para(ui, &tr.t("bank.voucher.bills"), TEXT_META, t.text_3);
     if let Some(error) = &d.error {
@@ -489,6 +499,22 @@ fn fields(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoi
         choice = pressed;
     }
     choice
+}
+
+/// The choice of the company's GSTIN, for a company with several; nothing for any other.
+pub(super) fn gstin_field(ui: &mut Ui, choice: &mut GstinChoice, tr: &Tr) {
+    if !choice.is_offered() {
+        return;
+    }
+    ui.add_space(8.0);
+    crate::screens::gstin_choice::caption(ui);
+    choice.combo(ui, "bank-voucher-gstin");
+    para(
+        ui,
+        &tr.t("bank.voucher.gstin_meta"),
+        TEXT_META,
+        tokens(ui).text_3,
+    );
 }
 
 /// The facts of the line and the voucher it makes, in a two-column table.

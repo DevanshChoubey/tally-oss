@@ -10,7 +10,7 @@
 
 use egui::{Frame, Margin, Rect, RichText, Sense, Ui, UiBuilder, vec2};
 use ledgerly_api::{Api, Cmp08Amounts, Cmp08Layout, Cmp08Working, CompositionCategory};
-use ledgerly_core::{Date, Gstin, Outcome, Paise, StateCode};
+use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, StateCode};
 use ledgerly_model::Books;
 use time::Month;
 
@@ -155,7 +155,7 @@ fn card_keys(category: CompositionCategory) -> (&'static str, &'static str) {
 
 /// Reads the category and, when there is one, the working of the quarter.
 fn fetch(api: &mut Api, gstin: &Gstin, quarter: Date) -> Cmp08Feed {
-    match api.composition_category() {
+    match api.composition_category_of(gstin) {
         Err(e) => Cmp08Feed::Failed(e.to_string()),
         Ok(Outcome::Unsupported(u)) => Cmp08Feed::Unsupported(unsupported_text(&u)),
         Ok(Outcome::Value(None)) => Cmp08Feed::NoCategory,
@@ -192,6 +192,8 @@ pub struct Cmp08Screen {
     gstin: Gstin,
     /// Its state.
     state: StateCode,
+    /// Every GSTIN of a company with several (round s111); empty for one.
+    registrations: Vec<Gstin>,
     /// The last quarter that has ended; the list offers it and the three before it.
     latest: Date,
     /// The quarter on show.
@@ -230,6 +232,7 @@ impl Cmp08Screen {
         Self {
             gstin,
             state,
+            registrations: Vec::new(),
             latest,
             quarter: latest,
             feed: Cmp08Feed::Loading,
@@ -241,6 +244,75 @@ impl Cmp08Screen {
             notice: None,
             tr: crate::i18n::current(),
         }
+    }
+
+    /// The same screen offering each GSTIN of `company`, when it has several (round s111): each
+    /// furnishes its own statement (CGST Act s.25(4)).
+    #[must_use]
+    pub fn with_registrations(mut self, company: &ledgerly_model::Company) -> Self {
+        if company.registrations.len() > 1 {
+            let all = company.registrations.iter();
+            self.registrations = all.map(|r| r.gstin.clone()).collect();
+        }
+        self
+    }
+
+    /// The GSTIN on show.
+    #[must_use]
+    pub fn gstin(&self) -> &Gstin {
+        &self.gstin
+    }
+
+    /// Shows the statement of the registration at `at` of the list, for the quarter on show.
+    pub fn choose_registration(&mut self, at: usize) {
+        let Some(gstin) = self.registrations.get(at).filter(|g| **g != self.gstin) else {
+            return;
+        };
+        let Some(state) = gstin.state() else {
+            return;
+        };
+        self.gstin = gstin.clone();
+        self.state = state;
+        self.feed = Cmp08Feed::Loading;
+        self.notice = None;
+        self.pick = 0;
+        self.wanted = Some(Call::Read);
+    }
+
+    /// The list of the company's GSTINs, when it has several. Gives the one chosen.
+    fn draw_gstin_picker(&self, ui: &mut Ui) -> Option<usize> {
+        if self.registrations.is_empty() {
+            return None;
+        }
+        let mut chosen = None;
+        if crate::screens::gstin_choice::next_pressed(ui) {
+            let at = self.registrations.iter().position(|g| *g == self.gstin);
+            let next = at.map_or(0, |at| at.saturating_add(1));
+            chosen = Some(if next < self.registrations.len() {
+                next
+            } else {
+                0
+            });
+        }
+        let label = self.tr.t("gstin_choice.label");
+        ui.horizontal(|ui| {
+            ui.label(crate::ui::para_text(&label, TEXT_META, tokens(ui).text_3));
+            crate::ui::keycap::keycap(ui, crate::screens::gstin_choice::NEXT_KEY);
+            let combo = egui::ComboBox::from_id_salt("cmp08-gstin")
+                .selected_text(crate::screens::gstin_choice::gstin_label(&self.gstin))
+                .width(260.0)
+                .show_ui(ui, |ui| {
+                    for (i, gstin) in self.registrations.iter().enumerate() {
+                        let text = crate::screens::gstin_choice::gstin_label(gstin);
+                        if ui.selectable_label(*gstin == self.gstin, text).clicked() {
+                            chosen = Some(i);
+                        }
+                    }
+                });
+            crate::ui::a11y::name(ui, &combo.response, egui::Role::ComboBox, &label);
+        });
+        ui.add_space(SPACE_3);
+        chosen
     }
 
     /// What the engine said last.
@@ -271,10 +343,14 @@ impl Cmp08Screen {
         {
             let (gstin, quarter) = (self.gstin.clone(), self.quarter);
             self.call.start(worker, move |api| {
-                if let Call::Record(category) = record
-                    && let Err(e) = api.set_composition_category(category)
-                {
-                    return (Cmp08Feed::Failed(e.to_string()), None);
+                if let Call::Record(category) = record {
+                    match api.set_composition_category_of(&gstin, category) {
+                        Ok(Outcome::Value(())) => {}
+                        Ok(Outcome::Unsupported(u)) => {
+                            return (Cmp08Feed::Unsupported(unsupported_text(&u)), None);
+                        }
+                        Err(e) => return (Cmp08Feed::Failed(e.to_string()), None),
+                    }
                 }
                 (fetch(api, &gstin, quarter), super::export_refusal(api))
             });
@@ -386,6 +462,9 @@ impl Cmp08Screen {
         }
         let mut clicked = Vec::new();
         self.draw_head(ui, &mut clicked);
+        if let Some(at) = self.draw_gstin_picker(ui) {
+            self.choose_registration(at);
+        }
         if let Some(text) = &self.notice {
             note(ui, NoteKind::Info, text);
             ui.add_space(SPACE_3);
@@ -979,35 +1058,31 @@ impl Screen for Cmp08Screen {
     }
 }
 
-/// The CMP-08 screen for the company's composition registration, on the last quarter that ended
-/// before `today`. `None` when no registration is composition on `today`, so the regular GST
-/// screen opens instead.
+/// The CMP-08 screen for the company's composition registrations, on the last quarter that ended
+/// before `today`, showing the first of them and offering the rest. `None` when no registration is
+/// composition on `today`, so the regular GST screen opens instead.
 ///
 /// # Errors
-/// [`NavError::Unsupported`] when the company has more than one registration and one is
-/// composition (the screen cannot choose between them yet), or the quarter cannot be dated.
+/// [`NavError::Unsupported`] when another registration on the same PAN is not on composition (CGST
+/// Act s.10(2), proviso), or the quarter cannot be dated.
 pub fn cmp08_screen(books: &Books, today: Date) -> Result<Option<Cmp08Screen>, NavError> {
-    let registrations = &books.company.registrations;
-    if !registrations.iter().any(|r| r.composition_on(today)) {
-        return Ok(None);
-    }
-    let [only] = registrations.as_slice() else {
-        return Err(NavError::Unsupported {
-            what: "GST returns".to_owned(),
-            reason: format!(
-                "the company has {} GST registrations, one of them composition, and the screen \
-                 cannot choose between the two kinds of return yet",
-                registrations.len()
-            ),
-        });
-    };
-    let latest = last_ended_quarter(today).map_err(|reason| NavError::Unsupported {
-        what: "CMP-08".to_owned(),
+    let unsupported = |what: &str, reason: String| NavError::Unsupported {
+        what: what.to_owned(),
         reason,
-    })?;
-    Ok(Some(Cmp08Screen::new(
-        only.gstin.clone(),
-        only.state,
-        latest,
-    )))
+    };
+    let company = &books.company;
+    let mut on_composition = company
+        .registrations
+        .iter()
+        .filter(|r| r.composition_on(today));
+    let Some(first) = on_composition.next() else {
+        return Ok(None);
+    };
+    let day = Period::new(today, today).map_err(|e| unsupported("CMP-08", e.to_string()))?;
+    if let Some(reason) = ledgerly_api::not_all_opted(company, &first.gstin, day) {
+        return Err(unsupported("GST returns", reason));
+    }
+    let latest = last_ended_quarter(today).map_err(|reason| unsupported("CMP-08", reason))?;
+    let screen = Cmp08Screen::new(first.gstin.clone(), first.state, latest);
+    Ok(Some(screen.with_registrations(company)))
 }

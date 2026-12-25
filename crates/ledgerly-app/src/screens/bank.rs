@@ -47,6 +47,7 @@
 //! its own plain view types and the host converts. See `docs/interface-requests.md`.
 
 use crate::i18n::Tr;
+use crate::screens::gstin_choice::GstinChoice;
 use std::collections::BTreeSet;
 
 use egui::Ui;
@@ -451,6 +452,29 @@ pub struct BankScreen {
     balances: Option<ClosingBalances>,
     /// Which bank details of the ledger are missing, in words; set by the host.
     details_note: Option<String>,
+}
+
+impl BankScreen {
+    /// Offers the GSTINs of `company` in the open dialog, when it has several (round s111).
+    pub fn offer_gstins(&mut self, company: &ledgerly_model::Company) {
+        let open = [
+            self.voucher.as_mut().map(|d| &mut d.gstin),
+            self.multi.as_mut().map(|d| &mut d.gstin),
+        ];
+        for choice in open.into_iter().flatten().filter(|c| !c.is_offered()) {
+            *choice = GstinChoice::of(company);
+        }
+    }
+
+    /// Chooses `gstin` in the open dialog.
+    pub fn choose_gstin(&mut self, gstin: &ledgerly_core::Gstin) {
+        if let Some(d) = self.voucher.as_mut() {
+            d.gstin.choose(gstin);
+        }
+        if let Some(d) = self.multi.as_mut() {
+            d.gstin.choose(gstin);
+        }
+    }
 }
 
 /// What the engine reported about one of the assistant's suggestions, drawn on its card. Every
@@ -1191,6 +1215,9 @@ impl Screen for BankScreen {
             .as_ref()
             .is_some_and(|books| crate::shell::navigate::bank_ledger_count(books) > 1);
         self.ai_tier = crate::release::effective_tier(ctx.ai_tier);
+        if let Some(books) = ctx.books.as_ref() {
+            self.offer_gstins(&books.company);
+        }
         self.draw(ui);
         if self.settings_requested.take().is_some()
             && let Ok(action) = crate::screens::ai_gate::open_settings(ctx)

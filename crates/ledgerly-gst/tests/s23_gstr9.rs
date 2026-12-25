@@ -110,6 +110,7 @@ fn company() -> Company {
             effective_from: date!(2017 - 07 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -463,9 +464,10 @@ fn table_4_adds_up_the_months_and_keeps_credit_notes_in_4i() {
         assert_eq!(four(w, row), Gstr9Amounts::default(), "{}", row.code());
     }
     // 4G is GSTR-3B table 3.1(d), and GSTR-3B is not worked out for February 2026, the month of
-    // CN-1 (its 3.1(a) would be below zero: the note corrects a sale of October and February has no
-    // sale, and the portal shows zero there), so 4G is not either. 4G1 needs the e-commerce operator, 4K
-    // and 4L what was filed; the sub-totals that add them up are not worked out either.
+    // CN-1: the note names no original invoice, so whether CGST Act s.34(2) still lets it reduce
+    // tax is not known (its 3.1(a), below zero, no longer refuses the month since round s111). So
+    // 4G is not worked out either. 4G1 needs the e-commerce operator, 4K and 4L what was filed; the
+    // sub-totals that add them up are not worked out either.
     for row in [
         Table4Row::G,
         Table4Row::G1,

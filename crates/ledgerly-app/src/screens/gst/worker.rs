@@ -61,6 +61,8 @@ struct GstAnswer {
     unchecked: Option<String>,
     hsn_split: Result<Outcome<HsnSplit>, String>,
     gstr3b: Result<Outcome<Gstr3bWorking>, String>,
+    /// What earlier returns recorded as filed add to both returns (round s111).
+    earlier: Result<ledgerly_api::EarlierReturns, String>,
     payment: Result<Outcome<Gstr3bPayment>, String>,
     /// The payment answers stored for the registration and month (round s70).
     answers: Result<Gstr3bPaymentAnswers, String>,
@@ -152,6 +154,9 @@ fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
             .gstr1_hsn_split(gstin, period)
             .map_err(|e| e.to_string()),
         gstr3b: api.gstr3b(gstin, period).map_err(|e| e.to_string()),
+        earlier: api
+            .earlier_returns(gstin, period)
+            .map_err(|e| e.to_string()),
         payment: api.gstr3b_payment(gstin, period).map_err(|e| e.to_string()),
         answers: api
             .gstr3b_payment_answers(gstin, period)
@@ -561,18 +566,8 @@ impl GstScreen {
     fn apply_answer(&mut self, answer: GstAnswer) {
         self.run.error = None;
         self.apply_filing(&answer);
-        self.agreement = match (&answer.gstr1, &answer.gstr3b) {
-            (Ok(Outcome::Value(ret)), Ok(Outcome::Value(working))) => {
-                Some(match ret.taxable_vs_gstr3b(working) {
-                    Ok(Outcome::Value(a)) => super::look::agreement_text(&a),
-                    Ok(Outcome::Unsupported(u)) => {
-                        crate::i18n::tf("gst.agreement.unsupported", &[("reason", &u.reason)])
-                    }
-                    Err(e) => crate::i18n::tf("gst.agreement.error", &[("error", &e.to_string())]),
-                })
-            }
-            _ => None,
-        };
+        self.agreement = agreement_line(&answer);
+        let (added_to_1, added_to_3b) = earlier_lines(&answer.earlier);
         match answer.gstr1 {
             Ok(Outcome::Value(ret)) => {
                 let items = ret
@@ -590,7 +585,11 @@ impl GstScreen {
                 self.set_gstr1(Feed::Loaded(items));
                 self.set_held(held_back(&ret.buckets));
                 self.figures1 = gstr1_figures(&ret);
-                let first = answer.unchecked.iter().chain(&answer.check_lines);
+                let first = answer
+                    .unchecked
+                    .iter()
+                    .chain(&answer.check_lines)
+                    .chain(&added_to_1);
                 put_first(&mut self.figures1, first);
                 // Table 12 as its B2B and B2C tabs when the engine gives them; an error in the
                 // split leaves the one Table 12 row and says why.
@@ -626,7 +625,8 @@ impl GstScreen {
         match answer.gstr3b {
             Ok(Outcome::Value(working)) => {
                 self.apply_working(&working, answer.payment);
-                put_first(&mut self.figures3b, answer.unchecked.iter());
+                let first = answer.unchecked.iter().chain(&added_to_3b);
+                put_first(&mut self.figures3b, first);
             }
             Ok(Outcome::Unsupported(u)) => {
                 self.set_gstr3b(Feed::Unsupported(u));
@@ -660,6 +660,9 @@ impl GstScreen {
             }
         };
         let notes = &mut self.figures3b.notes;
+        if working.outward_below_zero() {
+            notes.push(self.tr.t("gst.3b.below_zero_note"));
+        }
         if let Some(note) = super::look::payment_note(&payment) {
             notes.push(note);
         }
@@ -788,6 +791,56 @@ fn held_back(buckets: &[BucketedVoucher]) -> Vec<VoucherId> {
         })
         .map(|b| b.voucher)
         .collect()
+}
+
+/// The line that compares GSTR-1 with GSTR-3B 3.1(a), when both were worked out.
+fn agreement_line(answer: &GstAnswer) -> Option<String> {
+    match (&answer.gstr1, &answer.gstr3b) {
+        (Ok(Outcome::Value(ret)), Ok(Outcome::Value(working))) => {
+            let earlier = answer.earlier.clone().unwrap_or_default();
+            Some(match ret.taxable_vs_gstr3b_of_period(working, &earlier) {
+                Ok(Outcome::Value(a)) => super::look::agreement_text(&a),
+                Ok(Outcome::Unsupported(u)) => {
+                    crate::i18n::tf("gst.agreement.unsupported", &[("reason", &u.reason)])
+                }
+                Err(e) => crate::i18n::tf("gst.agreement.error", &[("error", &e.to_string())]),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The lines on what earlier returns add, for GSTR-1 and for GSTR-3B (round s111). None when there
+/// is nothing, as for a company that records no filed return.
+fn earlier_lines(
+    earlier: &Result<ledgerly_api::EarlierReturns, String>,
+) -> (Vec<String>, Vec<String>) {
+    use crate::i18n::tf;
+    let e = match earlier {
+        Ok(e) => e,
+        Err(message) => {
+            let line = tf("gst.earlier.error", &[("error", message)]);
+            return (vec![line.clone()], vec![line]);
+        }
+    };
+    let (mut one, mut three_b) = (Vec::new(), Vec::new());
+    if e.entries > 0 {
+        let count = e.entries.to_string();
+        one.push(tf("gst.earlier.gstr1", &[("count", &count)]));
+        three_b.push(tf("gst.earlier.gstr3b", &[("count", &count)]));
+    }
+    if e.left_out > 0 {
+        let line = tf(
+            "gst.earlier.left_out",
+            &[
+                ("count", &e.left_out.to_string()),
+                ("reason", e.first_left_out.as_deref().unwrap_or_default()),
+            ],
+        );
+        one.push(line.clone());
+        three_b.push(line);
+    }
+    (one, three_b)
 }
 
 /// Puts the lines to check before filing above the notes of `figures`.

@@ -96,6 +96,7 @@ fn company(composition: bool) -> Company {
             effective_from: date!(2026 - 04 - 01),
             composition,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -433,4 +434,82 @@ fn an_invoice_across_a_change_of_type_is_not_printed_as_a_tax_invoice() {
     v.rare.supply_date = Some(date!(2027 - 03 - 30));
     let why = invoice_across_change(&books, &v).unwrap();
     assert!(why.contains("s.31(3)(c)"), "{why}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Round s111: two GSTINs on one PAN
+
+const KARNATAKA: &str = "29ABCDE1234F1ZW";
+
+/// A bill of supply of `own`, supplied in its own State.
+fn sale_of(own: &Gstin, id: u64, paise: i64) -> Voucher {
+    let mut v = sale(id, date!(2026 - 08 - 10), paise);
+    v.place_of_supply = own.state();
+    v.rare.gst_registration = Some(own.clone());
+    v
+}
+
+#[test]
+fn each_composition_gstin_has_its_own_statement_and_category() {
+    // provenance: derived. CGST Act s.25(4) and s.10(1): the tax is on the turnover in the State of
+    // each registration. Maharashtra: 0.5% of 1,00,000.00 = 500.00. Karnataka: 0.5% of 2,00,000.00
+    // = 1,000.00 of central tax.
+    let (_dir, mut api) = company_file(true);
+    let ka = Gstin::parse(KARNATAKA).unwrap();
+    assert!(matches!(
+        api.add_gst_registration(&ka, date!(2026 - 04 - 01), true),
+        Ok(Outcome::Value(()))
+    ));
+    post(&mut api, sale_of(&gstin(), 1, 10_000_000));
+    post(&mut api, sale_of(&ka, 2, 20_000_000));
+    api.set_composition_category(CompositionCategory::Manufacturer)
+        .unwrap();
+    // Karnataka is asked for its own category.
+    assert_eq!(
+        api.composition_category_of(&ka).unwrap(),
+        Outcome::Value(None)
+    );
+    let Outcome::Unsupported(u) = api.cmp08(&ka, QUARTER).unwrap() else {
+        panic!("a category is needed")
+    };
+    assert!(u.reason.contains("category"), "{u:?}");
+    // One of s.10(2A) beside one of s.10(1) is refused (provisos to s.10(2) and s.10(2A)).
+    let _ = api
+        .set_composition_category_of(&ka, CompositionCategory::Section10_2A)
+        .unwrap();
+    let Outcome::Unsupported(u) = api.cmp08(&ka, QUARTER).unwrap() else {
+        panic!("two sub-sections")
+    };
+    assert!(u.reason.contains("different sub-sections"), "{u:?}");
+    let _ = api
+        .set_composition_category_of(&ka, CompositionCategory::Manufacturer)
+        .unwrap();
+    for (own, value, central) in [(gstin(), 10_000_000, 50_000), (ka, 20_000_000, 100_000)] {
+        let Outcome::Value(w) = api.cmp08(&own, QUARTER).unwrap() else {
+            panic!("{own}: no working")
+        };
+        let Outcome::Value(row) = &w.outward else {
+            panic!("{own}: {:?}", w.outward)
+        };
+        assert_eq!(row.value, Paise::new(value), "{own}");
+        assert_eq!(row.central, Outcome::Value(Paise::new(central)), "{own}");
+    }
+}
+
+#[test]
+fn a_composition_gstin_beside_a_regular_one_on_the_pan_is_refused() {
+    // provenance: derived. CGST Act s.10(2), proviso: not "unless all such registered persons opt".
+    let (_dir, mut api) = company_file(true);
+    let ka = Gstin::parse(KARNATAKA).unwrap();
+    assert!(matches!(
+        api.add_gst_registration(&ka, date!(2026 - 04 - 01), false),
+        Ok(Outcome::Value(()))
+    ));
+    api.set_composition_category(CompositionCategory::Manufacturer)
+        .unwrap();
+    let Outcome::Unsupported(u) = api.cmp08(&gstin(), QUARTER).unwrap() else {
+        panic!("a mix was worked out")
+    };
+    assert!(u.reason.contains("s.10(2)"), "{u:?}");
+    assert!(u.reason.contains(KARNATAKA), "{u:?}");
 }

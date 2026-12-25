@@ -51,16 +51,17 @@ pub(crate) struct StatCard {
     open: bool,
     nature: Nature,
     itc: ItcCard,
-    /// The month and the ledgers the answer was asked for.
-    asked: Option<((i32, Month), RcmLedgers)>,
+    /// The month, the ledgers and the GSTIN chosen on the voucher the answer was asked for.
+    asked: Option<((i32, Month), RcmLedgers, Option<Gstin>)>,
     /// The ledger chosen for each side of each head (round s77).
     ledgers: Cell<RcmLedgers>,
     call: Latest<Answer>,
     answer: Option<Answer>,
 }
 
-/// The one registration of the company, or why there is not one.
-fn registration(api: &mut ledgerly_api::Api) -> Result<Gstin, String> {
+/// The registration the tax is of: the one chosen on the voucher, or the company's only one; else
+/// why there is none.
+fn registration(api: &mut ledgerly_api::Api, chosen: Option<Gstin>) -> Result<Gstin, String> {
     let books = match api.books() {
         Ok(Outcome::Value(b)) => b,
         Ok(Outcome::Unsupported(u)) => return Err(unsupported_text(&u)),
@@ -68,12 +69,18 @@ fn registration(api: &mut ledgerly_api::Api) -> Result<Gstin, String> {
     };
     match books.company.registrations.as_slice() {
         [one] => Ok(one.gstin.clone()),
-        [] | [_, _, ..] => Err(crate::i18n::t("voucher.rcm.no_registration")),
+        [] => Err(crate::i18n::t("voucher.rcm.no_registration")),
+        [_, _, ..] => chosen.ok_or_else(|| crate::i18n::t("voucher.rcm.choose_gstin")),
     }
 }
 
-fn ask(api: &mut ledgerly_api::Api, year: i32, month: Month, ledgers: &RcmLedgers) -> Answer {
-    let gstin = match registration(api) {
+fn ask(
+    api: &mut ledgerly_api::Api,
+    (year, month): (i32, Month),
+    ledgers: &RcmLedgers,
+    chosen: Option<Gstin>,
+) -> Answer {
+    let gstin = match registration(api, chosen) {
         Ok(g) => g,
         Err(why) => return Answer::Refused(why),
     };
@@ -112,18 +119,24 @@ impl StatCard {
         month: Option<(i32, Month)>,
         date: Option<Date>,
         skip: Option<VoucherId>,
+        gstin: Option<&Gstin>,
     ) -> bool {
         let itc_busy = self.itc.drive(
             worker,
             date,
-            skip,
+            (skip, gstin),
             self.open && self.nature == Nature::InputCredit,
         );
-        self.drive_rcm(worker, month) || itc_busy
+        self.drive_rcm(worker, month, gstin) || itc_busy
     }
 
     /// The reverse-charge half of [`StatCard::drive`].
-    fn drive_rcm(&mut self, worker: &ApiWorker, month: Option<(i32, Month)>) -> bool {
+    fn drive_rcm(
+        &mut self,
+        worker: &ApiWorker,
+        month: Option<(i32, Month)>,
+        gstin: Option<&Gstin>,
+    ) -> bool {
         if let Some(done) = self.call.poll() {
             self.answer = Some(match done {
                 Done::Ready(a) => a,
@@ -132,17 +145,17 @@ impl StatCard {
         }
         let wanted = month
             .filter(|_| self.open && self.nature == Nature::ReverseCharge)
-            .map(|m| (m, self.ledgers.get()));
+            .map(|m| (m, self.ledgers.get(), gstin.cloned()));
         // An answer for another month, account or date is never shown or filled from.
         if wanted != self.asked {
             self.answer = None;
         }
         let again = wanted.is_some() && (self.answer.is_none() || self.call.is_stale());
         if again && !self.call.is_pending() {
-            self.asked = wanted;
-            if let Some(((year, month), ledgers)) = wanted {
+            self.asked.clone_from(&wanted);
+            if let Some((month, ledgers, gstin)) = wanted {
                 self.call
-                    .start(worker, move |api| ask(api, year, month, &ledgers));
+                    .start(worker, move |api| ask(api, month, &ledgers, gstin));
             }
         }
         self.call.is_pending()
@@ -429,6 +442,7 @@ impl VoucherEntryScreen {
                 return;
             };
             self.put_draft_lines(masters, &draft);
+            self.mark_gstin = draft.rare.gst_registration.is_some();
             let journal = super::kind::EntryKind::Journal;
             let mark = |key: &str| {
                 draft
@@ -448,6 +462,7 @@ impl VoucherEntryScreen {
             return;
         };
         self.put_draft_lines(masters, &draft);
+        self.mark_gstin = draft.rare.gst_registration.is_some();
         self.stat_extra = None;
         self.stat_mark = self
             .stat_card

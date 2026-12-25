@@ -490,6 +490,7 @@ fn gst_company() -> Company {
             effective_from: date!(2026 - 04 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         features: Features {
             gst: true,

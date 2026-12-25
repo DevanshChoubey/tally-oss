@@ -269,6 +269,7 @@ fn maharashtra_company(
             effective_from: date!(2026 - 04 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -3665,6 +3666,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
             name: "Store Room".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         }),
     );
     let template = books

@@ -292,7 +292,12 @@ fn b2cs_row(r: &Gstr1) -> Rows {
     for line in &r.b2cs {
         sum.lines(std::slice::from_ref(&line.line))?;
     }
-    Ok(row("7", "B2C others", count(r.b2cs.len()), Some(sum), true))
+    let mut section = row("7", "B2C others", count(r.b2cs.len()), Some(sum), true);
+    if let Some(why) = b2cs_below_zero(r) {
+        section.status = Bucket::NeedsCorrection;
+        section.note = Some(why);
+    }
+    Ok(section)
 }
 
 /// Table 9B: one row while the notes are of one kind. With both kinds, a row each: a credit note
@@ -374,6 +379,25 @@ pub(crate) fn hsn_below_zero(rows: &[HsnRow]) -> Option<String> {
         row.qty.0.normalize(),
         row.uqc,
         row.taxable.to_rupees()
+    ))
+}
+
+/// Why the first Table 7 row below zero cannot go in the file, `None` when no row is: the form
+/// takes the row (`ledgerly_gst::gstr1`, *Rules*), the offline tool does not ([`hsn_below_zero`]).
+pub(crate) fn b2cs_below_zero(r: &Gstr1) -> Option<String> {
+    let row = r.b2cs.iter().find(|row| {
+        let line = &row.line;
+        let tax = match line.tax {
+            ItemTax::Igst(igst) => igst.is_negative(),
+            ItemTax::CgstSgst { cgst, sgst } => cgst.is_negative() || sgst.is_negative(),
+        };
+        line.taxable.is_negative() || tax || line.cess.is_negative()
+    })?;
+    Some(format!(
+        "Table 7: the credit notes of this period are more than its sales to unregistered persons in {} at {}%, so the row is below zero (taxable value {}). The row shown is right, but GSTN's offline tool takes no negative value in a file. Enter this return on the portal by hand from the GSTR-1 screen",
+        row.pos.name(),
+        row.line.rate.0.normalize(),
+        row.line.taxable.to_rupees()
     ))
 }
 

@@ -441,6 +441,7 @@ fn a_transfer_between_godowns_is_named_as_not_checked() {
         name: "Pune Store".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     })));
     s23_fixture::classify_purchases(&mut api);
     let mut bought = Voucher {

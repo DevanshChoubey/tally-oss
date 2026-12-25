@@ -29,9 +29,14 @@
 //!   Recipient field of B2BA is non-amendable", "Export Type field of EXPA is non-amendable"; the
 //!   place of supply, reverse charge and invoice or note supply type are under "Revised details" for
 //!   B2BA and CDNRA, and so is the place for CDNURA, whose "UR Type" is under "Original details".
-//!   The GSTR-1A FAQ (<https://tutorial.gst.gov.in/downloads/news/creative_faqs_on_gstr1a_fo_cr25785.pdf>)
-//!   says a recipient's GSTIN "can be done only through GSTR 1 of the following tax periods", against
-//!   OT; the two do not agree, so another recipient is refused.
+//! * **Another recipient** (round s111). Table 9 of FORM GSTR-1 has a GSTIN under "Details of original
+//!   document" and one under "Revised details of document"
+//!   (<https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf>, read 2026-12-25), UG step 13 has
+//!   a "Recipient GSTIN/UIN field" on the amended invoice, and the GSTR-1A FAQ
+//!   (<https://tutorial.gst.gov.in/downloads/news/creative_faqs_on_gstr1a_fo_cr25785.pdf>, read
+//!   2026-12-25) says a recipient's GSTIN is amended "only through GSTR 1 of the following tax
+//!   periods". Only OT, the tool's own guide, says the field is fixed, so the amendment is listed
+//!   and a note says to enter it on the portal.
 //! * **Table 10.** UG step 18: found by year, month and original place, and a place not declared
 //!   before is added with "ADD POS". "Complete details of B2C (Others) can be amended only once"
 //!   (<https://tutorial.gst.gov.in/contextualhelp/Einv/B2CSA.htm>). To move a filed place, UG step
@@ -58,7 +63,7 @@
 //!
 //! # What is refused, one [`AmendmentIssue`] each
 //!
-//! * by those sources: another recipient, another place of supply on a large invoice or an
+//! * by those sources: another place of supply on a large invoice or an
 //!   advance, another export type, a second amendment of one period's Table 7, a change in Table 8,
 //!   a period past the time limit;
 //! * because no source read says how the portal takes it: a document deleted, cancelled or moved
@@ -67,13 +72,21 @@
 //!   said); a change in Table 14 (its own amendment table is 14A). When Table 14 differs, or a filed
 //!   document is now in Table 7, the rows it would misstate are held back too.
 //!
-//! A document in the books that was not filed is not an amendment and is listed as an issue too:
-//! it is reported in the ordinary table.
+//! # Documents left out of a filed return (round s111)
+//!
+//! A document of a filed period that was not in the return is no amendment: it is reported in the
+//! ordinary table of a later return ([`Amendments::late`]), within the time limit above: the
+//! portal's FAQ 11 gives one "cut-off date for amendment or for adding any missed invoice". Its
+//! whole tax is part of the change ([`AmendmentTables::differential`]). Once recorded in the return
+//! it went in, it counts as filed in its own period and can be amended like the others. A small
+//! consumer sale left out is a change of its row of Table 7, so it is in Table 10.
+//!
+//! [`crate::gstr3b_amend`] adds the change to GSTR-3B, and [`crate::gstr1a_tables`] gives the same
+//! comparison for a GSTR-1A.
 //!
 //! # Not here
 //!
-//! The file's keys for these tables (no source settles them for all of them), GSTR-1A (if one was
-//! filed, record the filing after it), and GSTR-3B, whose working does not add the differential.
+//! The file's keys for these tables: no source settles them for all of them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -118,13 +131,46 @@ pub struct Amendments {
     pub documents: Vec<AmendedDocument>,
     /// Tables 10 and 11(II).
     pub rows: Vec<AmendedPlace>,
+    /// Documents of a filed period that were not in its return, for the ordinary tables (4, 5, 6
+    /// and 9B) of this one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub late: Vec<LateDocument>,
+}
+
+/// A document reported in a later return than that of its period.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LateDocument {
+    /// The filed period it belongs to.
+    pub period: Period,
+    /// The document.
+    pub document: FiledDocument,
+}
+
+impl LateDocument {
+    /// The ordinary table it goes in.
+    #[must_use]
+    pub fn table(&self) -> &'static str {
+        match self.document.table {
+            DocumentTable::B2b => match self.document.kind {
+                DocumentKind::SezWithPayment | DocumentKind::SezWithoutPayment => "6B",
+                DocumentKind::DeemedExport => "6C",
+                DocumentKind::Regular
+                | DocumentKind::B2cLarge
+                | DocumentKind::ExportWithPayment
+                | DocumentKind::ExportWithoutPayment => "4",
+            },
+            DocumentTable::B2cl => "5",
+            DocumentTable::Export => "6A",
+            DocumentTable::NoteRegistered | DocumentTable::NoteUnregistered => "9B",
+        }
+    }
 }
 
 impl Amendments {
     /// `true` when there is none.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.documents.is_empty() && self.rows.is_empty()
+        self.documents.is_empty() && self.rows.is_empty() && self.late.is_empty()
     }
 }
 
@@ -217,6 +263,9 @@ impl AmendmentTables {
             sum = sum.plus(document_liability(&d.amended)?)?;
             sum = sum.minus(document_liability(&d.filed)?)?;
         }
+        for l in &self.amendments.late {
+            sum = sum.plus(document_liability(&l.document)?)?;
+        }
         for r in &self.amendments.rows {
             let (now, before) = (total(&r.amended)?, total(&r.filed)?);
             sum = match r.table {
@@ -230,13 +279,13 @@ impl AmendmentTables {
     }
 }
 
-fn total(lines: &[RateAmounts]) -> Result<Amounts, GstError> {
+pub(crate) fn total(lines: &[RateAmounts]) -> Result<Amounts, GstError> {
     lines
         .iter()
         .try_fold(Amounts::default(), |sum, l| sum.plus(l.amounts))
 }
 
-fn document_liability(d: &FiledDocument) -> Result<Amounts, GstError> {
+pub(crate) fn document_liability(d: &FiledDocument) -> Result<Amounts, GstError> {
     if d.reverse_charge {
         return Ok(Amounts::default());
     }
@@ -348,7 +397,25 @@ pub fn amendment_tables(
         }
         out.amendments.documents.extend(found.amendments.documents);
         out.amendments.rows.extend(found.amendments.rows);
+        out.amendments.late.extend(found.amendments.late);
         out.issues.extend(found.issues);
+    }
+    add_notes(&mut out);
+    Ok(Outcome::Value(out))
+}
+
+/// What the user must know about the rows of `out`.
+fn add_notes(out: &mut AmendmentTables) {
+    let another = |d: &AmendedDocument| d.filed.recipient != d.amended.recipient;
+    if out.amendments.documents.iter().any(another) {
+        out.notes.push(
+            "An amended document names another recipient: enter it on the portal, as the offline tool keeps the recipient's GSTIN fixed.".to_owned(),
+        );
+    }
+    if !out.amendments.late.is_empty() {
+        out.notes.push(
+            "A document marked late was left out of the return of its period: add it to its ordinary table of this GSTR-1, and to Tables 12 and 13. The tables worked out by date do not have it.".to_owned(),
+        );
     }
     if !out.amendments.documents.is_empty() {
         out.notes.push(
@@ -357,10 +424,9 @@ pub fn amendment_tables(
     }
     if !out.amendments.is_empty() {
         out.notes.push(
-            "The GSTR-3B worked out here does not have the change in tax these rows make; the user guide has the tax paid in the period of the amendment on the differential liability, so add it there.".to_owned(),
+            "The change in tax these rows make is in table 3.1 of the GSTR-3B worked out for the same period; the user guide has the tax paid in the period of the amendment on the differential liability.".to_owned(),
         );
     }
-    Ok(Outcome::Value(out))
 }
 
 /// A place of supply of a total table: table, place, inter-State.
@@ -380,7 +446,7 @@ fn places(rows: &[FiledRow]) -> Places {
 }
 
 /// A filed period with the amendments of it that later returns made.
-struct LastFiled<'a> {
+pub(crate) struct LastFiled<'a> {
     base: &'a PeriodTables,
     documents: BTreeMap<VoucherId, FiledDocument>,
     /// Documents whose number or date an amendment changed.
@@ -391,7 +457,7 @@ struct LastFiled<'a> {
 }
 
 impl<'a> LastFiled<'a> {
-    fn of(filed: &'a FiledGstr1, later: &[&FiledGstr1]) -> Self {
+    pub(crate) fn of(filed: &'a FiledGstr1, later: &[&FiledGstr1]) -> Self {
         let mut state = LastFiled {
             base: &filed.tables,
             documents: filed
@@ -415,6 +481,11 @@ impl<'a> LastFiled<'a> {
                 }
                 state.documents.insert(d.amended.voucher, d.amended.clone());
             }
+            for l in amendments.late.iter().filter(|l| l.period == filed.period) {
+                state
+                    .documents
+                    .insert(l.document.voucher, l.document.clone());
+            }
             for r in amendments.rows.iter().filter(|r| r.period == filed.period) {
                 state.small_amended |= r.table == RowTable::SmallConsumers;
                 state
@@ -426,11 +497,14 @@ impl<'a> LastFiled<'a> {
     }
 }
 
+/// The issue of a change in Table 8.
+pub(crate) const NIL_DIFFERS: &str = "Table 8 (nil-rated, exempt and non-GST supplies) differs from what was filed, and GSTR-1 has no table to amend it";
+
 /// What one period's comparison found.
-struct Found {
+pub(crate) struct Found {
     period: Period,
-    amendments: Amendments,
-    issues: Vec<AmendmentIssue>,
+    pub(crate) amendments: Amendments,
+    pub(crate) issues: Vec<AmendmentIssue>,
 }
 
 impl Found {
@@ -443,7 +517,7 @@ impl Found {
     }
 }
 
-fn compare(
+pub(crate) fn compare(
     books: &Books,
     pack: &RulePack,
     gstin: &Gstin,
@@ -476,10 +550,7 @@ fn compare(
         return Ok(found);
     }
     if now.nil != last.base.nil {
-        found.issue(
-            None,
-            "Table 8 (nil-rated, exempt and non-GST supplies) differs from what was filed, and GSTR-1 has no table to amend it".to_owned(),
-        );
+        found.issue(None, NIL_DIFFERS.to_owned());
     }
     let moved_to_small = compare_documents(books, gstin, last, &now, &mut found);
     compare_places(last, &now, moved_to_small, &mut found);
@@ -530,18 +601,20 @@ fn compare_documents(
         .iter()
         .filter(|d| !last.documents.contains_key(&d.voucher))
     {
-        let reason = if last.base.small.contains(&d.voucher) {
-            format!(
-                "{} was filed in the totals of Table 7 and is now a document of its own: it was not filed as one, so it is not an amendment. {ADD_BY_HAND}",
-                name(d)
-            )
+        if last.base.small.contains(&d.voucher) {
+            found.issue(
+                Some(d.voucher),
+                format!(
+                    "{} was filed in the totals of Table 7 and is now a document of its own: it was not filed as one, so it is not an amendment. {ADD_BY_HAND}",
+                    name(d)
+                ),
+            );
         } else {
-            format!(
-                "{} was not in the return as filed, so it is not an amendment. {ADD_BY_HAND}",
-                name(d)
-            )
-        };
-        found.issue(Some(d.voucher), reason);
+            found.amendments.late.push(LateDocument {
+                period: found.period,
+                document: d.clone(),
+            });
+        }
     }
     moved
 }
@@ -604,11 +677,6 @@ fn locked(filed: &FiledDocument, now: &FiledDocument) -> Option<&'static str> {
     if filed.table != now.table || filed.note != now.note {
         return Some(
             "now belongs in another table; no source read lets an amendment move it, so correct it on the portal",
-        );
-    }
-    if filed.recipient != now.recipient {
-        return Some(
-            "names another recipient: the portal's offline tool does not let the GSTIN or UIN of the recipient be amended",
         );
     }
     match filed.table {

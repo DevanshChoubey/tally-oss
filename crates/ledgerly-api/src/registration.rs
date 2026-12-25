@@ -9,31 +9,31 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{Date, Gstin, Outcome, Unsupported, VoucherId};
 use ledgerly_engine::registration::record_registration;
 use ledgerly_gst::GstError;
+use ledgerly_gst::own_supply::own_supply_refusal;
 use ledgerly_gst::pack::RulePack;
 use ledgerly_gst::posted_tax::{posted_tax_difference, stored_tax_difference};
-use ledgerly_gst::registration::{needs_registration, own_registration_party, own_supply_reason};
+use ledgerly_gst::registration::needs_registration;
 use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{
-    Books, Company, GstRegistration, Voucher, VoucherStatus, registration_for, registrations_for,
+    Address, Books, Company, GstRegistration, Voucher, VoucherStatus, registration_address,
+    registration_for, registrations_for,
 };
 use ledgerly_store::{AuditRecord, Event};
 
 use crate::command::Command;
+use crate::composition::COMPOSITION_CATEGORY_KEY;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::bundled_pack;
 use crate::gst_filing::GST_FILING_KEY;
+use crate::registration_address::kept;
 use crate::security::{Action, ReportFacility};
 use crate::voucher_gst::{compute_for, tax_side};
 
 const RECORDING: &str = "recording the GSTIN of saved vouchers";
 
-/// The registration a document of `v` is issued under, whose address the company's record holds;
-/// `None` when the company has none, or why it cannot be shown, in words.
-///
-/// Rule 46(a) and the e-invoice and e-way bill need the issuer's address, and the company keeps
-/// one address, the first registration's (its State is held to be the company's State, see
-/// `company_details`). A document of another registration is refused, naming it.
+/// The registration a document of `v` is issued under; `None` when the company has none, or why it
+/// cannot be told, in words. Its address is [`ledgerly_model::registration_address`]'s to give.
 ///
 /// # Errors
 /// The reason, naming the voucher or the GSTIN.
@@ -48,21 +48,14 @@ pub(crate) fn document_registration<'a>(
     let Some(own) = own.filter(|_| company.registrations.len() > 1) else {
         return Ok(own);
     };
-    if let Some(party) = own_registration_party(v, &books.masters, company) {
-        return Err(own_supply_reason(v, party));
-    }
-    if company.registrations.first() != Some(own) {
-        return Err(format!(
-            "the company's address on record is of its first GSTIN; the address of {} is not kept, \
-             and the document must show it",
-            own.gstin
-        ));
+    if let Some(reason) = own_supply_refusal(v, &books.masters, company) {
+        return Err(reason);
     }
     Ok(Some(own))
 }
 
 /// What stops a voucher a user enters in a company with several GSTINs, or `None`: a supply
-/// between two of its registrations, or a registration not in force on the date while another is
+/// between two of its registrations that is not settled ([`ledgerly_gst::own_supply`]), or a registration not in force on the date while another is
 /// ([`is_too_early`]). One that records
 /// none is let through, as the returns name it; the screens ask with [`registration_question`].
 ///
@@ -76,8 +69,8 @@ pub(crate) fn entry_refusal(v: &Voucher, books: &Books) -> Result<Option<String>
     {
         return Ok(None);
     }
-    if let Some(own) = own_registration_party(v, &books.masters, company) {
-        return Ok(Some(own_supply_reason(v, own)));
+    if let Some(reason) = own_supply_refusal(v, &books.masters, company) {
+        return Ok(Some(reason));
     }
     let Ok(own) = registration_for(company, v) else {
         return Ok(None);
@@ -190,16 +183,16 @@ pub fn registration_question(v: &Voucher, books: &Books) -> Result<bool, GstErro
         && needs_registration(v, &books.masters)?)
 }
 
-/// The refusal of a voucher made without an entry screen, which has nowhere to say which of the
-/// company's GSTINs it belongs to; `None` when it needs none.
+/// The refusal of a voucher made without an entry screen and with no GSTIN given; `None` when it
+/// needs none.
 ///
 /// # Errors
 /// [`GstError::NotFound`] when the voucher type is missing.
 pub(crate) fn unasked(v: &Voucher, books: &Books) -> Result<Option<Unsupported>, GstError> {
     Ok(registration_question(v, books)?.then(|| Unsupported {
         what: "a voucher with GST of a company with several GSTINs".to_owned(),
-        reason: "it cannot be said here which GSTIN it belongs to; enter it on the voucher \
-                 screen, which asks"
+        reason: "it carries GST and does not say which GSTIN of the company it belongs to; choose \
+                 the GSTIN and save again"
             .to_owned(),
     }))
 }
@@ -210,21 +203,32 @@ pub(crate) fn same_registration(company: &Company, a: &Voucher, b: &Voucher) -> 
     company.registrations.len() < 2 || a.rare.gst_registration == b.rare.gst_registration
 }
 
-/// The voucher among `found`, which share a number, that an e-invoice or e-way bill can be of. Two
-/// GSTINs may each have the number, and only the company's first has its documents made here
-/// ([`document_registration`]), so with several found those that record another are left out.
-pub(crate) fn with_documents(books: &Books, mut found: Vec<VoucherId>) -> Vec<VoucherId> {
+/// The vouchers among `found`, which share a number, that an e-invoice or e-way bill can be of.
+/// Each GSTIN may have the number (Rule 46(b)): those of the GSTIN `own` when it is given, else
+/// those whose GSTIN has an address to put on the document ([`registration_address`]).
+pub(crate) fn with_documents(
+    books: &Books,
+    found: Vec<VoucherId>,
+    own: Option<&str>,
+) -> Vec<VoucherId> {
     let company = &books.company;
-    if let (true, [first, _, ..]) = (found.len() > 1, company.registrations.as_slice()) {
-        found.retain(|id| {
-            let own = books
-                .vouchers
-                .get(id)
-                .and_then(|v| v.rare.gst_registration.as_ref());
-            own.is_none_or(|own| *own == first.gstin)
-        });
+    if company.registrations.len() < 2 || (found.len() < 2 && own.is_none()) {
+        return found;
     }
-    found
+    let can = |id: &VoucherId| {
+        let Some(v) = books.vouchers.get(id) else {
+            return false;
+        };
+        let Ok(of) = registration_for(company, v) else {
+            // It records none: the document itself says so.
+            return own.is_none();
+        };
+        own.map_or_else(
+            || registration_address(company, of).is_ok(),
+            |own| crate::recon::same_gstin(own, of.gstin.as_str()),
+        )
+    };
+    found.into_iter().filter(can).collect()
 }
 
 /// The vouchers that need a registration and record none, dated in `from..=to`.
@@ -246,7 +250,7 @@ fn unrecorded(books: &Books, from: Date, to: Date) -> Result<Vec<VoucherId>, Gst
 }
 
 /// What the company file holds of `gstin`'s returns, in words that follow "it cannot be removed:",
-/// or `None`. The filing frequency chosen for it is no such record.
+/// or `None`. The filing frequency or composition category chosen for it is no such record.
 fn return_record(records: &[AuditRecord], gstin: &Gstin) -> Option<String> {
     let its = |text: &str| crate::recon::same_gstin(text, gstin.as_str());
     let mut settings: BTreeMap<&str, &str> = BTreeMap::new();
@@ -276,7 +280,9 @@ fn return_record(records: &[AuditRecord], gstin: &Gstin) -> Option<String> {
                 ));
             }
             Event::SettingChanged { key, after, .. }
-                if key.split('.').any(its) && !key.starts_with(GST_FILING_KEY) =>
+                if key.split('.').any(its)
+                    && !key.starts_with(GST_FILING_KEY)
+                    && !key.starts_with(COMPOSITION_CATEGORY_KEY) =>
             {
                 settings.insert(key, after);
             }
@@ -340,6 +346,23 @@ impl Api {
         effective_from: Date,
         composition: bool,
     ) -> Result<Outcome<()>, ApiError> {
+        let none = Address::default();
+        self.add_gst_registration_at(gstin, effective_from, composition, &none)
+    }
+
+    /// As [`Api::add_gst_registration`], with the address of its principal place of business, which
+    /// its invoices, challans, e-invoices and e-way bills show ([`Api::set_registration_address`]).
+    /// A blank one is entered later.
+    ///
+    /// # Errors
+    /// As [`Api::alter_company`].
+    pub fn add_gst_registration_at(
+        &mut self,
+        gstin: &Gstin,
+        effective_from: Date,
+        composition: bool,
+        address: &Address,
+    ) -> Result<Outcome<()>, ApiError> {
         const WHAT: &str = "Another GSTIN";
         let mut company = match self.cached_books()? {
             Outcome::Value(books) => books.company.clone(),
@@ -369,6 +392,7 @@ impl Api {
             effective_from,
             composition,
             type_changes: Vec::new(),
+            address: kept(address, state),
         });
         self.alter_company(&company)
     }
@@ -507,7 +531,7 @@ impl Api {
     /// All or nothing: a voucher in the locked period stops it, and `Unsupported` names one dated
     /// before the GSTIN took effect while another was in force, one filed in another GSTIN's
     /// GSTR-1, one whose IRN or e-way bill was
-    /// given under the company's first GSTIN, and those whose tax is what another GSTIN's State
+    /// given under another GSTIN, and those whose tax is what another GSTIN's State
     /// gives and this one's does not: a document's GSTIN is not changed later.
     /// [`Api::vouchers_taxed_otherwise`] names those recorded whose tax is no GSTIN's.
     ///
@@ -578,7 +602,7 @@ impl Api {
             )));
         }
         if held.documents.contains(&v.id) {
-            self.document_of_the_first(books, v, gstin)
+            self.document_of_another(books, v, gstin)
         } else {
             Ok(None)
         }
@@ -603,20 +627,20 @@ impl Api {
         Ok(OnPortals { documents, filed })
     }
 
-    /// Why `v` cannot be `gstin`'s: its IRN or e-way bill is active, and both are made only for the
-    /// company's first GSTIN ([`document_registration`]), which the portal holds as the supplier.
-    fn document_of_the_first(
+    /// Why `v` cannot be `gstin`'s: its IRN or e-way bill is active, and the portal holds the GSTIN
+    /// it was made under as the supplier. That is the one `v` records; one that records none was
+    /// made while the company had only its first.
+    fn document_of_another(
         &self,
         books: &Books,
         v: &Voucher,
         gstin: &Gstin,
     ) -> Result<Option<String>, ApiError> {
-        let Some(first) = books.company.registrations.first() else {
+        let first = || books.company.registrations.first().map(|r| &r.gstin);
+        let recorded = v.rare.gst_registration.as_ref();
+        let Some(made_under) = recorded.or_else(first).filter(|own| *own != gstin) else {
             return Ok(None);
         };
-        if first.gstin == *gstin {
-            return Ok(None);
-        }
         let status = self.edoc_events_of(v.id)?;
         let held = if let Some(irn) = status.irn.as_ref().filter(|_| status.irn_active()) {
             format!("IRN {}", irn.irn)
@@ -626,10 +650,9 @@ impl Api {
             return Ok(None);
         };
         Ok(Some(format!(
-            "{} has the active {held}, made under GSTIN {}, so it cannot be of {gstin}; cancel it \
-             on the portal and record that first",
-            voucher_name(v),
-            first.gstin
+            "{} has the active {held}, made under GSTIN {made_under}, so it cannot be of {gstin}; \
+             cancel it on the portal and record that first",
+            voucher_name(v)
         )))
     }
 
@@ -654,7 +677,7 @@ impl Api {
         if before.rare.gst_registration.as_ref() == Some(gstin) {
             return Ok(None);
         }
-        let reason = self.document_of_the_first(books, before, gstin)?;
+        let reason = self.document_of_another(books, before, gstin)?;
         Ok(reason.map(|reason| Unsupported {
             what: "changing the GSTIN of a voucher".to_owned(),
             reason,

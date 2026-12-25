@@ -17,9 +17,9 @@ use std::collections::BTreeMap;
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_app::screens::masters::party_changes::PartyChangeRow;
 use ledgerly_app::screens::masters::{
-    BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, MasterError,
-    MasterKind, MasterRef, MasterRequest, MastersScreen, PartyDraft, StockItemDraft, TaxDraft,
-    TreeDraft, UNASSIGNED_ID, UnitDraft, list_rows, parse_rupees, snapshot_of,
+    BankDraft, CostCentreDraft, GodownDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft,
+    MasterError, MasterKind, MasterRef, MasterRequest, MastersScreen, PartyDraft, StockItemDraft,
+    TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft, list_rows, parse_rupees, snapshot_of,
 };
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{
@@ -293,6 +293,7 @@ fn fill_inventory(m: &mut Masters) {
             name: "Main Godown".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         },
     );
     m.cost_categories.insert(
@@ -1205,9 +1206,10 @@ fn a_feature_that_is_off_blocks_creation() {
         assert!(!s.is_form_open());
     }
     let on = books_all_features();
-    let godown = MasterDraft::Godown(TreeDraft {
+    let godown = MasterDraft::Godown(GodownDraft {
         name: "Annexe".to_owned(),
         parent: Some(1),
+        gst_place: None,
     });
     assert!(matches!(
         godown.build(&b, None),
@@ -1504,9 +1506,10 @@ fn a_create_carries_the_unassigned_id_for_every_kind() {
             name: "Depts".to_owned(),
             parent: None,
         }),
-        MasterDraft::Godown(TreeDraft {
+        MasterDraft::Godown(GodownDraft {
             name: "Annexe".to_owned(),
             parent: None,
+            gst_place: None,
         }),
     ];
     for d in drafts {

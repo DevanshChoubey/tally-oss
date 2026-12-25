@@ -122,6 +122,7 @@ fn company() -> Company {
             effective_from: date!(2017 - 07 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -871,16 +872,20 @@ fn an_exempt_line_of_a_section_52_sale_is_in_the_net_value_of_14a_without_tax() 
 }
 
 #[test]
-fn a_section_52_sale_of_exempt_lines_only_is_in_14a_and_a_note_with_such_a_line_is_held_back() {
-    // derived: S/1 is grain of 300,000 only: 14(a) is one row of 300,000 and no tax. CN/1 on it
-    // with a grain line of 100,000 is held back (Table 8 does not net a note), so the row stays.
+fn a_section_52_sale_of_exempt_lines_only_is_in_14a_net_of_a_note_with_such_a_line() {
+    // derived (round s111 replaced "held back"): S/1 is grain of 300,000 only and CN/1 on it has a
+    // grain line of 100,000. Table 8 is net of the note (`ledgerly_gst::gstr1::nil_notes`, with its
+    // sources, read 2026-12-25): 200,000. Table 14(a) is "net value of supplies" of tables 4 to 10
+    // (Notification 26/2022-CT): one row of 200,000 and no tax.
     let mut cn = note(2, "CN/1", date!(2026 - 01 - 20), KARNATAKA, 100_000, "S/1");
     cn.inventory_lines = vec![line(EXEMPT_ITEM, 100_000)].into();
     let b = books(vec![mixed_sale(1, "S/1", 0, 300_000), cn]);
     let t = tables(&b, january());
-    assert_eq!(t.collects_52, vec![row(OPERATOR_A_GSTIN, 300_000, 0, 0, 0)]);
-    let (_, buckets) = gstr1(&b, january());
-    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::NeedsCorrection);
+    assert_eq!(t.collects_52, vec![row(OPERATOR_A_GSTIN, 200_000, 0, 0, 0)]);
+    let (r, buckets) = gstr1(&b, january());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready);
+    assert_eq!(r.nil.len(), 1);
+    assert_eq!(r.nil[0].exempt, paise(200_000));
 }
 
 #[test]

@@ -433,6 +433,10 @@ pub(crate) fn godown(f: &Fields<'_>, m: &Masters) -> Result<Built<Godown>, MapEr
             name: f.name.trim().to_owned(),
             parent,
             tally: f.tally.clone(),
+            // No tag of the export that says it is documented
+            // (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read
+            // 2026-12-25); the company's own answer is kept when a godown is read again.
+            gst_place: None,
         },
         dropped: f.dropped(&["RESERVEDNAME"]),
     })

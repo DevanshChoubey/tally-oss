@@ -176,6 +176,7 @@ fn trading(method: ValuationMethod) -> (tempfile::TempDir, ledgerly_api::Api) {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     })));
     ok(api.execute(Command::AlterStockItem(StockItem {
         valuation: method,

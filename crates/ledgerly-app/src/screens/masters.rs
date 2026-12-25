@@ -51,6 +51,7 @@ mod check;
 mod command;
 mod draft;
 pub(crate) mod form_ui;
+mod godown_form;
 mod item_gst;
 mod list;
 mod look;
@@ -97,9 +98,9 @@ pub const NUMBERING_METHODS: [NumberingMethod; 5] = [
 ];
 
 pub use draft::{
-    BankDraft, ClosingRow, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft,
-    PartyDraft, StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft,
-    VoucherTypeDraft, creation_allowed, parse_rupees,
+    BankDraft, ClosingRow, CostCentreDraft, GodownDraft, GroupDraft, GstDraft, LedgerDraft,
+    MasterDraft, PartyDraft, StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID,
+    UnitDraft, VoucherTypeDraft, creation_allowed, parse_rupees,
 };
 pub use form_ui::{address_id, line_ids, set_closing_allowed, set_more_details};
 pub use item_gst::ItemGstRow;
@@ -1695,6 +1696,7 @@ impl MastersScreen {
         } else {
             String::new()
         };
+        let godown_foot = self.tr.t("masters.godown.foot");
         let price_foot = self.tr.t("masters.note.standard_price_foot");
         let mut clicks = FormClicks::default();
         if let Mode::Form(form) = &mut self.mode {
@@ -1714,9 +1716,12 @@ impl MastersScreen {
                 | MasterDraft::Group(_)
                 | MasterDraft::Unit(_)
                 | MasterDraft::StockGroup(_)
-                | MasterDraft::Godown(_)
                 | MasterDraft::CostCategory(_)
                 | MasterDraft::CostCentre(_) => None,
+                MasterDraft::Godown(_) => {
+                    let gst = !books.company.registrations.is_empty();
+                    gst.then_some(godown_foot.as_str())
+                }
                 MasterDraft::VoucherType(_) => Some(voucher_type_foot.as_str()),
                 MasterDraft::StockItem(d) if d.unit.is_none() => Some(unit_foot.as_str()),
                 // The Standard Selling Price rows show when an item is altered.
@@ -1728,6 +1733,7 @@ impl MastersScreen {
             let party_bills = &self.bills;
             let levels = self.levels.levels();
             // Closing stock is entered by hand only while the company does not value its items.
+            godown_form::set_own_gstins(ui.ctx(), &books.company.registrations);
             form_ui::set_closing_allowed(ui.ctx(), !books.company.features.inventory);
             let blocked = matches!(&form.draft, MasterDraft::Ledger(d)
                 if d.party.as_ref().is_some_and(view::party_number_invalid));

@@ -64,6 +64,7 @@ const CUSTOMER: LedgerId = LedgerId(30);
 const REG: LedgerId = LedgerId(31);
 const OVERSEAS: LedgerId = LedgerId(33);
 const CGST_OUT: LedgerId = LedgerId(40);
+const SGST_OUT: LedgerId = LedgerId(41);
 
 fn pack() -> RulePack {
     load_pack(SLABS)
@@ -93,6 +94,7 @@ fn registration(from: Date, composition: bool) -> GstRegistration {
         effective_from: from,
         composition,
         type_changes: Vec::new(),
+        address: None,
     }
 }
 
@@ -999,7 +1001,19 @@ fn gstr_9_of_the_year_is_for_the_regular_months() {
     };
     let today = date!(2026 - 06 - 01);
     let build = |b: &Books| build_gstr9(b, &gstin(), year, today, &pack()).unwrap();
-    let Outcome::Value(w) = build(&regular_from(date!(2026 - 02 - 01), three_sales())) else {
+    // The invoice of 20 February posts that tax (round s111: Rule 46(l) and (m); a taxable sale
+    // posted without it is a mismatch).
+    let mut b = regular_from(date!(2026 - 02 - 01), three_sales());
+    let mut sgst = ledger(SGST_OUT);
+    sgst.tax = Some(TaxDetails {
+        kind: TaxLedgerKind::Sgst,
+        rate_percent: None,
+    });
+    b.masters.ledgers.insert(SGST_OUT, sgst);
+    let taxed = vec![(GOODS, 5_000_000), (CGST_OUT, 450_000), (SGST_OUT, 450_000)];
+    b.vouchers
+        .insert(VoucherId(3), sale(3, date!(2026 - 02 - 20), taxed));
+    let Outcome::Value(w) = build(&b) else {
         panic!("not worked out")
     };
     let Some(Outcome::Value(a)) = w.row4(Table4Row::A) else {

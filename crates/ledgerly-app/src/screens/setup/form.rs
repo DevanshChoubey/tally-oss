@@ -596,6 +596,7 @@ pub fn build_company(form: &CompanyForm, features: Features) -> Result<Company, 
                 effective_from: form.fy_start,
                 composition: false,
                 type_changes: Vec::new(),
+                address: None,
             };
             (vec![registration], Some(pan))
         }

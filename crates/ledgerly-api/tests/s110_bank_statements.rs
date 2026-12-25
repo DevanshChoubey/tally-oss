@@ -714,6 +714,7 @@ fn a_payment_of_gst_is_not_booked_from_a_bank_line_for_two_gstins() {
                 effective_from: date!(2026 - 04 - 01),
                 composition: false,
                 type_changes: Vec::new(),
+                address: None,
             });
         }
         own.registrations.truncate(if several { 2 } else { 1 });
@@ -732,5 +733,52 @@ fn a_payment_of_gst_is_not_booked_from_a_bank_line_for_two_gstins() {
         } else {
             committed(out);
         }
+    }
+}
+
+// Round s111. derived: with the GSTIN chosen the payment on the CGST ledger is that registration's
+// (CGST Act s.25(4) and s.49(1)) and is booked; a voucher with no GST records none, as before.
+#[test]
+fn a_payment_of_gst_is_booked_from_a_bank_line_for_the_gstin_chosen() {
+    let cgst = LedgerId(13);
+    let bytes = first_file(Kind::Csv);
+    let own = Gstin::parse("29ABCDE1234F1ZW").unwrap();
+    for (paid_to, recorded) in [(cgst, Some(own.clone())), (CHARGES, None)] {
+        let (_dir, _path, mut api) = setup();
+        let tax = TaxDetails {
+            kind: TaxLedgerKind::Cgst,
+            rate_percent: None,
+        };
+        committed(api.execute(Command::CreateLedger(Ledger {
+            tax: Some(tax),
+            ..ledger(cgst, "CGST", ReservedGroup::DutiesAndTaxes, None)
+        })));
+        let mut company = books(&api).company;
+        for text in ["27ABCDE1234F1Z0", "29ABCDE1234F1ZW"] {
+            let gstin = Gstin::parse(text).unwrap();
+            company.registrations.push(GstRegistration {
+                state: gstin.state().unwrap(),
+                gstin,
+                effective_from: date!(2026 - 04 - 01),
+                composition: false,
+                type_changes: Vec::new(),
+                address: None,
+            });
+        }
+        company.features.gst = true;
+        assert!(matches!(
+            api.alter_company(&company),
+            Ok(Outcome::Value(()))
+        ));
+        let id = import(&mut api, Kind::Csv, &bytes);
+        let paid = BankLineVoucher {
+            ledger: paid_to,
+            ..charge(Kind::Csv.row(1))
+        };
+        committed(api.voucher_from_bank_line_of(id, &paid, Some(&own), false));
+        let books = books(&api);
+        let made: Vec<_> = books.vouchers.values().collect();
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].rare.gst_registration, recorded);
     }
 }

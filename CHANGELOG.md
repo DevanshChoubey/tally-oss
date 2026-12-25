@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Check after upgrading
+
+- (round s111) A taxable sale, credit note or customer debit note saved with no tax line now holds
+  back GSTR-1 and GSTR-3B of its month, by name. Open it and save it with its tax.
+- (round s111) A stock journal between godowns of two GSTINs, once the godowns say so, holds back
+  the returns of the GSTIN the goods left. Enter a tax invoice in its place.
+
+### Added
+
+- (round s111) A company with several GSTINs keeps the address of each one after the first, entered
+  with the GSTIN or later on the screen GSTINs of the company (Alt+S) or with `ledgerly gstin add
+  --address ... --pincode ...` and `ledgerly gstin address`. Invoices, notes, delivery challans,
+  e-invoices and e-way bills show the address, State code and PIN code of the GSTIN on the voucher.
+- (round s111) A GSTIN added by mistake is removed with Alt+D on the GSTINs screen. One that a
+  voucher, a filed return or another record names stays, with the reason.
+- (round s111) `ledgerly edoc ... --gstin` says which GSTIN's document is meant when two have the
+  same number. The IRP's bulk result is matched by its "Seller GSTIN".
+- (round s111) A company with several GSTINs: the reverse-charge journal, its payment, the
+  self-invoice and the payment voucher are each GSTIN's own. The journal and payment cards use the
+  GSTIN chosen on the voucher, and the documents show that GSTIN's address and follow its own
+  numbers.
+- (round s111) A payment or receipt on a GST ledger can be made from a bank line in such a company:
+  the dialog asks which GSTIN it belongs to, for one line and for several.
+- (round s111) An invoice from one of your GSTINs to another is worked out: outward tax of the one,
+  credit of the other once it records the invoice. The invoice asks what its value rests on (CGST
+  rule 28).
+- (round s111) The Rule 42 working, the credit marked for it, and the input credit journal are each
+  GSTIN's own.
+- (round s111) CMP-08 is made for each GSTIN when all of them are on composition, each with its own
+  category. A composition GSTIN beside a regular one on the same PAN is refused, with the reason
+  (CGST Act s.10(2)).
+- (round s111) A godown can say which GSTIN of the company its stock is under, that it is in a State
+  where the company has no GSTIN, or that it is a third party's place (godown form, English and
+  Hindi; `ledgerly godown list` and `ledgerly godown set`). Company files without it open unchanged.
+- (round s111) GSTR-1 Table 8 and GSTR-3B 3.1(c) and 3.1(e) are net of credit notes on exempt,
+  nil-rated and non-GST lines; a note on both kinds is split between Table 9B and Table 8.
+- (round s111) Exempt and nil-rated goods exported or sent to an SEZ are reported as zero-rated
+  without payment of tax (GSTR-1 Tables 6A and 6B, GSTR-3B 3.1(b)); no LUT choice is asked for them.
+- (round s111) An invoice left out of a filed GSTR-1 is listed for its ordinary table of a later
+  return, and an invoice filed to the wrong recipient is amended in Table 9A.
+- (round s111) GSTR-3B takes the change in tax of the amendments and late documents of earlier filed
+  returns, and says so on the screen and in the export.
+- (round s111) `ledgerly export gstr1a`: the GSTR-1A of a period, from its GSTR-1 recorded as filed.
+
+### Changed
+
+- (round s111) A stock journal within one GSTIN is no longer named as not checked. One between two
+  GSTINs, or to the company's place in a State without a GSTIN, is refused when saved, asking for a
+  tax invoice. One saved earlier is named, and holds back GSTR-1, GSTR-3B and GSTR-9 of the GSTIN
+  the goods left.
+- (round s111) A GSTIN that a godown is under cannot be removed from the company.
+- (round s111) A GSTR-1 Table 7 row, and a GSTR-3B 3.1(a) or 3.1(b) figure from September 2024,
+  below zero is shown with its minus sign instead of being refused. The JSON file and the payment of
+  tax are still refused for such a month, with the reason.
+
+### Fixed
+
+- (round s111) A taxable sale, credit note or customer debit note saved with no tax line is a
+  mismatch in GSTR-1 and is named by GSTR-3B; before, the returns showed the tax worked out although
+  the books held none.
+
 ## [1.1.0] - 2026-12-22
 
 ### Check after upgrading

@@ -21,6 +21,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod godowns;
 mod gst_facts;
 mod gst_type;
 mod gstins;
@@ -340,6 +341,12 @@ enum Cmd {
         #[command(subcommand)]
         what: gstins::GstinCmd,
     },
+    /// The company's godowns: list them, and record which GSTIN the stock in each is under.
+    Godown {
+        /// What to do.
+        #[command(subcommand)]
+        what: godowns::GodownCmd,
+    },
 }
 
 /// Arguments of `backup`.
@@ -408,6 +415,9 @@ enum ExportCmd {
     /// books now differ by from the earlier returns recorded with `gstr1-filed record`. Not a
     /// filing format.
     Gstr1Amendments(gstr1_filing::AmendmentsArgs),
+    /// Write the GSTR-1A of a period as text: what the books now differ by from its GSTR-1 recorded
+    /// as filed, before GSTR-3B is filed. The portal takes the form online only.
+    Gstr1a(gstr1_filing::Gstr1aArgs),
     /// The GSTR-3B working for one period (tables 3.1, 3.2, 4 and 5), as
     /// tab-separated text: table, column, amount in rupees. Not a filing format. Exits 3 when a
     /// part is not worked out: the rest is written, and each such part is named on standard error.
@@ -642,6 +652,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
         Cmd::Gstin { what } => in_span("gstin", || gstins::run(what)),
+        Cmd::Godown { what } => in_span("godown", || godowns::run(what)),
         Cmd::Msme { what } => in_span("msme", || msme::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }
@@ -658,6 +669,7 @@ fn export(what: &ExportCmd) -> anyhow::Result<ExitCode> {
     match what {
         ExportCmd::Gstr1(args) => export_gstr1(args),
         ExportCmd::Gstr1Amendments(args) => gstr1_filing::export(args),
+        ExportCmd::Gstr1a(args) => gstr1_filing::export_gstr1a(args),
         ExportCmd::Gstr3b(args) => export_gstr3b(args),
         ExportCmd::Cmp08(args) => export_cmp08(args),
         ExportCmd::Rule42(args) => rule42::run(args),
@@ -1025,6 +1037,10 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     match outcome {
         Outcome::Value(w) => {
             let Gstr3bText { mut text, not_done } = gstr3b_text(&w);
+            for line in gstr1_filing::earlier_lines(&api, &gstin, period)? {
+                text.extend(["# ", line.as_str(), "\n"]);
+                eprintln!("check: {line}");
+            }
             if let Some(line) = gstins::unchecked(&api, period)? {
                 text.extend(["# ", line.as_str(), "\n"]);
                 eprintln!("check: {line}");

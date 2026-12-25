@@ -43,7 +43,7 @@ use ledgerly_core::{
 use ledgerly_gst::compute::LineSource;
 use ledgerly_gst::einvoice_scope::{EInvoiceCase, in_scope};
 use ledgerly_gst::rcm::{RcmLine, RcmPayable};
-use ledgerly_gst::rcm_documents::registration_on;
+use ledgerly_gst::rcm_documents::recipient_of;
 use ledgerly_gst_formats::einvoice::{
     DocType, EInvItem, EInvParty, EInvState, EInvTotals, EInvoice, SupplyType, einvoice_to_json,
     validate_einvoice,
@@ -122,13 +122,13 @@ fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty), String>
         .state
         .ok_or_else(|| format!("{who} has no State (Stcd is required)"))?;
     let seller = party_block(&who, supplier.name.clone(), None, state, &details.address)?;
-    let gstin = registration_on(&books.company, v.date)
-        .map_err(|why| format!("the books do not hold {why}"))?;
+    let own =
+        recipient_of(&books.company, v).map_err(|why| format!("the books do not hold {why}"))?;
     let reg = books
         .company
         .registrations
         .iter()
-        .find(|r| r.effective_from <= v.date && r.gstin.as_str() == gstin)
+        .find(|r| r.effective_from <= v.date && r.gstin == *own.gstin)
         .ok_or("the company has no GST registration in force on the purchase's date")?;
     if reg.composition_on(v.date) {
         return Err(
@@ -147,7 +147,7 @@ fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty), String>
         name,
         Some(reg.gstin.clone()),
         reg.state,
-        &books.company.address,
+        own.address,
     )?;
     Ok((seller, buyer))
 }
@@ -349,14 +349,16 @@ fn document(
 
 /// The voucher of a bulk result row: as [`voucher_of_row`], with an `INV` row also matched to the
 /// purchase whose recipient's invoice has that number (`own`). A number both a sale and such an
-/// invoice have is refused, as the row does not say which it is.
+/// invoice have is refused, as the row does not say which it is. `seller` is the GSTIN the row
+/// names as the seller, if any.
 pub(crate) fn row_voucher(
     books: &Books,
     own: &[(String, VoucherId)],
     doc_type: &str,
     doc_no: &str,
+    seller: Option<&str>,
 ) -> Result<VoucherId, String> {
-    let sale = || voucher_of_row(books, doc_type, doc_no);
+    let sale = || voucher_of_row(books, doc_type, doc_no, seller);
     if doc_type != "INV" {
         return sale();
     }

@@ -14,7 +14,7 @@
 //!
 //! * [`Api::gstr1_json`] writes JSON only when every in-period voucher is `Ready` or `NotRelevant`.
 //!   A voucher in any other bucket is left out of the tables, so the JSON would be a wrong return:
-//!   the answer is `Unsupported`, naming the vouchers (rule A1). So is a Table 12 row below zero.
+//!   the answer is `Unsupported`, naming the vouchers (rule A1). So is a Table 7 or Table 12 row below zero.
 //! * [`Api::gstr3b_with_pack`] refuses a period with a purchase dated in it when the pack has no
 //!   usable `itc.blocked.*` entry on that purchase's time of supply. Without them, credit under
 //!   CGST Act s.17(5) cannot be ruled out, and the working would claim it.
@@ -27,14 +27,15 @@ use ledgerly_gst::gstr1::{
     EcoTables, build_gstr1_hsn_split, build_gstr1_with_documents, ecommerce_tables,
 };
 use ledgerly_gst::gstr3b::build_gstr3b_with_facts;
+use ledgerly_gst::gstr3b_amend::add_earlier;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
-use ledgerly_gst::registration::registration_books;
+use ledgerly_gst::own_transfers::books_for_return;
 use ledgerly_model::cash_buyer::customer_gstin_note;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
 use crate::error::ApiError;
 use crate::facade::Api;
-use crate::gstr1_sections::hsn_below_zero;
+use crate::gstr1_sections::{b2cs_below_zero, hsn_below_zero};
 
 pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnGap, HsnSplit};
 pub use ledgerly_gst::gstr3b::{
@@ -245,8 +246,9 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        // One registration's vouchers (round s110): the parts below read the same ones.
-        let view = match registration_books(books, gstin)? {
+        // One registration's vouchers (round s110): the parts below read the same ones. The other
+        // GSTINs' godowns are not among them, so a transfer to one is looked for here.
+        let view = match books_for_return(books, gstin, period, "GSTR-1")? {
             Outcome::Value(view) => view,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -384,6 +386,9 @@ impl Api {
         if let Some(u) = incomplete(&ret, books) {
             return Ok(Outcome::Unsupported(u));
         }
+        if let Some(why) = b2cs_below_zero(&ret.gstr1) {
+            return Ok(Outcome::unsupported("GSTR-1 JSON", why));
+        }
         // From the May 2025 return period Table 12 is written as its two tabs; before it the
         // engine says the split does not apply and the one combined table is written.
         match self.gstr1_hsn_split_with_pack(gstin, period, pack)? {
@@ -460,8 +465,9 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        // One registration's vouchers (round s110): the parts below read the same ones.
-        let view = match registration_books(books, gstin)? {
+        // One registration's vouchers (round s110): the parts below read the same ones. The other
+        // GSTINs' godowns are not among them, so a transfer to one is looked for here.
+        let view = match books_for_return(books, gstin, period, "GSTR-3B")? {
             Outcome::Value(view) => view,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -470,8 +476,11 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         let facts = self.return_facts(gstin)?;
-        Ok(build_gstr3b_with_facts(
-            books, gstin, period, pack, None, &facts,
-        )?)
+        let working = match build_gstr3b_with_facts(books, gstin, period, pack, None, &facts)? {
+            Outcome::Value(w) => w,
+            other @ Outcome::Unsupported(_) => return Ok(other),
+        };
+        // Corrections of earlier returns that GSTR-1 of this period carries (round s111).
+        Ok(add_earlier(working, &self.earlier_returns(gstin, period)?)?)
     }
 }

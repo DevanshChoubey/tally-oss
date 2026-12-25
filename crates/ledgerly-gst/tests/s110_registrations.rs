@@ -95,6 +95,7 @@ fn registration(text: &str) -> GstRegistration {
         effective_from: date!(2017 - 07 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     }
 }
 
@@ -571,19 +572,35 @@ fn a_bill_used_by_two_registrations_is_refused_naming_both() {
     }
 }
 
+// Changed in round s111: it asserted a refusal, as the working and the marks were kept for the
+// company. Both are each GSTIN's now (CGST Act s.25(4)).
+// provenance: derived. Rule 42(1) reads the input tax and the "total turnover in the State" of the
+// registered person: Karnataka bought 5,000.00 at 9% + 9% (450.00 each) and sold 10,000.00;
+// Maharashtra bought 3,000.00 at 18% IGST (540.00) and sold 20,000.00. Neither has exempt turnover,
+// so D1 = (0 / F) x C2 = 0, D2 = 0 and nothing is reversed.
 #[test]
-fn the_rule_42_working_is_refused_for_several_gstins() {
-    let out = rule42_month(
-        &both(),
-        &gstin(OWN_KA),
-        january(),
-        Some(ReturnCycle::Monthly),
-        &pack(),
-        Rule42Marks::default(),
-    )
-    .unwrap();
-    match out {
-        Outcome::Unsupported(u) => assert!(u.reason.contains("several GSTINs"), "{u:?}"),
-        Outcome::Value(w) => panic!("{w:?}"),
+fn the_rule_42_working_is_of_one_gstin() {
+    for (own, credit, turnover) in [
+        (OWN_KA, heads(0, 45_000, 45_000), 1_000_000),
+        (OWN_MH, heads(54_000, 0, 0), 2_000_000),
+    ] {
+        let out = rule42_month(
+            &both(),
+            &gstin(own),
+            january(),
+            Some(ReturnCycle::Monthly),
+            &pack(),
+            Rule42Marks::default(),
+        )
+        .unwrap();
+        match out {
+            Outcome::Value(w) => {
+                assert_eq!(w.total, credit, "{own}");
+                assert_eq!(w.total_turnover, Paise::new(turnover), "{own}");
+                assert_eq!(w.exempt_turnover, Paise::ZERO, "{own}");
+                assert_eq!(w.to_reverse, Gstr3bTaxAmounts::default(), "{own}");
+            }
+            Outcome::Unsupported(u) => panic!("{own}: {u:?}"),
+        }
     }
 }

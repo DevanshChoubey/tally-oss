@@ -131,6 +131,7 @@ fn company() -> Company {
             effective_from: date!(2017 - 07 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -678,6 +679,7 @@ fn a_company_with_two_registrations_is_unsupported() {
         effective_from: date!(2017 - 07 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     });
     assert_unsupported(&books);
 }
@@ -1174,13 +1176,19 @@ fn a_credit_note_on_an_export_of_an_earlier_period_reduces_this_periods_3_1_b() 
 }
 
 #[test]
-fn credit_notes_that_take_3_1_b_below_zero_are_unsupported() {
-    // provenance: derived — the only 3.1(b) document of January is a note of 30,000 on an export
-    // of December: the net would be -30,000, which the portal shows as zero; the working says so.
+fn credit_notes_that_take_3_1_b_below_zero_give_the_figure_with_its_sign() {
+    // provenance: derived (round s111 replaced the refusal) — table 3.1 takes negative values
+    // "from September, 2024" (GST portal manual "Create and Submit GSTR-3B",
+    // https://tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm, read 2026-12-25).
+    // The only 3.1(b) document of January 2026 is a note of 30,000 paise on an export of December
+    // with payment: value -30,000, IGST -(30,000 x 18%) = -5,400.
     let mut export = zero_rated_sale(44, OVERSEAS_CUSTOMER, "with_payment");
     export.date = date!(2025 - 12 - 10);
     let note = zero_rated_note(46, OVERSEAS_CUSTOMER, 30_000, "with_payment", Some("44"));
-    assert_unsupported_with(&note_books(vec![export, note]), "below zero");
+    let w = value(&note_books(vec![export, note]), None);
+    assert_eq!(w.zero_rated_value, Paise::new(-30_000));
+    assert_eq!(w.zero_rated_tax, amounts(-5_400, 0, 0));
+    assert!(w.outward_below_zero());
 }
 
 #[test]
@@ -1791,16 +1799,20 @@ fn an_inter_state_b2cs_credit_note_reduces_its_table_3_2_row() {
 }
 
 #[test]
-fn a_nil_rated_credit_note_is_unsupported_naming_the_note() {
-    // provenance: derived — GSTR-1 places no note with a nil-rated line (table 8 does not net a
-    // note), so 3.1(c) cannot be netted: the working refuses, naming voucher 78.
-    unsupported_3a(
-        &note_books_3a(vec![
-            sale_on(77, CUSTOMER, KARNATAKA, JAN_10, &[(SALES_NIL, 100_000)]),
-            note_on(78, CUSTOMER, KARNATAKA, &[(SALES_NIL, 10_000)], Some("77")),
-        ]),
-        "voucher 78",
-    );
+fn a_nil_rated_credit_note_comes_off_3_1_c() {
+    // provenance: derived (round s111 replaced the refusal) — 3.1(c) is filled from GSTR-1 table 8
+    // alone, with "Net positive values" (GSTN advisory,
+    // https://tutorial.gst.gov.in/downloads/news/auto_population_of_details_in_gstr3b_5122020.pdf,
+    // read 2026-12-25; the reading is in `ledgerly_gst::gstr1::nil_notes`). Sale 77 of 100,000
+    // paise nil rated less note 78 of 10,000 is 90,000; 3.1(a) has nothing.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(77, CUSTOMER, KARNATAKA, JAN_10, &[(SALES_NIL, 100_000)]),
+        note_on(78, CUSTOMER, KARNATAKA, &[(SALES_NIL, 10_000)], Some("77")),
+    ]));
+    assert_eq!(w.outward_nil_exempt_value, Paise::new(90_000));
+    assert_eq!(w.outward_taxable_value, Paise::ZERO);
+    assert_eq!(w.outward_tax, amounts(0, 0, 0));
+    assert_eq!(w.other_outward_vouchers, vec![VoucherId(77), VoucherId(78)]);
 }
 
 #[test]

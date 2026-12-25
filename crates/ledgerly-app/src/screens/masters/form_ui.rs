@@ -18,7 +18,7 @@ use ledgerly_model::{
 
 use super::draft::{
     BankDraft, ClosingRow, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft,
-    PartyDraft, StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UnitDraft, VoucherTypeDraft,
+    PartyDraft, StandardPriceRow, StockItemDraft, TaxDraft, UnitDraft, VoucherTypeDraft,
 };
 use super::view::{GstinCheck, UinCheck, check_gstin, check_uin, gstin_hint, uin_hint};
 use crate::theme::{TEXT_INPUT, TEXT_META};
@@ -261,7 +261,7 @@ pub(crate) fn input(ui: &mut Ui, label: &str, value: &mut String) -> egui::Respo
 }
 
 /// A one-line text field.
-fn text_row(ui: &mut Ui, span: u8, label: &str, value: &mut String) {
+pub(super) fn text_row(ui: &mut Ui, span: u8, label: &str, value: &mut String) {
     fld(ui, span, label, |ui| {
         input(ui, label, value);
     });
@@ -364,7 +364,7 @@ pub(crate) fn typed_in_pick(ctx: &egui::Context, salt: &str) -> Option<String> {
 
 /// A pick field over `options` as wide as its field, with a first option that clears the
 /// choice ([`crate::ui::pick`]: the type-ahead every list uses).
-fn choose_opt<T: Copy + PartialEq>(
+pub(super) fn choose_opt<T: Copy + PartialEq>(
     ui: &mut Ui,
     span: u8,
     salt: &str,
@@ -524,7 +524,7 @@ pub(super) fn named<T: Copy>(all: &[T], label: fn(T) -> String) -> Vec<(T, Strin
 }
 
 /// Sorted `(id, name)` options, skipping `exclude` (the master being altered).
-fn sorted_options<T: Copy>(
+pub(super) fn sorted_options<T: Copy>(
     items: impl Iterator<Item = (T, u64, String)>,
     exclude: Option<u64>,
 ) -> Vec<(T, String)> {
@@ -603,7 +603,7 @@ fn draw_fields(
                 &options,
             );
         }
-        MasterDraft::Godown(d) => draw_godown(ui, masters, d, editing),
+        MasterDraft::Godown(d) => super::godown_form::draw(ui, masters, d, editing),
         MasterDraft::CostCategory(d) => text_row(
             ui,
             2,
@@ -799,31 +799,6 @@ const fn restart_key(r: RestartPeriod) -> &'static str {
         RestartPeriod::Yearly => "masters.voucher_type.restart_yearly",
         RestartPeriod::Monthly => "masters.voucher_type.restart_monthly",
     }
-}
-
-fn draw_godown(ui: &mut Ui, masters: &Masters, d: &mut TreeDraft, editing: Option<u64>) {
-    text_row(
-        ui,
-        2,
-        &crate::i18n::t("voucher.create_form.name"),
-        &mut d.name,
-    );
-    let options = sorted_options(
-        masters
-            .godowns
-            .values()
-            .map(|g| (g.id.0, g.id.0, g.name.clone())),
-        editing,
-    );
-    choose_opt(
-        ui,
-        1,
-        "gd-parent",
-        &crate::i18n::t("masters.field.under"),
-        &mut d.parent,
-        &crate::i18n::t("masters.field.primary"),
-        &options,
-    );
 }
 
 fn draw_cost_centre(ui: &mut Ui, masters: &Masters, d: &mut CostCentreDraft, editing: Option<u64>) {

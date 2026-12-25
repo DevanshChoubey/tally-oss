@@ -14,19 +14,21 @@
 //!   deleted afterwards is not refused here: GSTR-3B is `Unsupported`, naming the reclaim, until
 //!   the books agree again.
 
-use ledgerly_core::{Date, DrCr, LedgerId, Outcome, Paise, Unsupported, VoucherId};
+use ledgerly_core::{Date, DrCr, Gstin, LedgerId, Outcome, Paise, Unsupported, VoucherId};
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::Gstr3bTaxAmounts;
 use ledgerly_gst::itc_adjustment::{
     AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY, adjustment_of,
     adjustments, first_over_reclaim, room_at,
 };
-use ledgerly_gst::registration::several_gstins;
-use ledgerly_model::{Books, LedgerLine, Voucher};
+use ledgerly_model::{Books, LedgerLine, Voucher, registration_for};
 
 use crate::error::ApiError;
 use crate::facade::Api;
-use crate::rcm_journal::{Chosen, HEADS, HeadLedgers, draft_voucher, get, ledger_of, line};
+use crate::rcm_journal::{
+    Chosen, HEADS, HeadLedgers, draft_voucher, get, ledger_of, line, recorded,
+};
+use crate::rcm_marks::chosen_gstin;
 use crate::registration::same_registration;
 
 fn invalid(reason: String) -> GstError {
@@ -96,6 +98,23 @@ pub(crate) fn refuse_over_reclaim(books: &Books, v: &Voucher) -> Result<(), GstE
     Ok(())
 }
 
+/// The input credit journal a caller wants drafted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItcAdjustmentDraft {
+    /// The date of the journal, whose month's return reads it.
+    pub date: Date,
+    /// Whether credit is reversed or reclaimed.
+    pub kind: AdjustmentKind,
+    /// Why.
+    pub reason: AdjustmentReason,
+    /// How much, per tax head.
+    pub amounts: Gstr3bTaxAmounts,
+    /// The ledger on the other side.
+    pub other: LedgerId,
+    /// The tax ledger of each head, for a company with several.
+    pub tax_ledgers: HeadLedgers,
+}
+
 impl Api {
     /// What can still be reclaimed on `date`, per tax head: the reversals dated on or before it
     /// less the reclaims dated on or before it. `skip` leaves out the journal being altered.
@@ -124,16 +143,44 @@ impl Api {
         skip: Option<VoucherId>,
         rule_42: bool,
     ) -> Result<Outcome<Gstr3bTaxAmounts>, ApiError> {
+        self.itc_adjustment_room_of(None, date, skip, rule_42)
+    }
+
+    /// As [`Api::itc_adjustment_room_for`], for the journals of `gstin` (round s111): the credit of
+    /// each registration is its own (CGST Act s.25(4)). A company with one GSTIN need give none;
+    /// with several and none given the answer is `Unsupported`.
+    ///
+    /// # Errors
+    /// As [`Api::itc_adjustment_room_for`].
+    pub fn itc_adjustment_room_of(
+        &self,
+        gstin: Option<&Gstin>,
+        date: Date,
+        skip: Option<VoucherId>,
+        rule_42: bool,
+    ) -> Result<Outcome<Gstr3bTaxAmounts>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
-            return Ok(refused(&reason));
-        }
+        let own = match chosen_gstin(&books.company, gstin) {
+            Ok(own) => own,
+            Err(reason) => return Ok(refused(&reason)),
+        };
         match adjustments(books)? {
             Outcome::Value(mut all) => {
                 all.retain(|a| a.reason.is_rule_42() == rule_42);
+                if let Some(own) = own {
+                    let mut its = Vec::new();
+                    for a in all {
+                        match gstin_of(books, a.voucher) {
+                            Ok(of) if of == own => its.push(a),
+                            Ok(_) => {}
+                            Err(reason) => return Ok(refused(&reason)),
+                        }
+                    }
+                    all = its;
+                }
                 Ok(Outcome::Value(room_at(&all, date, skip)?))
             }
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
@@ -144,7 +191,8 @@ impl Api {
     /// the tax ledgers on one side (credit for a reversal, debit for a reclaim) and `other` on the
     /// other, with the marks the return reads. `tax_ledgers` names the tax ledger of a head when
     /// the company has several. `Unsupported` when the amount is nil, a head has no tax ledger or
-    /// several to choose from, or the company has no journal type.
+    /// several to choose from, the company has no journal type, or it has several GSTINs
+    /// ([`Api::itc_adjustment_draft_of`]).
     ///
     /// # Errors
     /// [`ApiError::Gst`] on overflow; [`ApiError::Stale`] after a saved change whose reload
@@ -158,47 +206,42 @@ impl Api {
         other: LedgerId,
         tax_ledgers: HeadLedgers,
     ) -> Result<Outcome<Voucher>, ApiError> {
+        let wanted = ItcAdjustmentDraft {
+            date,
+            kind,
+            reason,
+            amounts,
+            other,
+            tax_ledgers,
+        };
+        self.itc_adjustment_draft_of(None, &wanted)
+    }
+
+    /// [`Api::itc_adjustment_draft`] for the credit of `gstin` (round s111); the draft records it
+    /// when the company has several.
+    ///
+    /// # Errors
+    /// As [`Api::itc_adjustment_draft`].
+    pub fn itc_adjustment_draft_of(
+        &self,
+        gstin: Option<&Gstin>,
+        wanted: &ItcAdjustmentDraft,
+    ) -> Result<Outcome<Voucher>, ApiError> {
+        let ItcAdjustmentDraft {
+            date, kind, reason, ..
+        } = *wanted;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
-            return Ok(refused(&reason));
-        }
-        let (tax_side, other_side) = match kind {
-            AdjustmentKind::Reversal => (DrCr::Cr, DrCr::Dr),
-            AdjustmentKind::Reclaim => (DrCr::Dr, DrCr::Cr),
+        let own = match chosen_gstin(&books.company, gstin) {
+            Ok(own) => own,
+            Err(reason) => return Ok(refused(&reason)),
         };
-        let mut lines: Vec<LedgerLine> = Vec::new();
-        let mut total = Paise::ZERO;
-        for head in HEADS {
-            let amount = get(&amounts, head);
-            if amount.is_zero() {
-                continue;
-            }
-            match ledger_of(books, head, tax_ledgers.of(head)) {
-                Ok(Chosen::One(id)) => lines.push(line(id, tax_side, amount)),
-                Ok(Chosen::Ask(_)) => {
-                    return Ok(refused(&format!(
-                        "the company has several {} tax ledgers; choose the one to post to",
-                        head.label()
-                    )));
-                }
-                Err(why) => return Ok(refused(&why)),
-            }
-            total = total.checked_add(amount).map_err(GstError::from)?;
-        }
-        if lines.is_empty() {
-            return Ok(refused("enter an amount on at least one tax head"));
-        }
-        lines.push(line(other, other_side, total));
-        let narration = format!(
-            "Input credit {} for GSTR-3B",
-            match kind {
-                AdjustmentKind::Reversal => "reversed",
-                AdjustmentKind::Reclaim => "reclaimed",
-            }
-        );
+        let (lines, narration) = match draft_lines(books, wanted)? {
+            Ok(lines) => lines,
+            Err(why) => return Ok(refused(&why)),
+        };
         let drafted = draft_voucher(
             books,
             ledgerly_model::BaseVoucherKind::Journal,
@@ -212,13 +255,63 @@ impl Api {
                 ITC_ADJUSTMENT_REASON_KEY.to_owned(),
                 reason.mark().to_owned(),
             );
-            v
+            recorded(v, own)
         }))
     }
 }
 
-/// Why the journal is not drafted for a company with several GSTINs (round s110).
-const NOT_APART: &str = "this journal is not worked out for each of them yet";
+/// The lines of the journal `wanted` and its narration, or the words that say why there is none.
+fn draft_lines(
+    books: &Books,
+    wanted: &ItcAdjustmentDraft,
+) -> Result<Result<(Vec<LedgerLine>, String), String>, GstError> {
+    let (tax_side, other_side) = match wanted.kind {
+        AdjustmentKind::Reversal => (DrCr::Cr, DrCr::Dr),
+        AdjustmentKind::Reclaim => (DrCr::Dr, DrCr::Cr),
+    };
+    let mut lines: Vec<LedgerLine> = Vec::new();
+    let mut total = Paise::ZERO;
+    for head in HEADS {
+        let amount = get(&wanted.amounts, head);
+        if amount.is_zero() {
+            continue;
+        }
+        match ledger_of(books, head, wanted.tax_ledgers.of(head)) {
+            Ok(Chosen::One(id)) => lines.push(line(id, tax_side, amount)),
+            Ok(Chosen::Ask(_)) => {
+                return Ok(Err(format!(
+                    "the company has several {} tax ledgers; choose the one to post to",
+                    head.label()
+                )));
+            }
+            Err(why) => return Ok(Err(why)),
+        }
+        total = total.checked_add(amount).map_err(GstError::from)?;
+    }
+    if lines.is_empty() {
+        return Ok(Err("enter an amount on at least one tax head".to_owned()));
+    }
+    lines.push(line(wanted.other, other_side, total));
+    let narration = format!(
+        "Input credit {} for GSTR-3B",
+        match wanted.kind {
+            AdjustmentKind::Reversal => "reversed",
+            AdjustmentKind::Reclaim => "reclaimed",
+        }
+    );
+    Ok(Ok((lines, narration)))
+}
+
+/// The GSTIN the adjustment `voucher` belongs to, or why it cannot be told.
+fn gstin_of(books: &Books, voucher: VoucherId) -> Result<&Gstin, String> {
+    let v = books
+        .vouchers
+        .get(&voucher)
+        .ok_or_else(|| "an adjustment is not in the books".to_owned())?;
+    registration_for(&books.company, v)
+        .map(|r| &r.gstin)
+        .map_err(|e| e.to_string())
+}
 
 fn refused<T>(reason: &str) -> Outcome<T> {
     Outcome::Unsupported(Unsupported {

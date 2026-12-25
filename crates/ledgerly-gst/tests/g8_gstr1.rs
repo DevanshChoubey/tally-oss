@@ -123,6 +123,7 @@ fn company() -> Company {
             effective_from: date!(2017 - 07 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -787,6 +788,7 @@ fn a_company_with_two_registrations_is_unsupported() {
         effective_from: date!(2017 - 07 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     });
     let out = build_gstr1(&b, &gstin(OWN_GSTIN), january(), &full_pack()).unwrap();
     assert!(matches!(out, Outcome::Unsupported(_)));
@@ -1335,15 +1337,27 @@ fn a_credit_note_whose_place_of_supply_differs_from_its_invoices_needs_correctio
 }
 
 #[test]
-fn credit_notes_that_would_take_a_table_7_row_below_zero_need_correction() {
-    // provenance: derived (rule "never a wrong number"): Table 7 is net of notes (sources above),
-    // but no source read says whether the portal takes a row whose net is below zero. CN-1
-    // (taxable 400,000, Karnataka, 18%) with no sale of that place and rate this month would make
-    // the row -400,000, so the note is listed and the row is not written.
+fn credit_notes_that_take_a_table_7_row_below_zero_give_the_row_with_its_sign() {
+    // provenance: derived (round s111 replaced the refusal). FORM GSTR-1 instruction 12(ii), Table 7:
+    // "Negative value can be mentioned in this table, if required" (CGST Rules Part B,
+    // https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf), and since Notification
+    // 26/2022-Central Tax "Values shall be net of credit and debit notes"
+    // (https://cbic-gst.gov.in/pdf/central-tax/ct26-2022.pdf), both read 2026-12-25. CN-1 (taxable
+    // 400,000 paise, Karnataka, 18%) with no sale of that place and rate this month: taxable
+    // -400,000, CGST = SGST = -(400,000 x 9%) = -36,000.
     let b = books(vec![ur_note(2, "CN-1", KARNATAKA, 400_000, None)]);
     let (r, buckets) = build(&b, &full_pack());
-    assert_needs_correction(&buckets, 2, "below zero");
-    assert_eq!(r.b2cs, [] as [ledgerly_gst_formats::gstr1::B2csRow; 0]);
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready);
+    assert_eq!(r.b2cs.len(), 1);
+    assert!(r.b2cs[0].intra_state);
+    assert_eq!(r.b2cs[0].line.taxable, paise(-400_000));
+    assert_eq!(
+        r.b2cs[0].line.tax,
+        ItemTax::CgstSgst {
+            cgst: paise(-36_000),
+            sgst: paise(-36_000)
+        }
+    );
 }
 
 #[test]

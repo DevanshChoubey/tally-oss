@@ -65,6 +65,7 @@
 
 use crate::GstError;
 use crate::compute::bill_of_supply_value;
+use crate::own_transfers::books_for_return;
 use crate::pack::RulePack;
 use crate::registration_type::{
     composition_part, note_across_change, sale_against_regular_advance,
@@ -536,12 +537,6 @@ pub fn build_cmp08(
             "GST is not enabled for this company; enable it in the company features",
         ));
     }
-    if company.registrations.len() > 1 {
-        return Ok(Outcome::unsupported(
-            what,
-            "vouchers are not tied to one GSTIN, so the figures of one registration cannot be told apart",
-        ));
-    }
     let covers = match composition_part(registration, quarter) {
         Ok(part) => part,
         Err(reason) => return Ok(Outcome::unsupported(what, reason)),
@@ -556,6 +551,15 @@ pub fn build_cmp08(
             ),
         ));
     }
+    if let Some(reason) = crate::composition_option::not_all_opted(company, gstin, covers) {
+        return Ok(Outcome::unsupported(what, reason));
+    }
+    // The turnover "in State" is that of this registration only (CGST Act s.10(1) and s.25(4)).
+    let view = match books_for_return(books, gstin, covers, what)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let layout = Cmp08Layout::for_quarter(quarter.from());
     let (outward, services) = outward_rows(books, covers, category, registration.state, layout)?;
     let services_eco = match layout {

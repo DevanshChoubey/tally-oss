@@ -55,6 +55,7 @@ mod gstr1_filed;
 mod gstr1_sections;
 mod gstr1_table13;
 mod gstr3b_answers;
+mod gstr3b_earlier;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
@@ -85,11 +86,13 @@ mod rcm_documents;
 mod rcm_einvoice;
 mod rcm_issued;
 mod rcm_journal;
+mod rcm_marks;
 mod received_in;
 mod recon;
 mod record_changed;
 mod records_about;
 mod registration;
+mod registration_address;
 mod registration_change;
 mod registration_history;
 mod repeats;
@@ -177,6 +180,7 @@ pub use group_company::{
 pub use gst_filing::GstFiling;
 pub use gstr9::{gstr9_text, gstr9_to_put_right};
 pub use insert_voucher::{InsertionPreview, duplicate_in, duplicate_of};
+pub use itc_adjustment::ItcAdjustmentDraft;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
@@ -204,8 +208,12 @@ pub use ledgerly_gst::advance_book::{AdvanceIssue, AdvanceRow, AdvanceTables, Ad
 pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
+pub use ledgerly_gst::composition_option::not_all_opted;
 pub use ledgerly_gst::gstr1::{EcoIssue, EcoRow, EcoTables};
-pub use ledgerly_gst::gstr1_amend::{AmendmentIssue, AmendmentTables, Amendments, FiledGstr1};
+pub use ledgerly_gst::gstr1_amend::{
+    AmendmentIssue, AmendmentTables, Amendments, FiledGstr1, LateDocument,
+};
+pub use ledgerly_gst::gstr3b_amend::EarlierReturns;
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
 pub use ledgerly_gst::itc_adjustment::{
     AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,
@@ -214,6 +222,7 @@ pub use ledgerly_gst::itc_conditions::{
     AnnualCommonCredit, CommonCredit, CommonCreditInputs, ReavailedCredit, ReturnCycle,
     Rule37Reavail, UnpaidReversal,
 };
+pub use ledgerly_gst::own_supply::{RULE_28_KEY, Rule28Value};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };

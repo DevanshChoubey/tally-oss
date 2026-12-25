@@ -1,8 +1,8 @@
 //! Ctrl+F on a Payment: the Stat Payment that pays the reverse-charge tax raised for a return month
 //! (mock `payment.rcm-liability`, `payment.rcm-liability-filled`). The card shows what
-//! [`ledgerly_api::Api::rcm_position`] answers for the month: the tax raised, paid and still due
+//! [`ledgerly_api::Api::rcm_position_of`] answers for the month: the tax raised, paid and still due
 //! per head, read from the marked journals and payments, so it is there even for a month whose
-//! GSTR-3B working refuses. Fill the lines puts [`ledgerly_api::Api::rcm_payment_draft`]'s tax
+//! GSTR-3B working refuses. Fill the lines puts [`ledgerly_api::Api::rcm_payment_draft_of`]'s tax
 //! lines on the particulars, drawn on the account the payment already has, and remembers the
 //! mark the saved payment carries. The return month is typed; it starts as the month before the
 //! voucher's date (the product's "Period From ... defaults to the previous month", help page
@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 
 use egui::Ui;
 use ledgerly_api::{HeadLedgers, RCM_PAYMENT_KEY, RcmLedgerQuestion, RcmPosition};
-use ledgerly_core::{Date, LedgerId, Month, Outcome};
+use ledgerly_core::{Date, Gstin, LedgerId, Month, Outcome};
 use ledgerly_model::{Masters, Voucher};
 
 use super::draft::{DraftRow, LedgerRef};
@@ -33,6 +33,8 @@ struct Ask {
     date: Date,
     /// The liability ledger chosen for each head (round s77).
     ledgers: HeadLedgers,
+    /// The GSTIN chosen on the voucher, for a company with several.
+    gstin: Option<Gstin>,
 }
 
 /// The engine's answer: the month's position and, with a bank account chosen, the draft payment.
@@ -81,21 +83,22 @@ pub(crate) fn parse_month(text: &str) -> Option<(i32, Month)> {
 }
 
 fn ask_api(api: &mut ledgerly_api::Api, a: &Ask) -> PayAnswer {
-    let position = match api.rcm_position(a.year, a.month) {
+    let gstin = a.gstin.as_ref();
+    let position = match api.rcm_position_of(gstin, a.year, a.month) {
         Ok(Outcome::Value(p)) => Ok(p),
         Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
         Err(e) => Err(e.to_string()),
     };
     let ask = match (
         &position,
-        api.rcm_payment_questions(a.year, a.month, &a.ledgers),
+        api.rcm_payment_questions_of(gstin, a.year, a.month, &a.ledgers),
     ) {
         (Ok(_), Ok(Outcome::Value(q))) => q,
         (_, _) => Vec::new(),
     };
     let draft = match (a.bank, &position, ask.is_empty()) {
         (Some(bank), Ok(_), true) => Some(
-            match api.rcm_payment_draft_with(a.year, a.month, bank, a.date, &a.ledgers) {
+            match api.rcm_payment_draft_of(gstin, (a.year, a.month), bank, a.date, &a.ledgers) {
                 Ok(Outcome::Value(v)) => Ok(v),
                 Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
                 Err(e) => Err(e.to_string()),
@@ -123,6 +126,7 @@ impl PayCard {
         worker: &ApiWorker,
         date: Option<Date>,
         bank: Option<LedgerId>,
+        gstin: Option<&Gstin>,
     ) -> bool {
         if let Some(done) = self.call.poll() {
             self.answer = Some(match done {
@@ -149,6 +153,7 @@ impl PayCard {
                     bank,
                     date,
                     ledgers: self.ledgers.get(),
+                    gstin: gstin.cloned(),
                 });
         // An answer for another month, account or date is never shown or filled from.
         if wanted != self.asked {
@@ -382,5 +387,6 @@ impl VoucherEntryScreen {
         self.draft.narration = draft.narration.to_string();
         self.draft.rows = rows;
         self.stat_mark = mark;
+        self.mark_gstin = draft.rare.gst_registration.is_some();
     }
 }
