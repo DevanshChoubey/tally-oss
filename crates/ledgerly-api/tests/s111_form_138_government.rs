@@ -69,6 +69,7 @@ fn file(government: GovernmentDetails, challan: bool) -> Outcome<Form138File> {
             sequence: 1,
             earlier_regular: false,
             previous_token: None,
+            on_duty_counted: None,
         },
     )
     .unwrap()

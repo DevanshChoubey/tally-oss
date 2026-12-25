@@ -67,6 +67,9 @@ pub struct StatementForm {
     pub earlier_regular: Option<bool>,
     /// Its token number, as typed.
     pub previous_token: String,
+    /// Whether the amount paid counts pay for travel on duty; `None` when not answered, which only
+    /// a quarter with such pay needs.
+    pub on_duty_counted: Option<bool>,
 }
 
 /// What the tab shows besides its lists.
@@ -397,6 +400,7 @@ impl SalaryTaxTab {
                     sequence: "1".to_owned(),
                     earlier_regular: None,
                     previous_token: String::new(),
+                    on_duty_counted: None,
                 });
                 self.focus_first = true;
             }
@@ -616,6 +620,7 @@ fn read_options(f: &StatementForm) -> Result<Form138Options, &'static str> {
         sequence,
         earlier_regular,
         previous_token: (!token.is_empty()).then(|| token.to_owned()),
+        on_duty_counted: f.on_duty_counted,
     })
 }
 

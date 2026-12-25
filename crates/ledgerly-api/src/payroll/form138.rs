@@ -17,7 +17,7 @@ use ledgerly_core::{Date, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, LedgerLine, Voucher, VoucherMode, VoucherStatus};
 use ledgerly_payroll::Process;
 use ledgerly_payroll::income_tax::TAX_YEAR;
-use ledgerly_payroll::masters::{EmployeeId, PanEntry, PayHeadType, StatutoryType};
+use ledgerly_payroll::masters::{EmployeeId, PanEntry, PayHeadType, StatutoryType, TaxComponent};
 use ledgerly_tds::statement::{
     RowReason, SALARY_OTHER_THAN_GOVERNMENT, StatementChallan, StatementForm, StatementRow,
     government_salary_section, write_statement,
@@ -140,6 +140,10 @@ pub struct Form138Options {
     pub earlier_regular: bool,
     /// The 15-digit token number of the immediately previous regular statement (BH field 9).
     pub previous_token: Option<String>,
+    /// Whether "the Amount paid to Employee" (DD field 20) counts pay for travel and conveyance on
+    /// duty, which is not taxed. The format does not say, so a quarter that has such pay is refused
+    /// until the person does (round s111).
+    pub on_duty_counted: Option<bool>,
 }
 
 /// A Form 138 file ready to be validated.
@@ -575,8 +579,9 @@ impl Api {
     /// in [`Form138File::left_out`].
     ///
     /// Unsupported: Q4 (its layout is not published); an earning that is not taxable, an employer's
-    /// NPS contribution, or a reimbursement, loan or gratuity paid on a row (DD field 20, "the Amount paid to
-    /// Employee", is not settled for them); tax not paid by exactly one salary challan, or a
+    /// NPS contribution, or a reimbursement, loan or gratuity paid on a row (DD field 20, "the
+    /// Amount paid to Employee", is not settled for them; pay for travel or conveyance on duty is
+    /// asked about, [`Form138Options::on_duty_counted`]); tax not paid by exactly one salary challan, or a
     /// challan without its counterfoil; a statutory or autonomous body or local authority (its
     /// employees' section code); and whatever
     /// [`write_statement`] refuses.
@@ -662,6 +667,27 @@ impl Api {
                     continue;
                 };
                 let unsettled = match h.kind {
+                    PayHeadType::Earnings | PayHeadType::Reimbursements
+                        if h.statutory.is_none() && h.tax_component == TaxComponent::OnDuty =>
+                    {
+                        let Some(counted) = options.on_duty_counted else {
+                            return Ok(refused(
+                                WHAT,
+                                format!(
+                                    "{} was paid {} for travel or conveyance on duty on {}; say \
+                                     whether \"the Amount paid to Employee\" (DD field 20) counts \
+                                     such pay, which the format does not settle",
+                                    e.name,
+                                    head_name(l.pay_head),
+                                    p.date
+                                ),
+                            ));
+                        };
+                        if counted {
+                            amount = add(amount, l.amount)?;
+                        }
+                        None
+                    }
                     PayHeadType::Earnings if h.statutory.is_none() => {
                         if h.taxed() {
                             amount = add(amount, l.amount)?;

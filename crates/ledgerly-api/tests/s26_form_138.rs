@@ -28,14 +28,17 @@ use std::fmt::Debug;
 use ledgerly_api::payroll::form138::{
     Form138File, Form138Options, SALARY_CHALLAN_KEY, SalaryChallanDetails,
 };
+use ledgerly_api::payroll::masters::PAY_HEAD_PREFIX;
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{Calculation, PayHeadType, SalaryOwner};
 use ledgerly_api::payroll::vouchers::PayrollFill;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::TdsLedgerRole;
 use ledgerly_api::{Api, ApiError, Command};
-use ledgerly_core::{Clock, DrCr, Outcome, Paise, VoucherId};
+use ledgerly_core::{Clock, DrCr, Outcome, Paise, UserId, VoucherId};
+use ledgerly_store::{Actor, AuditMeta, Event, SqliteStore, Store};
 use s26_payroll_fixture::*;
+use time::OffsetDateTime;
 use time::macros::{date, datetime};
 
 fn value<T: Debug>(out: Result<Outcome<T>, ApiError>) -> T {
@@ -86,6 +89,7 @@ fn options() -> Form138Options {
         sequence: 1,
         earlier_regular: false,
         previous_token: None,
+        on_duty_counted: None,
     }
 }
 
@@ -339,13 +343,34 @@ fn the_screen_rows_belong_to_the_quarter_of_their_voucher_date() {
 #[test]
 fn a_row_with_an_earning_that_is_not_taxable_refuses_the_file() {
     // provenance: derived; DD field 20 asks for "the Amount paid to Employee", and the published
-    // layout does not say whether an exempt earning counts. The head is made exempt after the
-    // salaries are posted, so the rows reach the file.
-    let (_dir, mut api) = paid_books();
+    // layout does not say whether an exempt earning counts. The head was made exempt after the
+    // salaries were posted, which versions before round s111 allowed and which is refused since, so
+    // the setting is stored as an older version stored it.
+    let (dir, mut api) = paid_books();
     value(api.form_138_file(1, &options()));
     let mut exempt = head(HRA, PayHeadType::Earnings, Calculation::FlatRate);
     exempt.taxable = false;
-    ok(api.put_pay_head(&exempt).unwrap());
+    assert!(refusal(api.put_pay_head(&exempt)).contains("create another pay head"));
+    drop(api);
+    let path = dir.path().join("company.ledgerly");
+    SqliteStore::open(&path)
+        .unwrap()
+        .commit(
+            &[Event::SettingChanged {
+                key: format!("{PAY_HEAD_PREFIX}{}", HRA.0),
+                before: String::new(),
+                after: serde_json::to_string(&exempt).unwrap(),
+            }],
+            &AuditMeta {
+                actor: Actor::User(UserId(1)),
+                at: OffsetDateTime::UNIX_EPOCH,
+                reason: None,
+                app_version: "test".to_owned(),
+            },
+        )
+        .unwrap();
+    let mut api = Api::open(&path).unwrap();
+    api.set_clock(Clock::Fixed(datetime!(2026-07-20 10:00 UTC)));
     let why = refusal(api.form_138_file(1, &options()));
     assert!(why.contains("an earning that is not taxable"), "{why}");
 }

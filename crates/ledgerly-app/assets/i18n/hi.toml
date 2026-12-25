@@ -3390,6 +3390,7 @@ name = "हिन्दी"
 "payroll.f138.yes" = "हाँ"  # unsourced
 "payroll.f138.token" = "उस विवरणी की टोकन सं."  # unsourced
 "payroll.f138.token_hint" = "15 अंक, हाँ होने पर"  # unsourced
+"payroll.f138.on_duty" = "चुकाई गई राशि में ड्यूटी की यात्रा या वाहन का भुगतान गिना जाए (केवल तब, जब ऐसा भुगतान हुआ हो)"  # unsourced
 "payroll.f138.from_books" = "फ़ाइल का बाकी हिस्सा बहियों से आता है: कंपनी और कटौतीकर्ता का विवरण, पंक्तियाँ और वेतन के चालान। जिन कर्मचारियों का तिमाही में कोई कर नहीं कटा, वे छोड़े जाते हैं और उनके नाम बताए जाते हैं।"  # unsourced
 "payroll.f138.write" = "फ़ाइल लिखें"  # unsourced
 "payroll.f138.key.write" = "लिखें"  # unsourced

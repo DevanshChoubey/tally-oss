@@ -106,6 +106,7 @@ fn the_third_quarter_file_holds_october_and_names_the_factory_left_out() {
             sequence: 1,
             earlier_regular: false,
             previous_token: None,
+            on_duty_counted: None,
         },
     ));
     assert_eq!(f.file_name, format!("{TAN}_138_Q3_2026-27.txt"));
