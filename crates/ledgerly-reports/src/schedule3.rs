@@ -119,6 +119,8 @@ pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
         "the Schedule sets the columns: the current reporting period and the previous one"
     } else if params.filter != ReportFilter::default() || params.exceptions_only {
         "a filtered statement would not agree; clear the filter"
+    } else if params.scenario != ledgerly_model::Scenario::Actual {
+        "the statements are prepared from the actual books, without a scenario"
     } else {
         return None;
     };

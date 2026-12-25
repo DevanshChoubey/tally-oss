@@ -40,6 +40,7 @@
 mod analysis_words;
 pub mod auto_column;
 pub mod balance;
+mod choices;
 pub mod configure;
 pub mod day_book;
 mod edoc_card;
@@ -77,6 +78,7 @@ use crate::ui::tabs::{tab_strip, tab_strip_width};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, Screen, ScreenAction};
 
+pub use choices::ColumnarForm;
 pub use edoc_card::{
     EDocCardState, EDocCardView, ResponsePicker, edoc_card_view, edoc_debit_note_view,
     edoc_note_view, edoc_self_invoice_view,
@@ -370,6 +372,8 @@ pub struct ReportViewScreen {
     types: type_filter::TypeFilter,
     /// Alt+N on the profit and loss: the columns (round s39).
     auto_column: auto_column::AutoColumn,
+    /// The ageing method, the register's layout and the scenario (round s111).
+    choices: choices::Choices,
     /// F12 on a ledger's summaries: Show Total Column, Show Highest Balance & Lowest Balance
     /// (round s57).
     configure: configure::Configure,
@@ -458,6 +462,7 @@ impl ReportViewScreen {
             types: type_filter::TypeFilter::default(),
             auto_column: auto_column::AutoColumn::default(),
             configure: configure::Configure::default(),
+            choices: choices::Choices::default(),
             extremes: None,
             notice: None,
             worker: None,
@@ -517,6 +522,7 @@ impl ReportViewScreen {
             types: type_filter::TypeFilter::default(),
             auto_column: auto_column::AutoColumn::default(),
             configure: configure::Configure::default(),
+            choices: choices::Choices::default(),
             extremes: None,
             notice: None,
             worker: Some(WorkerRun {
@@ -615,7 +621,10 @@ impl ReportViewScreen {
         let chosen = self.auto_column.chosen;
         if matches!(
             chosen,
-            auto_column::AutoColumns::Quarterly | auto_column::AutoColumns::Daily
+            auto_column::AutoColumns::Quarterly
+                | auto_column::AutoColumns::HalfYearly
+                | auto_column::AutoColumns::Yearly
+                | auto_column::AutoColumns::Daily
         ) {
             match chosen.spec(view.period) {
                 Ok(spec) => run.engine.columns = spec,
@@ -1593,6 +1602,7 @@ impl ReportViewScreen {
         self.draw_type_list(ui);
         self.draw_auto_column(ui);
         self.draw_configure(ui);
+        self.draw_choices(ui);
     }
 
     fn take_head_clicks(&mut self, clicks: HeadClicks) {
@@ -2266,7 +2276,9 @@ fn breakup_periods(params: &ReportParams) -> Option<Result<Vec<ledgerly_core::Pe
             let wanted = ledgerly_api::day_periods(params.period).ok()?;
             (*days == wanted).then_some(Ok(wanted))
         }
-        ledgerly_api::ColumnSpec::Single | ledgerly_api::ColumnSpec::ValuationMethods => None,
+        ledgerly_api::ColumnSpec::Single
+        | ledgerly_api::ColumnSpec::ValuationMethods
+        | ledgerly_api::ColumnSpec::Layout(_) => None,
     }
 }
 
@@ -2290,7 +2302,9 @@ pub(super) fn ledger_layout(params: &ReportParams) -> Option<LedgerLayout> {
     }
     match &params.columns {
         ledgerly_api::ColumnSpec::Monthly => Some(LedgerLayout::Monthly),
-        ledgerly_api::ColumnSpec::Single | ledgerly_api::ColumnSpec::ValuationMethods => None,
+        ledgerly_api::ColumnSpec::Single
+        | ledgerly_api::ColumnSpec::ValuationMethods
+        | ledgerly_api::ColumnSpec::Layout(_) => None,
         ledgerly_api::ColumnSpec::Comparative(periods) => {
             // The engine takes days first, so a one-day period reads as days.
             if ledgerly_api::day_periods(params.period).is_ok_and(|days| *periods == days) {
@@ -2504,6 +2518,7 @@ impl Screen for ReportViewScreen {
             || self.types.is_open()
             || self.auto_column.is_open()
             || self.configure.is_open()
+            || self.choices.is_open()
             || self.print.preview().is_some()
         {
             return None;
@@ -2564,6 +2579,9 @@ impl Screen for ReportViewScreen {
 
     fn subtitle(&self, tr: &crate::i18n::Tr) -> Option<String> {
         let period = self.report.params.period;
+        if let Some(sub) = self.layout_subtitle() {
+            return Some(sub);
+        }
         match self.look() {
             Look::BalanceSheet => {
                 let as_of = self
@@ -2576,6 +2594,8 @@ impl Screen for ReportViewScreen {
                     other @ (auto_column::AutoColumns::Daily
                     | auto_column::AutoColumns::Monthly
                     | auto_column::AutoColumns::Quarterly
+                    | auto_column::AutoColumns::HalfYearly
+                    | auto_column::AutoColumns::Yearly
                     | auto_column::AutoColumns::ValuationMethods) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
@@ -2597,6 +2617,8 @@ impl Screen for ReportViewScreen {
                     other @ (auto_column::AutoColumns::Daily
                     | auto_column::AutoColumns::Monthly
                     | auto_column::AutoColumns::Quarterly
+                    | auto_column::AutoColumns::HalfYearly
+                    | auto_column::AutoColumns::Yearly
                     | auto_column::AutoColumns::ValuationMethods) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
@@ -2614,6 +2636,8 @@ impl Screen for ReportViewScreen {
                     other @ (auto_column::AutoColumns::Daily
                     | auto_column::AutoColumns::Monthly
                     | auto_column::AutoColumns::Quarterly
+                    | auto_column::AutoColumns::HalfYearly
+                    | auto_column::AutoColumns::Yearly
                     | auto_column::AutoColumns::ValuationMethods) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
@@ -2729,7 +2753,7 @@ impl Screen for ReportViewScreen {
             ])
             .collect(),
         };
-        self.with_voucher_keys(hints)
+        self.with_choice_keys(self.with_voucher_keys(hints))
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
@@ -2753,6 +2777,7 @@ impl Screen for ReportViewScreen {
             self.alter_wanted = true;
         }
         self.read_letters_key(ui);
+        self.run_choices(ui, ctx);
         self.read_display_key(ui);
         if let ScreenAction::Push(screen) = self.draw(ui) {
             action = ScreenAction::Push(screen);

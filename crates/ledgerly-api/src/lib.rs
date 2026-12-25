@@ -102,6 +102,7 @@ mod return_facts;
 mod review;
 mod rule42;
 mod save_feedback;
+mod scenarios;
 mod schedule3;
 mod search;
 pub mod security;
@@ -267,6 +268,7 @@ pub use rcm_journal::{
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 pub use record_changed::PriceListChange;
 pub use registration::registration_question;
+pub use scenarios::ScenarioMaster;
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.
@@ -316,9 +318,14 @@ pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
 };
 pub use ledgerly_reports::budget_columns::UNSHOWN as BUDGET_UNSHOWN;
+pub use ledgerly_reports::layouts::{
+    Columnar, ColumnarDetail, ColumnarPick, ReportLayout, RestColumns,
+};
 pub use ledgerly_reports::ledger::{BalanceExtreme, BalanceExtremes, highest_and_lowest};
 pub use ledgerly_reports::outstanding::days_overdue;
-pub use ledgerly_reports::params::{day_periods, month_periods, quarter_periods};
+pub use ledgerly_reports::params::{
+    day_periods, half_year_periods, month_periods, quarter_periods, year_periods,
+};
 pub use ledgerly_reports::schedule3 as schedule3_form;
 pub use ledgerly_reports::stock_summary::UNSHOWN as STOCK_UNSHOWN;
 pub use ledgerly_reports::valuation_columns::{

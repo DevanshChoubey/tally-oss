@@ -177,6 +177,7 @@ fn analysis_key(kind: &AnalysisKind) -> String {
         }
         AnalysisKind::Schedule3BalanceSheet => SCHEDULE3_SHEET_KEY,
         AnalysisKind::Schedule3ProfitAndLoss => SCHEDULE3_PROFIT_KEY,
+        AnalysisKind::CashBankBook => "cash-bank-book",
         AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
         AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
         AnalysisKind::GroupSummaryBudget(group, name) => {
@@ -213,19 +214,21 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Forex(ForexReport::LedgerVouchers(ledger)) => {
             Some(format!("forex-vouchers:{}", ledger.0))
         }
-        // The registers with a screen (round s110); no screen opens another kind's.
+        // The registers with a screen (rounds s110, s111); no screen opens another kind's.
         ReportKind::Register(BaseVoucherKind::Sales) => plain("sales-register"),
         ReportKind::Register(BaseVoucherKind::Purchase) => plain("purchase-register"),
+        ReportKind::Register(BaseVoucherKind::Contra) => plain("contra-register"),
+        ReportKind::Register(BaseVoucherKind::Payment) => plain("payment-register"),
+        ReportKind::Register(BaseVoucherKind::Receipt) => plain("receipt-register"),
+        ReportKind::Register(BaseVoucherKind::Journal) => plain("journal-register"),
+        ReportKind::Register(BaseVoucherKind::CreditNote) => plain("credit-note-register"),
+        ReportKind::Register(BaseVoucherKind::DebitNote) => plain("debit-note-register"),
+        ReportKind::Register(BaseVoucherKind::Memorandum) => plain("memorandum-register"),
+        ReportKind::Register(BaseVoucherKind::ReversingJournal) => {
+            plain("reversing-journal-register")
+        }
         ReportKind::Register(
-            BaseVoucherKind::Contra
-            | BaseVoucherKind::Payment
-            | BaseVoucherKind::Receipt
-            | BaseVoucherKind::Journal
-            | BaseVoucherKind::CreditNote
-            | BaseVoucherKind::DebitNote
-            | BaseVoucherKind::Memorandum
-            | BaseVoucherKind::ReversingJournal
-            | BaseVoucherKind::ReceiptNote
+            BaseVoucherKind::ReceiptNote
             | BaseVoucherKind::DeliveryNote
             | BaseVoucherKind::RejectionIn
             | BaseVoucherKind::RejectionOut
@@ -260,9 +263,34 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
     }
 }
 
-/// The report of round s111 a key names: a statement in a foreign currency, or one ledger's
-/// interest.
+/// The report of round s111 a key names.
 fn s111_report(key: &str) -> Option<ReportKind> {
+    match key {
+        "contra-register" => Some(ReportKind::Register(BaseVoucherKind::Contra)),
+        "payment-register" => Some(ReportKind::Register(BaseVoucherKind::Payment)),
+        "receipt-register" => Some(ReportKind::Register(BaseVoucherKind::Receipt)),
+        "journal-register" => Some(ReportKind::Register(BaseVoucherKind::Journal)),
+        "credit-note-register" => Some(ReportKind::Register(BaseVoucherKind::CreditNote)),
+        "debit-note-register" => Some(ReportKind::Register(BaseVoucherKind::DebitNote)),
+        "memorandum-register" => Some(ReportKind::Register(BaseVoucherKind::Memorandum)),
+        "reversing-journal-register" => {
+            Some(ReportKind::Register(BaseVoucherKind::ReversingJournal))
+        }
+        "cash-bank-book" => Some(ReportKind::Analysis(AnalysisKind::CashBankBook)),
+        INTEREST_REPORT_KEY => Some(ReportKind::Analysis(AnalysisKind::Interest)),
+        CASH_PROJECTION_KEY => Some(projection(false, false)),
+        "cash-flow-projection-cash" => Some(projection(true, false)),
+        "cash-flow-projection-overdue" => Some(projection(false, true)),
+        CASH_PROJECTION_ALL_KEY => Some(projection(true, true)),
+        SCHEDULE3_SHEET_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3BalanceSheet)),
+        SCHEDULE3_PROFIT_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3ProfitAndLoss)),
+        other => s111_report_of(other),
+    }
+}
+
+/// The report of round s111 a key with a part of its own names: a statement in a foreign currency,
+/// or one ledger's interest.
+fn s111_report_of(key: &str) -> Option<ReportKind> {
     if let Some(id) = key.strip_prefix("interest-of:") {
         let id = LedgerId(id.parse().ok()?);
         return Some(ReportKind::Analysis(AnalysisKind::LedgerInterest(id)));
@@ -306,14 +334,7 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
         "msme-interest" => Some(ReportKind::Analysis(AnalysisKind::MsmeInterest)),
         "msme-paid-later" => Some(ReportKind::Analysis(AnalysisKind::MsmePaidLater)),
-        INTEREST_REPORT_KEY => Some(ReportKind::Analysis(AnalysisKind::Interest)),
         "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
-        CASH_PROJECTION_KEY => Some(projection(false, false)),
-        "cash-flow-projection-cash" => Some(projection(true, false)),
-        "cash-flow-projection-overdue" => Some(projection(false, true)),
-        CASH_PROJECTION_ALL_KEY => Some(projection(true, true)),
-        SCHEDULE3_SHEET_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3BalanceSheet)),
-        SCHEDULE3_PROFIT_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3ProfitAndLoss)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
             receivable: true,
@@ -628,6 +649,8 @@ pub const PRICE_LIST_KEY: &str = "price-list";
 pub const BOM_KEY: &str = "bom";
 /// The palette key of the Budgets screen (round s26), reached from the palette.
 pub const BUDGETS_KEY: &str = "budgets";
+/// The palette key of the Scenarios screen (round s111), reached from the palette.
+pub const SCENARIOS_KEY: &str = "scenarios";
 /// The palette key of the statements, reminders and balance confirmations (round s110).
 pub const PARTY_DOCS_KEY: &str = "party-docs";
 
@@ -712,6 +735,49 @@ pub fn bank_key(ledger: LedgerId) -> String {
     format!("bank:{}", ledger.0)
 }
 
+/// The rows of [`screen_entries`] that round s111 added.
+fn s111_entries() -> Vec<PaletteEntry> {
+    let screen =
+        |key: &str, title: &str| PaletteEntry::new(PaletteTarget::Report(key.to_owned()), title);
+    vec![
+        screen(MSME_BANK_RATES_KEY, "MSME bank rates"),
+        // Two reports, listed with the screens they are fed from.
+        screen("msme-interest", "MSME interest on late payment"),
+        screen("msme-paid-later", "MSME deductions on payment"),
+        screen(IN_CURRENCY_KEY, "Statement in a foreign currency"),
+        screen(INTEREST_KEY, "Interest calculation"),
+        screen(INTEREST_REPORT_KEY, "Interest receivable and payable"),
+        screen(SCHEDULE3_SHEET_KEY, "Schedule III balance sheet"),
+        screen(
+            SCHEDULE3_PROFIT_KEY,
+            "Schedule III statement of profit and loss",
+        ),
+        screen(SCHEDULE3_HEADS_KEY, "Schedule III heads"),
+        screen(CASH_PROJECTION_KEY, "Cash flow projection"),
+        screen(
+            CASH_PROJECTION_ALL_KEY,
+            "Cash flow projection with cash and overdue bills",
+        ),
+        screen(COST_CLASSES_KEY, "Cost centre classes"),
+        screen(SCENARIOS_KEY, "Scenarios"),
+        // Round s111: opened from here, as each ledger's break-up is; the report menu lists the
+        // reports a mock state draws. "Register of payments", not "Payment register": typing
+        // "payment" must still find New payment first.
+        screen("cash-bank-book", "Cash/Bank Book").with_aliases(["Cash book, Bank book"]),
+        screen("payment-register", "Register of payments"),
+        screen("receipt-register", "Register of receipts"),
+        screen("contra-register", "Register of contras"),
+        screen("journal-register", "Register of journals"),
+        screen("credit-note-register", "Register of credit notes"),
+        screen("debit-note-register", "Register of debit notes"),
+        screen("memorandum-register", "Register of memorandums"),
+        screen(
+            "reversing-journal-register",
+            "Register of reversing journals",
+        ),
+    ]
+}
+
 /// The palette rows for the screens that are not reports: Home, the Review queue, GST returns,
 /// the import, the masters, the bank reconciliation, the mock's other screens, and one bank
 /// reconciliation per bank ledger of `books` (none while no books are loaded).
@@ -731,26 +797,10 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
         screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
-        screen(MSME_BANK_RATES_KEY, "MSME bank rates"),
-        // Two reports, listed with the screens they are fed from.
-        screen("msme-interest", "MSME interest on late payment"),
-        screen("msme-paid-later", "MSME deductions on payment"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
-        screen(IN_CURRENCY_KEY, "Statement in a foreign currency"),
-        screen(INTEREST_KEY, "Interest calculation"),
-        screen(INTEREST_REPORT_KEY, "Interest receivable and payable"),
-        screen(SCHEDULE3_SHEET_KEY, "Schedule III balance sheet"),
-        screen(
-            SCHEDULE3_PROFIT_KEY,
-            "Schedule III statement of profit and loss",
-        ),
-        screen(SCHEDULE3_HEADS_KEY, "Schedule III heads"),
-        screen(CASH_PROJECTION_KEY, "Cash flow projection"),
-        screen(
-            CASH_PROJECTION_ALL_KEY,
-            "Cash flow projection with cash and overdue bills",
-        ),
-        screen(COST_CLASSES_KEY, "Cost centre classes"),
+    ];
+    entries.extend(s111_entries());
+    entries.extend([
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -776,7 +826,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(KEYS_KEY, "Keyboard map"),
         screen(AI_SETTINGS_KEY, "AI and privacy"),
         screen(SETUP_KEY, "Company setup"),
-    ];
+    ]);
     if crate::release::ai_enabled() {
         // The three assistant screens are routed only in a release that carries the assistant.
         let at = entries.len().saturating_sub(3);
@@ -1339,23 +1389,25 @@ fn msme_suppliers_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
-/// The screens of round s111: a statement in a foreign currency, the MSME bank rates, or the
-/// interest settings.
+/// The screens of round s111.
 fn s111_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
-    if key == IN_CURRENCY_KEY {
-        company_open(ctx, "Statement in a foreign currency")?;
-        return Ok(Box::new(
-            crate::screens::in_currency::InCurrencyScreen::new(),
-        ));
+    use crate::screens::{in_currency, interest, msme_bank_rates, scenarios};
+    match key {
+        IN_CURRENCY_KEY => company_open(ctx, "Statement in a foreign currency")
+            .map(|()| Box::new(in_currency::InCurrencyScreen::new()) as Box<dyn Screen>),
+        MSME_BANK_RATES_KEY => company_open(ctx, "MSME bank rates")
+            .map(|()| Box::new(msme_bank_rates::MsmeBankRatesScreen::new()) as Box<dyn Screen>),
+        SCENARIOS_KEY => company_open(ctx, "Scenarios")
+            .map(|()| Box::new(scenarios::ScenariosScreen::new()) as Box<dyn Screen>),
+        SCHEDULE3_HEADS_KEY => schedule3_heads_screen(ctx),
+        COST_CLASSES_KEY => cost_classes_screen(ctx),
+        INTEREST_KEY => company_open(ctx, "Interest calculation")
+            .map(|()| Box::new(interest::InterestScreen::new()) as Box<dyn Screen>),
+        other => Err(NavError::Unsupported {
+            what: other.to_owned(),
+            reason: "it is not a screen".to_owned(),
+        }),
     }
-    if key == MSME_BANK_RATES_KEY {
-        company_open(ctx, "MSME bank rates")?;
-        return Ok(Box::new(
-            crate::screens::msme_bank_rates::MsmeBankRatesScreen::new(),
-        ));
-    }
-    company_open(ctx, "Interest calculation")?;
-    Ok(Box::new(crate::screens::interest::InterestScreen::new()))
 }
 
 /// The Credit limits screen (round s110).
@@ -1451,9 +1503,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
-        IN_CURRENCY_KEY | INTEREST_KEY | MSME_BANK_RATES_KEY => s111_screen(key, ctx),
-        SCHEDULE3_HEADS_KEY => schedule3_heads_screen(ctx),
-        COST_CLASSES_KEY => cost_classes_screen(ctx),
+        IN_CURRENCY_KEY | INTEREST_KEY | MSME_BANK_RATES_KEY | SCENARIOS_KEY
+        | SCHEDULE3_HEADS_KEY | COST_CLASSES_KEY => s111_screen(key, ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),

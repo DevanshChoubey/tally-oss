@@ -48,6 +48,8 @@
 //! no voucher show zero), columns `Vouchers` (not cancelled), `Cancelled`, `Amount`, and a total
 //! row.
 //!
+//! The columnar view and the extract of a register are in [`crate::register_layouts`].
+//!
 //! # Unsupported (never guessed)
 //!
 //! Comparative columns, monthly columns on the day book, `exceptions_only`, the `groups` filter,
@@ -60,7 +62,9 @@ use ledgerly_core::{
 };
 use ledgerly_model::{BaseVoucherKind, Books, Scenario, Voucher, VoucherStatus};
 
+use crate::layouts::ReportLayout;
 use crate::params::expand_columns;
+use crate::register_layouts;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -105,16 +109,16 @@ pub fn register(
 }
 
 /// Total of a voucher, or the reason it has none.
-enum Amount {
+pub(crate) enum Amount {
     Value(Paise),
     Unsupported(Unsupported),
 }
 
 /// One voucher that made the list.
-struct Entry<'a> {
-    voucher: &'a Voucher,
-    type_name: &'a str,
-    amount: Amount,
+pub(crate) struct Entry<'a> {
+    pub(crate) voucher: &'a Voucher,
+    pub(crate) type_name: &'a str,
+    pub(crate) amount: Amount,
     /// `false` for a voucher the day book lists though it is not in the books.
     in_books: bool,
 }
@@ -144,6 +148,13 @@ fn build(
     match &params.columns {
         ColumnSpec::Single => list_report(books, params, title, &entries).map(Outcome::Value),
         ColumnSpec::Monthly => monthly_report(params, title, &entries),
+        ColumnSpec::Layout(ReportLayout::Columnar(spec)) => {
+            register_layouts::columnar(books, params, title, &entries, spec)
+        }
+        ColumnSpec::Layout(ReportLayout::Extract) => {
+            register_layouts::extract(books, params, &title, &entries).map(Outcome::Value)
+        }
+        ColumnSpec::Layout(ReportLayout::AgeByBillDate) => Ok(crate::layouts::not_here()),
         ColumnSpec::Comparative(_) | ColumnSpec::ValuationMethods => Ok(comparative_unsupported()),
     }
 }
@@ -165,6 +176,16 @@ fn unsupported_params(
         ColumnSpec::Comparative(_) | ColumnSpec::ValuationMethods => {
             return Some(comparative_unsupported());
         }
+        ColumnSpec::Layout(_) => match only {
+            None => return Some(crate::layouts::not_here()),
+            Some(kind) if !has_accounting_amount(kind) => {
+                return Some(Outcome::unsupported(
+                    "register: columnar view or extract of a kind without accounting lines",
+                    "notes, orders, stock journals and physical stock have no ledger lines to show",
+                ));
+            }
+            Some(_) => {}
+        },
         ColumnSpec::Monthly => match only {
             None => {
                 return Some(Outcome::unsupported(
@@ -526,7 +547,7 @@ fn ledger_name(books: &Books, id: LedgerId, voucher: &Voucher) -> Result<String,
 }
 
 /// Party, else the first ledger line's ledger, else empty.
-fn particulars(books: &Books, voucher: &Voucher) -> Result<String, ReportError> {
+pub(crate) fn particulars(books: &Books, voucher: &Voucher) -> Result<String, ReportError> {
     let first = voucher
         .party
         .or_else(|| voucher.ledger_lines.first().map(|l| l.ledger));
@@ -536,7 +557,7 @@ fn particulars(books: &Books, voucher: &Voucher) -> Result<String, ReportError> 
     }
 }
 
-fn status_cell(status: VoucherStatus) -> Cell {
+pub(crate) fn status_cell(status: VoucherStatus) -> Cell {
     match status {
         VoucherStatus::Regular => Cell::Empty,
         VoucherStatus::Optional => Cell::Text("Optional".to_string()),
@@ -545,14 +566,14 @@ fn status_cell(status: VoucherStatus) -> Cell {
     }
 }
 
-fn header(label: &str) -> ColumnHeader {
+pub(crate) fn header(label: &str) -> ColumnHeader {
     ColumnHeader {
         label: label.to_string(),
         period: None,
     }
 }
 
-fn amount_cell(amount: &Amount) -> Cell {
+pub(crate) fn amount_cell(amount: &Amount) -> Cell {
     match amount {
         Amount::Value(p) => Cell::Amount(SignedAmount::dr(*p)),
         Amount::Unsupported(u) => Cell::Unsupported(u.clone()),
@@ -561,7 +582,7 @@ fn amount_cell(amount: &Amount) -> Cell {
 
 /// Sum of the amounts of the vouchers in the books (of every voucher when none is), or the first
 /// unsupported one.
-fn total_amount(entries: &[Entry<'_>]) -> Result<Amount, ReportError> {
+pub(crate) fn total_amount(entries: &[Entry<'_>]) -> Result<Amount, ReportError> {
     let none_in_books = entries.iter().all(|e| !e.in_books);
     let mut total = Paise::ZERO;
     for entry in entries.iter().filter(|e| none_in_books || e.in_books) {

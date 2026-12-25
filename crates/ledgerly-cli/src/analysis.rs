@@ -59,6 +59,9 @@ pub(crate) enum AnalysisReport {
     BalanceSheetInCurrency,
     /// The Profit & Loss A/c in the currency `--currency` names, at `--rate` rupees for one.
     ProfitAndLossInCurrency,
+    /// Cash/Bank Summary: every cash, bank and bank overdraft ledger with its opening balance,
+    /// debits, credits and closing balance.
+    CashBankBook,
 }
 
 impl AnalysisReport {
@@ -108,6 +111,7 @@ impl AnalysisReport {
             AnalysisReport::MsmeInterest => AnalysisKind::MsmeInterest,
             AnalysisReport::MsmePaidLater => AnalysisKind::MsmePaidLater,
             AnalysisReport::CreditLimits => AnalysisKind::CreditLimits,
+            AnalysisReport::CashBankBook => AnalysisKind::CashBankBook,
             AnalysisReport::Interest => AnalysisKind::Interest,
             AnalysisReport::LedgerInterest => AnalysisKind::LedgerInterest(
                 ledger.ok_or_else(|| anyhow!("ledger-interest needs --ledger"))?,

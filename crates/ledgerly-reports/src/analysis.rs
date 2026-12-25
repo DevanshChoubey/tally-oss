@@ -75,6 +75,9 @@ pub enum AnalysisKind {
     Schedule3BalanceSheet,
     /// The Statement of Profit and Loss in that form ([`crate::schedule3`]).
     Schedule3ProfitAndLoss,
+    /// The Cash/Bank Book: the cash and bank ledgers with their balances
+    /// ([`crate::cash_bank_book`]).
+    CashBankBook,
 }
 
 impl AnalysisKind {
@@ -101,6 +104,7 @@ impl AnalysisKind {
             AnalysisKind::InCurrency(statement, ..) => statement.title(),
             AnalysisKind::Schedule3BalanceSheet => crate::schedule3::SHEET_TITLE,
             AnalysisKind::Schedule3ProfitAndLoss => crate::schedule3::PROFIT_TITLE,
+            AnalysisKind::CashBankBook => crate::cash_bank_book::TITLE,
         }
     }
 }

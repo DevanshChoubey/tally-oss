@@ -5,7 +5,20 @@
 //! not know is shown as the report wrote it.
 
 /// The words around the value of a note, and the string that says the same.
-const PATTERNS: [(&[&str], &[&str], &str); 14] = [
+const PATTERNS: [(&[&str], &[&str], &str); 16] = [
+    (
+        &[
+            "Ageing counts whole days from the bill date to ",
+            "; a bill of that date is 0 days old.",
+        ],
+        &["date"],
+        "s111.say.ageing_bill",
+    ),
+    (
+        &["Scenario: Actual plus the provisional vouchers of ", "."],
+        &["names"],
+        "s111.say.scenario_types",
+    ),
     (
         &["Scenario: Actual. Balances as of ", "."],
         &["date"],

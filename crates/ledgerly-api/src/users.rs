@@ -220,6 +220,7 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         | ReportKind::Forex(_)
         | ReportKind::Analysis(
             ledgerly_reports::analysis::AnalysisKind::Interest
+            | ledgerly_reports::analysis::AnalysisKind::CashBankBook
             | ledgerly_reports::analysis::AnalysisKind::LedgerInterest(_),
         ) => ReportFacility::Ledger,
         ReportKind::DayBook => ReportFacility::DayBook,
