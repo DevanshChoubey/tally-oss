@@ -175,7 +175,22 @@ pub(crate) fn same_supply(a: &Voucher, b: &Voucher) -> bool {
         && a.reverse_charge == b.reverse_charge
         && (a.ledger_lines == b.ledger_lines
             || crate::same_ledger::same_postings(&a.ledger_lines, &b.ledger_lines))
-        && a.inventory_lines == b.inventory_lines
+        && same_goods(a, b)
+}
+
+/// Whether the stock lines of `a` and `b` differ at most in their tracking numbers, which an import
+/// before round s111 left out and which change no amount.
+fn same_goods(a: &Voucher, b: &Voucher) -> bool {
+    a.inventory_lines == b.inventory_lines
+        || (a.inventory_lines.len() == b.inventory_lines.len()
+            && a.inventory_lines
+                .iter()
+                .zip(&b.inventory_lines)
+                .all(|(x, y)| {
+                    let mut x = x.clone();
+                    x.refs.tracking.clone_from(&y.refs.tracking);
+                    x == *y
+                }))
 }
 
 /// Gives `after`, the voucher as an export has it, what `before`, the one in the books, holds that
@@ -394,8 +409,7 @@ fn keep_forex(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
     if before.rare.forex.is_empty() || !after.rare.forex.is_empty() {
         return Ok(());
     }
-    if before.ledger_lines != after.ledger_lines || before.inventory_lines != after.inventory_lines
-    {
+    if before.ledger_lines != after.ledger_lines || !same_goods(before, after) {
         return Err(
             "it has amounts in a foreign currency, which the export does not carry, and the \
              export changes its lines"

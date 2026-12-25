@@ -332,6 +332,7 @@ pub fn map_above(
         ..Reuse::default()
     })?;
     state.map_all(masters, vouchers)?;
+    state.check_untold(vouchers)?;
     state.check_stock()?;
     Ok(Mapped {
         events: state.events,
@@ -363,6 +364,7 @@ pub fn map_onto(
         ..Reuse::of(base, base_vouchers)
     })?;
     state.map_all(masters, vouchers)?;
+    state.check_untold(vouchers)?;
     Ok(Mapped {
         events: state.events,
         warnings: state.warnings,
@@ -1383,6 +1385,27 @@ impl State {
         check_stock(&self.masters, &self.vouchers)
     }
 
+    /// Refuses an invoice whose goods may have moved with a note the export does not tie it to
+    /// ([`crate::tracking_tag::untold`]).
+    fn check_untold(&self, vouchers: &[TVoucher]) -> Result<(), MapError> {
+        let kind_of = |name: &str| {
+            let id = self.voucher_types.get(name)?;
+            self.masters.voucher_types.get(id).map(|t| t.base)
+        };
+        match crate::tracking_tag::untold(vouchers, &kind_of)
+            .into_iter()
+            .next()
+        {
+            None => Ok(()),
+            Some((at, reason)) => Err(MapError::Unsupported {
+                what: vouchers
+                    .get(at)
+                    .map_or_else(|| "an invoice".to_owned(), voucher_label),
+                reason,
+            }),
+        }
+    }
+
     // ---------------------------------------------------------------------------------------
     // Vouchers
     // ---------------------------------------------------------------------------------------
@@ -1576,6 +1599,15 @@ pub(crate) fn check_stock(
     masters: &Masters,
     vouchers: &SharedMap<VoucherId, Voucher>,
 ) -> Result<(), MapError> {
+    if let Err((id, e)) = ledgerly_stock::tracking::check_all(masters, vouchers) {
+        return Err(MapError::Unsupported {
+            what: vouchers.get(&id).map_or_else(
+                || format!("voucher {}", id.0),
+                |v| describe_voucher(masters, v),
+            ),
+            reason: e.to_string(),
+        });
+    }
     match ledgerly_store::stock_load::moves_from_vouchers(masters, vouchers) {
         Ok(_) => Ok(()),
         Err(StoreError::Unsupported { voucher, reason }) => Err(MapError::Unsupported {
