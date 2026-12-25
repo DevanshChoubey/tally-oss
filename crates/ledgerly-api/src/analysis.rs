@@ -17,6 +17,7 @@ use ledgerly_reports::budgets::budget_variance;
 use ledgerly_reports::cash_flow::{cash_flow, cash_flow_summary};
 use ledgerly_reports::credit_limits::credit_limits;
 use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_dates};
+use ledgerly_reports::interest::{interest_receivable_payable, ledger_interest_report};
 use ledgerly_reports::msme::dues::msme_dues;
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::ratios::{ratio_analysis, refused};
@@ -43,6 +44,14 @@ pub(crate) fn run(
         AnalysisKind::FundsFlow => funds(books, p, false),
         AnalysisKind::FundsFlowSummary => funds(books, p, true),
         AnalysisKind::CreditLimits => Ok(credit_limits(books, p)?),
+        AnalysisKind::Interest => Ok(interest_receivable_payable(
+            books,
+            p,
+            &api.interest_terms()?,
+        )?),
+        AnalysisKind::LedgerInterest(_) => {
+            Ok(ledger_interest_report(books, p, &api.interest_terms()?)?)
+        }
         AnalysisKind::BudgetVariance(name) => variance(api, books, p, name),
         AnalysisKind::TrialBalanceBudget(name) | AnalysisKind::GroupSummaryBudget(_, name) => {
             with_budget_columns(api, books, p, name)

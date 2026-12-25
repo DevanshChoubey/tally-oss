@@ -388,7 +388,7 @@ fn a_half_is_rounded_up_and_a_whole_step_is_left_alone() {
     // 36,500 at 10% is 10.00 a day.
     let b = posted(books(), vec![sale(1, MAY_1, 36_500, None)]);
     let t = terms(InterestBasis::Bills, "10", InterestStyle::Year365);
-    let one_day = |method, rupees| {
+    let one_day = |method, rupees: i64| {
         let t = rounded(t.clone(), method, rupees * 100);
         run(&b, DEBTOR, &t, date!(2021 - 05 - 02), date!(2021 - 05 - 02)).receivable
     };

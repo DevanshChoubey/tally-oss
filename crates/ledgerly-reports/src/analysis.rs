@@ -46,6 +46,10 @@ pub enum AnalysisKind {
     MsmeYearEnd,
     /// The parties past their credit limit or with overdue bills ([`crate::credit_limits`]).
     CreditLimits,
+    /// The interest every ledger with interest settings bears ([`crate::interest`]).
+    Interest,
+    /// The workings of one ledger's interest ([`crate::interest`]).
+    LedgerInterest(ledgerly_core::LedgerId),
 }
 
 impl AnalysisKind {
@@ -64,6 +68,8 @@ impl AnalysisKind {
             AnalysisKind::MsmeDues => crate::msme::dues::TITLE,
             AnalysisKind::MsmeYearEnd => crate::msme::year_end::TITLE,
             AnalysisKind::CreditLimits => crate::credit_limits::TITLE,
+            AnalysisKind::Interest => crate::interest::TITLE,
+            AnalysisKind::LedgerInterest(_) => crate::interest::LEDGER_TITLE,
         }
     }
 }
@@ -79,6 +85,8 @@ pub enum AnalysisDrill {
     CashFlowSummary(ledgerly_core::Period),
     /// The Funds Flow Summary of one month of the Funds Flow.
     FundsFlowSummary(ledgerly_core::Period),
+    /// The workings of one ledger's interest, over the same period.
+    LedgerInterest(ledgerly_core::LedgerId),
 }
 
 /// Places a non-money figure is rounded to.
@@ -118,6 +126,10 @@ pub fn drill_params(drill: AnalysisDrill, base: &crate::ReportParams) -> crate::
         AnalysisDrill::FundsFlowSummary(month) => (
             crate::ReportKind::Analysis(AnalysisKind::FundsFlowSummary),
             month,
+        ),
+        AnalysisDrill::LedgerInterest(ledger) => (
+            crate::ReportKind::Analysis(AnalysisKind::LedgerInterest(ledger)),
+            base.period,
         ),
     };
     let as_of = if period == base.period {

@@ -54,6 +54,11 @@ const ANALYSIS_WORDS: &[&str] = &[
     "Applications",
     "Nett Loss",
     "Cash is the cash and bank balances. A transfer between them is neither inflow nor outflow; each other line of a voucher is a flow of its group.",
+    // The rate's period in a ledger's interest (`ledgerly_reports::interest`).
+    "30-day month",
+    "Calendar month",
+    "365-day year",
+    "Calendar year",
     "Working capital is Current Assets less Current Liabilities. A positive funds flow means the sources were more than the applications.",
 ];
 

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use anyhow::{Context, anyhow};
 use clap::{Args, ValueEnum};
 use ledgerly_api::{AnalysisKind, ExportFormat, ReportKind, default_report_params};
-use ledgerly_core::{Outcome, Period};
+use ledgerly_core::{LedgerId, Outcome, Period};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date};
 
@@ -34,11 +34,20 @@ pub(crate) enum AnalysisReport {
     /// Parties Over Credit Limit: the parties past their credit limit, or with overdue bills
     /// where that is checked, on the last day.
     CreditLimits,
+    /// Interest Receivable and Payable: every ledger with interest settings (`ledgerly interest
+    /// set`), its closing balance and the interest it bears for the period.
+    Interest,
+    /// Ledger Interest: the workings of the interest of the ledger `--ledger` names.
+    LedgerInterest,
 }
 
 impl AnalysisReport {
-    fn kind(self) -> AnalysisKind {
-        match self {
+    /// The report's kind; `ledger` is the one `--ledger` names, which only Ledger Interest takes.
+    fn kind(self, ledger: Option<LedgerId>) -> anyhow::Result<AnalysisKind> {
+        if ledger.is_some() && !matches!(self, AnalysisReport::LedgerInterest) {
+            return Err(anyhow!("--ledger goes with ledger-interest only"));
+        }
+        Ok(match self {
             AnalysisReport::RatioAnalysis => AnalysisKind::RatioAnalysis,
             AnalysisReport::CashFlow => AnalysisKind::CashFlow,
             AnalysisReport::CashFlowSummary => AnalysisKind::CashFlowSummary,
@@ -47,7 +56,11 @@ impl AnalysisReport {
             AnalysisReport::MsmeDues => AnalysisKind::MsmeDues,
             AnalysisReport::MsmeYearEnd => AnalysisKind::MsmeYearEnd,
             AnalysisReport::CreditLimits => AnalysisKind::CreditLimits,
-        }
+            AnalysisReport::Interest => AnalysisKind::Interest,
+            AnalysisReport::LedgerInterest => AnalysisKind::LedgerInterest(
+                ledger.ok_or_else(|| anyhow!("ledger-interest needs --ledger"))?,
+            ),
+        })
     }
 }
 
@@ -64,6 +77,9 @@ pub(crate) struct AnalysisArgs {
     /// Last day of the period (YYYY-MM-DD); balances are as on this day.
     #[arg(long)]
     to: String,
+    /// The ledger, for ledger-interest.
+    #[arg(long)]
+    ledger: Option<String>,
     /// The file to write; `.csv` or `.xlsx`. Written whole or not at all.
     #[arg(long)]
     out: PathBuf,
@@ -86,7 +102,13 @@ pub(crate) fn run(args: &AnalysisArgs) -> anyhow::Result<ExitCode> {
             return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
         }
     };
-    let mut params = default_report_params(ReportKind::Analysis(args.report.kind()), &books)
+    let ledger = args
+        .ledger
+        .as_deref()
+        .map(|name| crate::msme::ledger_named(&books, name))
+        .transpose()?;
+    let kind = args.report.kind(ledger)?;
+    let mut params = default_report_params(ReportKind::Analysis(kind), &books)
         .map_err(|e| anyhow!("cannot work out the report period ({e})"))?;
     params.period = period;
     params.as_of = period.to();

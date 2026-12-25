@@ -156,6 +156,8 @@ fn analysis_key(kind: &AnalysisKind) -> String {
         AnalysisKind::MsmeDues => "msme-dues",
         AnalysisKind::MsmeYearEnd => "msme-year-end",
         AnalysisKind::CreditLimits => "parties-over-limit",
+        AnalysisKind::Interest => INTEREST_REPORT_KEY,
+        AnalysisKind::LedgerInterest(id) => return format!("interest-of:{}", id.0),
         AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
         AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
         AnalysisKind::GroupSummaryBudget(group, name) => {
@@ -263,6 +265,7 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
         "msme-dues" => Some(ReportKind::Analysis(AnalysisKind::MsmeDues)),
         "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
+        INTEREST_REPORT_KEY => Some(ReportKind::Analysis(AnalysisKind::Interest)),
         "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
@@ -273,7 +276,10 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         })),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
-            if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
+            if let Some(id) = other.strip_prefix("interest-of:") {
+                let id = id.parse().ok().map(LedgerId);
+                id.map(|id| ReportKind::Analysis(AnalysisKind::LedgerInterest(id)))
+            } else if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
                 Some(ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(
                     name.to_owned(),
                 )))
@@ -488,6 +494,11 @@ pub const CURRENCIES_KEY: &str = "currencies";
 pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 /// The palette key of the Credit limits screen (round s110), reached from the palette.
 pub const CREDIT_LIMITS_KEY: &str = "credit-limits";
+/// The palette key of the Interest calculation screen (round s111).
+pub const INTEREST_KEY: &str = "interest-calculation";
+/// The palette key of the Interest Receivable and Payable report (round s111). Its row stands
+/// beside the screen's ([`screen_entries`]).
+pub const INTEREST_REPORT_KEY: &str = "interest-receivable-payable";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -652,6 +663,8 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(CURRENCIES_KEY, "Currencies"),
         screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
+        screen(INTEREST_KEY, "Interest calculation"),
+        screen(INTEREST_REPORT_KEY, "Interest receivable and payable"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -1317,6 +1330,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
+        INTEREST_KEY => company_open(ctx, "Interest calculation")
+            .map(|()| Box::new(crate::screens::interest::InterestScreen::new()) as Box<dyn Screen>),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),

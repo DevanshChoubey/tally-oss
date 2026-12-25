@@ -25,6 +25,7 @@ mod gst_facts;
 mod gst_type;
 mod gstins;
 mod gstr1_filing;
+mod interest;
 mod msme;
 mod paid_from;
 mod party_docs;
@@ -292,6 +293,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: msme::MsmeCmd,
+    },
+    /// The interest settings of ledgers (round s111): the rates, the days counted and the rounding,
+    /// read by `export analysis interest` and `export analysis ledger-interest`.
+    Interest {
+        /// What to do.
+        #[command(subcommand)]
+        what: interest::InterestCmd,
     },
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
@@ -643,6 +651,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
         Cmd::Gstin { what } => in_span("gstin", || gstins::run(what)),
         Cmd::Msme { what } => in_span("msme", || msme::run(what)),
+        Cmd::Interest { what } => in_span("interest", || interest::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }
 }

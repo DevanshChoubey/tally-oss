@@ -219,9 +219,11 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         ReportKind::DayBook => ReportFacility::DayBook,
         ReportKind::Register(_) | ReportKind::ChequeRegister => ReportFacility::Registers,
         ReportKind::Outstanding { .. }
-        | ReportKind::Analysis(ledgerly_reports::analysis::AnalysisKind::CreditLimits) => {
-            ReportFacility::Outstandings
-        }
+        | ReportKind::Analysis(
+            ledgerly_reports::analysis::AnalysisKind::CreditLimits
+            | ledgerly_reports::analysis::AnalysisKind::Interest
+            | ledgerly_reports::analysis::AnalysisKind::LedgerInterest(_),
+        ) => ReportFacility::Outstandings,
         ReportKind::StockSummary | ReportKind::GodownSummary | ReportKind::BatchSummary => {
             ReportFacility::StockSummary
         }
