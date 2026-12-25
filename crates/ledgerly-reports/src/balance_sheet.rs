@@ -112,13 +112,13 @@ use crate::{
 };
 
 /// Label of the explicit opening-difference row.
-const DIFFERENCE_LABEL: &str = "Difference in opening balances";
+pub(crate) const DIFFERENCE_LABEL: &str = "Difference in opening balances";
 
 /// Label of the folded profit and loss row.
-const PROFIT_LABEL: &str = "Profit and Loss A/c";
+pub(crate) const PROFIT_LABEL: &str = "Profit and Loss A/c";
 
 /// Label of the closing stock row.
-const STOCK_LABEL: &str = "Closing stock";
+pub(crate) const STOCK_LABEL: &str = "Closing stock";
 
 /// The order groups are listed in, at every level: the design mock's (design/mock-v2/index.html,
 /// `balanceSheet`: Capital, Loans, Current liabilities with its Sundry creditors, Duties and
@@ -347,7 +347,10 @@ fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
 fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
+        ColumnSpec::Comparative(_)
+        | ColumnSpec::Monthly
+        | ColumnSpec::ValuationMethods
+        | ColumnSpec::Layout(_) => {
             return Some(Outcome::unsupported(
                 "balance sheet: comparative or monthly columns",
                 "only the single liabilities and assets column pair is computed; run one report per date",

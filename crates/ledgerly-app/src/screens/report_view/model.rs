@@ -216,7 +216,7 @@ enum SourceMode {
         drill: Rc<DrillFn>,
     },
     /// Reports run on the API worker. `base` is the engine parameters the screen starts from.
-    Worker { base: ReportParams },
+    Worker { base: Box<ReportParams> },
 }
 
 /// The two things a report screen asks of the host. Cloning shares the same functions, so a
@@ -250,7 +250,9 @@ impl ReportSource {
     #[must_use]
     pub fn worker(base: ReportParams) -> Self {
         Self {
-            mode: SourceMode::Worker { base },
+            mode: SourceMode::Worker {
+                base: Box::new(base),
+            },
         }
     }
 

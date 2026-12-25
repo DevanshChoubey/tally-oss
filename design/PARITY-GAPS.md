@@ -95,11 +95,14 @@ Classes:
   index.html:1624; PDF is among the export formats of "How to Export Data",
   help.tallysolutions.com/export-data-in-tally/, read 2026-12-06): a `.pdf` name writes the report
   as printing lays it out, the same bytes as Ctrl+P's PDF, the balance sheet's group view included.
-  A report with no print layout yet (stock summary, outstandings, registers and the other
+  A report with no print layout yet (stock summary, outstandings and the other
   analysis reports) and the reconciliation statement say so and name CSV and XLSX instead
   (`ledgerly-api/tests/p1_print.rs`, `ledgerly-app/tests/w7_report_worker.rs`).
   Since round s110 a party's overdue bills and its account print as a payment reminder and a
   statement of account (Alt+L).
+  Since round s111 the registers and the Cash/Bank Summary print. Their figures are never broken
+  over two lines: when the columns do not fit the page the print is refused with the reason, and
+  CSV or XLSX is named.
 - **DELIBERATE** `screens/audit.rs` (the old auditor window with `TableBuilder`) is not routed by the
   shell: the Audit screen people see is `report_view` with the mock's 34-point rows, so no capture
   uses it. It stays for its own tests.
@@ -147,8 +150,15 @@ Classes:
   the engine values by each item's own method.
 - **DELIBERATE** the trial balance names groups as the engine does ("Capital Account", "Duties & Taxes").
 - **DELIBERATE** a nil balance is blank, not "0.00 Dr"; a figure the engine could not give says why.
-- **NOT BUILT** (round s110) ageing by bill date on the outstanding reports, and a columnar view,
-  an extract and a print layout on the registers.
+- **FIXED (round s111)** ageing by bill date (F6) on the outstanding reports; the columnar view
+  (F8), the extract (Alt+F8) and a print layout on the registers. Sources, read 2026-12-25:
+  help.tallysolutions.com/manage-receivables-outstanding-tally-2/ and
+  /how-to-work-with-sales-register-in-tallyprime/. OURS, because the pages are silent: the party's
+  ledger has no automatic column (its amount is the Amount column); a cell is the net of the
+  voucher's lines with its side; automatic columns come in the order ledgers first appear; the
+  extract groups by the group a ledger is directly in. **NOT BUILT**: ageing periods of the user's
+  own, the inventory-wise extract, Show Profit, the port code and other export details in the
+  columnar view, a new column (Alt+C) on a register, a print layout for the outstanding reports.
 
 ## Day book (`day-book.*`)
 
@@ -1435,34 +1445,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ### Interest calculation (round s25)
 
-- **NOT BUILT** interest calculation (a ledger's interest parameters, interest on outstanding bills
-  or on balances, and the interest reports). The pages read give the settings and reports but no
-  rule to compute a figure from: no formula for the interest of a period, no day-count rule (365 or
-  366 days, whether the first or last day counts), and no rounding rule beyond the words "rounded
-  off normally or upward or downward" with no limit or place. A figure worked out without them
-  would be a guess. Pages read on 2026-11-29:
-  help.tallysolutions.com/tally-prime/accounting/interest-calculation-tally/,
-  help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_in_TallyERP.htm,
-  help.tallysolutions.com/docs/te9rel50/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_in_Simple_Mode.htm,
-  help.tallysolutions.com/docs/te9rel49/04_ADVANCED_FEATURES_IN_TALLY/01_Advanced_Accounting_Features_in_Tally/Interest_Calculations/Interest_Calculation_in_Advance_Mode.htm,
-  help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_Reports.htm and
-  help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm.
-  Interest worked out elsewhere can be booked by hand with a journal; no ledger setting for
-  interest is kept, since nothing would read it.
-- Rechecked in s26 (2026-11-30). help.tallysolutions.com/tally-prime/accounting/interest-calculation-tally/
-  defines the four interest styles (30-Day Month, Calendar Month, 365-Day Year, Calendar Year)
-  and the balance options (All Balances, Debit Balances Only, Credit Balances Only). It gives no
-  worked figure and no rounding rule. "Calendar Month" is "30 or 31 days" with no rule for which.
-  Including or excluding the transaction date is an option, but the page does not say how it
-  changes the day count. The older pages were read on the same day and give no worked figure
-  either:
-  - help.tallysolutions.com/article/te9rel64/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm
-    shows its report only as an image;
-  - help.tallysolutions.com/docs/te9rel49/04_ADVANCED_FEATURES_IN_TALLY/01_Advanced_Accounting_Features_in_Tally/Interest_Calculations/Interest_Calculation_in_Simple_Mode.htm
-    gives a 15% rate and the 365-Day Year style, but no amounts.
-  So the entry stays **NOT BUILT**.
-- Re-checked 2026-12-06 (round s32): the TallyPrime page (help.tallysolutions.com/interest-calculation-tally/)
-  and a search of the help give the same styles and still no worked figure or rounding rule.
+- Built in s111: interest on a ledger's balance or bill by bill (`ledgerly-engine/src/interest.rs`),
+  its settings (`interest.ledger.<id>`, screen "Interest calculation", `ledgerly interest`) and the
+  reports Interest Receivable and Payable and Ledger Interest. The help settles more than the
+  earlier rounds took from it (read 2026-12-25): the rate is for the period "from the Interest Style
+  list in the Per field" (te9rel49, Advance Mode), so interest is balance x rate x days / days of
+  the style; and the day count follows from the example of an invoice of 50,000 and a receipt of
+  20,000 on one day, where "you can include the invoice amount and exclude the receipt for that
+  day's interest calculation" (help.tallysolutions.com/interest-calculation-tally/).
+- **DELIBERATE** the period's last day is counted; a day of a calendar year is counted over 365 or
+  366 by the year it is in; under a 30-day month the actual days are divided by 30; each line is
+  rounded by itself and the report says so; a rate past the due date starts on a day number the user
+  gives (1 is the day after it); post-dated vouchers count from their date, as in the ledger; every
+  ledger with settings is listed rather than one group's. No page shows a worked figure in text, so
+  none of these was checked against a figure of the product.
+- **REFUSED** a February day under the calendar-month style (the help gives "30 or 31 days"); a bill
+  with no due date under a rate past the due date; an amount on account on a side that bears
+  interest, when interest is bill by bill; a ledger kept in a foreign currency and a bill in one; a
+  part-paisa figure when no rounding is chosen; different own-day settings on a ledger whose group
+  does not tell which side adds to it (a bank).
+- **NOT BUILT** interest on the bank's dates (Bank/Reco Date), settings overridden on one voucher (a
+  bill can be marked as bearing no interest), interest past due counted back to the bill's date, a
+  voucher that fills in the interest (it is entered by hand), compound interest, and the report by
+  group.
+- **OPEN** the help's pictures of these reports were not used: rule F5 excludes screenshots.
 
 ### Cheque register and cheque printing (round s25)
 
@@ -1522,11 +1528,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the XML import already refuses such a line (`CostSumMismatch`), and a part left out would make a
   centre's break-up disagree with the ledger without saying so. The reports refuse a category whose
   allocations exceed the line.
-- **NOT BUILT** cost centre classes (F12 "Select Cost Centre/Class", splitting a line by percentages):
-  the help pages give no rounding rule for a percentage split that is not a whole paisa, so a split
-  could not be shown without guessing one. Missing source: the product's rounding of class splits.
-  Round s32 audit: Re-checked 2026-12-06: the cost centre class page (help.tallysolutions.com/cost-
-  centre-class/) and a search of the help still give no rounding for a split.
+- **FIXED (round s111)** cost centre classes (help.tallysolutions.com/cost-centre-class/ and
+  .../te9rel65/Creating_Masters/Accounts_Info/Cost_Centre_Class.htm, read 2026-12-25): made on the
+  Cost centre classes screen or `ledgerly cost-class`, and used in a line's cost centres in the
+  accounting voucher screens. **DELIBERATE** the percentages of each cost category must come to 100
+  (no page says so; the parts of a category must add up to the line), and a split that is not whole
+  paise is refused, as no page says how it is rounded.
+- **NOT BUILT** a class chosen once for the whole voucher, with the parts given without the
+  allocation screen (F12 "Select Cost Centre/Class"), and classes in the item invoice's cost
+  centres.
 - **FIXED (round s39)** Auto Column on the profit and loss (mock `profit-and-loss.auto-column`,
   `.monthly`, `.monthly-unsupported`): Alt+N lists None, Monthly and Quarterly (Daily added in round s43)
   (help.tallysolutions.com/profit-and-loss-statement-tally/, read 2026-12-07: "Profit & Loss A/c >
@@ -1677,14 +1687,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Tests: `ledgerly-api/tests/s108_group_company.rs` (typed kinds, added),
   `ledgerly-app/tests/s109_group_period.rs`, `ledgerly-app/tests/s109_group_switch.rs`,
   `ledgerly-app/tests/s109_group_hindi.rs`.
-- **PARTLY FIXED** (round s110) in the engine: a scenario by voucher types
-  adds memorandum, reversing journal and optional vouchers to the trial balance, balance sheet,
-  profit and loss, ledger, group and budget reports; the trial balance takes a ledger or group
-  filter and the ledger report a voucher type filter. **STILL UNSUPPORTED**: a reversing journal
-  dated before the report date (its last applicable date is not stored); provisional vouchers that
-  move stock where stock is valued; outstandings, cost centres, cheques, cash flow, stock reports
-  and the day book under such a scenario; filters on the other statements. **NOT BUILT** a scenario
-  master, and a screen to choose a scenario or these filters.
+- **PARTLY FIXED** (round s110) in the engine: a scenario by voucher types adds memorandum,
+  reversing journal and optional vouchers to the trial balance, balance sheet, profit and loss,
+  ledger, group and budget reports; the trial balance takes a ledger or group filter and the ledger
+  report a voucher type filter. **STILL UNSUPPORTED**: a reversing journal dated before the report
+  date (its last applicable date is not stored); provisional vouchers that move stock where stock is
+  valued; outstandings, cost centres, cheques, cash flow, stock reports and the day book under such
+  a scenario; filters on the other statements.
+- **FIXED (round s111)** the scenario master and its choice on the reports: Scenarios in the palette
+  (create, alter, remove; T, B and P open a statement under it) and Alt+S on the reports the engine
+  supports. A scenario is kept as the setting `scenario.masters`. The product adds a scenario as a
+  new column with Show Variance (Alt+C, help.tallysolutions.com/scenarios/, read 2026-12-25); here
+  the whole report is under it. **NOT BUILT**: that column and its variance; a scenario without the
+  actual vouchers (the page says to keep Include actuals at Yes); a screen for the ledger, group and
+  voucher type filters. The cases listed as STILL UNSUPPORTED above stay so.
 - **FIXED (round s101)** the Auto Column choice Stock Valuation Methods
   on the Profit & Loss A/c and the Balance Sheet (mock `profit-and-loss.methods`,
   `profit-and-loss.methods-refused`, `balance-sheet.methods`). Sources, read 2026-12-20: the Balance
@@ -1758,10 +1774,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   read 2026-12-07) lists the periodicities "Month", "3 Month", "6 Month" and "Year" in its sample
   and sets each column's From and To dates "based on the Periodicity Method", but names no week
   or fortnight periodicity and does not say on which day one starts; still NOT BUILT.
-- **NOT BUILT** Auto Column's Half Yearly and Yearly choices on these reports. Only the Tally.ERP
-  9 Group Outstandings page (above) lists them, for outstandings; no TallyPrime page read lists
-  them for the trial balance, balance sheet or profit and loss (the Sales Register page, read
-  2026-12-07, does not mention Auto Column at all). Waits for a source.
+- Read again 2026-12-25 (Balance Sheet, Profit & Loss, Cash Flow, Receipts and Payments, Cash/Bank
+  Book and the TDL Auto Column example): still no page says on which day a week or a fortnight
+  starts. The Cash Flow page only shows it in a screen picture, which rule F5 keeps out of use.
+- **FIXED (round s111)** Auto Column's Half Yearly and Yearly. The TDL reference's example
+  "Incorporating Auto Column Feature to Trial Balance report"
+  (help.tallysolutions.com/article/DeveloperReference/tdlreference/reports_printing_and_validation.htm,
+  read 2026-12-25) lists Quarterly, Monthly, Yearly and Half Yearly with the periodicities "3
+  Month", "Month", "Year" and "6 Month", each starting at `$$LowValue`, "the beginning date of the
+  Current Period". Read here as the financial year: a half is April to September or October to
+  March, a year is a financial year, each clipped to the report's period. Not offered on a ledger's
+  Monthly Summary, whose list stays None and Quarterly.
 - **FIXED (round s44)** the Ledger Monthly Summary (mock `balance-sheet.ledger-monthly`): F6 on
   a ledger's vouchers opens it over the same period: an Opening Balance row, then each month with
   the Debit and Credit of its vouchers and the Closing Balance at its end, the first and last
@@ -1837,15 +1860,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   a given period", and gives no start value. Our summary always shows each month's Closing
   Balance, which is what the option shows; an option that hid it would hide the figure the screen
   is for, and its start value would be a guess.
-- **NOT BUILT** the Cash/Bank Book (the Cash/Bank Summary screen), and opening the Ledger Monthly
-  Summary from it. The TallyPrime pages read on 2026-12-08 (the Cash/Bank Book page and the
-  Accounting FAQ, <https://help.tallysolutions.com/accounting-faq/>: "Cash/Bank Book > select the
-  required ledger and press Enter") name the screen and its drill, but not which ledgers it lists
-  (whether Bank OD accounts are in it) or its columns; the Tally.ERP 9 page
-  (<https://help.tallysolutions.com/article/Tally.ERP9/Reports/Display_Registers_Ledgers/Display_Cash_Bank_Summary.htm>,
-  read 2026-12-08) names its F12 options (Show Opening Balances, Show transactions, Show Closing
-  Balances, Nett transactions only) and nothing more. Missing source: the ledgers and columns of
-  the summary.
+- **FIXED (round s111)** the Cash/Bank Book: Enter on a ledger opens its Ledger Monthly Summary (its
+  vouchers when the period is not inside one financial year). Which ledgers it lists is settled by
+  help.tallysolutions.com/docs/te9rel65/Creating_Masters/Accounts_Info/Intro_Groups.htm (read
+  2026-12-25): "An account under Cash-in-hand group or Bank Accounts/Bank OCC A/c group is printed
+  as a separate Cash Book in the traditional Cash Book format". Bank OCC A/c is that page's other
+  name for Bank OD A/c, so overdrafts are listed, under their own group, and a note on the screen
+  says so. NOT OBSERVED in the product: that the summary screen itself lists them. OURS: ledgers by
+  name, the group sums and the total line. **NOT BUILT**: the F12 options that hide a column.
 - **FIXED (round s56)** Ctrl+F6 (Daily), the Daily Breakup of Ledger (mock
   `balance-sheet.ledger-daily`). The Cash/Bank Book page
   (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08), "Daily Breakup of
@@ -2018,6 +2040,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   /tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/,
   /tally/cost-centre-allocation-tally/ and /allocate-payments-to-cost-centre/ say nothing of a
   foreign currency; /cost-centre-allocation/ and /cost-centres-and-cost-categories/ answer 404.
+  Read again 2026-12-25: the currency FAQ and /cost-centre-allocation-tally/ still say nothing of
+  it.
 - Built in s26: several bill references on an item invoice priced in a foreign currency. The
   currency FAQ (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles a
   party's bills one by one, each with its own amount typed "in the foreign currency", and does not
@@ -2042,19 +2066,31 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Gain/Loss in the Balance Sheet". A sheet with forex and a scenario other than Actual is
   `Unsupported`.
 - **DELIBERATE** gain or loss is ledger-wise only; the FAQ says it is not tracked item-wise.
-- **NOT BUILT** a rupee amount typed over amount x rate on a voucher: the FAQ mentions altering the
-  forex amount "manually" in one payment example only, with no rule for which amount wins, and the
-  engine refuses a line whose rupee amount is not amount x rate.
-- **NOT BUILT** reports shown in a foreign currency (Column Details): the FAQ says it can be done
-  but not which rate converts the figures.
+- Built in s111: a rupee value typed after the rate (`$1205.68 @ 74.16 = 89413.22`), for the
+  currency FAQ's own case (its fourth solution, read 2026-12-25): a line that settles two or more
+  bills at its rate and is worth what they are worth, each rounded by itself. **REFUSED** any other
+  value: no page says what it would mean.
+- Built in s111: the Trial Balance, Balance Sheet and Profit & Loss A/c in a foreign currency at a
+  rate the user types ("If the exchange rate isn't specified, you can enter it here", "You can also
+  observe the exchange rate in the report",
+  help.tallysolutions.com/view-reports-with-foreign-currency/, read 2026-12-25). **DELIBERATE** each
+  figure is converted by itself to the currency's decimal places, so a total can differ from its
+  rows, and the report says so; no rate is filled in from the currency's list. **NOT BUILT** other
+  reports in a foreign currency, one column for each currency, and keeping the currency when a row
+  is opened.
 - **NOT BUILT** currencies in the XML import and the live pull: no help page read gives the XML
   layout of a currency master, a ledger's currency or an amount in a foreign currency
   (help.tallysolutions.com/sample-xml/ and the currency FAQ, read 2026-11-30). A `<CURRENCY>`
   master in an import file is listed as not read, by name; a foreign amount that is not a plain
   rupee amount is refused by the amount reader, so nothing is imported as a wrong rupee figure.
-- **NOT BUILT** on-account amounts in the foreign-currency outstandings (which are `Unsupported`):
-  the currency FAQ (read 2026-11-30) says outstanding is not tracked for ledgers kept in a foreign
-  currency and does not cover on-account amounts of a party with foreign bills.
+  Read again 2026-12-25: /sample-xml/ says only that non-base currencies must be "available" before
+  an import, and /import-data-from-xml-or-json/ gives entity codes for two symbols;
+  /understanding-tally-xml-tags/, /what-are-the-changes-in-xml-tags/, /xml-integration/, the two
+  /xml-requests-and-responses/ pages and /tally-prime-integration-using-json-1/ show no currency
+  master or foreign amount.
+- Built in s111: amounts on account in the foreign-currency outstandings, a row for each currency
+  they were entered in, not converted and not set against a bill; the party's Pending is then its
+  ledger's balance. **DELIBERATE** the layout: no page shows one.
 
 ## Sales invoice and item invoices (`sales-invoice.*`)
 
@@ -3719,55 +3755,34 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   period.
 - **NOT BUILT** Operating Cost %: the pages give it "as percentage of Sales Accounts" but no page
   read defines operating cost, so the row is "not supported".
-- **NOT BUILT** the Show Vertical Analysis option (no page read says what it shows) and the Recv.
-  Turnover drill to the Payment Performance of Debtors (the page names the report but gives no
-  rule for its columns), both on the pages above.
+  Read again 2026-12-25: "the percentage of operating cost with respect to the total turnover";
+  still no definition of operating cost.
+- **DELIBERATE** Show Vertical Analysis (read 2026-12-25: the principal groups and ratios one under
+  the other in place of side by side) is how our report is always laid out; the side by side view is
+  not offered.
+- **NOT BUILT** the Recv. Turnover drill to the Payment Performance of Debtors. The page (read
+  2026-12-25) gives the party's turnover in days and, for each paid invoice, when it was paid, how
+  long it was due and the delay, but not how the "average performance" is averaged (by invoice or by
+  amount), how an invoice paid in parts counts, or the columns of the group screen.
 
 ### Schedule III, Division I (round s26)
 
-- **NOT BUILT** the Schedule III (Division I) Balance Sheet and Statement of Profit and Loss.
-  help.tallysolutions.com/prepare-fs-for-schedule-iii-for-division-i/ (read 2026-11-30) says the
-  user maps each group to a Schedule III head (C1, C2 and C3 levels, "Unmapped" until mapped). It
-  gives no default mapping, and it does not print the format.
-- The format is statutory: Schedule III to the Companies Act, 2013. Secondary copies say it was
-  amended by MCA notification G.S.R. 207(E) of 24 March 2021, effective 1 April 2021. That
-  citation is as those copies report it; no primary page could be read to confirm it.
-- Primary sources tried on 2026-11-30, none readable:
-  - www.mca.gov.in/Ministry/pdf/ScheduleIIIAmendmentNotification_13042021.pdf (403);
-  - www.mca.gov.in/content/mca/global/en/acts-rules/ebooks/acts.html (403);
-  - www.indiacode.nic.in/handle/123456789/2114 (403);
-  - legislative.gov.in/actsofparliamentfromtheyear/the-companies-act-2013/ (403);
-  - egazette.gov.in (TLS certificate could not be verified).
-- Secondary copies (TaxGuru, advocatekhoj, firm PDFs) are not primary sources for statutory line
-  items, so the heads are not built from them.
-- Rechecked in s26 (2026-11-30, second pass). The mapping master needs no default mapping: every
-  group starts Unmapped, as the help says. So the only missing piece is the heads and the format
-  text. Primary and government pages tried that day, none readable:
-  - www.indiacode.nic.in/ (403);
-  - www.indiacode.nic.in/handle/123456789/2114?view_type=browse (403);
-  - www.indiacode.nic.in/bitstream/123456789/2114/5/A2013-18.pdf (403);
-  - upload.indiacode.nic.in/schedulefile?aid=AC_CEN_22_29_00008_201318_1517807327856&rid=10, India
-    Code's Schedule III file (connection refused);
-  - www.mca.gov.in/Ministry/pdf/CompaniesAct2013.pdf (403);
-  - www.mca.gov.in/content/dam/mca/pdf/CompaniesAct2013.pdf (403);
-  - www.mca.gov.in/Ministry/pdf/ScheduleIIIAmendmentNotification_24032021.pdf (403);
-  - www.mca.gov.in/content/mca/global/en/acts-rules/ebooks/acts.html (403);
-  - legislative.gov.in/sites/default/files/A2013-18.pdf (403);
-  - egazette.gov.in/ (TLS certificate could not be verified);
-  - wm.incometaxindia.gov.in/w/schedule-iii (403), and the Income Tax Department's consolidated
-    Schedule III PDF on wmstatic-prd.incometaxindia.gov.in (403);
-  - www.pib.gov.in/PressReleaseIframePage.aspx?PRID=1744542 (403);
-  - rsdebate.nic.in/bitstream/123456789/718027/1/PD_254_10082021_p3_p4_120.pdf, the Rajya Sabha
-    list of notifications (redirected away from the document).
-
-  - In the app's built-in browser (2026-11-30): www.mca.gov.in/content/mca/global/en/home.html
-    loaded and could be read. But a direct navigation to
-    www.mca.gov.in/content/mca/global/en/acts-rules/ebooks/acts.html was denied, and the click on
-    the home page's "Acts & Rules" link (/content/mca/global/en/acts-rules.html) was refused
-    because the site is not approved for tool access; the tab then showed MCA's error page. So the
-    Act, Schedule III and G.S.R. 207(E) could not be reached that way either.
-
-  The entry stays **NOT BUILT** until one of these hosts can be read.
+- **FIXED (round s111)** the Schedule III (Division I) Balance Sheet and Statement of Profit and
+  Loss (`ledgerly-reports/src/schedule3.rs`). The form is read in India Code's copy of the Act, "As
+  on the 1st September, 2026" (item 123456789/496128 of indiacode.gov.in, the site
+  www.indiacode.nic.in now sends to; read 2026-12-25), which has the changes of G.S.R. 207(E) of 24
+  March 2021; the notification was read there too (item 123456789/508878). Every group, ledger and
+  stock group is Unmapped until the user chooses its head (Schedule III heads), and while an amount
+  has none the report lists it by name and amount and shows no line of the statement.
+- **DELIBERATE** settled by the Schedule and not asked: the profit and loss balance is in Reserves
+  and surplus, and stock is Inventories. Trade payables can be divided by each supplier's MSME
+  entry; an entry that disagrees with the head chosen holds the statement back.
+- **DELIBERATE** line XI is worked as IX less X. The Schedule prints "(VII-VIII)" beside it, which
+  is line IX, before tax; a note on the report says so.
+- **NOT BUILT** the rounding of General Instruction 4 (figures are in rupees and paise: no rule says
+  how rounded lines are made to agree with their total), earnings per share (the number of shares is
+  not in the books; shown as "Not given"), the notes to accounts with their sub-classification (C2
+  and C3) and the PDF print layout.
 
 ### Cash Flow (`cash-flow.*`, `ledgerly export analysis cash-flow | cash-flow-summary`)
 
@@ -3782,12 +3797,18 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   credit coming in and a debit going out. A transfer between cash and bank accounts is neither.
   So the Nett Flow is the change in the cash and bank balances. The summary lists primary groups
   by name, and a group row opens nothing (the pages do not say what it opens).
-- **NOT BUILT** the Cash Flow Projection the first page also describes (Current Balance,
-  Receivables, Payables and a Nett Balance per month for the rest of the year). The page does not
-  say how a bill is placed in a period, and its detailed view lists Sundry Debtors under both
-  Receivables and Payables, so the rule cannot be read from it.
+- **FIXED (round s111)** the Cash Flow Projection (`ledgerly-reports/src/cash_flow_projection.rs`),
+  read again on 2026-12-25: it runs from the last entry to the end of the financial year by month, a
+  bill is in the month of its due date (the page drills to "the party details, due dates"), and
+  overdue bills and the cash account are left out unless asked for. **DELIBERATE** a bill owed to
+  the company is a receivable and one it owes a payable, whichever group the party is in; a month
+  opens with the Nett Balance of the one before; bills with no due date, amounts on account and
+  bills due after the year are in no month and are stated in a note with their amounts.
+- **NOT BUILT** in the projection: overdraft limits, scenarios, and weekly, fortnightly or quarterly
+  columns.
 - **NOT BUILT** the voucher types the page says the Cash Flow Summary also shows: it names them
   but not their columns. The summary shows the groups only.
+  Read again 2026-12-25: the page still only names them.
 
 ### Funds Flow (`funds-flow.*`, `ledgerly export analysis funds-flow | funds-flow-summary`)
 
@@ -3808,8 +3829,9 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   closing values entered on the ledger, each month end's Balance Sheet and the month's Profit &
   Loss A/c take the value entered for that date (`ledgerly_reports::hand_stock`), so a month
   balances; a month end with no value is refused, naming the ledger and the date.
-- **NOT BUILT** the Nett Profit drill to the transactions the page mentions: Enter on the Nett
-  Profit opens the Profit & Loss A/c of the month instead.
+- **FIXED (checked in round s111)** the Nett Profit drills "till you reach the exact transactions"
+  (read 2026-12-25): it opens the Profit & Loss A/c of the month, a group its ledgers and a ledger
+  its vouchers, all of that month (`ledgerly-api/tests/s111_cash_projection.rs`).
 
 ### Budgets and the Budget Variance (`budgets.*`, `budget-variance.default`, `budget-columns.*`, `ledgerly budget`, `ledgerly export budget-variance`)
 
@@ -6462,18 +6484,40 @@ What fits no section above.
   altered voucher is counted once, and an import under the warn choice takes the voucher and says
   so. The help pages read do not settle these.
 - **DELIBERATE** Enter does not answer the credit question: Y or N does.
-- **NOT BUILT** counting post-dated receipts before their date, limits in a foreign currency,
-  reading limits from an XML file or a pull (the tag has no source), and the limit on the ledger
-  form (it is on the Credit limits screen).
+- **BUILT** counting post-dated receipts before their date, a choice on the party's ledger, off by
+  default
+  (<https://help.tallysolutions.com/set-up-receivables-and-payables-tracking-in-tallyprime/>, read
+  2026-12-25), and the limit on the ledger form (round s111).
+- **DELIBERATE** with that choice only receipt vouchers count early, as the page names only them; a
+  post-dated invoice still waits for its date. The choice is on the ledger form only, not on the
+  Credit limits screen.
+- **NOT BUILT** limits in a foreign currency: the older Credit Limits page (help.tallysolutions.com,
+  te9rel66, read 2026-12-25) says "You can set the amount limits in foreign currency if required,
+  for ledgers involving forex transactions", but not how a voucher in rupees, or at which rate,
+  counts against one; and reading limits from an XML file or a pull (the tag has no source).
 
 ### Dues to micro and small enterprises
 
 - **REFUSED** the year-end disallowance (1961 Act s.43B(h); 2025 Act s.37(2)(g)) of a bill whose
   TDS is entered by a separate journal, naming the bill.
-- **NOT BUILT** interest under s.16 of the MSMED Act, Form MSME-1, sums of an earlier year allowed
-  on payment, and these facts on the supplier's own ledger form.
-- **NOT VERIFIED** the MSMED Act and s.43B(h) were read in an ICAI reproduction, not the official
-  copy. Traders are left out on ICAI's account of the Ministry's memorandum of 1 September 2021.
+- **BUILT, PARTLY** interest under s.16 (India Code, read 2026-12-25): whole months from the day
+  after the last day to pay, at three times the bank rate the user enters. The Act does not settle
+  part months, day count or rounding: the days after the last whole month are counted beside the
+  interest, and a part of a paisa is left off, both said under the report.
+- **REFUSED** the interest of a month in which the bank rate changes or has none, of a bill reduced
+  by a debit note after it was due, and of an unpaid bill while a payment names no bill.
+- **BUILT** sums of an earlier year deducted when paid (1961 Act s.43B(h); 2025 Act s.37(1),
+  (2)(g)), from the vouchers in the books. **REFUSED** where the books leave it open: opening bills,
+  no MSME details, a part payment of a bill with GST, a payment that names no bill.
+- **BUILT** the MSME details on the party's ledger form; the form shows the newest entry, and
+  entries are deleted on the MSME suppliers screen.
+- **NOT BUILT** Form MSME-1. India Code has the form of 22 January 2019 (S.O. 368(E)) only; a 2024
+  amending order is reported to have replaced it, and its official copy (mca.gov.in,
+  egazette.gov.in) could not be opened.
+- **NOT VERIFIED** MSMED Act ss.2(b), 2(n), 15, 16, 22 and 23 and clause (h) of s.43B (Finance Act,
+  2023 s.13) are now read on India Code (2026-12-25). The opening words of s.43B are still from the
+  ICAI reproduction, and the Income-tax Act, 2025 from the Gazette copy ICAI hosts: India Code has
+  neither. Traders are left out on ICAI's account of the Ministry's memorandum of 1 September 2021.
   Judging the supplier's class on the day of acceptance is our own choice.
 
 ### Statements of account, reminders and balance confirmations

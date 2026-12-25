@@ -20,6 +20,12 @@
 //! - every **regular** voucher, whatever its date: a back-dated invoice raises what is owed now;
 //! - a **post-dated** voucher from its date on, compared with `today`: a post-dated cheque in hand
 //!   does not make room, and a post-dated invoice takes none until its date;
+//! - except that a **post-dated receipt** counts at once for a party that has the choice for it
+//!   ([`check_events_counting`]), which is off unless the user turns it on: "Enable Override
+//!   credit limit using post-dated transactions, if required. This allows you to manage credit
+//!   limit by recording post-dated receipt vouchers" (the first page above, read 2026-12-25). Only
+//!   receipt vouchers are named there, so a post-dated invoice or journal still waits for its
+//!   date;
 //! - never an **optional** or **cancelled** voucher, a memorandum or a reversing journal; an order
 //!   or a delivery note posts nothing, so it changes nothing here;
 //! - **receipts** and **advances** reduce it as soon as they are saved, whether or not they are
@@ -41,7 +47,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherTypeId};
+use ledgerly_core::{
+    Date, DrCr, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherTypeId,
+};
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, CreditTerms, Ledger, MasterSnapshot, ReservedGroup,
     Voucher, VoucherStatus,
@@ -71,6 +79,9 @@ pub struct CreditExcess {
     pub party: String,
     /// The balance without the vouchers being saved (an altered one is left out as it was).
     pub balance: SignedAmount,
+    /// The post-dated receipts taken off that balance before their date, for a party that has the
+    /// choice for it; zero for any other.
+    pub post_dated: Paise,
     /// What the vouchers being saved add to the party's ledger.
     pub voucher: SignedAmount,
     /// The balance once they are saved.
@@ -106,6 +117,9 @@ pub struct CreditPosition {
     pub party: String,
     /// Its balance on the date.
     pub balance: SignedAmount,
+    /// The post-dated receipts dated after it, which count against the limit for a party that has
+    /// the choice for it; zero for any other. They are not in `balance`.
+    pub post_dated: Paise,
     /// How far the balance is above the limit; zero when it is not, or there is no limit.
     pub excess: Paise,
     /// The bills past their due date, oldest first; empty when they are not checked for this
@@ -214,7 +228,7 @@ pub fn set_credit_terms(
 
 /// Whether a voucher of this type, status and date is in a party's balance. `regular_until` cuts
 /// regular vouchers for a balance on a date; the check of a change passes `None`.
-fn counts(
+pub(crate) fn counts(
     books: &Books,
     type_id: VoucherTypeId,
     status: VoucherStatus,
@@ -294,26 +308,68 @@ fn balances(
     Ok(out)
 }
 
+/// The credits of post-dated receipts dated after `today` on each ledger of `early`, the parties
+/// whose limit counts them at once; never negative. A ledger with none is left out.
+fn early_receipts(
+    books: &Books,
+    early: &BTreeSet<LedgerId>,
+    today: Date,
+) -> Result<BTreeMap<LedgerId, Paise>, EngineError> {
+    let mut out: BTreeMap<LedgerId, Paise> = BTreeMap::new();
+    if early.is_empty() {
+        return Ok(out);
+    }
+    for p in &books.postings {
+        if early.contains(&p.ledger)
+            && p.amount.side == DrCr::Cr
+            && is_early_receipt(books, p.type_id, p.status, p.date, today)?
+        {
+            let sum = out.entry(p.ledger).or_insert(Paise::ZERO);
+            *sum = sum.checked_add(p.amount.amount)?;
+        }
+    }
+    Ok(out)
+}
+
+/// Whether a voucher is a post-dated receipt whose date has not come.
+fn is_early_receipt(
+    books: &Books,
+    type_id: VoucherTypeId,
+    status: VoucherStatus,
+    date: Date,
+    today: Date,
+) -> Result<bool, EngineError> {
+    if status != VoucherStatus::PostDated || date <= today {
+        return Ok(false);
+    }
+    let kind = books
+        .masters
+        .voucher_types
+        .get(&type_id)
+        .ok_or_else(|| EngineError::NotFound {
+            what: format!("voucher type {}", type_id.0),
+        })?;
+    Ok(kind.base == BaseVoucherKind::Receipt)
+}
+
 /// What `voucher` puts on each ledger that has credit terms, Dr positive; nothing for a voucher
 /// that does not count today.
 fn effect(
     books: &Books,
     voucher: &Voucher,
     today: Date,
+    early: &BTreeSet<LedgerId>,
 ) -> Result<BTreeMap<LedgerId, Paise>, EngineError> {
     let mut out: BTreeMap<LedgerId, Paise> = BTreeMap::new();
-    if !counts(
-        books,
-        voucher.type_id,
-        voucher.status,
-        voucher.date,
-        None,
-        today,
-    )? {
+    let (type_id, status, date) = (voucher.type_id, voucher.status, voucher.date);
+    let now = counts(books, type_id, status, date, None, today)?;
+    let receipt = !early.is_empty() && is_early_receipt(books, type_id, status, date, today)?;
+    if !now && !receipt {
         return Ok(out);
     }
     for line in &voucher.ledger_lines {
-        if books.masters.credit_terms.contains_key(&line.ledger) {
+        let taken = now || (early.contains(&line.ledger) && line.amount.side == DrCr::Cr);
+        if taken && books.masters.credit_terms.contains_key(&line.ledger) {
             let sum = out.entry(line.ledger).or_insert(Paise::ZERO);
             *sum = sum.checked_add(line.amount.to_signed()?)?;
         }
@@ -393,7 +449,7 @@ fn overdue_bills(
         .collect();
     let mut out: Vec<OverdueBill> = bills
         .into_iter()
-        .filter(|b| b.open.side == ledgerly_core::DrCr::Dr)
+        .filter(|b| b.open.side == DrCr::Dr)
         .filter(|b| !settled.contains(b.name.as_str()))
         .filter(|b| !own.contains(&(ledger.id, b.name.clone())))
         .filter_map(|b| {
@@ -429,6 +485,20 @@ pub fn check_events(
     books: &Books,
     today: Date,
 ) -> Result<Vec<CreditExcess>, EngineError> {
+    check_events_counting(events, books, today, &BTreeSet::new())
+}
+
+/// [`check_events`], with the post-dated receipts of the parties in `early` counted as soon as they
+/// are saved.
+///
+/// # Errors
+/// As [`check_events`].
+pub fn check_events_counting(
+    events: &[Event],
+    books: &Books,
+    today: Date,
+    early: &BTreeSet<LedgerId>,
+) -> Result<Vec<CreditExcess>, EngineError> {
     if books.masters.credit_terms.is_empty() {
         return Ok(Vec::new());
     }
@@ -436,10 +506,17 @@ pub fn check_events(
     let mut vouchers: Vec<&Voucher> = Vec::new();
     for event in events {
         if let Event::VoucherPosted(v) = event {
-            note(&mut moved, &BTreeMap::new(), &effect(books, v, today)?)?;
+            note(
+                &mut moved,
+                &BTreeMap::new(),
+                &effect(books, v, today, early)?,
+            )?;
             vouchers.push(v);
         } else if let Event::VoucherAltered { before, after } = event {
-            let (was, will_be) = (effect(books, before, today)?, effect(books, after, today)?);
+            let (was, will_be) = (
+                effect(books, before, today, early)?,
+                effect(books, after, today, early)?,
+            );
             note(&mut moved, &was, &will_be)?;
             vouchers.extend([before, after]);
         }
@@ -450,6 +527,7 @@ pub fn check_events(
     }
     let own = opened(&vouchers);
     let standing = balances(books, &moved.keys().copied().collect(), None, today)?;
+    let receipts = early_receipts(books, early, today)?;
     let mut out = Vec::new();
     for (id, m) in moved {
         let (Some(terms), Some(ledger), Some(now)) = (
@@ -459,12 +537,14 @@ pub fn check_events(
         ) else {
             continue;
         };
-        let without = now.checked_sub(m.was)?;
+        let post_dated = receipts.get(&id).copied().unwrap_or(Paise::ZERO);
+        let without = now.checked_sub(post_dated)?.checked_sub(m.was)?;
         let after = without.checked_add(m.will_be)?;
         let excess = CreditExcess {
             ledger: id,
             party: ledger.name.clone(),
             balance: SignedAmount::from_signed(without)?,
+            post_dated,
             voucher: SignedAmount::from_signed(m.will_be)?,
             after: SignedAmount::from_signed(after)?,
             limit: terms.limit,
@@ -488,8 +568,22 @@ pub fn check_events(
 /// # Errors
 /// As [`check_events`].
 pub fn positions(books: &Books, as_of: Date) -> Result<Vec<CreditPosition>, EngineError> {
+    positions_counting(books, as_of, &BTreeSet::new())
+}
+
+/// [`positions`], with the post-dated receipts of the parties in `early` that are dated after
+/// `as_of` counted against their limits.
+///
+/// # Errors
+/// As [`check_events`].
+pub fn positions_counting(
+    books: &Books,
+    as_of: Date,
+    early: &BTreeSet<LedgerId>,
+) -> Result<Vec<CreditPosition>, EngineError> {
     let wanted = books.masters.credit_terms.keys().copied().collect();
     let standing = balances(books, &wanted, Some(as_of), as_of)?;
+    let receipts = early_receipts(books, early, as_of)?;
     let mut out = Vec::new();
     for (id, owed) in standing {
         let (Some(terms), Some(ledger)) = (
@@ -498,11 +592,13 @@ pub fn positions(books: &Books, as_of: Date) -> Result<Vec<CreditPosition>, Engi
         ) else {
             continue;
         };
+        let post_dated = receipts.get(&id).copied().unwrap_or(Paise::ZERO);
         out.push(CreditPosition {
             terms: *terms,
             party: ledger.name.clone(),
             balance: SignedAmount::from_signed(owed)?,
-            excess: above(owed, terms.limit)?,
+            post_dated,
+            excess: above(owed.checked_sub(post_dated)?, terms.limit)?,
             overdue: if terms.check_overdue {
                 overdue_bills(books, ledger, as_of, &BTreeSet::new())
             } else {

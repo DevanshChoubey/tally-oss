@@ -520,7 +520,8 @@ fn picks_that_open_no_screen_say_why_and_change_nothing() {
 #[test]
 fn report_keys_round_trip_and_unopenable_reports_have_no_key() {
     // provenance: derived. Every menu entry has a key that names the same report again. A
-    // register that no screen opens (the Journal's; round s110 opened Sales and Purchase) has none.
+    // register that no screen opens (a Stock Journal's) has none. Round s110 opened Sales and
+    // Purchase, and round s111 the accounting kinds: the Journal's has a key that names it again.
     for entry in menu_entries() {
         let PaletteTarget::Report(key) = &entry.target else {
             panic!("a menu entry is a report");
@@ -529,9 +530,12 @@ fn report_keys_round_trip_and_unopenable_reports_have_no_key() {
         assert_eq!(report_key(&kind).as_deref(), Some(key.as_str()));
     }
     assert_eq!(
-        report_key(&ReportKind::Register(BaseVoucherKind::Journal)),
+        report_key(&ReportKind::Register(BaseVoucherKind::StockJournal)),
         None
     );
+    let journal = ReportKind::Register(BaseVoucherKind::Journal);
+    assert_eq!(report_key(&journal).as_deref(), Some("journal-register"));
+    assert_eq!(report_from_key("journal-register"), Some(journal));
     assert_eq!(
         report_from_key("ledger:12"),
         Some(ReportKind::LedgerVouchers(LedgerId(12)))

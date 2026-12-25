@@ -49,7 +49,8 @@
 //!
 //! # Not in the report
 //!
-//! Sums of an earlier year now allowed because they were paid in this one; suppliers kept outside
+//! Sums of an earlier year now allowed because they were paid in this one ([`super::paid_later`]
+//! has them); suppliers kept outside
 //! Sundry Creditors with no details recorded; other limits on the same expense; a business that
 //! keeps its books on the cash basis, to which s.43B does not apply (paragraph 42.16).
 
@@ -81,10 +82,10 @@ const COLUMNS: [&str; 6] = [
 ];
 
 /// The first day of the first year s.43B(h) applies to.
-const FIRST_YEAR: Date = date!(2023 - 04 - 01);
+pub(super) const FIRST_YEAR: Date = date!(2023 - 04 - 01);
 
 /// The first day of the first tax year of the Income-tax Act, 2025 (s.1(3)).
-const ACT_2025: Date = date!(2026 - 04 - 01);
+pub(super) const ACT_2025: Date = date!(2026 - 04 - 01);
 
 /// Reads the input tax credit claimable on a purchase; the GST engine is not a dependency of the
 /// reports, so the caller passes it.
@@ -253,7 +254,7 @@ fn row(key: DrillKey, label: &str, kind: RowKind, dates: [Cell; 3], sums: Sums) 
 
 /// The creditors with no recorded facts that were credited in the year and are owed money at its
 /// end.
-fn unrecorded<'a>(
+pub(super) fn unrecorded<'a>(
     books: &'a Books,
     year: Period,
     facts: &SupplierFacts,
@@ -338,7 +339,7 @@ fn supplier(
 }
 
 /// Whether a bill is an expense of the year.
-enum Place<'a> {
+pub(super) enum Place<'a> {
     /// Entered, invoiced and accepted in the year.
     Inside(&'a Voucher),
     /// None of them is in the year.
@@ -347,7 +348,7 @@ enum Place<'a> {
     Unsettled(String),
 }
 
-fn place_in<'a>(bill: &Bill<'a>, year: Period) -> Place<'a> {
+pub(super) fn place_in<'a>(bill: &Bill<'a>, year: Period) -> Place<'a> {
     let Some(v) = bill.voucher else {
         return if year.contains(bill.date) {
             Place::Unsettled(
@@ -374,7 +375,7 @@ fn place_in<'a>(bill: &Bill<'a>, year: Period) -> Place<'a> {
 
 /// The sum of `bill` not paid in time and the part of it disallowed; `None` when nothing is; or
 /// why the Act's words and the books do not settle it.
-type Worked = Result<Option<(Paise, Paise)>, String>;
+pub(super) type Worked = Result<Option<(Paise, Paise)>, String>;
 
 /// Works out one bill of the year.
 ///
@@ -384,7 +385,7 @@ type Worked = Result<Option<(Paise, Paise)>, String>;
 /// when the report was run; the bill is settled by something other than a payment, or partly by a
 /// debit note; the supplier holds a payment tied to no bill; or the bill's lines do not say what
 /// part of the unpaid sum was claimed ([`claimed`]).
-fn disallowed(
+pub(super) fn disallowed(
     books: &Books,
     year_end: Date,
     input: &YearEndInput<'_>,
@@ -461,7 +462,7 @@ fn disallowed(
 }
 
 /// Why `s`, neither a payment nor a debit note, does not settle its bill for certain.
-fn unclear(books: &Books, s: &Settlement) -> String {
+pub(super) fn unclear(books: &Books, s: &Settlement) -> String {
     let day = s.date;
     let takes_tax = books.vouchers.get(&s.voucher).is_some_and(|v| {
         v.ledger_lines.iter().any(|line| {

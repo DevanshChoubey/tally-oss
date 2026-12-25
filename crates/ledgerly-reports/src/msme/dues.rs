@@ -40,7 +40,7 @@ const COLUMNS: [&str; 9] = [
 const LAW_NOTE: &str = "Last day to pay: the days agreed in writing, never more than 45 from the \
      day of acceptance, or 15 days when nothing is agreed in writing (MSMED Act, 2006, sections \
      15 and 2(b)). The day of acceptance is the invoice date unless another is entered on the \
-     bill. Interest under section 16 is not worked out.";
+     bill. Interest under section 16 is in the MSME Interest on Late Payment report.";
 
 /// The most names a note lists.
 const NAMES: usize = 20;
@@ -167,7 +167,7 @@ pub(super) fn named(names: &[&str]) -> String {
 }
 
 /// The note naming the creditors with bills or other credits and no recorded facts.
-fn unrecorded(
+pub(super) fn unrecorded(
     books: &Books,
     until: Date,
     facts: &SupplierFacts,
@@ -258,7 +258,7 @@ fn refused_row(label: String, key: DrillKey, date: Cell, money: Money, reason: &
 
 /// Whether the report lists `bill`: unpaid on the report date, or entered or last settled in the
 /// period.
-fn listed(bill: &Bill<'_>, params: &ReportParams) -> Result<bool, ReportError> {
+pub(super) fn listed(bill: &Bill<'_>, params: &ReportParams) -> Result<bool, ReportError> {
     let open = match bill.unpaid_on(params.as_of)? {
         Ok(left) => !left.is_zero(),
         Err(_) => true,

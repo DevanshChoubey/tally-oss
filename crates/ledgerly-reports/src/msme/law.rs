@@ -7,6 +7,9 @@
 //! Guidance Note on Tax Audit under section 44AB (Revised 2025), paragraphs 42.1 to 42.31, which
 //! sets out ss.2(b), 2(e), 2(n), 15, 16, 23 and 24
 //! (<https://resource.cdn.icai.org/93172dtc-aps5776-exposure-draft.pdf>, read 2026-12-21).
+//! Sections 2(b), 2(n), 15 and 16 were read again on 2026-12-25 in the official copy, which India
+//! Code now serves (<https://indiacode.gov.in/>, item 123456789/496513, file `A2006-27.pdf`), and
+//! say the same.
 //!
 //! * s.15: the buyer pays "on or before the date agreed upon between him and the supplier in
 //!   writing or, where there is no agreement in this behalf, before the appointed day", and the

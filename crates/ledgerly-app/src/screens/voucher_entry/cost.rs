@@ -287,6 +287,10 @@ impl VoucherEntryScreen {
             return self.fail("The company has no cost category. Create one in the masters first.");
         };
         let Some(centre) = find_centre(masters, category, &typed) else {
+            // The name of a cost centre class splits the whole line by it (round s111).
+            if let Some(class) = self.cost_class_named(&typed) {
+                return self.split_line_by(masters, &class);
+            }
             return self.fail(format!("No cost centre '{typed}' in {}.", category.name));
         };
         let name = centre.name.clone();
@@ -458,6 +462,7 @@ impl VoucherEntryScreen {
                             cx.events.push(super::keys::UiEvent::LedgerTyped);
                         }
                         ui.add_space(8.0);
+                        self.draw_cost_classes(ui, masters);
                         self.draw_cost_rows(ui, base, cx, (row, &cats));
                     });
             });

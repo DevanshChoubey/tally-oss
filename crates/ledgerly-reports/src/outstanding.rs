@@ -29,6 +29,12 @@
 //! goes to `No due date`. Bucket edges are the card's definition; they are not observed from any
 //! accounting package.
 //!
+//! Ageing by **bill date** (round s111) is the other method the product offers ("Select Ageing by
+//! Bill Date or Ageing by Due Date", <https://help.tallysolutions.com/outstandings-tally/>, read
+//! 2026-12-25): under [`ReportLayout::AgeByBillDate`] the same buckets count the days since the
+//! bill date. Every open bill has a bill date on or before `as_of`, so `Not yet due` and `No due
+//! date` have no meaning there and are left out.
+//!
 //! # On account
 //!
 //! `OnAccount` allocations are not linked to a bill, so they are never aged. They are summed per
@@ -59,6 +65,7 @@ use ledgerly_model::{
     VoucherStatus,
 };
 
+use crate::layouts::ReportLayout;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter,
     ReportKind, ReportParams, ReportRow, RowKind,
@@ -84,6 +91,22 @@ const COLUMN_LABELS: [&str; 11] = [
     "On account",
     "Net outstanding",
 ];
+
+/// The columns ageing by bill date has no use for, by their place in [`COLUMN_LABELS`].
+const DUE_ONLY: [usize; 2] = [3, 8];
+
+/// Whether the bills are aged from their bill date.
+fn by_bill_date(params: &ReportParams) -> bool {
+    params.columns == ColumnSpec::Layout(ReportLayout::AgeByBillDate)
+}
+
+/// `items`, one for each of [`COLUMN_LABELS`], without those only ageing by due date has.
+fn aged_from_bill<T>(items: Vec<T>) -> Vec<T> {
+    let all = items.into_iter().enumerate();
+    all.filter(|(at, _)| !DUE_ONLY.contains(at))
+        .map(|(_, item)| item)
+        .collect()
+}
 
 /// Builds bills receivable (`receivable == true`) or payable as of `params.as_of` (spec 6.2).
 ///
@@ -181,7 +204,10 @@ fn forex_refusal(books: &Books, ledger: &Ledger) -> Option<Unsupported> {
 /// Parameters this card does not compute.
 fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
-        ColumnSpec::Single => {}
+        ColumnSpec::Single | ColumnSpec::Layout(ReportLayout::AgeByBillDate) => {}
+        ColumnSpec::Layout(ReportLayout::Columnar(_) | ReportLayout::Extract) => {
+            return Some(crate::layouts::not_here());
+        }
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "outstanding: comparative or monthly columns",
@@ -422,6 +448,23 @@ fn bucket_of(as_of: Date, due: Option<Date>) -> Bucket {
     }
 }
 
+/// The bucket of `bill` by the ageing method of `params`.
+fn aged(params: &ReportParams, bill: &OpenBill) -> Result<Bucket, ReportError> {
+    if !by_bill_date(params) {
+        return Ok(bucket_of(params.as_of, bill.due));
+    }
+    if bill.date > params.as_of {
+        return Err(ReportError::Invalid {
+            field: "bills".to_owned(),
+            reason: format!(
+                "bill {} is dated {}, after {}, so it has no age",
+                bill.name, bill.date, params.as_of
+            ),
+        });
+    }
+    Ok(bucket_of(params.as_of, Some(bill.date)))
+}
+
 /// Signed (Dr positive) amounts per ageing bucket.
 #[derive(Clone, Copy, Default)]
 struct Buckets {
@@ -546,7 +589,7 @@ fn build_report(
         let mut bill_rows = Vec::new();
         for bill in &block.bills {
             let signed = bill.open.to_signed()?;
-            let bucket = bucket_of(params.as_of, bill.due);
+            let bucket = aged(params, bill)?;
             any_without_due |= matches!(bucket, Bucket::NoDue);
             pending = pending.checked_add(signed)?;
             buckets.add(bucket, signed)?;
@@ -576,6 +619,15 @@ fn build_report(
         totals.buckets.merge(&buckets)?;
         totals.on_account = totals.on_account.checked_add(block.on_account)?;
     }
+    let mut labels = COLUMN_LABELS.to_vec();
+    let mut total_cells = totals.cells()?;
+    if by_bill_date(params) {
+        labels = aged_from_bill(labels);
+        total_cells = aged_from_bill(total_cells);
+        for row in &mut rows {
+            row.cells = aged_from_bill(std::mem::take(&mut row.cells));
+        }
+    }
     Ok(Report {
         title: if receivable {
             "Bills receivable".to_owned()
@@ -583,16 +635,16 @@ fn build_report(
             "Bills payable".to_owned()
         },
         params: params.clone(),
-        columns: COLUMN_LABELS
-            .iter()
+        columns: labels
+            .into_iter()
             .map(|label| ColumnHeader {
-                label: (*label).to_owned(),
+                label: label.to_owned(),
                 period: None,
             })
             .collect(),
         rows,
-        totals: totals.cells()?,
-        notes: notes(params.as_of, any_without_due, not_bill_wise),
+        totals: total_cells,
+        notes: notes(params, any_without_due, not_bill_wise),
     })
 }
 
@@ -643,10 +695,17 @@ fn on_account_row(block: &Block<'_>) -> Result<ReportRow, ReportError> {
     })
 }
 
-fn notes(as_of: Date, any_without_due: bool, not_bill_wise: &[String]) -> Vec<String> {
-    let mut notes = vec![format!(
-        "Ageing counts whole days past the due date as of {as_of}; a bill due on that date is 0 days overdue."
-    )];
+fn notes(params: &ReportParams, any_without_due: bool, not_bill_wise: &[String]) -> Vec<String> {
+    let as_of = params.as_of;
+    let mut notes = vec![if by_bill_date(params) {
+        format!(
+            "Ageing counts whole days from the bill date to {as_of}; a bill of that date is 0 days old."
+        )
+    } else {
+        format!(
+            "Ageing counts whole days past the due date as of {as_of}; a bill due on that date is 0 days overdue."
+        )
+    }];
     if any_without_due {
         notes.push(
             "Bills with no due date and no credit days are not aged; they are in No due date."

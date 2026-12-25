@@ -80,12 +80,21 @@ pub fn budget_of(kind: &ReportKind) -> Option<(Option<GroupId>, &str)> {
             AnalysisKind::RatioAnalysis
             | AnalysisKind::CashFlow
             | AnalysisKind::CashFlowSummary
+            | AnalysisKind::CashFlowProjection { .. }
             | AnalysisKind::FundsFlow
             | AnalysisKind::FundsFlowSummary
             | AnalysisKind::BudgetVariance(_)
             | AnalysisKind::MsmeDues
             | AnalysisKind::MsmeYearEnd
-            | AnalysisKind::CreditLimits,
+            | AnalysisKind::CashBankBook
+            | AnalysisKind::Schedule3BalanceSheet
+            | AnalysisKind::Schedule3ProfitAndLoss
+            | AnalysisKind::MsmeInterest
+            | AnalysisKind::MsmePaidLater
+            | AnalysisKind::CreditLimits
+            | AnalysisKind::Interest
+            | AnalysisKind::LedgerInterest(_)
+            | AnalysisKind::InCurrency(..),
         )
         | ReportKind::TrialBalance
         | ReportKind::BalanceSheet

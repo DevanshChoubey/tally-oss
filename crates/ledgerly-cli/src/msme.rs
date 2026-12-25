@@ -1,6 +1,7 @@
 //! `ledgerly msme` (round s110): the dated facts of a supplier under the MSMED Act, 2006, and the
-//! day a bill was accepted, kept in the company file. The reports worked out from them are
-//! `ledgerly export analysis msme-dues` and `ledgerly export analysis msme-year-end`.
+//! day a bill was accepted, and the bank rates for the interest on a late payment, kept in the
+//! company file. The reports worked out from them are `ledgerly export analysis msme-dues`,
+//! `msme-year-end`, `msme-interest` and `msme-paid-later`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -8,8 +9,8 @@ use std::process::ExitCode;
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::{Api, Books};
-use ledgerly_core::{LedgerId, Outcome};
-use ledgerly_model::{EnterpriseClass, MsmeFact, MsmeHistory};
+use ledgerly_core::{Decimal, LedgerId, Outcome};
+use ledgerly_model::{BankRate, BankRates, EnterpriseClass, MsmeFact, MsmeHistory};
 
 use crate::vouchers::{Which, find};
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
@@ -35,6 +36,24 @@ pub(crate) enum MsmeCmd {
         /// The day the entry starts (YYYY-MM-DD).
         #[arg(long)]
         from: String,
+    },
+    /// Record the bank rate notified by the Reserve Bank from a date, replacing the rate of that
+    /// date; it is what the interest on a late payment is worked out from (MSMED Act s.16).
+    BankRate {
+        /// The company file.
+        file: PathBuf,
+        /// The first day the rate applies (YYYY-MM-DD).
+        #[arg(long)]
+        from: String,
+        /// The rate, percent a year (for example 6.75); left out, the rate of that date is taken
+        /// away.
+        #[arg(long)]
+        percent: Option<Decimal>,
+    },
+    /// List the bank rates recorded (tab-separated): from, percent a year.
+    BankRates {
+        /// The company file.
+        file: PathBuf,
     },
     /// Record the day the goods or services of a purchase bill were accepted.
     Accepted {
@@ -86,7 +105,7 @@ pub(crate) enum ClassArg {
 }
 
 /// Yes or no.
-#[derive(Debug, Clone, Copy, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum YesNo {
     /// Yes.
     Yes,
@@ -115,6 +134,12 @@ pub(crate) fn run(cmd: &MsmeCmd) -> anyhow::Result<ExitCode> {
             }
             store(&mut api, ledger, facts)
         }
+        MsmeCmd::BankRate {
+            file,
+            from,
+            percent,
+        } => bank_rate(file, from, *percent),
+        MsmeCmd::BankRates { file } => bank_rates(&open_company(file)?),
         MsmeCmd::Accepted { which, on } => {
             let on = on.as_deref().map(|d| parse_date("--on", d)).transpose()?;
             let mut api = open_company_for_changes(&which.file)?;
@@ -125,6 +150,44 @@ pub(crate) fn run(cmd: &MsmeCmd) -> anyhow::Result<ExitCode> {
             Ok(finish(done.map(|_| ())))
         }
     }
+}
+
+fn bank_rate(
+    file: &std::path::Path,
+    from: &str,
+    percent: Option<Decimal>,
+) -> anyhow::Result<ExitCode> {
+    let from = parse_date("--from", from)?;
+    let mut api = open_company_for_changes(file)?;
+    let mut rates = api
+        .msme_bank_rates()
+        .context("cannot read the bank rates")?
+        .rates()
+        .to_vec();
+    let before = rates.len();
+    rates.retain(|r| r.from != from);
+    match percent {
+        Some(percent) => rates.push(BankRate { from, percent }),
+        None if rates.len() == before => {
+            return Err(anyhow!("there is no bank rate that starts on {from}"));
+        }
+        None => {}
+    }
+    let rates = BankRates::new(rates).map_err(|why| anyhow!(why))?;
+    api.set_msme_bank_rates(&rates)
+        .context("cannot save the bank rates")?;
+    Ok(ExitCode::SUCCESS)
+}
+
+#[allow(clippy::print_stdout, reason = "the list is this command's output")]
+fn bank_rates(api: &Api) -> anyhow::Result<ExitCode> {
+    let rates = api
+        .msme_bank_rates()
+        .context("cannot read the bank rates")?;
+    for r in rates.rates() {
+        println!("{}\t{}", r.from, r.percent);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 #[allow(clippy::print_stdout, reason = "the list is this command's output")]
@@ -199,7 +262,7 @@ fn store(api: &mut Api, ledger: LedgerId, facts: Vec<MsmeFact>) -> anyhow::Resul
     Ok(finish(done))
 }
 
-fn finish(out: Outcome<()>) -> ExitCode {
+pub(crate) fn finish(out: Outcome<()>) -> ExitCode {
     match out {
         Outcome::Value(()) => ExitCode::SUCCESS,
         Outcome::Unsupported(u) => {
@@ -209,14 +272,14 @@ fn finish(out: Outcome<()>) -> ExitCode {
     }
 }
 
-fn books_of(api: &Api) -> anyhow::Result<Books> {
+pub(crate) fn books_of(api: &Api) -> anyhow::Result<Books> {
     match api.books().context("cannot read the books")? {
         Outcome::Value(b) => Ok(b),
         Outcome::Unsupported(u) => Err(anyhow!("{}: {}", u.what, u.reason)),
     }
 }
 
-fn ledger_named(books: &Books, name: &str) -> anyhow::Result<LedgerId> {
+pub(crate) fn ledger_named(books: &Books, name: &str) -> anyhow::Result<LedgerId> {
     books
         .masters
         .ledgers

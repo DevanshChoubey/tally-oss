@@ -19,6 +19,7 @@ mod cancellation;
 mod cheques;
 mod cmp08;
 mod cost_centres;
+mod cost_class;
 mod edoc;
 mod forex;
 mod godowns;
@@ -26,6 +27,7 @@ mod gst_facts;
 mod gst_type;
 mod gstins;
 mod gstr1_filing;
+mod interest;
 mod msme;
 mod paid_from;
 mod party_docs;
@@ -33,6 +35,7 @@ mod payroll;
 mod printing;
 mod rcm;
 mod rule42;
+mod schedule3;
 mod statements;
 mod stock;
 mod stock_note;
@@ -48,8 +51,8 @@ use anyhow::{Context, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
 use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::{
-    Api, ApiError, BackupKind, Detail, RebuildOutcome, ReportKind, print_integrity_certificate,
-    restore_backup, verify_file,
+    AnalysisKind, Api, ApiError, BackupKind, Detail, RebuildOutcome, ReportKind,
+    print_integrity_certificate, restore_backup, verify_file,
 };
 use ledgerly_conformance::runner::{CaseStatus, check_ratchet, run_all};
 use ledgerly_core::{Date, Gstin, Outcome, Period};
@@ -68,7 +71,7 @@ const EXIT_PARTLY_DONE: u8 = 3;
     name = "ledgerly",
     version,
     about = "Ledgerly command line: import, verify, export, conformance.",
-    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b, export cmp08, export gstr9 or the export of a statement (trial-balance, balance-sheet, profit-and-loss, day-book, ledger-vouchers, outstandings) wrote the file but parts of it are not worked out (each is a # line of it and is repeated on standard error; for gstr9, only the parts this year's books hold back, not the rows no books can give)."
+    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b, export cmp08, export gstr9 or the export of a statement (trial-balance, balance-sheet, profit-and-loss, day-book, ledger-vouchers, outstandings, and the schedule3 statements) wrote the file but parts of it are not worked out (each is a # line of it and is repeated on standard error; for gstr9, only the parts this year's books hold back, not the rows no books can give)."
 )]
 struct Cli {
     /// Sign in to a company with security control as this user; the password is read from
@@ -294,6 +297,27 @@ enum Cmd {
         #[command(subcommand)]
         what: msme::MsmeCmd,
     },
+    /// The interest settings of ledgers (round s111): the rates, the days counted and the rounding,
+    /// read by `export analysis interest` and `export analysis ledger-interest`.
+    Interest {
+        /// What to do.
+        #[command(subcommand)]
+        what: interest::InterestCmd,
+    },
+    /// The cost centre classes: named percentages that give a voucher line to cost centres.
+    CostClass {
+        /// What to do.
+        #[command(subcommand)]
+        what: cost_class::CostClassCmd,
+    },
+    /// The Schedule III (Companies Act, 2013) head of each group, ledger and stock group, read by
+    /// `export schedule3-balance-sheet` and `export schedule3-profit-and-loss`.
+    #[command(name = "schedule3")]
+    Schedule3 {
+        /// What to do.
+        #[command(subcommand)]
+        what: schedule3::Schedule3Cmd,
+    },
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
@@ -448,6 +472,15 @@ enum ExportCmd {
     BalanceSheet(statements::StatementArgs),
     /// The Profit & Loss A/c of a period, as CSV or XLSX.
     ProfitAndLoss(statements::StatementArgs),
+    /// The Balance Sheet in the form of Schedule III, Division I, as on `--to`, with the end of
+    /// the previous year beside it, as CSV or XLSX. While a balance has no head (`ledgerly
+    /// schedule3 set`) the file lists what has none and the command does not succeed.
+    #[command(name = "schedule3-balance-sheet")]
+    Schedule3BalanceSheet(statements::StatementArgs),
+    /// The Statement of Profit and Loss in the form of Schedule III, Division I, for a period,
+    /// with the previous year beside it, as `schedule3-balance-sheet`.
+    #[command(name = "schedule3-profit-and-loss")]
+    Schedule3ProfitAndLoss(statements::StatementArgs),
     /// The Day Book of a period, as CSV or XLSX.
     DayBook(statements::ListArgs),
     /// One ledger's vouchers in a period with its running balance, as CSV or XLSX.
@@ -654,6 +687,9 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Gstin { what } => in_span("gstin", || gstins::run(what)),
         Cmd::Godown { what } => in_span("godown", || godowns::run(what)),
         Cmd::Msme { what } => in_span("msme", || msme::run(what)),
+        Cmd::Interest { what } => in_span("interest", || interest::run(what)),
+        Cmd::CostClass { what } => in_span("cost-class", || cost_class::run(what)),
+        Cmd::Schedule3 { what } => in_span("schedule3", || schedule3::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }
 }
@@ -684,6 +720,16 @@ fn export(what: &ExportCmd) -> anyhow::Result<ExitCode> {
         ExportCmd::ProfitAndLoss(args) => {
             statements::run(&args.list, ReportKind::ProfitAndLoss, args.detail())
         }
+        ExportCmd::Schedule3BalanceSheet(args) => statements::run(
+            &args.list,
+            ReportKind::Analysis(AnalysisKind::Schedule3BalanceSheet),
+            args.detail(),
+        ),
+        ExportCmd::Schedule3ProfitAndLoss(args) => statements::run(
+            &args.list,
+            ReportKind::Analysis(AnalysisKind::Schedule3ProfitAndLoss),
+            args.detail(),
+        ),
         ExportCmd::DayBook(args) => statements::run(args, ReportKind::DayBook, Detail::Detailed),
         ExportCmd::LedgerVouchers(args) => statements::run_ledger(args),
         ExportCmd::Outstandings(args) => statements::run_outstandings(args),

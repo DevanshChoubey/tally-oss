@@ -13,6 +13,7 @@ pub mod ecommerce;
 mod error;
 mod godown_place;
 mod group;
+mod interest;
 mod inventory;
 mod ledger;
 pub mod line_rare;
@@ -60,6 +61,10 @@ pub use extra_fields::ExtraFields;
 pub use godown_place::GodownPlace;
 pub use group::{Group, Nature, ReservedGroup};
 pub use gst_type::{GstTypeChange, TypeOver};
+pub use interest::{
+    InterestBalances, InterestBasis, InterestRate, InterestRounding, InterestRoundingMethod,
+    InterestStyle, InterestTerms, RateStart,
+};
 pub use inventory::{
     AltUnit, Batch, Bom, BomLine, BomLineKind, CostCategory, CostCentre, Godown, GstHistory,
     OpeningStock, PriceList, PriceSlab, StandardCost, StockGroup, StockItem, Unit, UnitKind,
@@ -71,7 +76,7 @@ pub use ledger::{
 };
 pub use line_rare::{ItcMarkReason, LineRare, LineRareFields};
 pub use masters::{MasterSnapshot, Masters};
-pub use msme::{EnterpriseClass, MsmeFact, MsmeHistory};
+pub use msme::{BankRate, BankRates, EnterpriseClass, MsmeFact, MsmeHistory};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use registration_address::{AddressMissing, is_first_registration, registration_address};

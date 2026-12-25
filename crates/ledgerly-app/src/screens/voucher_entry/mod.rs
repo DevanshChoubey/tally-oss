@@ -37,6 +37,7 @@ mod amount;
 mod bank;
 mod bills;
 mod cost;
+mod cost_class;
 mod create;
 mod date;
 mod display;
@@ -542,6 +543,7 @@ impl VoucherEntryScreen {
         let pay_busy = self
             .pay_card
             .drive(worker, date, bank, self.draft.registration.chosen());
+        let classes_busy = self.cost_classes.drive(worker, self.cost_panel.is_some());
         self.offer_bills();
         if number_busy
             || balance_busy
@@ -551,6 +553,7 @@ impl VoucherEntryScreen {
             || advance_busy
             || stat_busy
             || pay_busy
+            || classes_busy
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }

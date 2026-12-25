@@ -96,7 +96,11 @@ pub fn column_kinds(report: &ViewReport) -> Vec<ColumnKind> {
         .map(|i| {
             // The overdue column holds words ("31-60 days") but sits at the right like a figure
             // (index.html `outstanding.receivables`).
-            if report.columns.get(i).is_some_and(|c| c == "Overdue") {
+            if report
+                .columns
+                .get(i)
+                .is_some_and(|c| c == "Overdue" || c == super::mock::AGE)
+            {
                 return ColumnKind::Figure;
             }
             // The Cheque Register's counts are words to the engine but figures in the mock
@@ -380,6 +384,9 @@ fn place_order(report: &ViewReport) -> Vec<Place> {
 fn heading_words(name: &str) -> String {
     if name == "Open" {
         crate::i18n::t("report.col.open")
+    } else if let Some(date) = name.strip_prefix("As at ") {
+        // The columns of the Schedule III Balance Sheet.
+        crate::i18n::tf("schedule3.as_at", &[("date", date)])
     } else {
         crate::i18n::lit(name)
     }
@@ -757,11 +764,31 @@ fn least_width(report: &ViewReport) -> f32 {
         .enumerate()
         .filter(|(i, _)| !repeats_label(report, *i))
         .map(|(_, kind)| match kind {
+            ColumnKind::Text if is_columnar(report) => FILL_MIN,
             ColumnKind::Text => LONG_LEAST,
+            ColumnKind::Figure if is_columnar(report) => COLUMNAR_FIGURE,
             ColumnKind::Figure => FIGURE_MIN,
         })
         .sum();
-    columns + need_of(report, Place::Label)
+    let label = need_of(report, Place::Label);
+    let label = if is_columnar(report) {
+        label.max(FILL_MIN)
+    } else {
+        label
+    };
+    columns + label
+}
+
+/// The narrowest figure column of a columnar register (round s111): its ledger columns carry the Dr
+/// or Cr word, so "1,06,71,500.00 Cr" has to stay whole.
+const COLUMNAR_FIGURE: f32 = 132.0;
+
+/// Whether `report` is a register with its ledgers in columns: more than the five columns of a
+/// list of vouchers.
+fn is_columnar(report: &ViewReport) -> bool {
+    report.columns.len() > 5
+        && report.columns.iter().any(|c| c == "Voucher no.")
+        && report.columns.iter().any(|c| c == "Amount Dr")
 }
 
 /// Width of a column headed by a period, "01-Apr-2026 to 30-Jun-2026" (a quarter, round s57): the

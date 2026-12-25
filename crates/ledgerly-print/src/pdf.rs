@@ -1471,7 +1471,7 @@ mod page {
     }
 
     /// The width of the longest word of `text` in a table.
-    fn longest_word(text: &str, bold: bool) -> i32 {
+    pub(super) fn longest_word(text: &str, bold: bool) -> i32 {
         text.split_whitespace()
             .map(|word| text_width(word, TABLE, bold))
             .max()
@@ -2961,6 +2961,75 @@ pub fn render_report_pages_with(
     page: &ReportPage,
     setup: &PrintSetup,
 ) -> Result<PrintedDocument, PrintError> {
+    report_pages(page, setup, |page, width| Ok(report_weights(page, width)))
+}
+
+/// Like [`render_report_pages_with`], for a report that can have any number of columns (a columnar
+/// register, round s111): every column is at least as wide as its widest figure and its longest
+/// word, so no figure breaks across lines, and a page too narrow for that is refused.
+///
+/// # Errors
+/// As [`render_report_pages_with`]; [`PrintError::Unsupported`] when the columns do not fit.
+pub fn render_wide_report_pages_with(
+    page: &ReportPage,
+    setup: &PrintSetup,
+) -> Result<PrintedDocument, PrintError> {
+    report_pages(page, setup, whole_widths)
+}
+
+/// The width of each column of `page`, in points: what its figures and words need, then the room
+/// left over to the text columns in order, as far as their longest line, and the rest to the label.
+fn whole_widths(page: &ReportPage, width: i32) -> Result<Vec<i32>, PrintError> {
+    let padded = |w: i32| {
+        let pad = page::PAD.saturating_mul(2);
+        w.saturating_add(pad).saturating_add(2)
+    };
+    let mut widths = Vec::with_capacity(page.headings.len());
+    let mut wanted = Vec::with_capacity(page.headings.len());
+    for (n, heading) in page.headings.iter().enumerate() {
+        let figures = page.aligns.get(n) == Some(&ColumnAlign::Right);
+        let cells = || page.rows.iter().filter_map(|r| r.get(n));
+        let line = cells()
+            .map(|c| page::text_width(c, page::TABLE, true))
+            .fold(0, i32::max);
+        let word = cells()
+            .map(|c| page::longest_word(c, true))
+            .fold(page::longest_word(heading, true), i32::max);
+        let need = padded(if figures { word.max(line) } else { word });
+        widths.push(need);
+        wanted.push(if figures {
+            need
+        } else {
+            need.max(padded(line))
+        });
+    }
+    let used = widths.iter().fold(0_i32, |a, w| a.saturating_add(*w));
+    if used > width {
+        return Err(PrintError::Unsupported {
+            reason: format!(
+                "its {} columns do not fit across the page with every figure whole; show fewer \
+                 columns, or export the report to CSV or XLSX (Ctrl+E) instead",
+                page.headings.len()
+            ),
+        });
+    }
+    let mut room = width.saturating_sub(used);
+    for (have, want) in widths.iter_mut().zip(&wanted) {
+        let more = want.saturating_sub(*have).clamp(0, room);
+        *have = have.saturating_add(more);
+        room = room.saturating_sub(more);
+    }
+    if let Some(label) = widths.first_mut() {
+        *label = label.saturating_add(room);
+    }
+    Ok(widths)
+}
+
+fn report_pages(
+    page: &ReportPage,
+    setup: &PrintSetup,
+    widths_of: impl Fn(&ReportPage, i32) -> Result<Vec<i32>, PrintError>,
+) -> Result<PrintedDocument, PrintError> {
     let (w, h) = setup.paper.unwrap_or(Paper::A4).millimetres();
     let mut canvas = Canvas::new(mm_to_points(w), mm_to_points(h));
     canvas.paragraph(&page.company, BODY, true)?;
@@ -2973,7 +3042,7 @@ pub fn render_report_pages_with(
                 .to_owned(),
         });
     }
-    let widths = report_weights(page, canvas.content_width());
+    let widths = widths_of(page, canvas.content_width())?;
     let columns: Vec<Column<'_>> = page
         .headings
         .iter()

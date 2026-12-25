@@ -78,6 +78,7 @@ where
             return profit_loss(books, params, &opening, &closing);
         }
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
+        ColumnSpec::Layout(_) => return Ok(crate::layouts::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());
@@ -253,6 +254,7 @@ pub fn trial_balance_columns_with_stock(
     let headers = match &params.columns {
         ColumnSpec::Single => return trial_balance_with_stock(books, params, stock),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
+        ColumnSpec::Layout(_) => return Ok(crate::layouts::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());
@@ -403,6 +405,7 @@ where
     let headers = match &params.columns {
         ColumnSpec::Single => return balance_sheet(books, params, &stock(params.as_of)),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
+        ColumnSpec::Layout(_) => return Ok(crate::layouts::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut runs = Vec::with_capacity(headers.len());
@@ -574,6 +577,7 @@ pub fn group_ledgers_columns(
     let headers = match &params.columns {
         ColumnSpec::Single => return group_ledgers(books, params, group),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
+        ColumnSpec::Layout(_) => return Ok(crate::layouts::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());
@@ -629,6 +633,7 @@ pub fn group_summary_columns(
     let headers = match &params.columns {
         ColumnSpec::Single => return group_summary(books, params, group),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
+        ColumnSpec::Layout(_) => return Ok(crate::layouts::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());

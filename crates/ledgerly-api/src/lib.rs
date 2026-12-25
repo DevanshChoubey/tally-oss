@@ -35,6 +35,7 @@ mod company_details;
 mod company_vault;
 mod composition;
 mod copy_choice;
+mod cost_class;
 mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
@@ -67,6 +68,7 @@ mod home;
 mod import_cancel_tests;
 mod import_watch;
 mod insert_voucher;
+mod interest;
 mod invoice_forex;
 mod invoice_settings;
 mod itc_adjustment;
@@ -81,6 +83,7 @@ mod optional_guard;
 mod own_transfers;
 mod paid_from;
 mod party_docs;
+mod party_terms;
 pub mod password;
 pub mod payroll;
 pub mod plain_invoice;
@@ -106,6 +109,8 @@ mod return_facts;
 mod review;
 mod rule42;
 mod save_feedback;
+mod scenarios;
+mod schedule3;
 mod search;
 pub mod security;
 pub mod shared;
@@ -132,8 +137,11 @@ pub use ai_drafts::{
     AI_CONFIDENCE_THRESHOLD_PERMILLE, Accepted, AiActivityEntry, AiDecision, AiDraft, AiLogRow,
     AiOutput, DraftEdits, NewAiDraft,
 };
-pub use msme::MSME_SUPPLIER_PREFIX;
+pub use interest::{INTEREST_PREFIX, InterestLedger};
+pub use ledgerly_reports::in_currency::CurrencyStatement;
+pub use msme::{MSME_BANK_RATE_KEY, MSME_SUPPLIER_PREFIX};
 pub use paid_from::{PaidFrom, PaymentInstrument};
+pub use party_terms::PartyTerms;
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).
 pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
 pub use ai_explain::{ExplainRead, ExplanationFigures, ExplanationView};
@@ -163,7 +171,8 @@ pub use composition::{
     cmp08_not_worked_out, cmp08_text, composition_category_from_stored, composition_category_stored,
 };
 pub use credit_limit::{
-    CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
+    CREDIT_POLICY_KEY, CREDIT_POST_DATED_PREFIX, CreditPolicy, CreditRefusal, CreditTermsRow,
+    credit_text,
 };
 pub use delete_voucher::DeletionPreview;
 pub use einvoice::{
@@ -278,6 +287,7 @@ pub use rcm_journal::{
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 pub use record_changed::PriceListChange;
 pub use registration::registration_question;
+pub use scenarios::ScenarioMaster;
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.
@@ -306,6 +316,7 @@ pub use home::{
 };
 pub use invoice_settings::{InvoiceSettings, MAX_SIGNATORY_CHARS, MAX_TERMS_CHARS, invoice_banks};
 pub use ledgerly_engine::bills::OpenBill;
+pub use ledgerly_engine::cost_class::{CostClass, CostClassPart, split as split_by_cost_class};
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
@@ -329,9 +340,15 @@ pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
 };
 pub use ledgerly_reports::budget_columns::UNSHOWN as BUDGET_UNSHOWN;
+pub use ledgerly_reports::layouts::{
+    Columnar, ColumnarDetail, ColumnarPick, ReportLayout, RestColumns,
+};
 pub use ledgerly_reports::ledger::{BalanceExtreme, BalanceExtremes, highest_and_lowest};
 pub use ledgerly_reports::outstanding::days_overdue;
-pub use ledgerly_reports::params::{day_periods, month_periods, quarter_periods};
+pub use ledgerly_reports::params::{
+    day_periods, half_year_periods, month_periods, quarter_periods, year_periods,
+};
+pub use ledgerly_reports::schedule3 as schedule3_form;
 pub use ledgerly_reports::stock_summary::UNSHOWN as STOCK_UNSHOWN;
 pub use ledgerly_reports::valuation_columns::{
     CURRENT_LABEL as VALUATION_CURRENT_LABEL, METHODS as VALUATION_METHODS,

@@ -5,7 +5,20 @@
 //! not know is shown as the report wrote it.
 
 /// The words around the value of a note, and the string that says the same.
-const PATTERNS: [(&[&str], &[&str], &str); 4] = [
+const PATTERNS: [(&[&str], &[&str], &str); 16] = [
+    (
+        &[
+            "Ageing counts whole days from the bill date to ",
+            "; a bill of that date is 0 days old.",
+        ],
+        &["date"],
+        "s111.say.ageing_bill",
+    ),
+    (
+        &["Scenario: Actual plus the provisional vouchers of ", "."],
+        &["names"],
+        "s111.say.scenario_types",
+    ),
     (
         &["Scenario: Actual. Balances as of ", "."],
         &["date"],
@@ -32,6 +45,88 @@ const PATTERNS: [(&[&str], &[&str], &str); 4] = [
         ],
         &["from", "to"],
         "s110.say.opening_at",
+    ),
+    (
+        &[
+            "Amounts are in ",
+            ", converted at ",
+            " for one. Each amount is converted by itself to the nearest ",
+            ", so a total can differ from the sum of its rows.",
+        ],
+        &["currency", "rate", "unit"],
+        "in_currency.note.rate",
+    ),
+    (
+        &[
+            "Deducted from their head because the balance is on the other side: ",
+            ".",
+        ],
+        &["names"],
+        "schedule3.say.on_other_side",
+    ),
+    (
+        &[
+            "The part due within twelve months, which belongs under Short-term borrowings, has not been stated for: ",
+            ".",
+        ],
+        &["names"],
+        "schedule3.say.maturity",
+    ),
+    (
+        &[
+            "The figures of the previous reporting period are not shown: ",
+            ".",
+        ],
+        &["why"],
+        "schedule3.say.previous",
+    ),
+    (
+        &[
+            "The books begin on ",
+            "; nothing before that day is in these figures.",
+        ],
+        &["date"],
+        "schedule3.say.begin",
+    ),
+    (
+        &[
+            "Projected from ",
+            ": the balance on that day, and the bills as they fall due.",
+        ],
+        &["date"],
+        "projection.say.from",
+    ),
+    (
+        &["Left out, overdue bills: receivable ", ", payable ", "."],
+        &["in", "out"],
+        "projection.say.overdue",
+    ),
+    (
+        &[
+            "Left out, bills without a due date: receivable ",
+            ", payable ",
+            ".",
+        ],
+        &["in", "out"],
+        "projection.say.no_due",
+    ),
+    (
+        &[
+            "Left out, amounts on account: receivable ",
+            ", payable ",
+            ".",
+        ],
+        &["in", "out"],
+        "projection.say.on_account",
+    ),
+    (
+        &[
+            "Left out, bills due after this financial year: receivable ",
+            ", payable ",
+            ".",
+        ],
+        &["in", "out"],
+        "projection.say.after",
     ),
 ];
 

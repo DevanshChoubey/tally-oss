@@ -190,6 +190,8 @@ pub struct VoucherEntryScreen {
     pub(super) extras: Extras,
     /// The line whose bill-wise details are open, and whether they were filled in already.
     pub(super) panel: Option<BillPanel>,
+    /// The cost centre classes a line can be split by (round s111).
+    pub(super) cost_classes: super::cost_class::CostClasses,
     /// The line whose cost centres are open.
     pub(super) cost_panel: Option<usize>,
     /// The line whose bank details are open (round s32).
@@ -307,6 +309,7 @@ impl VoucherEntryScreen {
             shown: super::draw::Shown::default(),
             extras: Extras::default(),
             panel: None,
+            cost_classes: super::cost_class::CostClasses::default(),
             cost_panel: None,
             bank_panel: None,
             mode_stop: false,
@@ -1391,11 +1394,21 @@ impl VoucherEntryScreen {
             };
         }
         if !(typed.is_empty() && refs.is_empty()) && settled != amount {
-            return self.fail(format!(
+            let mut text = format!(
                 "The bills settle {} of {}. Make them add up to the line, or clear them to leave it On Account.",
                 crate::ui::format::amount(settled),
                 crate::ui::format::amount(amount),
-            ));
+            );
+            let typed = self.draft.rows.get(i).map(|r| r.amount_text.trim());
+            if let Some(line) = typed.filter(|t| super::forex::is_foreign_amount(t)) {
+                // Bills rounded one by one may come to a paisa more or less than the line (s111).
+                let line = line.split('=').next().unwrap_or(line).trim();
+                text = format!(
+                    "{text} If only the rounding differs, type the bills' total after the rate: {line} = {}.",
+                    crate::ui::format::amount(settled)
+                );
+            }
+            return self.fail(text);
         }
         if let Some(row) = self.draft.rows.get_mut(i) {
             row.bills = typed;

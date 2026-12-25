@@ -24,11 +24,13 @@
 //! When the overdue bills of a party cannot be read, that is asked about too, under either choice:
 //! it is not known to break the terms, so it is not refused, and it is never passed in silence.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, SignedAmount, format::format_inr};
 use ledgerly_engine::credit_limit::{
-    CreditExcess, CreditPosition, OverdueBill, check_events, positions, takes_credit_terms,
+    CreditExcess, CreditPosition, OverdueBill, check_events_counting, positions_counting,
+    takes_credit_terms,
 };
 use ledgerly_model::{CreditTerms, Masters};
 use ledgerly_store::{Actor, Event};
@@ -38,6 +40,14 @@ use crate::facade::Api;
 
 /// The setting of what a change past a credit limit does: `warn` or `refuse`.
 pub const CREDIT_POLICY_KEY: &str = "credit_limit.policy";
+
+/// The start of the setting of a party whose post-dated receipts count against its limit before
+/// their date: `credit_limit.post_dated.<ledger id>` (round s111). Kept only for a party that has
+/// the choice on.
+pub const CREDIT_POST_DATED_PREFIX: &str = "credit_limit.post_dated.";
+
+/// The value of that setting; empty takes it back.
+pub(crate) const POST_DATED_COUNT: &str = "count";
 
 /// What a change that passes a party's credit limit, or gives credit to a party with overdue
 /// bills, does.
@@ -116,6 +126,15 @@ fn sided(amount: SignedAmount) -> String {
     }
 }
 
+/// What a balance with post-dated receipts already taken off says of them.
+fn less_post_dated(receipts: Paise) -> String {
+    if receipts.is_zero() {
+        String::new()
+    } else {
+        format!(" after post-dated receipts of {}", format_inr(receipts))
+    }
+}
+
 /// The bills past their due date in words: how many, and the oldest.
 fn overdue_text(bills: &[OverdueBill]) -> Option<String> {
     let oldest = bills.first()?;
@@ -137,11 +156,12 @@ pub fn credit_text(parties: &[CreditExcess]) -> String {
     for p in parties {
         if let (Some(limit), false) = (p.limit, p.excess.is_zero()) {
             out.push(format!(
-                "{} would be over its credit limit by {}: balance {}, this voucher {}, new \
+                "{} would be over its credit limit by {}: balance {}{}, this voucher {}, new \
                  balance {}, limit {}.",
                 p.party,
                 format_inr(p.excess),
                 sided(p.balance),
+                less_post_dated(p.post_dated),
                 sided(p.voucher),
                 sided(p.after),
                 format_inr(limit)
@@ -281,7 +301,12 @@ impl Api {
     /// The parties whose terms `events` would break, on the books held.
     fn credit_excess(&self, events: &[Event]) -> Result<Vec<CreditExcess>, ApiError> {
         match self.cached_books()? {
-            Outcome::Value(books) => Ok(check_events(events, books, self.clock_date())?),
+            Outcome::Value(books) => Ok(check_events_counting(
+                events,
+                books,
+                self.clock_date(),
+                &self.counts_post_dated()?,
+            )?),
             // Books that cannot be replayed take no voucher in the first place.
             Outcome::Unsupported(_) => Ok(Vec::new()),
         }
@@ -321,6 +346,39 @@ impl Api {
         ))
     }
 
+    /// The parties whose post-dated receipts count against their limit as soon as they are saved;
+    /// off for a party unless the user chose it ([`ledgerly_engine::credit_limit`] has the source).
+    ///
+    /// # Errors
+    /// [`ApiError::BadSetting`] for a stored word this build cannot read; [`ApiError::Store`] when
+    /// the journal cannot be read.
+    pub(crate) fn counts_post_dated(&self) -> Result<BTreeSet<LedgerId>, ApiError> {
+        let mut out = BTreeSet::new();
+        for record in self.journal()?.iter() {
+            let Event::SettingChanged { key, after, .. } = &record.event else {
+                continue;
+            };
+            let Some(id) = key.strip_prefix(CREDIT_POST_DATED_PREFIX) else {
+                continue;
+            };
+            let bad = || ApiError::BadSetting {
+                key: key.clone(),
+                value: after.clone(),
+            };
+            let ledger = LedgerId(id.parse().map_err(|_| bad())?);
+            match after.as_str() {
+                POST_DATED_COUNT => {
+                    out.insert(ledger);
+                }
+                "" => {
+                    out.remove(&ledger);
+                }
+                _ => return Err(bad()),
+            }
+        }
+        Ok(out)
+    }
+
     /// Every ledger under Sundry Debtors and Sundry Creditors with its credit terms, by name.
     ///
     /// # Errors
@@ -357,10 +415,12 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(_) => return Ok(Vec::new()),
         };
-        Ok(positions(books, self.clock_date())?
-            .iter()
-            .filter_map(standing_note)
-            .collect())
+        Ok(
+            positions_counting(books, self.clock_date(), &self.counts_post_dated()?)?
+                .iter()
+                .filter_map(standing_note)
+                .collect(),
+        )
     }
 }
 
@@ -369,9 +429,14 @@ fn standing_note(p: &CreditPosition) -> Option<String> {
     let mut said = Vec::new();
     if let (Some(limit), false) = (p.terms.limit, p.excess == Paise::ZERO) {
         said.push(format!(
-            "over its credit limit by {}: balance {}, limit {}",
+            "over its credit limit by {}: balance {}{}, limit {}",
             format_inr(p.excess),
             sided(p.balance),
+            if p.post_dated.is_zero() {
+                String::new()
+            } else {
+                format!(" less post-dated receipts of {}", format_inr(p.post_dated))
+            },
             format_inr(limit)
         ));
     }

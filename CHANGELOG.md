@@ -116,6 +116,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Gujarat.
 - **PF and ESI** (round s111) from the December 2025 wage month, with PF admin charges for every
   month; PF for an employee who enters the fund or the pension scheme on 17 September 2026.
+- A party's credit limit, overdue check and MSME details can be entered on the ledger form itself,
+  on create and alter, under More details. The ledger and these facts are saved together or not at
+  all (round s111).
+- A party ledger can count post-dated receipts against its credit limit before their date. It is off
+  unless you turn it on (round s111).
+- New report: MSME Interest on Late Payment (MSMED Act, 2006, section 16), for the whole months a
+  micro or small supplier was paid late, at three times the bank rate you enter on the new MSME bank
+  rates screen or with `ledgerly msme bank-rate` (round s111).
+- New report: MSME Deductions on Payment: what an earlier year could not deduct under section 43B(h)
+  and the chosen year can, because it was paid in it (round s111).
+- Bills receivable and payable can be aged from the bill date: F6 (Ageing method) on the screen,
+  `export outstandings --by-bill-date` in the CLI. Ageing by due date stays the start (round s111).
+- Cash/Bank Book: every cash, bank and bank overdraft ledger with its opening balance, debits,
+  credits and closing balance; Enter on a ledger opens its Ledger Monthly Summary. In the palette
+  and as `export analysis cash-bank-book` (round s111).
+- A register's vouchers have a columnar view (F8: the ledgers in columns, with the party's address,
+  GSTIN, PAN, order numbers, reference and narration as choices) and an extract (Alt+F8: debits and
+  credits by group, Alt+F1 for the ledgers) (round s111).
+- Registers print and export as PDF, in each of these layouts. A register too wide for the page is
+  refused rather than printed with a broken figure (round s111).
+- Registers for payments, receipts, contras, journals, credit notes, debit notes, memorandums and
+  reversing journals open from the palette (round s111).
+- Scenarios: name a set of voucher types and see the trial balance, balance sheet, profit and loss,
+  a group, a ledger, the cash and bank book or a budget report with their memorandum, reversing
+  journal and optional vouchers added (Scenarios in the palette, Alt+S on a report) (round s111).
+- Auto Column has Half Yearly and Yearly (round s111).
+- Schedule III, Division I Balance Sheet and Statement of Profit and Loss (Companies Act, 2013, as
+  on 1 September 2026), opened from the palette or `ledgerly export schedule3-balance-sheet` and
+  `schedule3-profit-and-loss`, with the previous year beside this one. Schedule III heads (`ledgerly
+  schedule3`) is where you choose the head of each group, ledger and stock group; nothing is chosen
+  for you, and while an amount has no head the report lists it by name and amount instead of showing
+  a statement (round s111).
+- State the part of a loan or other balance that stands under another head on a balance sheet date,
+  such as the part due within twelve months (round s111).
+- Cost centre classes: a named set of percentages splits a voucher line between cost centres, by a
+  button or by typing the class name in the line's cost centres; also `ledgerly cost-class`. The
+  percentages of each cost category must come to 100, and a split that is not whole paise is refused
+  (round s111).
+- Cash Flow Projection: the bank balance expected for each month left of the financial year, from
+  the bills falling due, with or without the cash account and the overdue bills; also `ledgerly
+  export analysis cash-flow-projection` (round s111).
+- Interest calculation: a ledger can bear interest on its balance or on each bill, at one or more
+  rates (30-day month, calendar month, 365-day year, calendar year), from a date or from a number of
+  days after the due date. The user chooses which balances bear it, whether an invoice's and a
+  receipt's own day count, and the rounding. Screen "Interest calculation"; `ledgerly interest
+  list|set|remove` (round s111).
+- Reports "Interest receivable and payable" (every ledger with interest settings) and "Ledger
+  interest" (each stretch of days with its balance, rate and interest); `ledgerly export analysis
+  interest` and `ledger-interest --ledger` (round s111).
+- The Trial Balance, Balance Sheet and Profit & Loss A/c can be shown in a foreign currency at a
+  rate the user types; the rate is printed on the report. Palette "Statement in a foreign currency";
+  `ledgerly export analysis trial-balance-in-currency` (also `balance-sheet-in-currency`,
+  `profit-and-loss-in-currency`) with `--currency` and `--rate` (round s111).
+- Receivables and payables in a foreign currency now list amounts kept on account, by the currency
+  they were entered in, instead of refusing the report (round s111).
+- A payment, receipt or journal line in a foreign currency that settles several bills can be given
+  its rupee value, `$1205.68 @ 74.16 = 89413.22`, when the bills' rounded values come to a paisa
+  more or less (round s111).
 
 ### Changed
 
@@ -148,6 +206,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Delivery and receipt notes in an import** (round s111): a note and its invoice with one tracking
   number move the goods once, not twice. An invoice whose note is missing is named. Pull again to
   correct earlier pulls.
+- A credit limit typed while a save was running was replaced when the save came back. The
+  MSME suppliers form had the same fault: it closed with the later typing, and could close another
+  entry's form (round s111).
 
 ## [1.1.0] - 2026-12-22
 

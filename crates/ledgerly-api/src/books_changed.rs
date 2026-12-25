@@ -338,13 +338,14 @@ fn is_tax_at_source(key: &str) -> bool {
 
 /// Settings no voucher takes a figure from. Any other setting is taken to matter, so that one
 /// added later stops a save rather than passing unseen.
-const NO_FIGURES: [&str; 24] = [
+const NO_FIGURES: [&str; 28] = [
     "ai.",
     "app.version",
     "backup.",
     "bank.",
     "budget.",
     "cheque.",
+    "cost_class.",
     "credit_limit.",
     "einvoice.",
     "gst.composition_category",
@@ -353,11 +354,14 @@ const NO_FIGURES: [&str; 24] = [
     "gst.rule42.",
     "gstr1.",
     "gstr9.",
+    "interest.",
     "msme.",
     "party_docs.",
     "print.",
     "rcm.",
     "rule.",
+    "schedule3.",
+    "scenario.",
     "security.",
     "sheetmap.",
     "stock.below_zero",

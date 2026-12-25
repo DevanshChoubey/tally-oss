@@ -26,6 +26,14 @@ pub enum AnalysisKind {
     CashFlow,
     /// Cash Flow Summary: one period's cash flow by group ([`crate::cash_flow`]).
     CashFlowSummary,
+    /// Cash Flow Projection: the bank balance expected for each month left of the year
+    /// ([`crate::cash_flow_projection`]).
+    CashFlowProjection {
+        /// Whether the Cash-in-Hand is in the balance.
+        cash: bool,
+        /// Whether the bills past their due date are in the first month.
+        overdue: bool,
+    },
     /// Funds Flow: the movement of working capital for each month ([`crate::funds_flow`]).
     FundsFlow,
     /// Funds Flow Summary: one period's sources and applications of funds ([`crate::funds_flow`]).
@@ -44,8 +52,32 @@ pub enum AnalysisKind {
     /// The sums owed to micro and small suppliers that a closed year may not deduct
     /// ([`crate::msme::year_end`]).
     MsmeYearEnd,
+    /// The interest of MSMED Act s.16 on what micro and small suppliers were paid late
+    /// ([`crate::msme::interest`]).
+    MsmeInterest,
+    /// The sums of an earlier year deducted in the year they were paid to micro and small
+    /// suppliers ([`crate::msme::paid_later`]).
+    MsmePaidLater,
     /// The parties past their credit limit or with overdue bills ([`crate::credit_limits`]).
     CreditLimits,
+    /// The interest every ledger with interest settings bears ([`crate::interest`]).
+    Interest,
+    /// The workings of one ledger's interest ([`crate::interest`]).
+    LedgerInterest(ledgerly_core::LedgerId),
+    /// A financial statement in a foreign currency at the rate the user gave
+    /// ([`crate::in_currency`]).
+    InCurrency(
+        crate::in_currency::CurrencyStatement,
+        ledgerly_core::CurrencyId,
+        ledgerly_core::Rate,
+    ),
+    /// The Balance Sheet in the form of Schedule III, Division I ([`crate::schedule3`]).
+    Schedule3BalanceSheet,
+    /// The Statement of Profit and Loss in that form ([`crate::schedule3`]).
+    Schedule3ProfitAndLoss,
+    /// The Cash/Bank Book: the cash and bank ledgers with their balances
+    /// ([`crate::cash_bank_book`]).
+    CashBankBook,
 }
 
 impl AnalysisKind {
@@ -56,6 +88,7 @@ impl AnalysisKind {
             AnalysisKind::RatioAnalysis => crate::ratios::TITLE,
             AnalysisKind::CashFlow => crate::cash_flow::TITLE,
             AnalysisKind::CashFlowSummary => crate::cash_flow::SUMMARY_TITLE,
+            AnalysisKind::CashFlowProjection { .. } => crate::cash_flow_projection::TITLE,
             AnalysisKind::FundsFlow => crate::funds_flow::TITLE,
             AnalysisKind::FundsFlowSummary => crate::funds_flow::SUMMARY_TITLE,
             AnalysisKind::BudgetVariance(_) => crate::budgets::TITLE,
@@ -63,7 +96,15 @@ impl AnalysisKind {
             AnalysisKind::GroupSummaryBudget(..) => crate::budget_columns::GROUP_SUMMARY_TITLE,
             AnalysisKind::MsmeDues => crate::msme::dues::TITLE,
             AnalysisKind::MsmeYearEnd => crate::msme::year_end::TITLE,
+            AnalysisKind::MsmeInterest => crate::msme::interest::TITLE,
+            AnalysisKind::MsmePaidLater => crate::msme::paid_later::TITLE,
             AnalysisKind::CreditLimits => crate::credit_limits::TITLE,
+            AnalysisKind::Interest => crate::interest::TITLE,
+            AnalysisKind::LedgerInterest(_) => crate::interest::LEDGER_TITLE,
+            AnalysisKind::InCurrency(statement, ..) => statement.title(),
+            AnalysisKind::Schedule3BalanceSheet => crate::schedule3::SHEET_TITLE,
+            AnalysisKind::Schedule3ProfitAndLoss => crate::schedule3::PROFIT_TITLE,
+            AnalysisKind::CashBankBook => crate::cash_bank_book::TITLE,
         }
     }
 }
@@ -79,6 +120,8 @@ pub enum AnalysisDrill {
     CashFlowSummary(ledgerly_core::Period),
     /// The Funds Flow Summary of one month of the Funds Flow.
     FundsFlowSummary(ledgerly_core::Period),
+    /// The workings of one ledger's interest, over the same period.
+    LedgerInterest(ledgerly_core::LedgerId),
 }
 
 /// Places a non-money figure is rounded to.
@@ -118,6 +161,10 @@ pub fn drill_params(drill: AnalysisDrill, base: &crate::ReportParams) -> crate::
         AnalysisDrill::FundsFlowSummary(month) => (
             crate::ReportKind::Analysis(AnalysisKind::FundsFlowSummary),
             month,
+        ),
+        AnalysisDrill::LedgerInterest(ledger) => (
+            crate::ReportKind::Analysis(AnalysisKind::LedgerInterest(ledger)),
+            base.period,
         ),
     };
     let as_of = if period == base.period {

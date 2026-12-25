@@ -173,6 +173,8 @@ pub struct LedgerDraft {
     /// The closing stock entered by hand on a ledger under Stock-in-Hand (round s100), in the
     /// order shown. A row with both cells blank is left out when saved.
     pub closing: Vec<ClosingRow>,
+    /// The credit limit and the MSME details of a party (round s111), saved with the ledger.
+    pub terms: super::party_terms::TermsDraft,
 }
 
 /// One closing stock row as typed: the date and the value of the stock at its end.
@@ -201,6 +203,7 @@ impl Default for LedgerDraft {
             gst: None,
             itc_kept: None,
             closing: Vec::new(),
+            terms: super::party_terms::TermsDraft::default(),
         }
     }
 }
@@ -945,6 +948,8 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
                 value: plain_rupees(v.amount),
             })
             .collect(),
+        // Read from the company file once the form is open.
+        terms: super::party_terms::TermsDraft::default(),
     }
 }
 

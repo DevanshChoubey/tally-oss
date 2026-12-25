@@ -44,6 +44,10 @@ pub fn expand_columns(
             field: "columns".to_owned(),
             reason: "stock valuation method columns are laid out by `valuation_columns`".to_owned(),
         }),
+        ColumnSpec::Layout(_) => Err(ReportError::Invalid {
+            field: "columns".to_owned(),
+            reason: "a report's own layout is laid out by that report".to_owned(),
+        }),
     }
 }
 
@@ -55,13 +59,53 @@ pub fn expand_columns(
 /// [`ReportError::Invalid`] when `period` is not inside `fy`; [`ReportError::Period`] at the edges
 /// of the supported calendar.
 pub fn quarter_periods(period: Period, fy: FinancialYear) -> Result<Vec<Period>, ReportError> {
-    let months = monthly_columns(period, fy)?;
+    year_parts(period, fy, 3)
+}
+
+/// The halves of `fy` that `period` touches, each clipped to `period`: the Half Yearly choice of
+/// Auto Column (round s111), as [`quarter_periods`].
+///
+/// The TDL reference's example "Incorporating Auto Column Feature to Trial Balance report"
+/// (<https://help.tallysolutions.com/article/DeveloperReference/tdlreference/reports_printing_and_validation.htm>,
+/// read 2026-12-25) lists Quarterly, Monthly, Yearly and Half Yearly with the periodicities
+/// "3 Month", "Month", "Year" and "6 Month", and starts the columns of each at `$$LowValue`, "the
+/// beginning date of the Current Period". A half is therefore six months from the start of the
+/// year, as a quarter is three. The example has no week, so no weekly column is built from it.
+///
+/// # Errors
+/// As [`quarter_periods`].
+pub fn half_year_periods(period: Period, fy: FinancialYear) -> Result<Vec<Period>, ReportError> {
+    year_parts(period, fy, 6)
+}
+
+/// The financial years `period` touches, each clipped to `period`: the Yearly choice of Auto
+/// Column (round s111, source at [`half_year_periods`]). A period inside one year gives one.
+///
+/// # Errors
+/// [`ReportError::Period`] at the edges of the supported calendar.
+pub fn year_periods(period: Period) -> Result<Vec<Period>, ReportError> {
+    let mut out = Vec::new();
+    let mut from = period.from();
+    loop {
+        let end = FinancialYear::containing(from)?.period()?.to();
+        out.push(Period::new(from, end.min(period.to()))?);
+        if end >= period.to() {
+            return Ok(out);
+        }
+        from = end.next_day().ok_or(PeriodError::OutOfRange)?;
+    }
+}
+
+/// `fy` cut into parts of `months` calendar months from its start, those `period` touches, each
+/// clipped to `period`.
+fn year_parts(period: Period, fy: FinancialYear, months: u32) -> Result<Vec<Period>, ReportError> {
+    let columns = monthly_columns(period, fy)?;
     let year_start = fy.period()?.from();
     let mut out: Vec<Period> = Vec::new();
     let mut current: Option<(u32, Period)> = None;
-    for month in months {
+    for month in columns {
         let Some(p) = month.period else { continue };
-        let index = months_between(year_start, p.from()) / 3;
+        let index = months_between(year_start, p.from()) / months;
         current = match current {
             Some((q, open)) if q == index => Some((q, Period::new(open.from(), p.to())?)),
             Some((_, open)) => {
@@ -128,7 +172,7 @@ fn comparative_column(period: Period) -> ColumnHeader {
     }
 }
 
-fn period_column(period: Period) -> ColumnHeader {
+pub(crate) fn period_column(period: Period) -> ColumnHeader {
     ColumnHeader {
         label: format!(
             "{} to {}",
@@ -185,7 +229,7 @@ fn next_month_start(month_start: Date) -> Result<Date, PeriodError> {
     Date::from_calendar_date(year, month, 1).map_err(|_| PeriodError::OutOfRange)
 }
 
-fn date_label(date: Date) -> String {
+pub(crate) fn date_label(date: Date) -> String {
     format!(
         "{:02}-{}-{}",
         date.day(),

@@ -78,6 +78,9 @@ macro_rules! supported {
     };
 }
 
+/// Label of the opening stock row.
+pub(crate) const OPENING_STOCK: &str = "Opening stock";
+
 /// Which block of the statement a ledger lands in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Bucket {
@@ -203,6 +206,7 @@ fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
         ColumnSpec::Comparative(_) => Some("profit and loss: comparative columns"),
         ColumnSpec::Monthly => Some("profit and loss: monthly columns"),
         ColumnSpec::ValuationMethods => Some("profit and loss: stock valuation method columns"),
+        ColumnSpec::Layout(_) => Some("profit and loss: the layout of another report"),
     };
     if let Some(what) = what {
         return Some(Outcome::unsupported(
@@ -661,7 +665,7 @@ fn render(
 
     let mut rows = vec![text_row("Trading account")];
     rows.push(row(
-        "Opening stock",
+        OPENING_STOCK,
         0,
         RowKind::Item,
         None,

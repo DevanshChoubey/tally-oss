@@ -40,6 +40,14 @@ const ANALYSIS_WORDS: &[&str] = &[
     "(for the period)",
     "(from the Profit & Loss A/c)",
     "Balances are as on the report date; sales, purchases and profit are for the period.",
+    // The cash flow projection (`ledgerly_reports::cash_flow_projection`).
+    "Cash Flow Projection",
+    "Current Balance",
+    "Receivables",
+    "Payables",
+    "Overdue Receivables",
+    "Overdue Payables",
+    "Nett Balance",
     // The cash flow and funds flow engines (`ledgerly_reports::cash_flow`, `funds_flow`).
     "Cash Flow",
     "Cash Flow Summary",
@@ -54,6 +62,11 @@ const ANALYSIS_WORDS: &[&str] = &[
     "Applications",
     "Nett Loss",
     "Cash is the cash and bank balances. A transfer between them is neither inflow nor outflow; each other line of a voucher is a flow of its group.",
+    // The rate's period in a ledger's interest (`ledgerly_reports::interest`).
+    "30-day month",
+    "Calendar month",
+    "365-day year",
+    "Calendar year",
     "Working capital is Current Assets less Current Liabilities. A positive funds flow means the sources were more than the applications.",
 ];
 
@@ -69,10 +82,17 @@ const RATIO_REASONS: &[&str] = &[
 /// `text` in the current language when the analysis engine wrote it: one of its words, or a
 /// month row of the cash or funds flow ("Apr 2026").
 pub(super) fn words(text: &str) -> Option<String> {
-    if ANALYSIS_WORDS.contains(&text) {
+    if ANALYSIS_WORDS.contains(&text) || schedule3(text) {
         return Some(crate::i18n::lit(text));
     }
     month_label(text)
+}
+
+/// Whether `text` is a line of the Schedule III statements (`ledgerly_reports::schedule3`), whose
+/// words are all kept under `schedule3.line.` and `schedule3.head.`.
+fn schedule3(text: &str) -> bool {
+    crate::i18n::phrase_key(text)
+        .is_some_and(|k| k.starts_with("schedule3.line.") || k.starts_with("schedule3.head."))
 }
 
 /// A month label as the engine writes it ("Apr 2026"), in the current language.
@@ -104,6 +124,10 @@ pub(super) fn unsupported(cell: &ViewCell) -> Option<String> {
     let ViewCell::Unsupported(u) = cell else {
         return None;
     };
+    // The amounts that keep the statement back are the report's own rows.
+    if u.what == ledgerly_api::schedule3_form::NOT_SHOWN {
+        return Some(crate::i18n::t("schedule3.not_shown_cell"));
+    }
     let name = u.what.strip_prefix(RATIO_SUBJECT)?;
     let name = words(name)?;
     if !RATIO_REASONS.contains(&u.reason.as_str()) {

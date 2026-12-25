@@ -281,7 +281,10 @@ fn profit_ledger(books: &Books) -> Option<&Ledger> {
 fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
+        ColumnSpec::Comparative(_)
+        | ColumnSpec::Monthly
+        | ColumnSpec::ValuationMethods
+        | ColumnSpec::Layout(_) => {
             return Some(Outcome::unsupported(
                 "trial balance: comparative or monthly columns",
                 "only the single closing-balance column pair is computed; run one report per period",

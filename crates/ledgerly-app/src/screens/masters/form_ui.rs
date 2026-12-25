@@ -12,15 +12,17 @@
 use egui::{Align, Align2, FontId, Id, Layout, RichText, Ui, vec2};
 use ledgerly_core::{DrCr, StateCode};
 use ledgerly_model::{
-    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, Renumbering,
-    RestartPeriod, TaxLedgerKind, Taxability, ValuationMethod,
+    EnterpriseClass, Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType,
+    Renumbering, RestartPeriod, TaxLedgerKind, Taxability, ValuationMethod,
 };
 
 use super::draft::{
     BankDraft, ClosingRow, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft,
     PartyDraft, StandardPriceRow, StockItemDraft, TaxDraft, UnitDraft, VoucherTypeDraft,
 };
+use super::party_terms::{Stored, TermsDraft};
 use super::view::{GstinCheck, UinCheck, check_gstin, check_uin, gstin_hint, uin_hint};
+use crate::screens::msme_suppliers::class_label;
 use crate::theme::{TEXT_INPUT, TEXT_META};
 use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::form::{FormKey, Stop};
@@ -921,6 +923,7 @@ fn more_in_use(d: &LedgerDraft, altering: bool) -> bool {
         || d.bank.is_some()
         || d.tax.is_some()
         || d.gst.is_some()
+        || d.terms.in_use()
         || party_rest
 }
 
@@ -1065,6 +1068,9 @@ fn draw_ledger(
     ui.end_row();
     if open {
         draw_ledger_more(ui, d, altering, levels);
+        if super::party_terms::is_party(masters, d.group) {
+            draw_party_terms(ui, &mut d.terms, d.bill_wise);
+        }
     }
 }
 
@@ -1144,6 +1150,67 @@ fn draw_closing_rows(ui: &mut Ui, masters: &Masters, d: &mut LedgerDraft) {
             d.closing.push(spare);
         }
     });
+    ui.end_row();
+}
+
+/// The credit limit and the MSME details of a party (round s111).
+fn draw_party_terms(ui: &mut Ui, d: &mut TermsDraft, bill_wise: bool) {
+    use crate::i18n::{t, tf};
+    ui.end_row();
+    let title = t("ledger.terms.title");
+    fld(ui, COLUMNS, "", |ui| {
+        let ink = tokens(ui).text;
+        ui.label(RichText::new(&title).size(TEXT_INPUT).strong().color(ink));
+    });
+    ui.end_row();
+    if !d.is_open() {
+        let text = match &d.stored {
+            Stored::Unread(why) => tf("ledger.terms.unread", &[("why", why)]),
+            Stored::New | Stored::Reading | Stored::Read(_) => t("ledger.terms.reading"),
+        };
+        sheet_note(ui, &text);
+        ui.end_row();
+        return;
+    }
+    number_row(ui, 1, &t("ledger.terms.limit"), &mut d.limit);
+    // A check that is on stays open to be turned off, even when bills are no longer kept.
+    if bill_wise || d.check_overdue {
+        switch_row(ui, 1, &t("ledger.terms.overdue"), &mut d.check_overdue);
+    }
+    switch_row(
+        ui,
+        2,
+        &t("ledger.terms.post_dated"),
+        &mut d.count_post_dated,
+    );
+    ui.end_row();
+    sheet_note(ui, &t("ledger.terms.limit_note"));
+    ui.end_row();
+    let m = &mut d.msme;
+    text_row(ui, 1, &t("ledger.terms.msme_from"), &mut m.from);
+    choose_opt(
+        ui,
+        1,
+        "l-msme-class",
+        &t("msme.class"),
+        &mut m.class,
+        &t("msme.pick.class"),
+        &named(&EnterpriseClass::ALL, class_label),
+    );
+    text_row(ui, 2, &t("msme.udyam"), &mut m.udyam);
+    ui.end_row();
+    choose_opt(
+        ui,
+        1,
+        "l-msme-trader",
+        &t("msme.trader"),
+        &mut m.trader,
+        &t("msme.trader.open"),
+        &[(true, t("msme.yes")), (false, t("msme.no"))],
+    );
+    number_row(ui, 1, &t("msme.agreed"), &mut m.agreed_days);
+    ui.end_row();
+    sheet_note(ui, &t("ledger.terms.msme_note"));
     ui.end_row();
 }
 

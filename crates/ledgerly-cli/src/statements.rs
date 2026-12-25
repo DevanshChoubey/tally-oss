@@ -8,7 +8,9 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::Args;
-use ledgerly_api::{Api, Books, Detail, ExportFormat, ReportKind, default_report_params};
+use ledgerly_api::{
+    Api, Books, ColumnSpec, Detail, ExportFormat, ReportKind, ReportLayout, default_report_params,
+};
 use ledgerly_core::{LedgerId, Outcome, Period};
 
 use crate::{EXIT_COULD_NOT_RUN, finish_working, open_company, parse_date};
@@ -70,6 +72,9 @@ pub(crate) struct OutstandingArgs {
     /// One line for each party, without its bills.
     #[arg(long)]
     condensed: bool,
+    /// Age the bills from their bill date, in place of the due date.
+    #[arg(long)]
+    by_bill_date: bool,
 }
 
 /// The one of `all` named `name`: the exact name first, then a name that differs only in case.
@@ -105,12 +110,12 @@ pub(crate) fn ledger_named(books: &Books, name: &str) -> anyhow::Result<LedgerId
 
 /// Runs the export of the statement `kind`.
 pub(crate) fn run(args: &ListArgs, kind: ReportKind, detail: Detail) -> anyhow::Result<ExitCode> {
-    write(args, detail, |_| Ok(kind))
+    write(args, detail, ColumnSpec::Single, |_| Ok(kind))
 }
 
 /// Runs `export ledger-vouchers`.
 pub(crate) fn run_ledger(args: &LedgerArgs) -> anyhow::Result<ExitCode> {
-    write(&args.list, Detail::Detailed, |books| {
+    write(&args.list, Detail::Detailed, ColumnSpec::Single, |books| {
         Ok(ReportKind::LedgerVouchers(ledger_named(
             books,
             &args.ledger,
@@ -126,12 +131,20 @@ pub(crate) fn run_outstandings(args: &OutstandingArgs) -> anyhow::Result<ExitCod
         Detail::Detailed
     };
     let receivable = !args.payables;
-    run(&args.list, ReportKind::Outstanding { receivable }, detail)
+    let columns = if args.by_bill_date {
+        ColumnSpec::Layout(ReportLayout::AgeByBillDate)
+    } else {
+        ColumnSpec::Single
+    };
+    write(&args.list, detail, columns, |_| {
+        Ok(ReportKind::Outstanding { receivable })
+    })
 }
 
 fn write(
     args: &ListArgs,
     detail: Detail,
+    columns: ColumnSpec,
     kind: impl FnOnce(&Books) -> anyhow::Result<ReportKind>,
 ) -> anyhow::Result<ExitCode> {
     let period = Period::new(
@@ -155,6 +168,7 @@ fn write(
     params.period = period;
     params.as_of = period.to();
     params.detail = detail;
+    params.columns = columns;
     match api
         .export_report_naming_gaps(&params, format, &args.out)
         .context("the statement failed")?

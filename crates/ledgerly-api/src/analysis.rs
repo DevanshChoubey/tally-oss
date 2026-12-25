@@ -15,9 +15,13 @@ use ledgerly_reports::balance_sheet::balance_sheet;
 use ledgerly_reports::budget_columns::{base_params, budget_columns, budget_of};
 use ledgerly_reports::budgets::budget_variance;
 use ledgerly_reports::cash_flow::{cash_flow, cash_flow_summary};
+use ledgerly_reports::cash_flow_projection::cash_flow_projection;
 use ledgerly_reports::credit_limits::credit_limits;
 use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_dates};
+use ledgerly_reports::in_currency;
+use ledgerly_reports::interest::{interest_receivable_payable, ledger_interest_report};
 use ledgerly_reports::msme::dues::msme_dues;
+use ledgerly_reports::msme::interest::msme_interest;
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::ratios::{ratio_analysis, refused};
 use ledgerly_reports::{ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
@@ -40,15 +44,48 @@ pub(crate) fn run(
         AnalysisKind::RatioAnalysis => ratios(books, p),
         AnalysisKind::CashFlow => Ok(cash_flow(books, p)?),
         AnalysisKind::CashFlowSummary => Ok(cash_flow_summary(books, p)?),
+        AnalysisKind::CashFlowProjection { cash, overdue } => {
+            Ok(cash_flow_projection(books, p, *cash, *overdue)?)
+        }
         AnalysisKind::FundsFlow => funds(books, p, false),
         AnalysisKind::FundsFlowSummary => funds(books, p, true),
-        AnalysisKind::CreditLimits => Ok(credit_limits(books, p)?),
+        AnalysisKind::CreditLimits => Ok(credit_limits(books, p, &api.counts_post_dated()?)?),
+        AnalysisKind::Interest => Ok(interest_receivable_payable(
+            books,
+            p,
+            &api.interest_terms()?,
+        )?),
+        AnalysisKind::LedgerInterest(_) => {
+            Ok(ledger_interest_report(books, p, &api.interest_terms()?)?)
+        }
+        AnalysisKind::InCurrency(..) => {
+            let Some(base) = in_currency::base_params(p) else {
+                return Ok(Outcome::unsupported(
+                    "statement in a foreign currency",
+                    "the report is not one",
+                ));
+            };
+            match crate::report::run(api, books, &base)? {
+                Outcome::Value(base) => Ok(in_currency::in_currency(books, p, &base)?),
+                Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+            }
+        }
+        AnalysisKind::CashBankBook => {
+            Ok(ledgerly_reports::cash_bank_book::cash_bank_book(books, p)?)
+        }
         AnalysisKind::BudgetVariance(name) => variance(api, books, p, name),
         AnalysisKind::TrialBalanceBudget(name) | AnalysisKind::GroupSummaryBudget(_, name) => {
             with_budget_columns(api, books, p, name)
         }
         AnalysisKind::MsmeDues => Ok(msme_dues(books, p, &api.msme_suppliers()?)?),
         AnalysisKind::MsmeYearEnd => crate::msme::year_end(api, books, p),
+        AnalysisKind::MsmePaidLater => crate::msme::paid_later(api, books, p),
+        AnalysisKind::MsmeInterest => {
+            let (facts, rates) = (api.msme_suppliers()?, api.msme_bank_rates()?);
+            Ok(msme_interest(books, p, &facts, &rates)?)
+        }
+        AnalysisKind::Schedule3BalanceSheet => crate::schedule3::balance_sheet(api, books, p),
+        AnalysisKind::Schedule3ProfitAndLoss => crate::schedule3::profit_and_loss(api, books, p),
     }
 }
 
@@ -117,7 +154,7 @@ fn variance(
 
 /// The parameters of a statement an analysis report reads: the same period, date and scenario,
 /// one column, unfiltered.
-fn statement(p: &ReportParams, kind: ReportKind, detail: Detail) -> ReportParams {
+pub(crate) fn statement(p: &ReportParams, kind: ReportKind, detail: Detail) -> ReportParams {
     ReportParams {
         kind,
         detail,
