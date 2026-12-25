@@ -34,6 +34,9 @@ pub(crate) enum AnalysisReport {
     /// Parties Over Credit Limit: the parties past their credit limit, or with overdue bills
     /// where that is checked, on the last day.
     CreditLimits,
+    /// Cash/Bank Summary: every cash, bank and bank overdraft ledger with its opening balance,
+    /// debits, credits and closing balance.
+    CashBankBook,
 }
 
 impl AnalysisReport {
@@ -47,6 +50,7 @@ impl AnalysisReport {
             AnalysisReport::MsmeDues => AnalysisKind::MsmeDues,
             AnalysisReport::MsmeYearEnd => AnalysisKind::MsmeYearEnd,
             AnalysisReport::CreditLimits => AnalysisKind::CreditLimits,
+            AnalysisReport::CashBankBook => AnalysisKind::CashBankBook,
         }
     }
 }
