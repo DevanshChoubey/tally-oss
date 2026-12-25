@@ -63,9 +63,8 @@
 //!
 //! # What is refused, one [`AmendmentIssue`] each
 //!
-//! * by those sources: another place of supply on a large invoice or an
-//!   advance, another export type, a second amendment of one period's Table 7, a change in Table 8,
-//!   a period past the time limit;
+//! * by those sources: another place of supply on a large invoice or an advance, another export
+//!   type, a second amendment of one period's Table 7, a change in Table 8, one past the time limit;
 //! * because no source read says how the portal takes it: a document deleted, cancelled or moved
 //!   to another table or period; an advance row with nothing left; a further amendment of a
 //!   document whose number or date an earlier amendment changed (which number finds it is not
@@ -81,12 +80,8 @@
 //! it went in, it counts as filed in its own period and can be amended like the others. A small
 //! consumer sale left out is a change of its row of Table 7, so it is in Table 10.
 //!
-//! [`crate::gstr3b_amend`] adds the change to GSTR-3B, and [`crate::gstr1a_tables`] gives the same
-//! comparison for a GSTR-1A.
-//!
-//! # Not here
-//!
-//! The file's keys for these tables: no source settles them for all of them.
+//! [`crate::gstr3b_amend`] adds the change to GSTR-3B, and [`crate::gstr1a_tables`] compares for a
+//! GSTR-1A. Not here: the file's keys, which no source settles for all of these tables.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -122,6 +117,10 @@ pub struct FiledGstr1 {
     /// The amendments of earlier periods filed in it.
     #[serde(default)]
     pub amendments: Amendments,
+    /// Whether [`Amendments::late`] says which left-out documents went in this return. Version
+    /// 1.1.0 kept no such list, so without this mark an empty one tells nothing (round s111).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tells_late: bool,
 }
 
 /// The rows of the amendment tables.
@@ -424,7 +423,7 @@ fn add_notes(out: &mut AmendmentTables) {
     }
     if !out.amendments.is_empty() {
         out.notes.push(
-            "The change in tax these rows make is in table 3.1 of the GSTR-3B worked out for the same period; the user guide has the tax paid in the period of the amendment on the differential liability.".to_owned(),
+            "The change in tax these rows make goes in table 3.1 of the GSTR-3B of the same period, less what the GSTR-3B of the documents' own month already had (CGST Act section 37(3): the tax is paid \"in case there is a short payment\").".to_owned(),
         );
     }
 }
