@@ -239,7 +239,8 @@ pub struct PeriodTables {
     pub rows: Vec<FiledRow>,
     /// The vouchers that make up Table 7.
     pub small: Vec<VoucherId>,
-    /// Table 8.
+    /// Table 8, and below zero in a row of its own each credit note whose exempt, nil-rated or
+    /// non-GST lines have no settled table.
     pub nil: Vec<FixedRow>,
     /// Table 14.
     pub ecommerce: Vec<FixedRow>,
@@ -329,6 +330,21 @@ pub fn period_tables(
             amounts: vec![r.nil_rated, r.exempt, r.non_gst],
         })
         .collect();
+    // A credit note's untaxed lines have no settled table (module `nil_notes`), so they are kept
+    // below zero in rows of their own: a change in one after filing is a change in Table 8 or 9B.
+    for (id, u) in evals
+        .iter()
+        .filter_map(|e| Some((e.id, e.part.as_ref()?.unsettled.as_ref()?)))
+    {
+        let mut amounts = Vec::with_capacity(u.amounts.len());
+        for p in u.amounts {
+            amounts.push(p.checked_neg()?);
+        }
+        tables.nil.push(FixedRow {
+            row: format!("{:?} note {}", u.key.kind(), id.0),
+            amounts,
+        });
+    }
     for (row, rows) in [("14(a)", &eco.collects_52), ("14(b)", &eco.pays_95)] {
         tables
             .ecommerce

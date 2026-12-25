@@ -660,7 +660,7 @@ impl GstScreen {
             }
         };
         let notes = &mut self.figures3b.notes;
-        if working.outward_below_zero() {
+        if working.outward_below_zero() || working.untaxed_below_zero() {
             notes.push(self.tr.t("gst.3b.below_zero_note"));
         }
         if let Some(note) = super::look::payment_note(&payment) {
@@ -1159,6 +1159,7 @@ mod tests {
             bucket,
             reason: None,
             in_tables,
+            untaxed_note: None,
         };
         let buckets = [
             of(1, ApiBucket::Ready, true),

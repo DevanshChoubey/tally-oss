@@ -29,6 +29,7 @@ use ledgerly_core::{Date, Outcome};
 use ledgerly_model::Books;
 
 use crate::GstError;
+use crate::gstr1::filed::FixedRow;
 use crate::gstr1_amend::{
     AmendmentIssue, AmendmentTables, FiledGstr1, LastFiled, NIL_DIFFERS, compare, period_tables,
 };
@@ -109,6 +110,16 @@ fn more_in_table_8(books: &Books, pack: &RulePack, filed: &FiledGstr1) -> Result
     let Outcome::Value(now) = period_tables(books, &filed.gstin, filed.period, pack)? else {
         return Ok(false);
     };
+    // The rows below zero are credit notes with no settled table: any change in one is no addition.
+    let notes = |rows: &[FixedRow]| -> Vec<FixedRow> {
+        let below = rows
+            .iter()
+            .filter(|r| r.amounts.iter().any(|p| p.is_negative()));
+        below.cloned().collect()
+    };
+    if notes(&now.nil) != notes(&filed.tables.nil) {
+        return Ok(false);
+    }
     Ok(filed.tables.nil.iter().all(|before| {
         now.nil
             .iter()
