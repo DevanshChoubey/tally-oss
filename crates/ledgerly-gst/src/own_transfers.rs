@@ -23,9 +23,10 @@
 //!
 //! A company with one GSTIN whose godowns say nothing is taken as one person throughout.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, GodownId, Gstin, Period, StateCode, VoucherId};
+use ledgerly_core::{Date, GodownId, Gstin, Outcome, Period, StateCode, VoucherId};
 use ledgerly_model::{
     BaseVoucherKind, Books, Godown, GodownPlace, JournalSide, Voucher, VoucherStatus,
 };
@@ -114,6 +115,24 @@ pub fn untaxed_transfers(
         }
     }
     Ok((!said.is_empty()).then(|| said.join("; ")))
+}
+
+/// The books `gstin` makes its return `what` for `period` from
+/// ([`crate::registration::registration_books`]), unless a stock journal holds the return back
+/// ([`untaxed_transfers`]).
+///
+/// # Errors
+/// As [`stock_journals_to_name`].
+pub(crate) fn books_for_return<'a>(
+    books: &'a Books,
+    gstin: &Gstin,
+    period: Period,
+    what: &str,
+) -> Result<Outcome<Cow<'a, Books>>, GstError> {
+    match untaxed_transfers(books, gstin, period)? {
+        Some(why) => Ok(Outcome::unsupported(what, why)),
+        None => crate::registration::registration_books(books, gstin),
+    }
 }
 
 /// What the stock journal `v` is for GST (see the module documentation). Any other voucher, and

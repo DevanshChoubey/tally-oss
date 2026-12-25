@@ -15,10 +15,10 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, ClosingValue, CostCategory, CostCentre, Features,
-    Godown, Group, GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction,
-    NumberingMethod, PartyDetails, RegistrationType, Renumbering, ReservedLedger, RestartPeriod,
-    StandardCost, StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind,
-    ValuationMethod, VoucherType,
+    Godown, GodownPlace, Group, GstClassification, Ledger, MasterSnapshot, Nature,
+    NatureOfTransaction, NumberingMethod, PartyDetails, RegistrationType, Renumbering,
+    ReservedLedger, RestartPeriod, StandardCost, StockGroup, StockItem, TaxDetails, TaxLedgerKind,
+    Taxability, Unit, UnitKind, ValuationMethod, VoucherType,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -343,13 +343,24 @@ impl VoucherTypeDraft {
     }
 }
 
-/// A stock group, godown or cost category form: a name and an optional parent.
+/// A stock group or cost category form: a name and an optional parent.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TreeDraft {
     /// Name.
     pub name: String,
-    /// Parent id (a `StockGroupId` or `GodownId` as its raw number).
+    /// Parent id (a `StockGroupId` as its raw number).
     pub parent: Option<u64>,
+}
+
+/// A godown form.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GodownDraft {
+    /// Name.
+    pub name: String,
+    /// Parent id (a `GodownId` as its raw number).
+    pub parent: Option<u64>,
+    /// Which GSTIN of the company its stock is under; `None` when not said.
+    pub gst_place: Option<GodownPlace>,
 }
 
 /// A cost centre form.
@@ -450,7 +461,7 @@ pub enum MasterDraft {
     /// A stock item.
     StockItem(StockItemDraft),
     /// A godown.
-    Godown(TreeDraft),
+    Godown(GodownDraft),
     /// A cost category (the parent is unused).
     CostCategory(TreeDraft),
     /// A cost centre.
@@ -499,9 +510,8 @@ impl MasterDraft {
             MasterDraft::Ledger(d) => d.name = name,
             MasterDraft::Unit(d) => d.symbol = name,
             MasterDraft::StockItem(d) => d.name = name,
-            MasterDraft::StockGroup(d) | MasterDraft::Godown(d) | MasterDraft::CostCategory(d) => {
-                d.name = name;
-            }
+            MasterDraft::StockGroup(d) | MasterDraft::CostCategory(d) => d.name = name,
+            MasterDraft::Godown(d) => d.name = name,
             MasterDraft::CostCentre(d) => d.name = name,
             MasterDraft::VoucherType(d) => d.name = name,
         }
@@ -518,7 +528,7 @@ impl MasterDraft {
             MasterKind::StockItem => {
                 Outcome::Value(MasterDraft::StockItem(StockItemDraft::default()))
             }
-            MasterKind::Godown => Outcome::Value(MasterDraft::Godown(TreeDraft::default())),
+            MasterKind::Godown => Outcome::Value(MasterDraft::Godown(GodownDraft::default())),
             MasterKind::CostCategory => {
                 Outcome::Value(MasterDraft::CostCategory(TreeDraft::default()))
             }
@@ -557,9 +567,10 @@ impl MasterDraft {
             MasterSnapshot::StockItem(i) => {
                 Outcome::Value(MasterDraft::StockItem(stock_item_draft(i)))
             }
-            MasterSnapshot::Godown(g) => Outcome::Value(MasterDraft::Godown(TreeDraft {
+            MasterSnapshot::Godown(g) => Outcome::Value(MasterDraft::Godown(GodownDraft {
                 name: g.name.clone(),
                 parent: g.parent.map(|p| p.0),
+                gst_place: g.gst_place.clone(),
             })),
             MasterSnapshot::CostCategory(c) => {
                 Outcome::Value(MasterDraft::CostCategory(TreeDraft {
@@ -1389,7 +1400,7 @@ fn build_stock_group(
 }
 
 fn build_godown(
-    d: &TreeDraft,
+    d: &GodownDraft,
     books: &Books,
     editing: Option<GodownId>,
 ) -> Result<MasterSnapshot, MasterError> {
@@ -1431,7 +1442,7 @@ fn build_godown(
         name,
         parent: d.parent.map(GodownId),
         tally: orig.and_then(|o| o.tally.clone()),
-        gst_place: None,
+        gst_place: d.gst_place.clone(),
     }))
 }
 
