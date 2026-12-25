@@ -477,6 +477,9 @@ fn check_alter(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_orders_with(books, |vouchers| {
         vouchers.insert(v.id, v.clone());
     })?;
+    check_debit_notes_with(books, |vouchers| {
+        vouchers.insert(v.id, v.clone());
+    })?;
     let mut items = lines_items(Some(v));
     items.append(&mut lines_items(books.vouchers.get(&v.id)));
     check_counts_with(books, &items, |vouchers| {
@@ -500,6 +503,11 @@ fn check_cancel(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), Engin
             v.status = ledgerly_model::VoucherStatus::Cancelled;
         }
     })?;
+    check_debit_notes_with(books, |vouchers| {
+        if let Some(v) = vouchers.get_mut(&id) {
+            v.status = ledgerly_model::VoucherStatus::Cancelled;
+        }
+    })?;
     check_counts_with(books, &lines_items(books.vouchers.get(&id)), |vouchers| {
         if let Some(v) = vouchers.get_mut(&id) {
             v.inventory_lines.clear();
@@ -511,6 +519,9 @@ fn check_cancel(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), Engin
 /// The stock checks before a voucher is deleted (round s25).
 fn check_delete(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), EngineError> {
     check_orders_with(books, |vouchers| {
+        vouchers.remove(&id);
+    })?;
+    check_debit_notes_with(books, |vouchers| {
         vouchers.remove(&id);
     })?;
     check_counts_with(books, &lines_items(books.vouchers.get(&id)), |vouchers| {
@@ -733,6 +744,30 @@ fn check_orders_with(
     let mut copy = books.clone();
     change(&mut copy.vouchers);
     ledgerly_stock::orders::check_books(&copy)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
+}
+
+/// Refuses a change that would leave a debit note under a tracking number without the rejection out,
+/// the bill or the receipt note it rests on (round s111,
+/// `ledgerly_stock::tracking::check_debit_notes`). `change` edits a copy of the books' vouchers.
+fn check_debit_notes_with(
+    books: &Books,
+    change: impl FnOnce(&mut ledgerly_model::shared_rows::SharedMap<ledgerly_core::VoucherId, Voucher>),
+) -> Result<(), EngineError> {
+    let tracked = |v: &Voucher| {
+        v.inventory_lines.iter().any(|l| l.refs.tracking.is_some())
+            && books
+                .masters
+                .voucher_types
+                .get(&v.type_id)
+                .is_some_and(|t| t.base == ledgerly_model::BaseVoucherKind::DebitNote)
+    };
+    if !books.vouchers.values().any(tracked) {
+        return Ok(());
+    }
+    let mut copy = books.clone();
+    change(&mut copy.vouchers);
+    ledgerly_stock::tracking::check_debit_notes(books, &copy)
         .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 

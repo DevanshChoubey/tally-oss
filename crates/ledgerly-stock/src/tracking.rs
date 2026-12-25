@@ -309,6 +309,54 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
     Ok(())
 }
 
+/// Refuses a change from `before` to `after` that takes from under a debit note what it rests on
+/// (`check_debit_note`): the rejection out that sent the goods back, the bill they were on, or the
+/// receipt note at its rate. The debit note moves no stock, so without the rejection the goods would
+/// be back in the stock while the supplier's account has them returned. A debit note that did not
+/// fit `before` either is left out: the change is not its cause.
+///
+/// # Errors
+/// [`StockError::Invalid`] naming the debit note.
+pub fn check_debit_notes(before: &Books, after: &Books) -> Result<(), StockError> {
+    for v in after.vouchers.values() {
+        if !is_live(v)
+            || !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some())
+            || kind_of(&after.masters, v)? != BaseVoucherKind::DebitNote
+        {
+            continue;
+        }
+        let Err(e) = check_debit_note_lines(v, after) else {
+            continue;
+        };
+        if check_debit_note_lines(v, before).is_ok() {
+            return Err(match e {
+                StockError::Invalid { field, reason } => invalid(
+                    &field,
+                    format!("debit note {} on {}: {reason}", label(v), v.date),
+                ),
+                other @ (StockError::Money(_)
+                | StockError::Unit { .. }
+                | StockError::NoStandardCost { .. }
+                | StockError::NegativeStockBlocked { .. }) => other,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// [`check_debit_note`] for each tracked line of debit note `v` against the other vouchers of
+/// `books`.
+fn check_debit_note_lines(v: &Voucher, books: &Books) -> Result<(), StockError> {
+    let others = tracked(books, None, Some(v.id))?;
+    for (index, line) in v.inventory_lines.iter().enumerate() {
+        if let Some(number) = &line.refs.tracking {
+            let field = format!("inventory line {}", index.saturating_add(1));
+            check_debit_note(v, line, number, &others, &field)?;
+        }
+    }
+    Ok(())
+}
+
 /// Refuses a debit note line of tracking number `number` outside what the average cost page's
 /// example shows (module docs): goods billed and rejected out under the number, at the rate they
 /// were received at.

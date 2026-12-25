@@ -4458,7 +4458,10 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **FIXED (round s111)** a debit note line against a receipt note's tracking number moves no stock
   and comes off the billed quantity (the average cost page's 11 April entry). **DELIBERATE**
   refused at another rate than the receipt note, or above what was billed or rejected out: the
-  example does not cover them.
+  example does not cover them. A change to the rejection out, the bill or the receipt note that
+  would leave the debit note without them is refused, naming it. **NOT VERIFIED** the rule rests on
+  an older release's page only (te9rel60 costing_method_avg_cost.htm, read 2026-12-25); no current
+  page read says what a debit note under a tracking number does to stock or to the bills pending.
 - **NOT VERIFIED** (round s110) last purchase cost takes every receipt as a purchase except goods
   a customer returned and goods received free, and uses the opening rate until the first purchase;
   no page says which receipts set that cost.
@@ -4536,7 +4539,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **FIXED in part (round s111)** movements entered before a count on its date are in the book it is
   compared with (<https://help.tallysolutions.com/docs/te9rel65/>, PSV.htm, read 2026-12-25). **NOT
   BUILT** a movement entered after the count that day (the page's two sentences disagree), or a
-  second count that day. An optional voucher is not a movement (round s110).
+  second count that day. An optional voucher is not a movement (round s110). **NOT VERIFIED** that
+  the date closes at the count rests on older release pages only (te9rel65 PSV.htm and
+  Physical_Stock_Register.htm, read 2026-12-25); no current page read says how a count and other
+  entries of one date are ordered. That entry order (the voucher's id) decides what comes before
+  the count is this program's own choice.
 - The screen (Ctrl+F7, round s25, mock `physical-stock.*`): the date, then per line the item,
   its godown (asked when the company has more than one) and the quantity counted. Book is the
   engine's quantity held at the end of the day before the count (`Api::stock_positions`), and

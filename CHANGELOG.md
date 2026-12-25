@@ -42,7 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Physical counts** (round s111): a count can share a date with sales and purchases entered before
   it, and can be above the book for items at last purchase cost or standard cost.
 - **Debit note after a rejection out** (round s111): it can carry the receipt note's tracking number
-  and moves no stock.
+  and moves no stock. The rejection out, bill or receipt note it rests on can no longer be changed,
+  cancelled or deleted from under it.
 - **Moving in with stock** (round s111): the import brings in quantities in two units,
   alternate units, batch manufacturing and expiry dates, price lists, standard rates, a party's price
   level and stock journals. A quantity or rate that is not exact is reported, never rounded.
