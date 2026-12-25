@@ -227,6 +227,8 @@ fn amounts_are_exact_text_and_unknown_fields_are_refused() {
         // A third decimal is never rounded away.
         (rent("10.005"), "at most two decimals"),
         (rent("-10"), "no sign"),
+        // The voucher screen takes no line of zero.
+        (rent("0"), "zero is not posted"),
         // A JSON number.
         (rent("10").replace("\"10\"", "10"), "expected a string"),
         (

@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Refusals name the voucher** (round s111): when a bill cannot be changed because another voucher
   settles it, that voucher is named by type, number and date. The TDS working names earlier bills by
   type and number.
+- **TDS lists and refusals name the voucher** (round s111): `ledgerly tds` lists end each row with
+  its type and number, and the return and statement file name payments the same way.
 - **Assistant answers** (round s111): an answer in several parts, or after the model's thinking, is
   read. One that was cut off or declined is not used, and the message says so. The assistant stays
   off unless you turn it on.

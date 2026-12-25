@@ -551,6 +551,15 @@ fn amount(text: &str) -> Result<Paise, String> {
     })
 }
 
+/// The amount of a line or a bill, which the voucher screen does not take as zero either.
+fn posted_amount(text: &str) -> Result<Paise, String> {
+    let read = amount(text)?;
+    if read == Paise::ZERO {
+        return Err("a line or bill of zero is not posted".to_owned());
+    }
+    Ok(read)
+}
+
 fn date(text: &str) -> Result<Date, String> {
     let format = time::macros::format_description!("[year]-[month]-[day]");
     Date::parse(text, &format).map_err(|_| format!("'{text}' is not a date as YYYY-MM-DD"))
@@ -899,7 +908,7 @@ impl LineEntry {
             }
             .into(),
             ledger: ledger.id,
-            amount: self.side.of(amount(&self.amount)?),
+            amount: self.side.of(posted_amount(&self.amount)?),
             bills: self
                 .bills
                 .iter()
@@ -932,7 +941,7 @@ impl BillEntry {
             name: name.to_owned(),
             due_date: self.due_date.as_deref().map(date).transpose()?,
             credit_days: self.credit_days.or(usual),
-            amount: side.of(amount(&self.amount)?),
+            amount: side.of(posted_amount(&self.amount)?),
         })
     }
 }
