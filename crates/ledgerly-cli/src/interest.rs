@@ -251,7 +251,15 @@ fn settings_text(terms: &InterestTerms) -> String {
     let free = if terms.free_bills.is_empty() {
         "-".to_owned()
     } else {
-        terms.free_bills.join(", ")
+        // A name with a comma in it stands in quotes, so that it reads as one bill.
+        let names = terms.free_bills.iter().map(|name| {
+            if name.contains(',') {
+                format!("\"{name}\"")
+            } else {
+                name.clone()
+            }
+        });
+        names.collect::<Vec<_>>().join(", ")
     };
     [
         basis,
