@@ -17,7 +17,7 @@ use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
     EmployeeGroup, EmployeeGroupId, EmployeeId, EsiDetails, Gender, IncomeType, PanEntry, PayHead,
     PayHeadType, PayrollUnit, PayrollUnitId, PerDayBasis, PfDetails, Rounding, RoundingMethod,
-    SalaryDetails, SalaryLine, SalaryOwner, StatutoryType, TaxRegime,
+    SalaryDetails, SalaryLine, SalaryOwner, StatutoryType, TaxBasis, TaxRegime,
 };
 use ledgerly_api::payroll::vouchers::PayrollFill;
 use ledgerly_api::tds::TaxKind;
@@ -241,6 +241,7 @@ pub fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> Pa
         rounding: rupee(),
         taxable: kind.is_earning(),
         nps_salary: false,
+        tax_basis: TaxBasis::default(),
         payslip_name: String::new(),
         registration: String::new(),
     }

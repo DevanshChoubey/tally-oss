@@ -13,7 +13,8 @@
 //!   is not refused: the Act asks for an estimate, each later month works it again from what was
 //!   paid, and a refusal would stop the salary of every such employee;
 //! * a variable earning is not projected: it counts as nil, also in a value or a professional
-//!   tax slab worked on it;
+//!   tax slab worked on it. An earning's tax calculation basis, when chosen, says so in place of
+//!   its income type ([`crate::masters::TaxBasis`]);
 //! * professional tax is the slab of each month left on that month's estimated pay, nothing for
 //!   a month its rules refuse.
 //!
@@ -27,7 +28,7 @@ use crate::check::round;
 use crate::compute::{PayInput, PayLine, Worked, base_of, days_in_month, div, mul, slab_for};
 use crate::error::PayrollError;
 use crate::income_tax::months_left_until;
-use crate::masters::{CalcPeriod, Calculation, IncomeType, PayHead, SlabValue, StatutoryType};
+use crate::masters::{CalcPeriod, Calculation, PayHead, SlabValue, StatutoryType};
 use crate::pt::{PtInput, professional_tax};
 use crate::statutory::employer_nps;
 
@@ -152,7 +153,7 @@ fn month(input: &PayInput<'_>, lines: &[PayLine], share: Decimal) -> Result<Mont
             m.pt_wages = Some(wages);
         }
         let estimate = head_amount(input, head, rate, share, &worked)?;
-        let fixed = head.income == IncomeType::Fixed;
+        let fixed = head.projected();
         let amount = if head.kind.is_earning() && !fixed {
             Paise::ZERO
         } else {
@@ -183,7 +184,7 @@ fn head_amount(
     share: Decimal,
     worked: &Worked,
 ) -> Result<Option<Paise>, PayrollError> {
-    if head.income == IncomeType::Variable {
+    if !head.projected() {
         return Ok(None);
     }
     Ok(match &head.calculation {

@@ -226,6 +226,13 @@ fn head_fields(
             &label("payroll.head.field.nps_salary"),
             clicked,
         );
+        p.pick_span(
+            ui,
+            2,
+            HeadPick::TaxBasis,
+            &label("payroll.head.field.tax_basis"),
+            clicked,
+        );
     }
 }
 

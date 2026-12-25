@@ -275,41 +275,53 @@ fn side_body(
         return true;
     }
     if let Some(f) = tab.challan_form_mut() {
+        // A Government office that deposits by book entry quotes its transfer voucher, as the
+        // TDS screen asks it (round s111).
+        let book_entry = data.deductor.as_ref().is_some_and(|d| {
+            d.office == ledgerly_api::tds::rules::DeductorOffice::Government
+                && d.government_challan == Some(false)
+        });
+        let [bsr, bsr_hint, number, number_hint, date] = if book_entry {
+            [
+                "tds.chl.receipt",
+                "tds.chl.receipt_hint",
+                "tds.chl.ddo_serial",
+                "tds.chl.ddo_serial_hint",
+                "tds.chl.voucher_date",
+            ]
+        } else {
+            [
+                "payroll.tax.bsr",
+                "payroll.tax.bsr_hint",
+                "payroll.tax.challan_no",
+                "payroll.tax.number_hint",
+                "payroll.tax.challan_date",
+            ]
+        };
         card(ui, |ui| {
             title(
                 ui,
-                &tr.tf("payroll.tax.challan_title", &[("number", &f.label)]),
-            );
-            ui.add_space(8.0);
-            pair(
-                ui,
-                |ui| {
-                    field(
-                        ui,
-                        &tr.t("payroll.tax.bsr"),
-                        &mut f.bsr,
-                        &tr.t("payroll.tax.bsr_hint"),
-                    );
-                },
-                |ui| {
-                    field(
-                        ui,
-                        &tr.t("payroll.tax.challan_no"),
-                        &mut f.number,
-                        &tr.t("payroll.tax.number_hint"),
-                    );
+                &if book_entry {
+                    tr.tf("tds.chl.book_title", &[("payment", &f.label)])
+                } else {
+                    tr.tf("payroll.tax.challan_title", &[("number", &f.label)])
                 },
             );
             ui.add_space(8.0);
             pair(
                 ui,
                 |ui| {
-                    field(
-                        ui,
-                        &tr.t("payroll.tax.challan_date"),
-                        &mut f.date,
-                        "dd-mm-yyyy",
-                    );
+                    field(ui, &tr.t(bsr), &mut f.bsr, &tr.t(bsr_hint));
+                },
+                |ui| {
+                    field(ui, &tr.t(number), &mut f.number, &tr.t(number_hint));
+                },
+            );
+            ui.add_space(8.0);
+            pair(
+                ui,
+                |ui| {
+                    field(ui, &tr.t(date), &mut f.date, "dd-mm-yyyy");
                 },
                 |_| {},
             );

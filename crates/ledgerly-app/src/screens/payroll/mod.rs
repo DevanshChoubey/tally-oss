@@ -27,6 +27,7 @@ mod attendance_tab;
 mod draw;
 mod employee_draw;
 mod employee_form;
+mod employee_previous;
 mod features;
 mod fetch;
 mod masters_draw;
@@ -61,6 +62,7 @@ pub use attendance_tab::AttendanceTab;
 pub use employee_form::{
     BankDraft, EmpPick, EmployeeDraft, EmployeeForm, GeneralDraft, SeparationDraft, StatutoryDraft,
 };
+pub use employee_previous::PreviousDraft;
 pub use features::{FeatureField, FeaturesForm};
 pub use fetch::{PayrollData, PayrollFeed, Selection, quarter_dates};
 pub use masters_tab::{

@@ -493,6 +493,40 @@ pub const fn statement_state_code(gst_code: u8) -> Option<u8> {
 
 /// Annexure 2 of Form 138: "Payments made to employees other than Govt. employees" (section 392).
 pub const SALARY_OTHER_THAN_GOVERNMENT: &str = "1002";
+/// Annexure 2 of Form 138: "Payments made to Govt. employees other than Union Govt. employees"
+/// (section 392).
+pub const SALARY_STATE_GOVERNMENT: &str = "1001";
+/// Annexure 2 of Form 138: "Payments made to Union Govt. employees" (section 392).
+pub const SALARY_UNION_GOVERNMENT: &str = "1003";
+
+/// The Form 138 section code of the employees a Government office pays: a Central Government
+/// office's are Union Government employees (1003), a State Government office's are Government
+/// employees other than those (1001). Annexure 2 does not say which code the employees of a
+/// statutory body, an autonomous body or a local authority take, so theirs is unsupported.
+///
+/// Source: Protean's "File Format for Form Number 138 Q1 to Q3 Version 1.2"
+/// (`Form Number 138-24Q - Q1 to Q3_22072026.xlsx`, linked from
+/// <https://tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html>), Annexure 2,
+/// read 2026-12-25.
+#[must_use]
+pub fn government_salary_section(category: GovernmentCategory) -> Outcome<&'static str> {
+    match category {
+        GovernmentCategory::Central => Outcome::Value(SALARY_UNION_GOVERNMENT),
+        GovernmentCategory::State => Outcome::Value(SALARY_STATE_GOVERNMENT),
+        GovernmentCategory::StatutoryCentral
+        | GovernmentCategory::StatutoryState
+        | GovernmentCategory::AutonomousCentral
+        | GovernmentCategory::AutonomousState
+        | GovernmentCategory::LocalCentral
+        | GovernmentCategory::LocalState => Outcome::unsupported(
+            "Form 138",
+            "Annexure 2 of the file format has a section code for Union Government employees \
+             (1003), for other Government employees (1001) and for employees other than \
+             Government employees (1002), and does not say which the employees of a statutory \
+             body, an autonomous body or a local authority are",
+        ),
+    }
+}
 
 /// The kind of business the deductor is, for the Annexure 4 category code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -904,20 +938,17 @@ fn check(
 }
 
 /// A Government deductor's batch header fields against its category (Forms 26Q, 27Q and 27EQ
-/// version 7.8, 7.5 and 6.9, and Forms 140, 143 and 144 version 1.2: batch header fields 54 to
-/// 61 and 68, of which Forms 140, 143 and 144 have fillers for 55, 56, 60 and 61).
+/// version 7.8, 7.5 and 6.9, and Forms 138, 140, 143 and 144 version 1.2: batch header fields 54 to
+/// 61 and 68, of which Forms 138, 140, 143 and 144 have fillers for 55, 56, 60 and 61).
 fn check_government(form: StatementForm, g: &GovernmentHeader) -> Result<(), Outcome<String>> {
     let pao_ddo = match form {
         StatementForm::Form26Q | StatementForm::Form27Q | StatementForm::Form27EQ => true,
-        StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form144 => false,
-        StatementForm::Form138 => {
-            return Err(Outcome::unsupported(
-                "Statement file",
-                "the statement file of a Government office is built for Forms 26Q, 27Q, 27EQ, \
-                 140, 143 and 144; the Government fields of Form 138 and its section code for \
-                 Government employees were not read",
-            ));
-        }
+        // Form 138's fields 54 to 61 and 68 are Form 140's (its Q1 to Q3 format, read
+        // 2026-12-25): 55, 56, 60 and 61 are fillers.
+        StatementForm::Form138
+        | StatementForm::Form140
+        | StatementForm::Form143
+        | StatementForm::Form144 => false,
     };
     if g.category.of_state() && g.state.is_none() {
         return Err(Outcome::unsupported(

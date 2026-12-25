@@ -40,7 +40,7 @@ use ledgerly_api::payroll::pay_heads::PayHeadLedger;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn,
     IncomeType, PayHead, PayHeadType, PerDayBasis, Rounding, RoundingMethod, Slab, SlabRevision,
-    SlabValue,
+    SlabValue, TaxBasis,
 };
 use ledgerly_app::screens::payroll::{
     CalcKind, HeadPick, PayHeadDraft, PayMasterKind, PayrollFeed, PayrollScreen, PayrollTab,
@@ -309,6 +309,7 @@ fn basic_pay_on_attendance_is_created_through_the_form_with_its_ledger() {
         },
         taxable: true,
         nps_salary: false,
+        tax_basis: TaxBasis::default(),
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -405,6 +406,7 @@ fn special_allowance() -> PayHead {
         },
         taxable: false,
         nps_salary: false,
+        tax_basis: TaxBasis::default(),
         payslip_name: "Special Allowance".to_owned(),
         registration: String::new(),
     }
@@ -445,6 +447,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         rounding: rupee(),
         taxable: true,
         nps_salary: false,
+        tax_basis: TaxBasis::default(),
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -459,6 +462,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         rounding: rupee(),
         taxable: false,
         nps_salary: false,
+        tax_basis: TaxBasis::default(),
         payslip_name: String::new(),
         registration: String::new(),
     };

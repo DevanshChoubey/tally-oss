@@ -34,6 +34,8 @@ use ledgerly_payroll::masters::{
 use ledgerly_payroll::pf::establishment_total;
 use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate, employer_nps};
 use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay};
+use ledgerly_tds::DeductorOffice;
+use ledgerly_tds::statement::GovernmentCategory;
 use serde::{Deserialize, Serialize};
 
 use super::masters::{Needs, PayrollMasters, STATUTORY_OFF, parse, refuse, to_json};
@@ -1033,6 +1035,23 @@ fn to_process(
     employees
 }
 
+/// Whether the employer is the Central or a State Government (Income-tax Act 2025 s.124(1)), from
+/// the deductor's details; `None` for a Government office whose category is not entered.
+fn government_employer(details: &crate::tds::masters::DeductorDetails) -> Option<bool> {
+    match details.office {
+        DeductorOffice::Other => Some(false),
+        DeductorOffice::Government => details.government.category.map(|c| match c {
+            GovernmentCategory::Central | GovernmentCategory::State => true,
+            GovernmentCategory::StatutoryCentral
+            | GovernmentCategory::StatutoryState
+            | GovernmentCategory::AutonomousCentral
+            | GovernmentCategory::AutonomousState
+            | GovernmentCategory::LocalCentral
+            | GovernmentCategory::LocalState => false,
+        }),
+    }
+}
+
 fn work_employees(
     api: &Api,
     m: &PayrollMasters,
@@ -1044,6 +1063,9 @@ fn work_employees(
     let employees = to_process(m, fill.group, (fill.from, fill.to));
     let none_attendance = BTreeMap::new();
     let none_values = BTreeMap::new();
+    let government_employer = api
+        .deductor_details(crate::tds::TaxKind::Tds)?
+        .and_then(|d| government_employer(&d));
     let mut workings = Vec::new();
     let mut without = Vec::new();
     for e in employees {
@@ -1078,6 +1100,7 @@ fn work_employees(
         }
         let mut tax_so_far = tax_to_date(e.id, fill.from, posted, &m.pay_heads)?;
         month_checks::earlier_months(api, m, posted, e, fill.from, &mut tax_so_far)?;
+        tax_so_far.government_employer = government_employer;
         let statutory = StatutoryContext {
             pf_rate,
             tax_to_date: tax_so_far,

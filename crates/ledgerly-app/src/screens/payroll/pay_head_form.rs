@@ -26,7 +26,7 @@ use ledgerly_api::payroll::pay_heads::PayHeadLedger;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, IncomeType, PayHead,
     PayHeadType, PerDayBasis, Rounding, RoundingMethod, Slab, SlabRevision, SlabValue,
-    StatutoryType,
+    StatutoryType, TaxBasis,
 };
 use ledgerly_core::{
     Decimal, GroupId, LedgerId, Outcome, Paise, Rate, RoundingRule, round_rupees_to_paise,
@@ -139,6 +139,8 @@ pub enum HeadPick {
     Taxable,
     /// Whether the earning is basic pay or dearness allowance, for the employer's NPS limit.
     NpsSalary,
+    /// Tax calculation basis of an earning.
+    TaxBasis,
     /// Calculation type.
     Calculation,
     /// The attendance type an attendance head is worked on.
@@ -190,6 +192,8 @@ pub struct PayHeadDraft {
     pub taxable: Option<bool>,
     /// Basic pay or dearness allowance, which the employer's NPS deduction is limited by.
     pub nps_salary: bool,
+    /// Tax calculation basis, with whether the tax is deducted across periods.
+    pub tax_basis: TaxBasis,
     /// Calculation type; `None` until picked.
     pub calculation: Option<CalcKind>,
     /// On Attendance: the attendance type.
@@ -245,6 +249,7 @@ pub(super) enum HeadValue {
     Head(Option<LedgerId>),
     Slab(Option<SlabKind>),
     Rounding(Option<RoundingMethod>),
+    TaxBasis(TaxBasis),
 }
 
 /// The pay head types, in the help's order.
@@ -473,6 +478,7 @@ impl PayHeadDraft {
             gratuity: head.gratuity,
             taxable: Some(head.taxable),
             nps_salary: head.nps_salary,
+            tax_basis: head.tax_basis,
             calculation: Some(calc_kind(&head.calculation)),
             rounding: Some(head.rounding.method),
             rounding_limit: amount(head.rounding.limit),
@@ -572,6 +578,11 @@ impl PayHeadDraft {
             },
             taxable,
             nps_salary: self.nps_salary && kind.is_earning(),
+            tax_basis: if kind.is_earning() {
+                self.tax_basis
+            } else {
+                TaxBasis::ByIncomeType
+            },
             payslip_name: self.payslip_name.clone(),
             registration: self.registration.clone(),
         };
@@ -765,6 +776,7 @@ pub(super) fn options(
         HeadPick::AffectsNet | HeadPick::Gratuity | HeadPick::Taxable | HeadPick::NpsSalary => {
             yes_no()
         }
+        HeadPick::TaxBasis => tax_basis_options(tr),
         HeadPick::Calculation => CALCS
             .into_iter()
             .map(|c| (calc_label(c, tr), HeadValue::Calc(Some(c))))
@@ -800,6 +812,22 @@ fn income_options(tr: &Tr) -> Vec<(String, HeadValue)> {
             HeadValue::Income(Some(IncomeType::Variable)),
         ),
     ]
+}
+
+/// The lines of the "Tax calculation basis" pick list.
+fn tax_basis_options(tr: &Tr) -> Vec<(String, HeadValue)> {
+    [
+        (TaxBasis::ByIncomeType, "payroll.head.tax_basis.by_income"),
+        (TaxBasis::Projected, "payroll.head.tax_basis.projected"),
+        (TaxBasis::ActualInMonth, "payroll.head.tax_basis.in_month"),
+        (
+            TaxBasis::ActualAcrossPeriods,
+            "payroll.head.tax_basis.across",
+        ),
+    ]
+    .into_iter()
+    .map(|(b, key)| (tr.t(key), HeadValue::TaxBasis(b)))
+    .collect()
 }
 
 /// The lines of the "Calculation Period" pick list.
@@ -886,6 +914,7 @@ pub(super) fn current(d: &PayHeadDraft, field: HeadPick) -> HeadValue {
         HeadPick::Gratuity => HeadValue::Flag(Some(d.gratuity)),
         HeadPick::Taxable => HeadValue::Flag(d.taxable),
         HeadPick::NpsSalary => HeadValue::Flag(Some(d.nps_salary)),
+        HeadPick::TaxBasis => HeadValue::TaxBasis(d.tax_basis),
         HeadPick::Calculation => HeadValue::Calc(d.calculation),
         HeadPick::Attendance => HeadValue::Type(d.attendance),
         HeadPick::Calendar => HeadValue::Type(d.calendar),
@@ -924,6 +953,7 @@ fn set(d: &mut PayHeadDraft, field: HeadPick, value: HeadValue) {
         (HeadPick::Gratuity, HeadValue::Flag(Some(f))) => d.gratuity = f,
         (HeadPick::Taxable, HeadValue::Flag(f)) => d.taxable = f,
         (HeadPick::NpsSalary, HeadValue::Flag(Some(f))) => d.nps_salary = f,
+        (HeadPick::TaxBasis, HeadValue::TaxBasis(b)) => d.tax_basis = b,
         (HeadPick::Calculation, HeadValue::Calc(c)) => d.calculation = c,
         (HeadPick::Attendance, HeadValue::Type(t)) => d.attendance = t,
         (HeadPick::Calendar, HeadValue::Type(t)) => d.calendar = t,

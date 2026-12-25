@@ -12,17 +12,17 @@
 //! picked on the form; none is assumed. The separation fields (date of resignation, reason for
 //! leaving, PF date of relieving) are the employee master's.
 //!
-//! Previous employment has no screen here (design/PARITY-GAPS.md): an alter carries it through
-//! unchanged. Every rule is the API's (`Api::put_employee`); the form only reads typed dates.
+//! Previous employment is a section of its own ([`super::employee_previous`]). Every rule is the API's (`Api::put_employee`); the form only reads typed dates.
 
 use ledgerly_api::Api;
 use ledgerly_api::payroll::masters::PayrollMasters;
 use ledgerly_api::payroll::rules::masters::{
-    Employee, EmployeeGroupId, EmployeeId, EsiDetails, Gender, PanEntry, PfDetails,
-    PreviousEmployment, SalaryBank, TaxRegime,
+    Employee, EmployeeGroupId, EmployeeId, EsiDetails, Gender, PanEntry, PfDetails, SalaryBank,
+    TaxRegime,
 };
 use ledgerly_core::{Date, Outcome, StateCode};
 
+use super::employee_previous::{self, PreviousDraft};
 use crate::i18n::Tr;
 use crate::screens::wire::unsupported_text;
 
@@ -164,8 +164,8 @@ pub struct EmployeeDraft {
     pub statutory: StatutoryDraft,
     /// Separation.
     pub separation: SeparationDraft,
-    /// Earlier employers' salary and tax: no field shows it, so it is kept as stored.
-    pub previous_employment: Vec<PreviousEmployment>,
+    /// Previous employers' salary and tax this year, a row each; a blank row is left out.
+    pub previous: Vec<PreviousDraft>,
     /// "Define salary details": Yes opens the employee's salary details once the employee is
     /// saved (the help's employee creation screen). It is a choice of this save, not stored.
     pub define_salary: bool,
@@ -331,7 +331,11 @@ impl EmployeeDraft {
                 leaving_reason: e.leaving_reason.clone(),
                 pf_relieved: opt_date_text(e.pf.relieved),
             },
-            previous_employment: e.previous_employment.clone(),
+            previous: e
+                .previous_employment
+                .iter()
+                .map(PreviousDraft::of)
+                .collect(),
             define_salary: false,
         }
     }
@@ -369,7 +373,7 @@ impl EmployeeDraft {
             pt_state: s.pt_state,
             tax_regime: chosen(s.tax_regime, "payroll.employee.field.regime", tr)?,
             resident: chosen(s.resident, "payroll.employee.field.resident", tr)?,
-            previous_employment: self.previous_employment.clone(),
+            previous_employment: employee_previous::read_all(&self.previous, tr)?,
             resigned: parse_opt_date(&sep.resigned, "payroll.employee.field.resigned", tr)?,
             leaving_reason: sep.leaving_reason.clone(),
         })

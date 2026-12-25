@@ -4,9 +4,9 @@
 //! the year's salary, which "includes dearness allowance, if the terms of employment so provide,
 //! but excludes all other allowances and perquisites" (s.124(13)(b)). The limit is 14% for a
 //! contribution by the Central or a State Government and 10% by any other employer (s.124(1)),
-//! the 10% read as 14% under s.202(1) (s.124(2)), where the deduction stays allowed. The books
-//! do not record which the employer is, so a regular-regime contribution above 10% is refused;
-//! up to 10% the answer is the same. 2025-26: 1961 Act s.80CCD(2), the same limits.
+//! the 10% read as 14% under s.202(1) (s.124(2)), where the deduction stays allowed. Which the
+//! employer is comes from the deductor's details (round s111); while they do not say, a
+//! regular-regime contribution above 10% is refused; up to 10% the answer is the same. 2025-26: 1961 Act s.80CCD(2), the same limits.
 //!
 //! An employer's contributions to provident fund, NPS and superannuation above 7,50,000 in the
 //! year are a perquisite, with the year's accretion on them (s.17(1)(h) and (i)). The accretion
@@ -42,6 +42,9 @@ pub struct NpsInput {
     pub salary_projected: Paise,
     /// Whether the employer also contributes to the employee's provident fund.
     pub employer_pf: bool,
+    /// Whether the employer is the Central or a State Government; `None` when the books do not
+    /// record it.
+    pub government: Option<bool>,
 }
 
 /// The year's contribution and the deduction for it.
@@ -102,13 +105,17 @@ pub(super) fn year(
         TaxRegime::Section202 => percent(salary, 14)?,
         TaxRegime::Regular => {
             let ten = percent(salary, 10)?;
-            if given > ten {
-                return Ok(Outcome::unsupported(
-                    what,
-                    "the employer's NPS contribution is above 10% of basic pay and dearness allowance: in the regular regime the limit is 14% for a Government employer and 10% for any other, and the books do not record which this is",
-                ));
+            match n.government {
+                Some(true) => percent(salary, 14)?,
+                Some(false) => ten,
+                None if given > ten => {
+                    return Ok(Outcome::unsupported(
+                        what,
+                        "the employer's NPS contribution is above 10% of basic pay and dearness allowance: in the regular regime the limit is 14% for a Government employer and 10% for any other, and the books do not record which this is; enter the deductor type (and the category of a Government office) in the TDS details",
+                    ));
+                }
+                None => ten,
             }
-            ten
         }
     };
     Ok(Outcome::Value(NpsYear {

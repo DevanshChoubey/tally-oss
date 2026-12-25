@@ -18,10 +18,9 @@ use ledgerly_model::{BaseVoucherKind, LedgerLine, Voucher, VoucherMode, VoucherS
 use ledgerly_payroll::Process;
 use ledgerly_payroll::income_tax::TAX_YEAR;
 use ledgerly_payroll::masters::{EmployeeId, PanEntry, PayHeadType, StatutoryType};
-use ledgerly_tds::DeductorOffice;
 use ledgerly_tds::statement::{
     RowReason, SALARY_OTHER_THAN_GOVERNMENT, StatementChallan, StatementForm, StatementRow,
-    write_statement,
+    government_salary_section, write_statement,
 };
 use serde::{Deserialize, Serialize};
 use time::Month;
@@ -578,7 +577,8 @@ impl Api {
     /// Unsupported: Q4 (its layout is not published); an earning that is not taxable, an employer's
     /// NPS contribution, or a reimbursement, loan or gratuity paid on a row (DD field 20, "the Amount paid to
     /// Employee", is not settled for them); tax not paid by exactly one salary challan, or a
-    /// challan without its counterfoil; a government deductor; and whatever
+    /// challan without its counterfoil; a statutory or autonomous body or local authority (its
+    /// employees' section code); and whatever
     /// [`write_statement`] refuses.
     ///
     /// # Errors
@@ -750,7 +750,8 @@ impl Api {
                     reference: String::new(),
                     name: e.name.clone(),
                     party_code: String::new(),
-                    section_code: SALARY_OTHER_THAN_GOVERNMENT.to_owned(),
+                    // Set from the deductor's office below.
+                    section_code: String::new(),
                     date: p.date,
                     amount,
                     tax,
@@ -825,16 +826,17 @@ impl Api {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        match details.office {
-            // Annexure 2's 1002, "Payments made to employees other than Govt. employees".
-            DeductorOffice::Other => {}
-            DeductorOffice::Government => {
-                return Ok(refused(
-                    WHAT,
-                    "Form 138 of a Government office is not built: its Government fields and \
-                     its section code for Government employees were not read",
-                ));
-            }
+        // Annexure 2: 1002 for employees other than Government employees; a Government office's
+        // by its category.
+        let section = match &header.government {
+            None => SALARY_OTHER_THAN_GOVERNMENT,
+            Some(g) => match government_salary_section(g.category) {
+                Outcome::Value(code) => code,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            },
+        };
+        for r in challans.iter_mut().flat_map(|c| c.rows.iter_mut()) {
+            section.clone_into(&mut r.section_code);
         }
         // General note 7: "No date should be a future date".
         let today = header.created;

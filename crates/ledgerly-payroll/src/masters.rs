@@ -357,6 +357,57 @@ pub enum IncomeType {
     Variable,
 }
 
+/// The help's "Tax Calculation Basis" and "Deduct TDS Across Periods" of an earning
+/// (<https://help.tallysolutions.com/payroll-computation-based-earning-pay-head-tally/>, read
+/// 2026-12-25): a bonus is taxed "On Actual Value", and "Deduct TDS Across Periods ... is set to
+/// No because tax is deducted in the same month as when the bonus is paid". Whether an amount is
+/// projected follows the Salary Projection report's "projected earnings ... for the remaining
+/// months" (<https://help.tallysolutions.com/salary-projection-tally/>, read 2026-12-25). The
+/// year's tax is the same on each; only the month it is deducted in differs, which Income-tax
+/// Act 2025 s.392(5) allows (an excess or shortfall is adjusted in later deductions).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TaxBasis {
+    /// By the income type: a fixed earning is projected, a variable one is taken as paid, and
+    /// the tax is spread over the months left.
+    #[default]
+    ByIncomeType,
+    /// On Projected Value: the months left are estimated too.
+    Projected,
+    /// On Actual Value, Deduct TDS Across Periods Yes: only what is paid counts, its tax spread
+    /// over the months left.
+    ActualAcrossPeriods,
+    /// On Actual Value, Deduct TDS Across Periods No: only what is paid counts, and the tax it
+    /// adds to the year is deducted in the month it is paid.
+    ActualInMonth,
+}
+
+impl TaxBasis {
+    /// Whether it is the default, which is not stored.
+    #[must_use]
+    pub fn is_by_income_type(&self) -> bool {
+        *self == Self::ByIncomeType
+    }
+}
+
+impl PayHead {
+    /// Whether the months left in the tax year are estimated to pay the head too.
+    #[must_use]
+    pub fn projected(&self) -> bool {
+        let fixed = match self.income {
+            IncomeType::Fixed => true,
+            IncomeType::Variable => false,
+        };
+        if !self.kind.is_earning() {
+            return fixed;
+        }
+        match self.tax_basis {
+            TaxBasis::ByIncomeType => fixed,
+            TaxBasis::Projected => true,
+            TaxBasis::ActualAcrossPeriods | TaxBasis::ActualInMonth => false,
+        }
+    }
+}
+
 /// The statutory pay type of a pay head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -650,6 +701,10 @@ pub struct PayHead {
     /// saved before it was asked, which is No.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nps_salary: bool,
+    /// How the earning counts in the month's income tax. Only meaningful for earnings; absent in
+    /// pay heads saved before it was asked, which is [`TaxBasis::ByIncomeType`].
+    #[serde(default, skip_serializing_if = "TaxBasis::is_by_income_type")]
+    pub tax_basis: TaxBasis,
     /// "Name to be displayed in payslip": the pay slip shows it in place of the ledger's name;
     /// empty shows the pay head's own name ("By default, ... displays the name you create",
     /// <https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>,

@@ -1,7 +1,7 @@
 //! Drawing the employee form, as the mock's `payroll.employee-create` and
 //! `payroll.employee-refused` lay it out (`design/mock-v2/index.html`, `payEmployee`): the name,
 //! group and date of joining, then a section per part of the help (general information, bank
-//! details, statutory details) and the separation details.
+//! details, statutory details), previous employment and the separation details.
 
 #![allow(clippy::float_arithmetic, reason = "layout in points")]
 
@@ -110,7 +110,10 @@ pub(super) fn sheet(
         general(ui, d, tr, &mut field, &mut picks);
         bank(ui, d, tr, &mut field, &mut picks);
         statutory(ui, d, tr, &mut field, &mut picks);
-        separation(ui, d, tr, &mut field);
+        super::employee_previous::section(ui, &mut d.previous, tr, &mut focus);
+        separation(ui, d, tr, &mut |ui, span, key, value| {
+            text(ui, span, &tr.t(key), value, &mut focus);
+        });
         form.focus_first = focus;
     });
 }

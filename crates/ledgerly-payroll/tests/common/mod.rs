@@ -9,7 +9,7 @@
 use ledgerly_core::{Date, LedgerId, Paise, Rate, StateCode};
 use ledgerly_payroll::masters::{
     Calculation, ComputeOn, EmployeeGroupId, EmployeeId, EsiDetails, Gender, IncomeType, PanEntry,
-    PayHead, PayHeadType, PfDetails, Rounding, RoundingMethod, StatutoryType, TaxRegime,
+    PayHead, PayHeadType, PfDetails, Rounding, RoundingMethod, StatutoryType, TaxBasis, TaxRegime,
 };
 use ledgerly_payroll::masters::{Employee, Slab, SlabRevision, SlabValue};
 use rust_decimal::Decimal;
@@ -66,6 +66,7 @@ pub fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> Pa
         rounding: rupee(),
         taxable: kind.is_earning(),
         nps_salary: false,
+        tax_basis: TaxBasis::default(),
         payslip_name: String::new(),
         registration: String::new(),
     }
