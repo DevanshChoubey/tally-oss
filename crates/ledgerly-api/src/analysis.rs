@@ -18,6 +18,7 @@ use ledgerly_reports::cash_flow::{cash_flow, cash_flow_summary};
 use ledgerly_reports::credit_limits::credit_limits;
 use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_dates};
 use ledgerly_reports::msme::dues::msme_dues;
+use ledgerly_reports::msme::interest::msme_interest;
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::ratios::{ratio_analysis, refused};
 use ledgerly_reports::{ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
@@ -42,13 +43,18 @@ pub(crate) fn run(
         AnalysisKind::CashFlowSummary => Ok(cash_flow_summary(books, p)?),
         AnalysisKind::FundsFlow => funds(books, p, false),
         AnalysisKind::FundsFlowSummary => funds(books, p, true),
-        AnalysisKind::CreditLimits => Ok(credit_limits(books, p)?),
+        AnalysisKind::CreditLimits => Ok(credit_limits(books, p, &api.counts_post_dated()?)?),
         AnalysisKind::BudgetVariance(name) => variance(api, books, p, name),
         AnalysisKind::TrialBalanceBudget(name) | AnalysisKind::GroupSummaryBudget(_, name) => {
             with_budget_columns(api, books, p, name)
         }
         AnalysisKind::MsmeDues => Ok(msme_dues(books, p, &api.msme_suppliers()?)?),
         AnalysisKind::MsmeYearEnd => crate::msme::year_end(api, books, p),
+        AnalysisKind::MsmePaidLater => crate::msme::paid_later(api, books, p),
+        AnalysisKind::MsmeInterest => {
+            let (facts, rates) = (api.msme_suppliers()?, api.msme_bank_rates()?);
+            Ok(msme_interest(books, p, &facts, &rates)?)
+        }
     }
 }
 
