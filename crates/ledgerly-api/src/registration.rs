@@ -19,6 +19,7 @@ use ledgerly_model::{
 use ledgerly_store::{AuditRecord, Event};
 
 use crate::command::Command;
+use crate::composition::COMPOSITION_CATEGORY_KEY;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::bundled_pack;
@@ -190,16 +191,16 @@ pub fn registration_question(v: &Voucher, books: &Books) -> Result<bool, GstErro
         && needs_registration(v, &books.masters)?)
 }
 
-/// The refusal of a voucher made without an entry screen, which has nowhere to say which of the
-/// company's GSTINs it belongs to; `None` when it needs none.
+/// The refusal of a voucher made without an entry screen and with no GSTIN given; `None` when it
+/// needs none.
 ///
 /// # Errors
 /// [`GstError::NotFound`] when the voucher type is missing.
 pub(crate) fn unasked(v: &Voucher, books: &Books) -> Result<Option<Unsupported>, GstError> {
     Ok(registration_question(v, books)?.then(|| Unsupported {
         what: "a voucher with GST of a company with several GSTINs".to_owned(),
-        reason: "it cannot be said here which GSTIN it belongs to; enter it on the voucher \
-                 screen, which asks"
+        reason: "it carries GST and does not say which GSTIN of the company it belongs to; choose \
+                 the GSTIN and save again"
             .to_owned(),
     }))
 }
@@ -246,7 +247,7 @@ fn unrecorded(books: &Books, from: Date, to: Date) -> Result<Vec<VoucherId>, Gst
 }
 
 /// What the company file holds of `gstin`'s returns, in words that follow "it cannot be removed:",
-/// or `None`. The filing frequency chosen for it is no such record.
+/// or `None`. The filing frequency or composition category chosen for it is no such record.
 fn return_record(records: &[AuditRecord], gstin: &Gstin) -> Option<String> {
     let its = |text: &str| crate::recon::same_gstin(text, gstin.as_str());
     let mut settings: BTreeMap<&str, &str> = BTreeMap::new();
@@ -276,7 +277,9 @@ fn return_record(records: &[AuditRecord], gstin: &Gstin) -> Option<String> {
                 ));
             }
             Event::SettingChanged { key, after, .. }
-                if key.split('.').any(its) && !key.starts_with(GST_FILING_KEY) =>
+                if key.split('.').any(its)
+                    && !key.starts_with(GST_FILING_KEY)
+                    && !key.starts_with(COMPOSITION_CATEGORY_KEY) =>
             {
                 settings.insert(key, after);
             }

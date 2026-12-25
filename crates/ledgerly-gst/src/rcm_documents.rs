@@ -66,6 +66,7 @@ use time::macros::date;
 
 use crate::compute::{LineSource, TaxHeads, TaxTotals};
 use crate::rcm::{RcmLine, RcmPayable};
+pub use crate::rcm_recipient::{Recipient, recipient_of, registration_on};
 
 /// The day Rule 47A comes into force (Notification 20/2024-CT).
 const RULE_47A_FROM: Date = date!(2024 - 11 - 01);
@@ -365,34 +366,9 @@ fn gather_supplier(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> Sup
     }
 }
 
-/// The GSTIN of the registration the purchase of `on` belongs to: the only one of the company in
-/// force that day, so a GSTIN taken later leaves the documents of earlier purchases as they were.
-/// With several in force, or only one whose address is not kept, the answer is the reason there is
-/// none: these documents show the address of the registration (Rules 46 and 52) and are numbered
-/// for it, and the company keeps one address, of its first GSTIN (round s110).
-///
-/// # Errors
-/// The words that say why no single GSTIN can be named.
-pub fn registration_on(company: &Company, on: Date) -> Result<String, String> {
-    let in_force: Vec<_> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= on)
-        .collect();
-    match in_force.as_slice() {
-        [] => Err(format!(
-            "a GSTIN of the company in force on {on} (none is, or the date it takes effect is later)"
-        )),
-        [only] if company.registrations.first() == Some(*only) => Ok(only.gstin.to_string()),
-        [_, ..] => Err(
-            "the address of each of the company's several GSTINs, which the document must show (this document is made for a company with one GSTIN only)"
-                .to_owned(),
-        ),
-    }
-}
-
 /// Reads the recipient from the company, adding what is missing to `missing`.
-fn gather_recipient(company: &Company, on: Date, missing: &mut Vec<String>) -> RecipientPart {
+fn gather_recipient(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> RecipientPart {
+    let company = input.company;
     let name = company
         .mailing_name
         .as_deref()
@@ -403,17 +379,17 @@ fn gather_recipient(company: &Company, on: Date, missing: &mut Vec<String>) -> R
     if name.is_empty() {
         missing.push("the company's name".to_owned());
     }
-    let address = address_text(&company.address);
+    let (address, gstin) = match recipient_of(company, input.voucher) {
+        Ok(own) => (address_text(own.address), Some(own.gstin.to_string())),
+        Err(reason) => {
+            missing.push(reason);
+            // The address of the company is still told to be missing with everything else.
+            (address_text(&company.address), None)
+        }
+    };
     if address.is_none() {
         missing.push("the company's address".to_owned());
     }
-    let gstin = match registration_on(company, on) {
-        Ok(gstin) => Some(gstin),
-        Err(reason) => {
-            missing.push(reason);
-            None
-        }
-    };
     RecipientPart {
         name,
         address,
@@ -492,7 +468,7 @@ fn gather_line(
 fn gather(input: &DocumentInputs<'_>, item_particulars: bool) -> Result<Gathered, Vec<String>> {
     let mut missing: Vec<String> = Vec::new();
     let supplier = gather_supplier(input, &mut missing);
-    let recipient = gather_recipient(input.company, input.voucher.date, &mut missing);
+    let recipient = gather_recipient(input, &mut missing);
     let place = input.voucher.place_of_supply;
     if place.is_none() {
         missing.push("the place of supply".to_owned());

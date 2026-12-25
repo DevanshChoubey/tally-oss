@@ -28,7 +28,7 @@ use std::collections::BTreeSet;
 
 use ledgerly_bank::matcher::{LineDirection, line_flow};
 use ledgerly_core::{
-    BankStatementId, Date, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherId,
+    BankStatementId, Date, Gstin, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherId,
     VoucherTypeId,
 };
 use ledgerly_engine::numbering::NumberIndex;
@@ -182,7 +182,25 @@ impl Api {
         statement: BankStatementId,
         entry: &BankLineVoucher,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        self.post_from_bank_line(statement, entry, false)
+        self.post_from_bank_line(statement, entry, None, false)
+    }
+
+    /// [`Api::voucher_from_bank_line`] with the company's GSTIN the voucher belongs to (round
+    /// s111). It is recorded when the voucher needs one, as a payment on a GST ledger does in a
+    /// company with several: each registration pays its own tax (CGST Act s.25(4)). Any other
+    /// voucher is made as if none were given. `another` is as for
+    /// [`Api::voucher_from_repeated_bank_line`].
+    ///
+    /// # Errors
+    /// As [`Api::voucher_from_bank_line`].
+    pub fn voucher_from_bank_line_of(
+        &mut self,
+        statement: BankStatementId,
+        entry: &BankLineVoucher,
+        gstin: Option<&Gstin>,
+        another: bool,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        self.post_from_bank_line(statement, entry, gstin, another)
     }
 
     /// [`Api::voucher_from_bank_line`] for a line that is, or may be, in the books already
@@ -198,7 +216,7 @@ impl Api {
         statement: BankStatementId,
         entry: &BankLineVoucher,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        self.post_from_bank_line(statement, entry, true)
+        self.post_from_bank_line(statement, entry, None, true)
     }
 
     /// Posts and matches the voucher of `entry`. `another` when the person said that a line like
@@ -207,9 +225,10 @@ impl Api {
         &mut self,
         statement: BankStatementId,
         entry: &BankLineVoucher,
+        gstin: Option<&Gstin>,
         another: bool,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        let made = match self.prepare_bank_voucher(statement, entry, another)? {
+        let made = match self.prepare_bank_voucher(statement, entry, gstin, another)? {
             Outcome::Value(made) => made,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -235,6 +254,20 @@ impl Api {
         statement: BankStatementId,
         entries: &[BankLineVoucher],
     ) -> Result<Outcome<BankVouchersMade>, ApiError> {
+        self.vouchers_from_bank_lines_of(statement, entries, None)
+    }
+
+    /// [`Api::vouchers_from_bank_lines`] with the company's GSTIN for those of the vouchers that
+    /// need one ([`Api::voucher_from_bank_line_of`]).
+    ///
+    /// # Errors
+    /// As [`Api::vouchers_from_bank_lines`].
+    pub fn vouchers_from_bank_lines_of(
+        &mut self,
+        statement: BankStatementId,
+        entries: &[BankLineVoucher],
+        gstin: Option<&Gstin>,
+    ) -> Result<Outcome<BankVouchersMade>, ApiError> {
         if entries.is_empty() {
             return Ok(Outcome::unsupported(
                 WHAT_MANY,
@@ -252,7 +285,7 @@ impl Api {
         }
         let mut made = Vec::new();
         for entry in entries {
-            match self.prepare_bank_voucher(statement, entry, false)? {
+            match self.prepare_bank_voucher(statement, entry, gstin, false)? {
                 Outcome::Value(one) => made.push(one),
                 Outcome::Unsupported(u) => {
                     return Ok(Outcome::Unsupported(name_line(entry.row, u)));
@@ -395,6 +428,7 @@ impl Api {
         &self,
         statement: BankStatementId,
         entry: &BankLineVoucher,
+        gstin: Option<&Gstin>,
         another: bool,
     ) -> Result<Outcome<Prepared>, ApiError> {
         let held = self.held_statement(statement)?;
@@ -466,7 +500,7 @@ impl Api {
                 (entry.ledger, bill_wise),
             ),
         );
-        let voucher = match self.asks_nothing(books, voucher)? {
+        let voucher = match self.asks_nothing(books, voucher, gstin)? {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -479,13 +513,22 @@ impl Api {
         }))
     }
 
-    /// `voucher`, or why it has to be entered on the voucher screen: it posts to a GST tax ledger,
-    /// which belongs to one GSTIN of several (round s110), or tax at source is to be worked out.
-    fn asks_nothing(&self, books: &Books, voucher: Voucher) -> Result<Outcome<Voucher>, ApiError> {
-        match crate::registration::unasked(&voucher, books)? {
-            Some(u) => Ok(Outcome::Unsupported(u)),
-            None => self.untaxed_at_source(voucher),
+    /// `voucher`, of `gstin` when it posts to a GST tax ledger, which belongs to one GSTIN of
+    /// several (rounds s110 and s111); or why it cannot be made: no GSTIN was given for one that
+    /// needs it, or tax at source is to be worked out.
+    fn asks_nothing(
+        &self,
+        books: &Books,
+        mut voucher: Voucher,
+        gstin: Option<&Gstin>,
+    ) -> Result<Outcome<Voucher>, ApiError> {
+        if let (Some(u), None) = (crate::registration::unasked(&voucher, books)?, gstin) {
+            return Ok(Outcome::Unsupported(u));
         }
+        if crate::registration::registration_question(&voucher, books)? {
+            voucher.rare.gst_registration = gstin.cloned();
+        }
+        self.untaxed_at_source(voucher)
     }
 }
 

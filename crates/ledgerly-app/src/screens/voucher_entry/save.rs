@@ -93,6 +93,7 @@ impl VoucherEntryScreen {
         self.draft.registration = registration;
         self.outbox = None;
         self.stat_mark = None;
+        self.mark_gstin = false;
         self.stat_extra = None;
         self.advance_card = super::advance_card::AdvanceCard::default();
         self.advance_tds_card = super::advance_tds_card::AdvanceTdsCard::default();

@@ -451,6 +451,19 @@ fn payment_refusal(books: &Books, pay: &Voucher) -> Option<&'static str> {
     }
 }
 
+/// Why `pay` cannot settle `purchase` for its registration: it records another GSTIN of the
+/// company. A payment to a supplier need record none.
+fn of_another_gstin(books: &Books, purchase: &Voucher, pay: &Voucher) -> Option<String> {
+    let paid_by = pay.rare.gst_registration.as_ref()?;
+    let same = crate::registration::same_registration(&books.company, purchase, pay);
+    (!same).then(|| {
+        format!(
+            "payment {} is of GSTIN {paid_by}, and the purchase is not",
+            label(pay)
+        )
+    })
+}
+
 pub(crate) fn render(
     page: &ReportPage,
     setup: &PrintSetup,
@@ -591,6 +604,9 @@ impl Api {
                 WHAT,
                 format!("payment {} does not pay the purchase's party", label(pay)),
             ));
+        }
+        if let Some(reason) = of_another_gstin(books, v, pay) {
+            return Ok(Outcome::unsupported(WHAT, reason));
         }
         let paid = match bill_share(v, pay, supplier) {
             Ok(paid) => paid,

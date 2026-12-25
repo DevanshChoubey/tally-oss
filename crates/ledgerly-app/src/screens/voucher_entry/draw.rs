@@ -559,6 +559,17 @@ impl VoucherEntryScreen {
     fn draw_registration(&mut self, ui: &mut Ui) {
         match self.draft.kind {
             EntryKind::Payment | EntryKind::Receipt | EntryKind::Contra | EntryKind::Journal => {
+                if self.mark_gstin
+                    && let Some(own) = self.draft.registration.chosen()
+                {
+                    let text = crate::screens::gstin_choice::gstin_label(own);
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(sheet::PAD);
+                        sheet::hint(ui, &self.tr.tf("gstin_choice.filled", &[("gstin", &text)]));
+                    });
+                    return;
+                }
                 let hint = self.tr.t("gstin_choice.hint_entry");
                 self.draft.registration.row(ui, "voucher-gstin", &hint);
             }
