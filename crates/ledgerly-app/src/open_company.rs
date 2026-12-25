@@ -37,14 +37,18 @@ static PENDING: Mutex<Option<OpenNote>> = Mutex::new(None);
 
 /// Opens the company file at `path`: upgrades it when an older build made it (after a verified
 /// backup), then takes the scheduled backup when one is due. A failed upgrade or scheduled backup
-/// does not stop the company opening; the note says why.
+/// does not stop the company opening; the note says why. A file that cannot be written is opened
+/// for reading only, as the command line opens it, with neither (round s111); the shell says so
+/// above every screen.
 ///
 /// # Errors
 /// The text to show when the file cannot be opened at all.
 pub fn open_company(path: &Path) -> Result<(Api, Option<OpenNote>), String> {
     let tr = crate::i18n::current();
-    let open =
-        || Api::open(path).map_err(|e| tr.tf("open.notice.failed", &[("error", &e.to_string())]));
+    let open = || {
+        Api::open_for_reading(path)
+            .map_err(|e| tr.tf("open.notice.failed", &[("error", &e.to_string())]))
+    };
     let mut api = open()?;
     // A company with security control is upgraded when a user signs in ([`upgrade_noted`]).
     let (upgrade, not_upgraded) = if api.security_enabled() {
@@ -56,7 +60,13 @@ pub fn open_company(path: &Path) -> Result<(Api, Option<OpenNote>), String> {
         // The upgrade or its backup failed, and nothing was written: the file as it is.
         api = open()?;
     }
-    let scheduled_failed = api.run_scheduled_backup().err().map(|e| e.to_string());
+    // A company open for reading only has nothing new to back up, and its Backups folder, beside
+    // it, takes no file.
+    let scheduled_failed = if api.is_read_only() {
+        None
+    } else {
+        api.run_scheduled_backup().err().map(|e| e.to_string())
+    };
     let note = OpenNote {
         upgrade,
         not_upgraded,
@@ -115,6 +125,6 @@ pub fn take_pending() -> Option<OpenNote> {
 pub fn close_company(worker: crate::worker::ApiWorker) {
     // The answer is not waited for: dropping the worker below waits for the thread, which runs
     // every queued job first.
-    let _backup = worker.run(|api| api.run_scheduled_backup().is_ok());
+    let _backup = worker.run(|api| api.is_read_only() || api.run_scheduled_backup().is_ok());
     drop(worker);
 }

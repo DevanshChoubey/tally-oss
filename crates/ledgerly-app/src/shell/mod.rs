@@ -252,6 +252,34 @@ fn auditor_banner(ui: &mut egui::Ui, name: &str) {
     ui.add_space(12.0);
 }
 
+/// The banner above every screen of a company open for reading only, because its file or folder
+/// cannot be written (round s111).
+fn read_only_banner(ui: &mut egui::Ui) {
+    use crate::ui::note::{NoteKind, note_with_icon};
+    let response = note_with_icon(ui, NoteKind::Warn, crate::ui::icon::Icon::Eye, |ui, ink| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(
+                egui::RichText::new(crate::i18n::t("readonly.title"))
+                    .font(crate::ui::bold_font(ui, crate::theme::TEXT_META))
+                    .color(ink),
+            );
+            ui.label(crate::ui::para_text(
+                &crate::i18n::t("readonly.text"),
+                crate::theme::TEXT_META,
+                ink,
+            ));
+        });
+    });
+    crate::ui::a11y::name(
+        ui,
+        &response,
+        egui::Role::Status,
+        "company read-only banner",
+    );
+    ui.add_space(12.0);
+}
+
 /// How long a toast stays, in seconds (the mock's is 2.6; ours reads a little longer).
 const TOAST_SECONDS: f64 = 6.0;
 
@@ -1004,6 +1032,10 @@ impl Shell {
                 .filter(|u| u.level == ledgerly_api::security::AUDITOR)
             {
                 auditor_banner(ui, &user.name);
+            }
+            let api = self.app_ctx.api.as_ref();
+            if api.is_some_and(crate::worker::ApiWorker::read_only) {
+                read_only_banner(ui);
             }
             let lost = self.app_ctx.joined.as_ref().and_then(|j| j.lost.clone());
             if lost.as_deref().is_some_and(|time| keeper::banner(ui, time)) {
