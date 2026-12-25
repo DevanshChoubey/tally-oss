@@ -65,8 +65,41 @@
 //! The same table for Haryana, Rajasthan, Uttarakhand, Himachal Pradesh, Goa and Jammu and
 //! Kashmir leaves a part of the whole unnamed, so it settles nothing for them.
 //!
+//! Read 2026-12-25 on India Code and PRS Legislative Research, the gazetted documents themselves:
+//! * Tripura: Notification No.F.II-1(7)-TAX/99(P-I) of 25-7-2018
+//!   (<https://indiacode.gov.in/handle/123456789/600950>), serial 1, on the monthly gross income: up
+//!   to Rs 7,500 nil; to Rs 15,000 Rs 150 a month; Rs 15,001 and above Rs 208 a month. Its corrigendum
+//!   of 30-10-2018 (<https://indiacode.gov.in/handle/123456789/600964>) starts the second slab at
+//!   Rs 7,501. Worked from November 2018, the first whole month after the corrigendum. India Code
+//!   holds no later rates.
+//! * Odisha: the Repeal Act, 2026 (Act 6 of 2026, Gazette No. 4793 of 23-10-2026;
+//!   <https://prsindia.org/files/bills_acts/acts_states/odisha/2026/Act6of2026OD.pdf>), in force from
+//!   1-4-2026, replacing Repeal Ordinance 2 of 2026: nil from April 2026.
+//! * Himachal Pradesh: the Repeal Act, 2005 (Act 1 of 2006;
+//!   <https://indiacode.gov.in/handle/123456789/556663>), in force from 1-11-2005.
+//! * Haryana: the Haryana Repealing Act, 1977 (Act 12 of 1977;
+//!   <https://prsindia.org/files/bills_acts/acts_states/haryana/1977/1977HR12.pdf>), which repeals
+//!   the Punjab Act of 1956; worked from January 1978, the year after. Neither site lists a later
+//!   Act for Himachal Pradesh or Haryana.
+//! * Chhattisgarh: Notification No. F-10-26/2008/CT/V(14) of 28-3-2008
+//!   (<https://indiacode.gov.in/handle/123456789/549557>) exempts every employee from 1-4-2008, and
+//!   the notification of 31-3-2011 (<https://indiacode.gov.in/handle/123456789/549566>) exempts
+//!   everyone from the whole Act from 1-4-2011.
+//! * Rajasthan: under s.3 of Act 12 of 2000 the tax is levied only at notified rates, and S.O. 319
+//!   of 14-1-2004, printed with the Act (<https://indiacode.gov.in/handle/123456789/588092>),
+//!   rescinds the notifications issued under ss.3, 4 and 7 from 1-4-2004.
+//! * Gujarat: the Act of 1976 (<https://indiacode.gov.in/handle/123456789/554099>), Explanation II to
+//!   entry 1, reduces the month's tax only for a person who "ceases to be a salary or wages earner
+//!   before the end of any month". Nothing reduces it for one who joins inside the month.
+//!
+//! Tried 2026-12-25 and not read: West Bengal's Notification 1607-F.T. (comtax.wb.gov.in and
+//! finance.wb.gov.in still refuse the connection) and Assam's of 1-4-2025 (on tax.assam.gov.in).
+//! Read and not enough: Punjab (Act of 2018), Manipur (Act 8 of 2012), Mizoram (Act 7 of 1995),
+//! Meghalaya (Act 15 of 2022), Jammu and Kashmir (Act 9 of 2005) and Sikkim (Act 5 of 2006);
+//! `not_built` says what each lacks.
+//!
 //! Not built (Unsupported): every other state (`not_built` gives each reason); months before those
-//! above; a Gujarat employee for part of a month; a Maharashtra employee whose gender is not
+//! above; a Gujarat employee who leaves inside a month on wages above Rs 12,000; a Maharashtra employee whose gender is not
 //! recorded as male or female.
 
 use ledgerly_core::{Date, Outcome, Paise, StateCode};
@@ -96,6 +129,18 @@ pub const ASSAM: u8 = 18;
 pub const DELHI: u8 = 7;
 /// Uttar Pradesh's state code.
 pub const UTTAR_PRADESH: u8 = 9;
+/// Himachal Pradesh's state code.
+pub const HIMACHAL_PRADESH: u8 = 2;
+/// Haryana's state code.
+pub const HARYANA: u8 = 6;
+/// Rajasthan's state code.
+pub const RAJASTHAN: u8 = 8;
+/// Tripura's state code.
+pub const TRIPURA: u8 = 16;
+/// Odisha's state code.
+pub const ODISHA: u8 = 21;
+/// Chhattisgarh's state code.
+pub const CHHATTISGARH: u8 = 22;
 
 /// One employee's professional tax for one month.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,7 +160,8 @@ pub struct PtInput {
     pub wages: Paise,
     /// First day of the month.
     pub from: Date,
-    /// Whether the employee is employed for the whole month.
+    /// Whether the employee is employed to the end of the month. One who joined inside the month
+    /// is: only leaving before its end reduces a month's tax (Gujarat, Explanation II).
     pub whole_month: bool,
     /// Gender.
     pub gender: Option<Gender>,
@@ -151,6 +197,22 @@ pub fn professional_tax(input: &PtInput) -> Outcome<PtAmount> {
         NAGALAND => nagaland(input),
         ASSAM => assam(input),
         DELHI | UTTAR_PRADESH => none_levied(input, state),
+        TRIPURA => tripura(input),
+        HIMACHAL_PRADESH => ended(input, state, date!(2005 - 11 - 01), "the tax was repealed"),
+        HARYANA => ended(input, state, date!(1978 - 01 - 01), "the tax was repealed"),
+        RAJASTHAN => ended(
+            input,
+            state,
+            date!(2004 - 04 - 01),
+            "the notified rates were rescinded",
+        ),
+        ODISHA => ended(input, state, date!(2026 - 04 - 01), "the tax was repealed"),
+        CHHATTISGARH => ended(
+            input,
+            state,
+            date!(2008 - 04 - 01),
+            "employees were exempted",
+        ),
         _ => Outcome::unsupported(what, not_built(state)),
     }
 }
@@ -158,26 +220,36 @@ pub fn professional_tax(input: &PtInput) -> Outcome<PtAmount> {
 /// Why a state's professional tax is not worked.
 fn not_built(state: StateCode) -> String {
     let why = match state.get() {
+        1 => {
+            "Jammu and Kashmir's Act of 2005 sets Rs 250 a year, and it does not say in which month an employer deducts it"
+        }
         3 => {
-            "Punjab's tax depends on whether the year's taxable income passes the income tax limit, and its rules could not be read"
+            "Punjab's tax of Rs 200 a month is due only when the year's taxable income passes the income tax limit, which one month's wages do not settle"
         }
         10 => {
             "Bihar's tax is set by the year's income, and its schedule and deduction rule could not be read"
         }
-        11 => "Sikkim's official schedule could not be read",
-        14 => "Manipur's official schedule could not be read",
-        15 => "Mizoram's official schedule could not be read",
-        16 => "Tripura's notification of the salary slabs could not be read",
+        11 => {
+            "Sikkim's Act of 2006 was read, but neither the notification that brought it into force nor any later change of its rates"
+        }
+        14 => {
+            "Manipur's tax is a yearly amount on the year's income, and its Act of 2012 does not say how to split it over the months"
+        }
+        15 => {
+            "Mizoram's tax is a yearly amount on the year's income, and its Act of 1995 does not say how to split it over the months"
+        }
         17 => {
-            "only one Meghalaya district council's schedule of 2012 was read, and the employee records only the state"
+            "Meghalaya's rates are set by a State notification since Act 15 of 2022, and the notification could not be read"
         }
         20 => {
             "Jharkhand's tax is a yearly amount on the year's salary, and the schedule read does not say how to split it over the months or estimate the salary"
         }
         21 => {
-            "Odisha is reported to have repealed its tax from 1-4-2026, but the repeal could not be read; for earlier months its page does not say which month is the last or how to estimate the year's income"
+            "Odisha repealed its tax from 1-4-2026; for earlier months its page does not say which month is the last or how to estimate the year's income"
         }
-        23 => "Madhya Pradesh's schedule in force could not be read",
+        23 => {
+            "Madhya Pradesh's tax is set by the year's salary, and its schedule in force could not be read"
+        }
         32 | 33 => {
             "the tax is levied half-yearly by each local body, and the employee records only the state"
         }
@@ -204,6 +276,22 @@ fn none_levied(input: &PtInput, state: StateCode) -> Outcome<PtAmount> {
         );
     }
     value(0, &format!("none levied in {}", state.name()))
+}
+
+/// Nil from the day a State's tax ended for employees, for the reason in `why`.
+fn ended(input: &PtInput, state: StateCode, from: Date, why: &str) -> Outcome<PtAmount> {
+    if input.from < from {
+        let reason = if state.get() == ODISHA {
+            not_built(state)
+        } else {
+            format!(
+                "{} levies none from {from} ({why}); its slabs for earlier months were not read; work it by hand",
+                state.name()
+            )
+        };
+        return Outcome::unsupported("Professional Tax", reason);
+    }
+    value(0, &format!("none levied in {}: {why}", state.name()))
 }
 
 fn maharashtra(input: &PtInput) -> Outcome<PtAmount> {
@@ -250,16 +338,16 @@ fn gujarat(input: &PtInput) -> Outcome<PtAmount> {
     if input.from < date!(2022 - 04 - 01) {
         return Outcome::unsupported(what, "Gujarat slabs before 1-4-2022 were not read");
     }
-    if !input.whole_month {
-        return Outcome::unsupported(
-            what,
-            "Gujarat reduces the tax for part of a month (Explanation II); work it by hand",
-        );
-    }
     if w <= rs(12_000) {
+        // Nil, however much of the month is served.
         value(0, "up to 12,000")
-    } else {
+    } else if input.whole_month {
         value(200, "above 12,000")
+    } else {
+        Outcome::unsupported(
+            what,
+            "Gujarat reduces the tax in proportion for a person who stops earning a salary before the month ends (Explanation II), without saying how it is counted or rounded; work it by hand",
+        )
     }
 }
 
@@ -389,5 +477,22 @@ fn assam(input: &PtInput) -> Outcome<PtAmount> {
         value(180, "above 15,000 and below 25,000")
     } else {
         value(208, "25,000 and above")
+    }
+}
+
+fn tripura(input: &PtInput) -> Outcome<PtAmount> {
+    if input.from < date!(2018 - 11 - 01) {
+        return Outcome::unsupported(
+            "Professional Tax",
+            "Tripura's slabs were read as corrected on 30-10-2018; October 2018 and earlier months are not worked",
+        );
+    }
+    let w = input.wages;
+    if w <= rs(7_500) {
+        value(0, "up to 7,500")
+    } else if w <= rs(15_000) {
+        value(150, "7,501 to 15,000")
+    } else {
+        value(208, "15,001 and above")
     }
 }

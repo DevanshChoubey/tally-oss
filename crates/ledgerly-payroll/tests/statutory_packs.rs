@@ -107,16 +107,17 @@ fn pf_in_september_2026_splits_the_month_at_the_new_ceiling() {
 }
 
 #[test]
-fn pf_before_the_new_ceiling_caps_at_15000_and_has_no_admin_rate() {
+fn pf_before_the_new_ceiling_caps_at_15000() {
     // provenance: derived — S.O. 5109(E): 15,000 until 16-09-2026; 20,000 in August is capped
-    // at 15,000: employee 1,800, EPS 1,249.50 → 1,250, EPF 550. No admin rate was read before
-    // September 2026.
+    // at 15,000: employee 1,800, EPS 1,249.50 → 1,250, EPF 550. Admin
+    // charges: S.O. 2011(E) of 21-5-2018 (India Code 505402, read 2026-12-25), 0.50% from
+    // 1-6-2018: 15,000 × 0.5% = 75.
     let s = shares(pf(rs(20_000), date!(2026 - 08 - 01), true));
     assert_eq!(s.wages, rs(15_000));
     assert_eq!(s.employee, rs(1_800));
     assert_eq!(s.eps, rs(1_250));
     assert_eq!(s.employer_epf, rs(550));
-    assert_eq!(s.admin, None);
+    assert_eq!(s.admin, Some(rs(75)));
 }
 
 #[test]
@@ -219,10 +220,10 @@ fn esi_above_the_ceiling_is_nil_for_an_employee_not_covered() {
         Outcome::Unsupported(u) => panic!("{u:?}"),
     }
     // Registered above the ceiling with nothing recorded earlier in the contribution period, low
-    // wages of an unknown daily rate, and a month before June 2026 are refused.
+    // wages of an unknown daily rate, and a month before December 2025 are refused.
     assert!(esi(rs(22_000), date!(2026 - 11 - 01), true).is_unsupported());
     assert!(esi(rs(5_000), date!(2026 - 11 - 01), true).is_unsupported());
-    assert!(esi(rs(18_000), date!(2026 - 05 - 01), true).is_unsupported());
+    assert!(esi(rs(18_000), date!(2025 - 11 - 01), true).is_unsupported());
 }
 
 fn pt(
@@ -407,10 +408,10 @@ fn assam_professional_tax_up_to_march_2025() {
 
 #[test]
 fn professional_tax_without_a_primary_source_is_refused() {
-    // No official text settles these states (the reasons are in `pt::not_built`); Rajasthan (08)
-    // has no reason of its own. Assam (18) is refused from the unread revision of April 2025.
+    // No official text settles these states (the reasons are in `pt::not_built`); Goa (30) has
+    // no reason of its own. Assam (18) is refused from the unread revision of April 2025.
     let nov = date!(2026 - 11 - 01);
-    for state in [3, 8, 10, 11, 14, 15, 16, 17, 18, 20, 21, 23, 32, 33, 34] {
+    for state in [1, 3, 10, 11, 14, 15, 17, 18, 20, 23, 30, 32, 33, 34] {
         match pt(state, 30_000, nov, Some(Gender::Male), true) {
             Outcome::Unsupported(u) => assert!(
                 u.reason.ends_with("work it by hand"),
@@ -447,10 +448,10 @@ fn a_state_that_levies_no_professional_tax_gives_nil_for_the_year_read() {
         assert!(pt(state, 90_000, date!(2026 - 03 - 01), m, true).is_unsupported());
         assert!(pt(state, 90_000, date!(2027 - 04 - 01), m, true).is_unsupported());
     }
-    // Haryana (06): no text read settles it. The refusal names the State and no file of ours.
-    match pt(6, 30_000, date!(2026 - 11 - 01), m, true) {
+    // Goa (30): no text read settles it. The refusal names the State and no file of ours.
+    match pt(30, 30_000, date!(2026 - 11 - 01), m, true) {
         Outcome::Unsupported(u) => {
-            assert!(u.reason.contains("Haryana"), "{}", u.reason);
+            assert!(u.reason.contains("Goa"), "{}", u.reason);
             assert!(!u.reason.contains("PARITY"), "{}", u.reason);
         }
         Outcome::Value(v) => panic!("{v:?}"),
