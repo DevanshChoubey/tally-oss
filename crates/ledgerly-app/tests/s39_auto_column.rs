@@ -366,17 +366,21 @@ fn books_with_items(items: Vec<StockItem>) -> Books {
 fn stock_valuation_methods_is_offered_last_when_the_company_has_stock_items() {
     // provenance: the Balance Sheet page (read 2026-12-20): "Select Stock Valuation Methods in
     // the Auto Column field"; mock `profit-and-loss.auto-column`. With stock items the list is
-    // None, Daily, Monthly, Quarterly, then Stock Valuation Methods; with no stock item to value
-    // (or no books at hand) it stays the four it was.
+    // None, Daily, Monthly, Quarterly, Half Yearly, Yearly, then Stock Valuation Methods; with no
+    // stock item to value (or no books at hand) that last one is not there. Round s111 added Half
+    // Yearly and Yearly, which the TDL reference's Auto Column example lists after Monthly and
+    // Quarterly (help.tallysolutions.com, reports_printing_and_validation.htm, read 2026-12-25).
     let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
     let with_items = vec![
         AutoColumns::None,
         AutoColumns::Daily,
         AutoColumns::Monthly,
         AutoColumns::Quarterly,
+        AutoColumns::HalfYearly,
+        AutoColumns::Yearly,
         AutoColumns::ValuationMethods,
     ];
-    let without = &with_items[..4];
+    let without = &with_items[..6];
     for (name, books, expected) in [
         (
             "s101_list_items.ledgerly",
