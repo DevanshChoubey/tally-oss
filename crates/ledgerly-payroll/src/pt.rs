@@ -70,8 +70,9 @@
 //!   (<https://indiacode.gov.in/handle/123456789/600950>), serial 1, on the monthly gross income: up
 //!   to Rs 7,500 nil; to Rs 15,000 Rs 150 a month; Rs 15,001 and above Rs 208 a month. Its corrigendum
 //!   of 30-10-2018 (<https://indiacode.gov.in/handle/123456789/600964>) starts the second slab at
-//!   Rs 7,501. Worked from November 2018, the first whole month after the corrigendum. India Code
-//!   holds no later rates.
+//!   Rs 7,501. Worked from November 2018, the first whole month after the corrigendum, to December
+//!   2023: the State's page (<https://taxes.tripura.gov.in/profession_rules>) links a notification
+//!   of 2024 that was not read, on 2026-12-01 or 2026-12-25, and its date is not known.
 //! * Odisha: the Repeal Act, 2026 (Act 6 of 2026, Gazette No. 4793 of 23-10-2026;
 //!   <https://prsindia.org/files/bills_acts/acts_states/odisha/2026/Act6of2026OD.pdf>), in force from
 //!   1-4-2026, replacing Repeal Ordinance 2 of 2026: nil from April 2026.
@@ -485,6 +486,12 @@ fn tripura(input: &PtInput) -> Outcome<PtAmount> {
         return Outcome::unsupported(
             "Professional Tax",
             "Tripura's slabs were read as corrected on 30-10-2018; October 2018 and earlier months are not worked",
+        );
+    }
+    if input.from >= date!(2024 - 01 - 01) {
+        return Outcome::unsupported(
+            "Professional Tax",
+            "Tripura's tax page links a notification of 2024 that could not be read, so its slabs are worked up to December 2023 only; work it by hand",
         );
     }
     let w = input.wages;

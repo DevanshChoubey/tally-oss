@@ -232,10 +232,10 @@ fn pt(state: u8, wages: Paise, from: Date, to_the_end: bool) -> Outcome<Paise> {
 }
 
 #[test]
-fn tripura_professional_tax_from_november_2018() {
+fn tripura_professional_tax_from_november_2018_to_december_2023() {
     // Notification of 25-7-2018 with the corrigendum of 30-10-2018: up to 7,500 nil; 7,501 to
     // 15,000 150 a month; 15,001 and above 208.
-    for from in [date!(2018 - 11 - 01), date!(2026 - 12 - 01)] {
+    for from in [date!(2018 - 11 - 01), date!(2023 - 12 - 01)] {
         for (wages, tax) in [
             (7_500, 0),
             (7_501, 150),
@@ -251,6 +251,16 @@ fn tripura_professional_tax_from_november_2018() {
         }
     }
     assert!(pt(16, rs(20_000), date!(2018 - 10 - 01), true).is_unsupported());
+    // The State's page links a notification of 2024 whose date and rates were not read, so no
+    // amount, nil included, is given from January 2024.
+    for from in [date!(2024 - 01 - 01), date!(2026 - 12 - 01)] {
+        for wages in [5_000, 20_000] {
+            match pt(16, rs(wages), from, true) {
+                Outcome::Unsupported(u) => assert!(u.reason.contains("2024"), "{}", u.reason),
+                Outcome::Value(v) => panic!("{from} {wages}: {v:?}"),
+            }
+        }
+    }
 }
 
 #[test]
