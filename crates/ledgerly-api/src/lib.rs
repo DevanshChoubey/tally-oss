@@ -91,6 +91,7 @@ mod recon;
 mod record_changed;
 mod records_about;
 mod registration;
+mod registration_address;
 mod registration_change;
 mod registration_history;
 mod repeats;

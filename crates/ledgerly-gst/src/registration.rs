@@ -24,7 +24,7 @@ use ledgerly_core::{Gstin, LedgerId, Outcome};
 use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, Company, Masters, TaxLedgerKind, Voucher, VoucherStatus,
-    registration_for,
+    registration_address, registration_for,
 };
 
 use crate::GstError;
@@ -166,6 +166,10 @@ pub fn registration_books<'a>(
     }
     let mut view = books.clone();
     view.company.state = registration.state;
+    // The company of the view holds only this registration, so its address is this one's.
+    view.company.address = registration_address(company, registration)
+        .cloned()
+        .unwrap_or_default();
     view.company.registrations = vec![registration.clone()];
     for id in others {
         view.vouchers.remove(&id);

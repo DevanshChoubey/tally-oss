@@ -18,7 +18,7 @@ use ledgerly_core::{Date, Paise, Rate, StateCode};
 use ledgerly_model::{
     BaseVoucherKind, Books, DeliveryPurpose, GstRegistration, InventoryLine, Ledger,
     RegistrationError, RegistrationType, StockItem, Unit, Voucher, VoucherStatus,
-    registrations_for,
+    registration_address, registrations_for,
 };
 
 use super::data::{
@@ -127,8 +127,13 @@ impl<'a> Doc<'a> {
     ) -> Result<(), PrintError> {
         foot::logo(canvas, own.logo.as_ref());
         canvas.paragraph(self.company_name(), 14, true)?;
-        let address = address_text(&self.books.company.address)
-            .ok_or_else(|| missing("the company has no address"))?;
+        // The consigner's address is that of the GSTIN shown (rule 55(1)(ii)).
+        let place = match gstin {
+            Some(r) => registration_address(&self.books.company, r)
+                .map_err(|e| unsupported(format!("{}: {e}", self.label)))?,
+            None => &self.books.company.address,
+        };
+        let address = address_text(place).ok_or_else(|| missing("the company has no address"))?;
         canvas.paragraph(&address, BODY, false)?;
         if let Some(r) = gstin {
             canvas.paragraph(&format!("GSTIN: {}", r.gstin.as_str()), BODY, false)?;
@@ -277,7 +282,7 @@ fn challan_items(
 ///
 /// # Errors
 /// [`PrintError::Unsupported`] for a voucher that is not a delivery note, is cancelled or
-/// optional, goes outside India, or whose company has several GSTINs; [`PrintError::Render`] when
+/// optional, goes outside India, or is of a GSTIN whose address is not entered; [`PrintError::Render`] when
 /// the books lack a particular rule 55 asks for or the taxes do not fit the lines;
 /// [`PrintError::Setup`] for a mark or setting the challan cannot take.
 pub fn render_challan_pages(
@@ -300,17 +305,7 @@ pub fn render_challan_pages(
     if !taxes.is_empty() && !fits {
         return Err(doc.lacks("the tax worked out does not fit its item lines"));
     }
-    // A challan has its consigner's name, address and GSTIN (Rule 55(1)); the company keeps one
-    // address, of its first GSTIN.
     let registration = doc.registration().map_err(|e| unsupported(e.to_string()))?;
-    let first = books.company.registrations.first();
-    if let Some(other) = registration.filter(|r| Some(*r) != first) {
-        return Err(unsupported(format!(
-            "{}: the company's address on record is of its first GSTIN; the address of {} is not \
-             kept, and the challan must show it",
-            doc.label, other.gstin
-        )));
-    }
     let marks = copies::chosen(
         setup.copy_labels.as_deref().unwrap_or(CHALLAN_COPIES),
         CHALLAN_COPIES,

@@ -93,6 +93,7 @@ fn registration(from: Date, composition: bool) -> GstRegistration {
         effective_from: from,
         composition,
         type_changes: Vec::new(),
+        address: None,
     }
 }
 

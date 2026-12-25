@@ -123,6 +123,7 @@ fn books(gstins: &[&str]) -> Books {
                     effective_from: date!(2026 - 04 - 01),
                     composition: false,
                     type_changes: Vec::new(),
+                    address: None,
                 })
                 .collect(),
             fy_start: date!(2026 - 04 - 01),

@@ -196,6 +196,7 @@ fn a_return_answer_or_the_keys_chosen_elsewhere_do_not_stop_it() {
         effective_from: company.books_begin,
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     }];
     let done = app.alter_company(&company);
     assert!(matches!(done, Ok(Outcome::Value(()))), "{done:?}");

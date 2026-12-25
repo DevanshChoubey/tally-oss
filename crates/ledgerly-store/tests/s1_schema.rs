@@ -49,6 +49,7 @@ fn company() -> Company {
             effective_from: date(2017, Month::July, 1),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date(2026, Month::April, 1),
         books_begin: date(2026, Month::April, 1),

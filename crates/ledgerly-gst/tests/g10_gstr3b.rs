@@ -131,6 +131,7 @@ fn company() -> Company {
             effective_from: date!(2017 - 07 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -678,6 +679,7 @@ fn a_company_with_two_registrations_is_unsupported() {
         effective_from: date!(2017 - 07 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     });
     assert_unsupported(&books);
 }

@@ -34,7 +34,7 @@
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use ledgerly_core::{Decimal, Outcome, Unsupported, VoucherId};
+use ledgerly_core::{Decimal, Gstin, Outcome, Unsupported, VoucherId};
 use ledgerly_gst_formats::einvoice::EInvoice;
 use ledgerly_model::edoc::{
     EDocEvent, EwbFromIrp, IrnCancelReason, IrnDocument, IrnRecord, IrnSource,
@@ -310,6 +310,8 @@ struct BulkRow {
     row: usize,
     doc_type: String,
     doc_no: String,
+    /// The "Seller GSTIN" of the row, else the one in its signed QR code.
+    seller: Option<String>,
     answer: Result<IrpAnswer, String>,
 }
 
@@ -338,6 +340,7 @@ fn parse_bulk(text: &str) -> Result<Vec<BulkRow>, IrpParseError> {
         col("Status")?,
     );
     let qr = col("Signed QR Code").ok();
+    let seller = col("Seller GSTIN").ok();
     let mut rows = Vec::new();
     for (i, record) in reader.records().enumerate() {
         let record = record.map_err(|e| IrpParseError::Csv(e.to_string()))?;
@@ -354,6 +357,10 @@ fn parse_bulk(text: &str) -> Result<Vec<BulkRow>, IrpParseError> {
             row,
             doc_type: cell(typ),
             doc_no: cell(no),
+            seller: seller
+                .map(&cell)
+                .filter(|g| !g.is_empty())
+                .or_else(|| answer.as_ref().ok().and_then(seller_of)),
             answer: answer.map_err(|e| e.to_string()),
         });
     }
@@ -407,6 +414,13 @@ fn b64url_decode(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// The seller's GSTIN in the signed QR code of `answer`, when it has one that can be read.
+fn seller_of(answer: &IrpAnswer) -> Option<String> {
+    let data = qr_payload(answer.signed_qr.as_deref()?).ok()?;
+    let gstin = data.get("SellerGstin")?.as_str()?.trim();
+    (!gstin.is_empty()).then(|| gstin.to_owned())
 }
 
 /// The `data` object of a signed QR code JWT.
@@ -585,11 +599,13 @@ fn fold(events: &[&EDocEvent]) -> EDocStatus {
 }
 
 /// The voucher of a bulk row: the one saved, not cancelled sales invoice (`INV`), credit note
-/// (`CRN`) or debit note raised on a customer (`DBN`) with that number.
+/// (`CRN`) or debit note raised on a customer (`DBN`) with that number, and of the company's GSTIN
+/// `own` when the row names it.
 pub(crate) fn voucher_of_row(
     books: &Books,
     doc_type: &str,
     doc_no: &str,
+    own: Option<&str>,
 ) -> Result<VoucherId, String> {
     let (kind, word) = match doc_type {
         "INV" => (BaseVoucherKind::Sales, "sales invoice"),
@@ -612,7 +628,7 @@ pub(crate) fn voucher_of_row(
         })
         .map(|v| v.id)
         .collect();
-    match crate::registration::with_documents(books, found).as_slice() {
+    match crate::registration::with_documents(books, found, own).as_slice() {
         [one] => Ok(*one),
         [] => Err(format!("no {word} {doc_no} in the books")),
         [_, _, ..] => Err(format!("more than one {word} is numbered {doc_no}")),
@@ -631,12 +647,31 @@ impl Api {
         doc_type: &str,
         number: &str,
     ) -> Result<Outcome<VoucherId>, ApiError> {
+        self.einvoice_voucher_of(doc_type, number, None)
+    }
+
+    /// As [`Api::einvoice_voucher`], of the company's GSTIN `own` when one is given: each GSTIN
+    /// numbers its own documents.
+    ///
+    /// # Errors
+    /// As [`Api::einvoice_voucher`].
+    pub fn einvoice_voucher_of(
+        &self,
+        doc_type: &str,
+        number: &str,
+        own: Option<&Gstin>,
+    ) -> Result<Outcome<VoucherId>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         Ok(
-            match voucher_of_row(books, doc_type.trim(), number.trim()) {
+            match voucher_of_row(
+                books,
+                doc_type.trim(),
+                number.trim(),
+                own.map(Gstin::as_str),
+            ) {
                 Ok(id) => Outcome::Value(id),
                 Err(why) => Outcome::unsupported("voucher", why),
             },
@@ -898,6 +933,8 @@ impl Api {
                     &own_invoices,
                     row.doc_type.trim(),
                     row.doc_no.trim(),
+                    // Two GSTINs may each have the number.
+                    row.seller.as_deref(),
                 ),
             ) {
                 (Err(why), _) => Err(why.clone()),

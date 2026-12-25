@@ -6,13 +6,14 @@
 //! voucher of a company with several belongs to one. Which one a voucher saved earlier belongs to
 //! is the user's to say: nothing here works it out.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand};
 use ledgerly_api::Api;
 use ledgerly_core::{Gstin, Outcome, Period};
+use ledgerly_model::Address;
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
@@ -20,7 +21,7 @@ use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_da
 #[derive(Debug, Subcommand)]
 pub(crate) enum GstinCmd {
     /// Print each GSTIN of the company, tab-separated: GSTIN, State, in force from, and regular or
-    /// composition.
+    /// composition; then its address when one was entered for it with `add` or `address`.
     List {
         /// The company file.
         file: PathBuf,
@@ -38,6 +39,24 @@ pub(crate) enum GstinCmd {
         /// A composition registration (CGST Act s.10).
         #[arg(long)]
         composition: bool,
+        /// The address, which can also be entered later.
+        #[command(flatten)]
+        address: AddressArgs,
+    },
+    /// Keep the address of a GSTIN after the first, which its invoices, delivery challans,
+    /// e-invoices and e-way bills show. The first GSTIN uses the company's own address.
+    Address {
+        /// The company file.
+        file: PathBuf,
+        /// The GSTIN.
+        #[arg(long)]
+        gstin: String,
+        /// The address.
+        #[command(flatten)]
+        address: AddressArgs,
+        /// Take away the address kept.
+        #[arg(long, conflicts_with_all = ["address", "pincode"])]
+        clear: bool,
     },
     /// Take a GSTIN added by mistake off the company. Refused for the first one, and when a
     /// voucher, a filed return, a GSTR-2B file or another record names it.
@@ -64,6 +83,28 @@ pub(crate) enum GstinCmd {
     },
 }
 
+/// The address of a GSTIN's principal place of business.
+#[derive(Debug, Args)]
+pub(crate) struct AddressArgs {
+    /// A line of the address; give it once for each line, the town last.
+    #[arg(long)]
+    address: Vec<String>,
+    /// The PIN code.
+    #[arg(long)]
+    pincode: Option<String>,
+}
+
+impl AddressArgs {
+    /// The address given; the engine checks it and gives it the GSTIN's State.
+    fn read(&self) -> Address {
+        Address {
+            lines: self.address.clone(),
+            pincode: self.pincode.clone(),
+            ..Address::default()
+        }
+    }
+}
+
 /// The vouchers of a company file in a date range.
 #[derive(Debug, Args)]
 pub(crate) struct Range {
@@ -80,40 +121,33 @@ pub(crate) struct Range {
 /// Runs `gstin`.
 pub(crate) fn run(cmd: &GstinCmd) -> anyhow::Result<ExitCode> {
     match cmd {
-        GstinCmd::List { file } => {
-            let books = match open_company(file)?
-                .books()
-                .context("cannot read the books")?
-            {
-                Outcome::Value(b) => b,
-                Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
-            };
-            for r in &books.company.registrations {
-                println!(
-                    "{}\t{}\t{}\t{}",
-                    r.gstin,
-                    r.state.name(),
-                    r.effective_from,
-                    if r.latest_composition() {
-                        "composition"
-                    } else {
-                        "regular"
-                    }
-                );
-            }
-            Ok(ExitCode::SUCCESS)
-        }
+        GstinCmd::List { file } => list(file),
         GstinCmd::Add {
             file,
             gstin,
             from,
             composition,
+            address,
         } => {
             let gstin = parse_gstin(gstin)?;
             let from = parse_date("--from", from)?;
             let mut api = open_company_for_changes(file)?;
-            let done = api.add_gst_registration(&gstin, from, *composition)?;
+            let done = api.add_gst_registration_at(&gstin, from, *composition, &address.read())?;
             Ok(changed("added", &gstin, done))
+        }
+        GstinCmd::Address {
+            file,
+            gstin,
+            address,
+            clear,
+        } => {
+            let gstin = parse_gstin(gstin)?;
+            if !clear && address.address.iter().all(|l| l.trim().is_empty()) {
+                return Err(anyhow!("give each line with --address, or --clear"));
+            }
+            let mut api = open_company_for_changes(file)?;
+            let done = api.set_registration_address(&gstin, &address.read())?;
+            Ok(changed("address", &gstin, done))
         }
         GstinCmd::Remove { file, gstin } => {
             let gstin = parse_gstin(gstin)?;
@@ -150,6 +184,40 @@ pub(crate) fn run(cmd: &GstinCmd) -> anyhow::Result<ExitCode> {
     }
 }
 
+/// `gstin list`.
+fn list(file: &Path) -> anyhow::Result<ExitCode> {
+    let books = match open_company(file)?
+        .books()
+        .context("cannot read the books")?
+    {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
+    };
+    for r in &books.company.registrations {
+        let address = r.address.as_ref().map_or_else(String::new, |a| {
+            let parts: Vec<&str> = a
+                .lines
+                .iter()
+                .chain(a.pincode.as_ref())
+                .map(String::as_str)
+                .collect();
+            format!("\t{}", parts.join(", "))
+        });
+        println!(
+            "{}\t{}\t{}\t{}{address}",
+            r.gstin,
+            r.state.name(),
+            r.effective_from,
+            if r.latest_composition() {
+                "composition"
+            } else {
+                "regular"
+            }
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 impl Range {
     fn dates(&self) -> anyhow::Result<(ledgerly_core::Date, ledgerly_core::Date)> {
         let from = parse_date("--from", &self.from)?;
@@ -166,7 +234,7 @@ pub(crate) fn parse_gstin(text: &str) -> anyhow::Result<Gstin> {
     Gstin::parse(text.trim()).with_context(|| format!("--gstin: '{text}' is not a GSTIN"))
 }
 
-/// Prints that `gstin` was added or removed, or why not.
+/// Prints what was done with `gstin`, or why not.
 fn changed(word: &str, gstin: &Gstin, done: Outcome<()>) -> ExitCode {
     match done {
         Outcome::Value(()) => {
