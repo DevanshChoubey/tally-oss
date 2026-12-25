@@ -452,6 +452,19 @@ fn the_input_credit_journal_keeps_the_gstin_chosen_by_key() {
     desk.click(&mut s, "Choose a ledger", inside);
     desk.click(&mut s, "Bank charges", inside);
     // The amount of integrated tax is typed beside its name.
+    let at = desk.at("IGST").unwrap();
+    for dx in [112.0, 120.0, 150.0, 200.0, 225.0] { for dy in [0.0, 6.0, 12.0, 16.0] {
+        let pos = at + egui::vec2(dx, dy);
+        let b = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        desk.frame(&mut s, vec![Event::PointerMoved(pos)]);
+        let top = desk.ctx.layer_id_at(pos);
+        desk.frame(&mut s, vec![b(true)]);
+        let a = desk.ctx.memory(|m| m.focused());
+        desk.frame(&mut s, vec![b(false)]);
+        let c = desk.ctx.memory(|m| m.focused());
+        eprintln!("ZZ {dx} {dy} {at:?} now {:?} {top:?} down {a:?} up {c:?} cur {:?}", desk.at("IGST"), desk.ctx.output(|o| o.cursor_icon));
+        for _ in 0..4 { desk.frame(&mut s, vec![]); }
+    }}
     desk.click(&mut s, "IGST", egui::vec2(150.0, 6.0));
     desk.type_text(&mut s, "1000");
     desk.click(&mut s, FILL, inside);
