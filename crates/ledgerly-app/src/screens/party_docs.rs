@@ -418,6 +418,23 @@ impl PartyDocsScreen {
         }
     }
 
+    /// The open wording, to type in.
+    pub fn wording_mut(&mut self) -> Option<&mut PartyDocWording> {
+        self.draft.as_mut().map(|d| &mut d.wording)
+    }
+
+    /// Why the open wording was not stored, when it was not.
+    #[must_use]
+    pub fn wording_error(&self) -> Option<&str> {
+        self.draft.as_ref()?.error.as_deref()
+    }
+
+    /// Whether a wording is being stored.
+    #[must_use]
+    pub fn is_storing(&self) -> bool {
+        self.save.is_pending() || self.save_wanted.is_some()
+    }
+
     /// Alt+W: opens the wording of this letter, or closes it without storing.
     pub fn toggle_wording(&mut self) {
         if self.draft.take().is_some() || self.running.is_some() {
