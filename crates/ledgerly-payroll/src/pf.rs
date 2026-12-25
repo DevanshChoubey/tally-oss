@@ -291,17 +291,24 @@ fn pension(input: &PfInput, span: Span, to: Date) -> Result<Pension, &'static st
     // A member who joins the scheme after this month is outside it now.
     let member = input.eps_member && input.eps_joined.is_none_or(|j| j <= to);
     if !member {
+        // A mark of being outside EPS may have been set after the birthday, for a person who was a
+        // member up to it. Only a confirmation of staying outside after 17-09-2026 shows otherwise,
+        // for a birthday in a later month.
+        let shown_outside = input.outside_eps_confirmed && input.from > NEW_CEILING_FROM;
+        let inside = |age: i32| reached(age).is_some_and(|d| d > input.from && d <= to);
+        if !shown_outside && inside(58) {
+            return Err(
+                "the employee reaches 58 inside this month, and nothing recorded shows whether the days before it were in EPS; the pension contribution for part of the wages is not built; work this member's PF by hand",
+            );
+        }
+        if !shown_outside && inside(60) {
+            return Err(
+                "the employee reaches 60 inside this month, up to which day a member may go on contributing to EPS, and nothing recorded shows whether this one did; work this member's PF by hand",
+            );
+        }
         // Para 7 of the 2026 Scheme: no member from the age of 58.
         if input.from >= EPS_2026_FROM && reached(58).is_some_and(|d| d <= input.from) {
             return Ok(Pension::Nil);
-        }
-        if !input.eps_member
-            && input.eps_joined.is_some_and(|j| j <= to)
-            && reached(58).is_some_and(|d| d > input.from && d <= to)
-        {
-            return Err(
-                "the member reaches 58 inside this month, when the pension contribution for part of the wages is not built; work this member's PF by hand",
-            );
         }
         if to >= NEW_CEILING_FROM && input.wages <= wage_ceiling(to) && !input.outside_eps_confirmed
         {

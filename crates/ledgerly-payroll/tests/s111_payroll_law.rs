@@ -171,6 +171,39 @@ fn past_58_the_employers_whole_share_is_epf() {
 }
 
 #[test]
+fn the_month_of_58_or_60_is_refused_when_nothing_shows_the_person_was_outside_eps() {
+    // Born 20-8-1968: 58 on 20-8-2026, so 1 to 19 August were pensionable for a member. The
+    // membership is already taken off and no date of joining EPS was ever entered.
+    let mut i = member(rs(20_000), date!(2026 - 08 - 01));
+    i.eps_member = false;
+    i.eps_joined = None;
+    i.date_of_birth = Some(date!(1968 - 08 - 20));
+    assert!(pf_refusal(&i).contains("reaches 58"));
+    // Whatever the wages, and with a date of joining after the month.
+    i.wages = rs(40_000);
+    assert!(pf_refusal(&i).contains("reaches 58"));
+    i.eps_joined = Some(date!(2026 - 09 - 17));
+    assert!(pf_refusal(&i).contains("reaches 58"));
+    // 60 on 20-8-2026: a pension may be deferred, with contributions, up to that day.
+    i.eps_joined = None;
+    i.date_of_birth = Some(date!(1966 - 08 - 20));
+    assert!(pf_refusal(&i).contains("reaches 60"));
+    // Confirmed outside EPS after 17-09-2026: that shows it for a birthday in a later month, not
+    // for one in August or September. November, 20,000: 12% = 2,400, all EPF.
+    i.outside_eps_confirmed = true;
+    assert!(pf_refusal(&i).contains("reaches 60"));
+    i.wages = rs(20_000);
+    for born in [date!(1968 - 11 - 20), date!(1966 - 11 - 20)] {
+        i.date_of_birth = Some(born);
+        i.from = date!(2026 - 11 - 01);
+        assert_eq!(whole(&pf(&i)), (rs(2_400), Paise::ZERO, rs(2_400)));
+    }
+    i.date_of_birth = Some(date!(1968 - 09 - 25));
+    i.from = SEP;
+    assert!(pf_refusal(&i).contains("reaches 58"));
+}
+
+#[test]
 fn admin_charges_before_september_2026_and_pf_from_december_2025() {
     // 20,000 capped at 15,000: 12% = 1,800; EPS 1,249.50, so 1,250; EPF 550; EDLI 0.5% = 75; admin
     // 0.50% (S.O. 2011(E) of 21-5-2018) = 75.
