@@ -280,6 +280,7 @@ impl ReportViewScreen {
         self.auto_column.close();
         self.report = pending_report(params);
         self.lines = None;
+        self.read.take();
         self.selected = 0;
         self.refresh(params);
     }

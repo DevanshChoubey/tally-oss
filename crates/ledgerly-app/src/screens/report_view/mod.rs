@@ -417,6 +417,8 @@ pub struct ReportViewScreen {
     /// The lines drawn to the mock for the trial balance, the outstanding bills and the stock
     /// summary, made from [`ReportViewScreen::report`] (see `mock.rs`). `None` draws the report.
     lines: Option<ViewReport>,
+    /// What the table reads from every row of the lines drawn, kept until they change.
+    read: std::cell::OnceCell<generic::Read>,
     /// Alter ledger was clicked; the masters screen opens after the frame.
     alter_wanted: bool,
     /// Alt+L or its button asked for letters to the parties shown (round s110).
@@ -477,6 +479,7 @@ impl ReportViewScreen {
             stock_items_wanted: false,
             drill_wanted: false,
             lines: None,
+            read: std::cell::OnceCell::new(),
             open_wanted: None,
             print: PrintJob::default(),
             side: ledger_side::LedgerSide::default(),
@@ -542,6 +545,7 @@ impl ReportViewScreen {
             stock_items_wanted: false,
             drill_wanted: false,
             lines: None,
+            read: std::cell::OnceCell::new(),
             open_wanted: None,
             print: PrintJob::default(),
             side: ledger_side::LedgerSide::default(),
@@ -636,10 +640,12 @@ impl ReportViewScreen {
         }
         let params = with_view(&run.engine, view, as_of);
         run.asked = Some(view);
+        let tr = crate::i18n::current();
         run.latest.start(handle, move |api| {
             let (answer, extremes) = run_report(api, &params);
             let lines = match &answer {
-                Ok(Outcome::Value(view)) => mock_lines(api, &params, view),
+                Ok(Outcome::Value(view)) => mock_lines(api, &params, view)
+                    .or_else(|| register_look::lines(&params.kind, view, &tr)),
                 Ok(Outcome::Unsupported(_)) | Err(_) => None,
             };
             (params, answer, lines, extremes)
@@ -667,9 +673,7 @@ impl ReportViewScreen {
                     if let Some(run) = self.worker.as_mut() {
                         run.engine = params;
                     }
-                    let mut lines = lines.or_else(|| self.ledger_lines(&report)).or_else(|| {
-                        register_look::lines(&self.worker.as_ref()?.engine.kind, &report)
-                    });
+                    let mut lines = lines.or_else(|| self.ledger_lines(&report));
                     // Round s101: the headings of the valuation columns come in English from
                     // the engine and are put in the screen's language here.
                     if by_method {
@@ -1197,6 +1201,7 @@ impl ReportViewScreen {
     fn relayout_ledger_lines(&mut self) {
         if ledger_layout_of(self.worker.as_ref()).is_some() {
             self.lines = self.ledger_lines(&self.report);
+            self.read.take();
         }
     }
 
@@ -1401,6 +1406,7 @@ impl ReportViewScreen {
             .map(|r| (r.key.clone(), r.label.clone(), r.kind));
         self.report = report;
         self.lines = lines;
+        self.read.take();
         let found = old.and_then(|(key, label, kind)| {
             self.shown().rows.iter().position(|r| match &key {
                 Some(k) => r.key.as_ref() == Some(k),
@@ -1415,6 +1421,17 @@ impl ReportViewScreen {
     /// are some, otherwise the engine's report.
     fn shown(&self) -> &ViewReport {
         self.lines.as_ref().unwrap_or(&self.report)
+    }
+
+    /// What the table reads from every row of [`Self::shown`], read once for each report.
+    fn read(&self) -> &generic::Read {
+        let read = self.read.get_or_init(|| generic::Read::of(self.shown()));
+        debug_assert_eq!(
+            read,
+            &generic::Read::of(self.shown()),
+            "kept past its report"
+        );
+        read
     }
 
     fn run(&mut self, cmd: KeyCmd) -> ScreenAction {
@@ -1816,6 +1833,7 @@ impl ReportViewScreen {
         };
         self.report = pending_report(params);
         self.lines = None;
+        self.read.take();
         self.selected = 0;
         self.refresh(params);
     }
@@ -2025,7 +2043,7 @@ impl ReportViewScreen {
                 .response
                 .rect;
             self.footer = Some(footer);
-            let report = self.shown();
+            let (report, read) = (self.shown(), self.read());
             let side = &self.side;
             let (mut side_click, mut open_stock) = (None, false);
             // index.html `plScreen` and `stockScreen`: a provisional stock puts a warning note
@@ -2047,11 +2065,12 @@ impl ReportViewScreen {
                     if look == Look::Mock(mock::Mock::Audit(mock::AuditTab::Integrity)) {
                         generic::draw_certificate(ui, report)
                     } else if side.ledger().is_some() {
-                        let (drawn, click) = draw_beside_card(ui, report, side, selected, scroll);
+                        let (drawn, click) =
+                            draw_beside_card(ui, (report, read), side, selected, scroll);
                         side_click = click;
                         drawn
                     } else {
-                        generic::draw(ui, report, selected, scroll)
+                        generic::draw(ui, report, read, selected, scroll)
                     }
                 })
                 .inner;
@@ -2849,19 +2868,19 @@ impl Screen for ReportViewScreen {
 /// under it, a scroll away, so no name and no balance is cut (round s110).
 fn draw_beside_card(
     ui: &mut egui::Ui,
-    report: &ViewReport,
+    (report, read): (&ViewReport, &generic::Read),
     side: &ledger_side::LedgerSide,
     selected: usize,
     scroll: bool,
 ) -> (generic::Drawn, Option<ledger_side::SideClick>) {
     let room = ui.available_size();
     let beside = crate::screens::home::main_columns(room.x)
-        .is_some_and(|(left, _)| left >= generic::ledger_width(report));
+        .is_some_and(|(left, _)| left >= generic::ledger_width(report, read));
     let (mut drawn, mut click) = (None, None);
     if beside {
         crate::screens::home::draw::split(
             ui,
-            |ui| drawn = Some(generic::draw(ui, report, selected, scroll)),
+            |ui| drawn = Some(generic::draw(ui, report, read, selected, scroll)),
             |ui| click = side.draw(ui),
         );
     } else {
@@ -2869,14 +2888,14 @@ fn draw_beside_card(
             .id_salt("ledger-and-card")
             .show(ui, |ui| {
                 ui.allocate_ui(room, |ui| {
-                    drawn = Some(generic::draw(ui, report, selected, scroll));
+                    drawn = Some(generic::draw(ui, report, read, selected, scroll));
                 });
                 ui.add_space(12.0);
                 click = side.draw(ui);
             });
     }
     (
-        drawn.unwrap_or_else(|| generic::draw(ui, report, selected, scroll)),
+        drawn.unwrap_or_else(|| generic::draw(ui, report, read, selected, scroll)),
         click,
     )
 }

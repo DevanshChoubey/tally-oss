@@ -10,6 +10,7 @@
 //! laid out the same way (ours: no page of its own was read). The figures are the engine's
 //! (`ledgerly_reports::registers`); nothing here adds or changes one.
 
+use crate::i18n::Tr;
 use ledgerly_api::{ColumnSpec, ReportKind, ReportParams};
 use ledgerly_core::{FinancialYear, Period};
 use ledgerly_model::BaseVoucherKind;
@@ -127,8 +128,9 @@ impl RegisterLook {
 
 /// The lines drawn for a register: the engine's, with the amount headed as a debit so that it is
 /// written without a side word (a voucher's total has none), and the months and the statuses in
-/// the language of the screen. `None` for any other report.
-pub(super) fn lines(kind: &ReportKind, report: &ViewReport) -> Option<ViewReport> {
+/// the language `tr` of the screen. `None` for any other report. Runs on the worker: a register of
+/// a year is too long to copy between two frames (round s111).
+pub(super) fn lines(kind: &ReportKind, report: &ViewReport, tr: &Tr) -> Option<ViewReport> {
     if !matches!(kind, ReportKind::Register(_)) {
         return None;
     }
@@ -141,22 +143,22 @@ pub(super) fn lines(kind: &ReportKind, report: &ViewReport) -> Option<ViewReport
     let status = report.columns.iter().position(|c| c == "Status");
     for row in &mut out.rows {
         if row.key.is_none()
-            && let Some(month) = month_words(&row.label)
+            && let Some(month) = month_words(&row.label, tr)
         {
             row.label = month;
         }
         if let Some(ViewCell::Text(text)) = status.and_then(|at| row.cells.get_mut(at)) {
-            *text = crate::i18n::lit(text);
+            *text = tr.lit(text);
         }
     }
     Some(out)
 }
 
 /// `label` ("Apr 2026", as the engine writes a month) in the language of the screen.
-fn month_words(label: &str) -> Option<String> {
+fn month_words(label: &str, tr: &Tr) -> Option<String> {
     let (month, year) = label.split_once(' ')?;
     let month = crate::ui::format::month_from_abbrev(month)?;
-    let word = crate::ui::format::month_abbrev_in(month, &crate::i18n::current());
+    let word = crate::ui::format::month_abbrev_in(month, tr);
     Some(format!("{word} {year}"))
 }
 

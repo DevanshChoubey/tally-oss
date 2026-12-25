@@ -185,11 +185,6 @@ pub(super) fn run_report(
         ),
         Ok(Outcome::Unsupported(u)) => (Ok(Outcome::Unsupported(u)), None),
         Ok(Outcome::Value(report)) => {
-            let mut view = view_report(&report);
-            if groups_only {
-                view.rows = groups_and_sub_groups(view.rows);
-                view.params.detail = ViewDetail::Condensed;
-            }
             // Round s57: a ledger's daily breakup brings its highest and lowest balance, from
             // this very report, so they can never belong to other days.
             let extremes = matches!(report.params.kind, ReportKind::LedgerVouchers(_)).then(|| {
@@ -197,6 +192,11 @@ pub(super) fn run_report(
                     Outcome::unsupported("highest and lowest balance", e.to_string())
                 })
             });
+            let mut view = view_report(report);
+            if groups_only {
+                view.rows = groups_and_sub_groups(view.rows);
+                view.params.detail = ViewDetail::Condensed;
+            }
             (Ok(Outcome::Value(view)), extremes)
         }
     }
@@ -226,7 +226,7 @@ pub(super) fn mock_lines(
                     ..params.clone()
                 };
                 match api.report(&asked) {
-                    Ok(Outcome::Value(report)) => view_report(&report),
+                    Ok(Outcome::Value(report)) => view_report(report),
                     Ok(Outcome::Unsupported(_)) | Err(_) => return None,
                 }
             };
@@ -317,27 +317,28 @@ fn groups_and_sub_groups(rows: Vec<ViewRow>) -> Vec<ViewRow> {
 }
 
 /// A report in the screen's model. The token is the title; the screen never reads it, it only
-/// keys the table's id.
+/// keys the table's id. The engine's rows are given up one by one as they are taken over, so a
+/// register of a year is not held twice (round s111).
 #[must_use]
-pub(super) fn view_report(report: &Report) -> ViewReport {
+pub(super) fn view_report(report: Report) -> ViewReport {
     ViewReport {
         token: ReportToken(report.title.clone()),
-        title: report.title.clone(),
+        title: report.title,
         params: ViewParams {
             period: report.params.period,
             detail: view_detail(report.params.detail),
         },
-        columns: report.columns.iter().map(|c| c.label.clone()).collect(),
-        rows: report.rows.iter().map(view_row).collect(),
+        columns: report.columns.into_iter().map(|c| c.label).collect(),
+        rows: report.rows.into_iter().map(view_row).collect(),
         totals: report.totals.iter().map(view_cell).collect(),
-        notes: report.notes.clone(),
+        notes: report.notes,
     }
 }
 
-fn view_row(row: &ReportRow) -> ViewRow {
+fn view_row(row: ReportRow) -> ViewRow {
     ViewRow {
         key: row.key.as_ref().map(view_key),
-        label: row.label.clone(),
+        label: row.label,
         depth: row.depth,
         kind: view_row_kind(row.kind),
         cells: row.cells.iter().map(view_cell).collect(),

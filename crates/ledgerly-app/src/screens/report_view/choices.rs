@@ -291,6 +291,7 @@ impl ReportViewScreen {
         let params = self.report.params;
         self.report = pending_report(params);
         self.lines = None;
+        self.read.take();
         self.selected = 0;
         self.refresh(params);
     }

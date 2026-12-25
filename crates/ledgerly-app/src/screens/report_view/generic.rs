@@ -673,6 +673,7 @@ pub(super) struct Drawn {
 pub(super) fn draw(
     ui: &mut Ui,
     report: &ViewReport,
+    read: &Read,
     selected: usize,
     scroll_to_selected: bool,
 ) -> Drawn {
@@ -688,7 +689,7 @@ pub(super) fn draw(
         T_TOTAL_HEIGHT
     };
     let room = (ui.available_height() - T_HEAD_HEIGHT - total_height - 2.0).max(T_ROW_HEIGHT * 3.0);
-    let need = wide_width(report).max(least_width(report));
+    let need = wide(report, read).max(least_width(report, read));
     let mut body = |ui: &mut Ui| {
         Frame::new()
             .fill(t.surface)
@@ -699,7 +700,7 @@ pub(super) fn draw(
                 let width = ui.available_width().max(need);
                 ui.set_min_width(width);
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                let cols = Columns::new(report, width);
+                let cols = Columns::of(report, read, width);
                 let (head, _) = ui.allocate_exact_size(vec2(width, T_HEAD_HEIGHT), Sense::hover());
                 paint_heading(ui, head, &cols, label_heading(report), report);
                 drawn = draw_rows(ui, report, &cols, selected, scroll_to_selected, room);
@@ -735,10 +736,16 @@ const NARROW_FIGURE: f32 = 96.0;
 /// needs a label and every figure at [`WIDE_FIGURE`]; a table of figures alone in several columns
 /// (an Auto Column balance sheet or profit and loss, round s43: a Daily one has a column a day)
 /// needs a label and every figure at [`NARROW_FIGURE`]; any other report fits the card (0).
+#[cfg(test)]
 fn wide_width(report: &ViewReport) -> f32 {
+    wide(report, &Read::of(report))
+}
+
+/// [`wide_width`], from what was read of the rows.
+fn wide(report: &ViewReport, read: &Read) -> f32 {
     if super::mock::is_paired(&report.columns) {
         WIDE_LABEL + WIDE_FIGURE * f32_of(report.columns.len())
-    } else if report.columns.len() > 1 && figures_only(report) {
+    } else if report.columns.len() > 1 && read.figures_only {
         // The figure columns share one width, so the widest heading sets it for all.
         let figure = report
             .columns
@@ -755,14 +762,15 @@ fn wide_width(report: &ViewReport) -> f32 {
 /// table scrolls sideways there (round s110: the nine columns of the MSME dues left the supplier
 /// no room on a 1024 window and put the overdue sum past its edge). The ledger's vouchers have
 /// widths of their own.
-fn least_width(report: &ViewReport) -> f32 {
+fn least_width(report: &ViewReport, read: &Read) -> f32 {
     if is_ledger_report(report) {
         return 0.0;
     }
-    let columns: f32 = column_kinds(report)
-        .into_iter()
+    let columns: f32 = read
+        .kinds
+        .iter()
         .enumerate()
-        .filter(|(i, _)| !repeats_label(report, *i))
+        .filter(|(i, _)| !read.repeats(*i))
         .map(|(_, kind)| match kind {
             ColumnKind::Text if is_columnar(report) => FILL_MIN,
             ColumnKind::Text => LONG_LEAST,
@@ -807,6 +815,34 @@ fn figure_width(label: &str) -> f32 {
     }
 }
 
+/// What the layout of a table asks of every one of its rows, worked out once for a report and kept
+/// with it: a register of a year has more rows than a frame has time to read (round s111).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Read {
+    /// [`column_kinds`].
+    kinds: Vec<ColumnKind>,
+    /// [`repeats_label`] of each column.
+    repeats: Vec<bool>,
+    /// [`figures_only`].
+    figures_only: bool,
+}
+
+impl Read {
+    pub(super) fn of(report: &ViewReport) -> Self {
+        Self {
+            kinds: column_kinds(report),
+            repeats: (0..report.columns.len())
+                .map(|i| repeats_label(report, i))
+                .collect(),
+            figures_only: figures_only(report),
+        }
+    }
+
+    fn repeats(&self, i: usize) -> bool {
+        self.repeats.get(i).copied().unwrap_or(false)
+    }
+}
+
 /// Whether every cell of every row is a figure or empty, and some cell is a figure.
 fn figures_only(report: &ViewReport) -> bool {
     let mut any = false;
@@ -844,11 +880,11 @@ fn is_figure_text(text: &str) -> bool {
 /// The width a ledger's table needs to stand beside the ledger's card: every column of its vouchers
 /// whole and [`LEDGER_LABEL`] for the particulars; for its monthly and daily summaries, the
 /// periods and the figures (round s110).
-pub(super) fn ledger_width(report: &ViewReport) -> f32 {
+pub(super) fn ledger_width(report: &ViewReport, read: &Read) -> f32 {
     if is_ledger_report(report) {
         ledger_fixed().iter().chain(&LEDGER_FIGURES).sum::<f32>() + LEDGER_LABEL
     } else {
-        (FILL_MIN + NARROW_FIGURE * f32_of(report.columns.len())).max(wide_width(report))
+        (FILL_MIN + NARROW_FIGURE * f32_of(report.columns.len())).max(wide(report, read))
     }
 }
 
@@ -953,28 +989,16 @@ fn draw_rows(
             let top = ui.max_rect().top();
             let left = ui.max_rect().left();
             let width = ui.max_rect().width();
-            let heights = row_heights(ui, report, cols, width);
-            let mut offsets = Vec::with_capacity(count.saturating_add(1));
-            let mut sum = 0.0;
-            offsets.push(sum);
-            for h in &heights {
-                sum += h;
-                offsets.push(sum);
-            }
-            ui.set_height(sum);
+            let lines = Lines::of(ui, report, cols, width);
+            ui.set_height(lines.top(count));
             let line = |i: usize| {
-                Rect::from_min_size(
-                    pos2(left, top + offsets.get(i).copied().unwrap_or(sum)),
-                    vec2(width, heights.get(i).copied().unwrap_or(T_ROW_HEIGHT)),
-                )
+                Rect::from_min_size(pos2(left, top + lines.top(i)), vec2(width, lines.height(i)))
             };
             if scroll_to_selected && selected < count {
                 ui.scroll_to_rect(line(selected), None);
             }
-            let first = row_at(&offsets, viewport.min.y);
-            let end = row_at(&offsets, viewport.max.y)
-                .saturating_add(1)
-                .min(count);
+            let first = lines.at(viewport.min.y);
+            let end = lines.at(viewport.max.y).saturating_add(1).min(count);
             for (i, row) in report.rows.iter().enumerate().take(end).skip(first) {
                 let rect = line(i);
                 let response = ui.interact(rect, ui.scope_id().with(("line", i)), Sense::click());
@@ -1005,12 +1029,64 @@ fn draw_rows(
     drawn
 }
 
-/// The row whose line holds `y` points below the first line's top, from the lines' tops
-/// `offsets` (one more than the rows: the last is the bottom of the last line).
-fn row_at(offsets: &[f32], y: f32) -> usize {
-    offsets
-        .partition_point(|top| *top <= y.max(0.0))
-        .saturating_sub(1)
+/// Where the rows' lines are, in points below the first line's top.
+struct Lines {
+    /// How many rows there are.
+    count: usize,
+    /// The top of each line and the bottom of the last, in a table that wraps its labels; `None`
+    /// when every line is [`T_ROW_HEIGHT`] tall, which needs no look at the rows.
+    tops: Option<Vec<f32>>,
+}
+
+impl Lines {
+    fn of(ui: &Ui, report: &ViewReport, cols: &Columns, width: f32) -> Self {
+        let tops = cols.wrap_label.then(|| {
+            let mut sum = 0.0;
+            let mut tops = vec![sum];
+            for height in row_heights(ui, report, cols, width) {
+                sum += height;
+                tops.push(sum);
+            }
+            tops
+        });
+        Self {
+            count: report.rows.len(),
+            tops,
+        }
+    }
+
+    /// The top of line `i`; past the last line, its bottom.
+    fn top(&self, i: usize) -> f32 {
+        let i = i.min(self.count);
+        match &self.tops {
+            Some(tops) => tops.get(i).copied().unwrap_or(0.0),
+            None => T_ROW_HEIGHT * f32_of(i),
+        }
+    }
+
+    fn height(&self, i: usize) -> f32 {
+        match &self.tops {
+            Some(_) if i < self.count => self.top(i.saturating_add(1)) - self.top(i),
+            Some(_) | None => T_ROW_HEIGHT,
+        }
+    }
+
+    /// The row whose line holds `y`; the number of rows when `y` is past them all.
+    fn at(&self, y: f32) -> usize {
+        let y = y.max(0.0);
+        match &self.tops {
+            Some(tops) => tops.partition_point(|top| *top <= y).saturating_sub(1),
+            None => {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a whole number not below 0; one too large is cut to the rows"
+                )]
+                let row = (y / T_ROW_HEIGHT).floor() as usize;
+                row.min(self.count)
+            }
+        }
+    }
 }
 
 /// The mock's line of body text: 13 px at line-height 1.45, drawn on whole points.
@@ -1205,13 +1281,18 @@ struct Columns {
 }
 
 impl Columns {
+    #[cfg(test)]
     fn new(report: &ViewReport, width: f32) -> Self {
-        let kinds = column_kinds(report);
+        Self::of(report, &Read::of(report), width)
+    }
+
+    fn of(report: &ViewReport, read: &Read, width: f32) -> Self {
+        let kinds = &read.kinds;
         let order: Vec<Place> = place_order(report)
             .into_iter()
             .filter(|p| match p {
                 Place::Label => true,
-                Place::Col(i) => !repeats_label(report, *i),
+                Place::Col(i) => !read.repeats(*i),
             })
             .collect();
         let order_kinds: Vec<ColumnKind> = order
@@ -1228,7 +1309,7 @@ impl Columns {
             // keeps the room `figure_width` gives it.
             let widest = if report.title == CHEQUE_REGISTER_TITLE {
                 COUNT_WIDTH
-            } else if wide_width(report) > 0.0 {
+            } else if wide(report, read) > 0.0 {
                 report
                     .columns
                     .iter()
@@ -1239,7 +1320,7 @@ impl Columns {
             };
             let letters: Vec<f32> = order.iter().map(|p| letters_of(report, *p)).collect();
             // A table that scrolls sideways keeps its label whole (mock `trial-balance.daily`).
-            let fill_min = if wide_width(report) > 0.0 {
+            let fill_min = if wide(report, read) > 0.0 {
                 WIDE_LABEL
             } else {
                 FILL_MIN
@@ -1268,7 +1349,7 @@ impl Columns {
             label,
             wide_label,
             cols,
-            wrap_label: wide_width(report) > 0.0 && !is_ledger_report(report),
+            wrap_label: wide(report, read) > 0.0 && !is_ledger_report(report),
         }
     }
 

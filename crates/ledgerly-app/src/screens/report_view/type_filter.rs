@@ -138,6 +138,7 @@ impl ReportViewScreen {
         // The figures of another type are not left on screen while the engine answers.
         self.report = pending_report(params);
         self.lines = None;
+        self.read.take();
         self.selected = 0;
         self.refresh(params);
     }

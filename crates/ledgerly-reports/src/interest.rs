@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, SignedAmount, Unsupported};
 use ledgerly_engine::EngineError;
-use ledgerly_engine::interest::{InterestLine, LedgerInterest, ledger_interest};
+use ledgerly_engine::interest::{InterestBooks, InterestLine, LedgerInterest};
 use ledgerly_model::{Books, InterestBasis, InterestTerms, Scenario};
 
 use crate::analysis::{AnalysisDrill, AnalysisKind};
@@ -104,12 +104,12 @@ fn headers(labels: &[&str]) -> Vec<ColumnHeader> {
 /// The interest of a ledger, or why its settings or its bills cannot be read; one ledger's
 /// refusal does not hide the others.
 fn work_out(
-    books: &Books,
+    books: &InterestBooks<'_>,
     ledger: LedgerId,
     terms: &InterestTerms,
     params: &ReportParams,
 ) -> Result<Outcome<LedgerInterest>, ReportError> {
-    match ledger_interest(books, ledger, terms, params.period) {
+    match books.interest(ledger, terms, params.period) {
         Ok(interest) => Ok(Outcome::Value(interest)),
         Err(EngineError::Money(e)) => Err(ReportError::Money(e)),
         Err(e) => Ok(Outcome::Unsupported(Unsupported {
@@ -163,12 +163,14 @@ pub fn interest_receivable_payable(
     let mut rows = Vec::new();
     let mut receivable = Outcome::Value(Paise::ZERO);
     let mut payable = Outcome::Value(Paise::ZERO);
+    let read = terms.iter().map(|(id, t)| (*id, t.basis)).collect();
+    let read = InterestBooks::of(books, &read);
     for (id, terms) in terms {
         // The settings of a deleted ledger are nobody's.
         let Some(ledger) = books.masters.ledgers.get(id) else {
             continue;
         };
-        let cells = match work_out(books, *id, terms, params)? {
+        let cells = match work_out(&read, *id, terms, params)? {
             Outcome::Value(found) => {
                 add(&mut receivable, &found.receivable)?;
                 add(&mut payable, &found.payable)?;
@@ -271,7 +273,8 @@ pub fn ledger_interest_report(
             "the ledger has no interest settings; set its rate first",
         ));
     };
-    let found = match work_out(books, *id, terms, params)? {
+    let read = InterestBooks::of(books, &BTreeMap::from([(*id, terms.basis)]));
+    let found = match work_out(&read, *id, terms, params)? {
         Outcome::Value(found) => found,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };

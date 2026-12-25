@@ -13,7 +13,7 @@
 //! * Debits and credits tied to no bill are kept apart ([`Account::loose`],
 //!   [`Account::unbilled`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, DrCr, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_engine::opening_bills::opening_without_bills;
@@ -176,6 +176,17 @@ pub(super) fn accounts<'a>(
     until: Date,
 ) -> Result<Vec<Account<'a>>, ReportError> {
     let vouchers = counted(books, until)?;
+    // Each supplier's lines apart, read once: a report over many suppliers that looked through
+    // every voucher for each was slow.
+    let mut own: BTreeMap<LedgerId, Vec<Line<'_>>> =
+        facts.keys().map(|id| (*id, Vec::new())).collect();
+    for (base, v) in &vouchers {
+        for line in &v.ledger_lines {
+            if let Some(lines) = own.get_mut(&line.ledger) {
+                lines.push((*base, *v, line));
+            }
+        }
+    }
     let mut out = Vec::new();
     for (id, history) in facts {
         let Some(ledger) = books.masters.ledgers.get(id) else {
@@ -184,7 +195,8 @@ pub(super) fn accounts<'a>(
         if never_covered(history) {
             continue;
         }
-        out.push(account(books, ledger, history, &vouchers)?);
+        let lines = own.remove(id).unwrap_or_default();
+        out.push(account(books, ledger, history, lines)?);
     }
     out.sort_by(|a, b| {
         (a.ledger.name.as_str(), a.ledger.id).cmp(&(b.ledger.name.as_str(), b.ledger.id))
@@ -201,11 +213,14 @@ fn never_covered(history: &MsmeHistory) -> bool {
         .all(|f| cover(history, f.from) == Cover::Not)
 }
 
+/// A line on a supplier's ledger, its voucher and the voucher's base kind.
+type Line<'a> = (BaseVoucherKind, &'a Voucher, &'a LedgerLine);
+
 fn account<'a>(
     books: &'a Books,
     ledger: &'a Ledger,
     history: &MsmeHistory,
-    vouchers: &[(BaseVoucherKind, &'a Voucher)],
+    lines: Vec<Line<'a>>,
 ) -> Result<Account<'a>, ReportError> {
     let mut acc = Account {
         ledger,
@@ -214,11 +229,6 @@ fn account<'a>(
         unbilled: Vec::new(),
         fault: None,
     };
-    let lines: Vec<(BaseVoucherKind, &Voucher, &LedgerLine)> = vouchers
-        .iter()
-        .flat_map(|(base, v)| v.ledger_lines.iter().map(move |l| (*base, *v, l)))
-        .filter(|(_, _, l)| l.ledger == ledger.id)
-        .collect();
     if ledger.bill_wise.is_none() {
         if !lines.is_empty() || !ledger.opening.amount.is_zero() {
             acc.fault = Some(format!(
@@ -493,16 +503,17 @@ pub(super) fn without_facts<'a>(
     Ok(out)
 }
 
-/// Whether `vouchers` credit `ledger` on a day `within` holds.
-pub(super) fn credited(
+/// The ledgers `vouchers` have a line on, on the side `side`, on a day `within` holds.
+pub(super) fn moved(
     vouchers: &[(BaseVoucherKind, &Voucher)],
-    ledger: LedgerId,
+    side: DrCr,
     within: impl Fn(Date) -> bool,
-) -> bool {
-    vouchers.iter().any(|(_, v)| {
-        within(v.date)
-            && v.ledger_lines
-                .iter()
-                .any(|l| l.ledger == ledger && l.amount.side == DrCr::Cr)
-    })
+) -> BTreeSet<LedgerId> {
+    vouchers
+        .iter()
+        .filter(|(_, v)| within(v.date))
+        .flat_map(|(_, v)| &v.ledger_lines)
+        .filter(|l| l.amount.side == side)
+        .map(|l| l.ledger)
+        .collect()
 }

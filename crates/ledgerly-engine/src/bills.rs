@@ -53,6 +53,8 @@
 //!   no larger, so it cannot reopen the bill on the other side; on a bill still open in its
 //!   currency (a revaluation) it may be either side.
 
+mod index;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{CurrencyId, Date, Decimal, LedgerId, Paise, Rate, SignedAmount, VoucherId};
@@ -62,6 +64,8 @@ use ledgerly_model::{
 };
 
 use crate::EngineError;
+
+pub use index::BillIndex;
 
 /// One open bill of a ledger as of a date.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,6 +156,9 @@ struct Ctx<'a> {
     exclude: Option<VoucherId>,
     /// Only allocations on these ledgers are projected.
     ledgers: &'a BTreeSet<LedgerId>,
+    /// The vouchers to read, when a [`BillIndex`] has picked those of the ledgers; `None` reads
+    /// every voucher.
+    among: Option<&'a [&'a Voucher]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -639,6 +646,21 @@ fn settle_early(
     Ok(())
 }
 
+/// The vouchers `among` names, or every voucher of the books, in the order of their ids.
+fn read_from<'a, 'b>(
+    books: &'a Books,
+    among: Option<&'b [&'a Voucher]>,
+) -> impl Iterator<Item = &'a Voucher> + use<'a, 'b> {
+    let all = among.is_none().then(|| books.vouchers.values());
+    let own = among.unwrap_or_default().iter().copied();
+    own.chain(all.into_iter().flatten())
+}
+
+/// Whether `v` has a line on one of `ledgers`.
+fn touches(v: &Voucher, ledgers: &BTreeSet<LedgerId>) -> bool {
+    v.ledger_lines.iter().any(|l| ledgers.contains(&l.ledger))
+}
+
 /// Projects every counted voucher: all origins first (so order of entry cannot matter), then
 /// all settlements in `(date, id)` order; with `early`, each settlement by [`settle_early`].
 fn project_with(
@@ -647,8 +669,10 @@ fn project_with(
     early: bool,
 ) -> Result<BTreeMap<BillKey, BillState>, EngineError> {
     let mut counted: Vec<&Voucher> = Vec::new();
-    for v in ctx.books.vouchers.values() {
-        if Some(v.id) != ctx.exclude && voucher_counts(ctx.books, v, h)? {
+    for v in read_from(ctx.books, ctx.among) {
+        // The kind is asked of every voucher read; only those of the ledgers are kept.
+        if Some(v.id) != ctx.exclude && voucher_counts(ctx.books, v, h)? && touches(v, ctx.ledgers)
+        {
             counted.push(v);
         }
     }
@@ -689,7 +713,7 @@ pub fn open_bills(
     ledger: LedgerId,
     as_of: Date,
 ) -> Result<Vec<OpenBill>, EngineError> {
-    list_open(books, ledger, as_of, None)
+    list_open(books, ledger, as_of, None, None)
 }
 
 /// As [`open_bills`], with the allocations of `voucher` left out: the bills as they stand for an
@@ -704,7 +728,7 @@ pub fn open_bills_without(
     as_of: Date,
     voucher: VoucherId,
 ) -> Result<Vec<OpenBill>, EngineError> {
-    list_open(books, ledger, as_of, Some(voucher))
+    list_open(books, ledger, as_of, Some(voucher), None)
 }
 
 fn list_open(
@@ -712,9 +736,10 @@ fn list_open(
     ledger: LedgerId,
     as_of: Date,
     exclude: Option<VoucherId>,
+    among: Option<&[&Voucher]>,
 ) -> Result<Vec<OpenBill>, EngineError> {
     let mut out = Vec::new();
-    for ((_, name), st) in ledger_bills(books, ledger, as_of, exclude)? {
+    for ((_, name), st) in ledger_bills(books, ledger, as_of, exclude, among)? {
         let forex_open = st.forex.is_some_and(|(_, f)| !f.is_zero());
         if st.open.is_zero() && forex_open {
             return Err(invalid(
@@ -748,6 +773,7 @@ fn ledger_bills(
     ledger: LedgerId,
     as_of: Date,
     exclude: Option<VoucherId>,
+    among: Option<&[&Voucher]>,
 ) -> Result<BTreeMap<BillKey, BillState>, EngineError> {
     let master = books
         .masters
@@ -771,6 +797,7 @@ fn ledger_bills(
         books,
         exclude,
         ledgers: &ledgers,
+        among,
     };
     let horizon = Horizon {
         regular_until: Some(as_of),
@@ -826,7 +853,16 @@ pub fn bill_histories(
     ledger: LedgerId,
     as_of: Date,
 ) -> Result<LedgerBills, EngineError> {
-    let states = ledger_bills(books, ledger, as_of, None)?;
+    histories(books, ledger, as_of, None)
+}
+
+fn histories(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+    among: Option<&[&Voucher]>,
+) -> Result<LedgerBills, EngineError> {
+    let states = ledger_bills(books, ledger, as_of, None, among)?;
     let mut moves: BTreeMap<&str, Vec<BillMove>> = BTreeMap::new();
     let mut on_account = Vec::new();
     let opening = books.masters.opening_bills.get(&ledger);
@@ -841,7 +877,7 @@ pub fn bill_histories(
         regular_until: Some(as_of),
         post_dated_until: as_of,
     };
-    for v in books.vouchers.values() {
+    for v in read_from(books, among) {
         // The kind is asked only of a voucher that touches the ledger.
         if !v.ledger_lines.iter().any(|l| l.ledger == ledger) || !voucher_counts(books, v, horizon)?
         {
@@ -902,8 +938,17 @@ pub fn forex_bills(
     ledger: LedgerId,
     as_of: Date,
 ) -> Result<Vec<ForexBill>, EngineError> {
+    list_forex(books, ledger, as_of, None)
+}
+
+fn list_forex(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+    among: Option<&[&Voucher]>,
+) -> Result<Vec<ForexBill>, EngineError> {
     let mut out = Vec::new();
-    for ((_, name), st) in ledger_bills(books, ledger, as_of, None)? {
+    for ((_, name), st) in ledger_bills(books, ledger, as_of, None, among)? {
         let Some((currency, forex_open)) = st.forex else {
             continue;
         };
@@ -999,6 +1044,7 @@ pub fn validate_bill_refs(v: &Voucher, books: &Books) -> Result<(), EngineError>
         books,
         exclude: Some(v.id),
         ledgers: &touched,
+        among: None,
     };
     let horizon = Horizon {
         regular_until: None,
@@ -1043,6 +1089,7 @@ pub fn bill_problems(books: &Books) -> Vec<BillProblem> {
         books,
         exclude: None,
         ledgers: &ledgers,
+        among: None,
     };
     let everything = Horizon {
         regular_until: None,
@@ -1143,13 +1190,22 @@ fn reference_faults(
 /// they cannot show such a ledger, instead of listing a forex difference as an ordinary bill.
 #[must_use]
 pub fn has_forex_bills(books: &Books, ledger: LedgerId) -> bool {
+    forex_among(books, ledger, books.vouchers.values())
+}
+
+/// [`has_forex_bills`] with the vouchers of the ledger given.
+fn forex_among<'a>(
+    books: &Books,
+    ledger: LedgerId,
+    mut vouchers: impl Iterator<Item = &'a Voucher>,
+) -> bool {
     let opening = books
         .masters
         .opening_bills
         .get(&ledger)
         .is_some_and(|o| o.bills.iter().any(|b| b.forex.is_some()));
     opening
-        || books.vouchers.values().any(|v| {
+        || vouchers.any(|v| {
             v.rare.forex.iter().any(|f| match f.target {
                 ForexTarget::Bill(i, _) => v
                     .ledger_lines
