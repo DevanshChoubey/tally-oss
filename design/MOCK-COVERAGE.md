@@ -28,7 +28,10 @@ state and the mock does not; the reason is in the last column.
 | Bank reconciliation (matching, AI suggestions, new ledger, empty, import error, AI off, statement) | bank.* (7) | covered |
 | Alt+D on a voucher of a type that renumbers: how many numbers change; a held number gives the choice to delete and keep the later numbers | day-book.delete-question, day-book.delete-held | mock drawn (round s104); screen built (s104_delete_keys); app and mock captures not taken (no run allowed this round) |
 | Bank reconciliation, several vouchers from marked lines (Space, Alt+C), a refused line | bank.marked-lines, bank.multi-voucher, bank.multi-refused | mock drawn (round s104); screen built (s104_bank_multi_screen); app and mock captures not taken (no run allowed this round) |
-| Bank reconciliation, Alt+C on a line that may be in the books already: the voucher is named and a second one needs an answer | bank.in-books | mock drawn (round s110); screen built (s110_bank_screen); app and mock captures not taken |
+| Bank reconciliation, Alt+C on a line that may be in the books already: the voucher is named and a second one needs an answer | bank.in-books | covered; mock and app captures taken (round s111) |
+| GSTINs of the company: one, another refused, added, old vouchers counted and recorded | gst-registrations.one, .refused, .added, .counted, .recorded | covered; mock and app captures taken (round s111) |
+| The row that asks which GSTIN a voucher belongs to | sales-invoice.gstin-choose, sales-invoice.gstin-chosen, payment.gstin-choose | covered; mock drawn, mock and app captures taken (round s111) |
+| Statements and letters (Alt+L from a party's vouchers or the outstanding bills): statement, reminder, wording, saved | party-docs.statement, .reminder, .wording, .done | covered; mock drawn, mock and app captures taken (round s111) |
 | Masters (ledgers, party detail, items, create ledger, GSTIN error, suggested ledger) | masters.* (7) | covered |
 | Review queue (default, empty) | review.* (2) | covered |
 | Keyboard map (classic, standard) | keys.* (2) | covered |

@@ -216,7 +216,7 @@ impl GstScreen {
             return;
         };
         crate::ui::card::card(ui, |ui| {
-            title(ui, "Return period");
+            title(ui, &crate::i18n::lit("Return period"));
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                 for (i, label) in self.picker_labels().iter().enumerate() {
@@ -362,9 +362,9 @@ impl GstScreen {
             let font = egui::FontId::proportional(TEXT_BODY);
             for (pos, section) in self.sections.iter().enumerate() {
                 let label = if section.code == "held" {
-                    section.name.to_owned()
+                    crate::i18n::lit(section.name)
                 } else {
-                    format!("{} {}", section.code, section.name)
+                    format!("{} {}", section.code, crate::i18n::lit(section.name))
                 };
                 let name = wrapped_cell(ui, &label, font.clone(), t.text, cols[0].width());
                 let height = wrapped_height(&name);
@@ -454,14 +454,13 @@ impl GstScreen {
                 para(ui, reason, TEXT_BODY, t.text);
                 ui.add_space(6.0);
             }
-            let text = format!(
-                "The {} table cannot be complete without it, so Export JSON is refused until it \
-                 is fixed. Nothing is guessed.",
-                section.name
+            let text = crate::i18n::tf(
+                "s111.gst.incomplete",
+                &[("table", &crate::i18n::lit(section.name))],
             );
             para(ui, &text, TEXT_BODY, t.text_2);
             let words = if self.side_card_offers_the_item_master() {
-                Some("Fix the item master".to_owned())
+                Some(crate::i18n::lit("Fix the item master"))
             } else {
                 self.voucher_to_fix()
                     .map(|_| self.tr.t("s110.ui.open_voucher_to_fix"))
@@ -939,19 +938,15 @@ impl GstScreen {
                     t.text_2,
                 );
             } else {
-                para(ui, super::look::IMS_NOTE, TEXT_META, t.text_3);
+                para(
+                    ui,
+                    &crate::i18n::lit(super::look::IMS_NOTE),
+                    TEXT_META,
+                    t.text_3,
+                );
             }
             ui.add_space(SPACE_3);
-            if button(ui, "Mark GSTR-3B filed", None, ButtonKind::Secondary).clicked() {
-                events.push(UiEvent::MarkFiled);
-            }
-            ui.add_space(4.0);
-            para(
-                ui,
-                "Mark it once you have filed on the portal. The period's IMS actions then lock.",
-                TEXT_META,
-                t.text_3,
-            );
+            draw_mark_filed(ui, events);
         });
     }
 
@@ -1896,6 +1891,19 @@ fn read_keys(ui: &Ui) -> Vec<GstCmd> {
         }
     });
     out
+}
+
+/// The button that marks GSTR-3B filed, and what it does.
+fn draw_mark_filed(ui: &mut Ui, events: &mut Vec<UiEvent>) {
+    let label = crate::i18n::lit("Mark GSTR-3B filed");
+    if button(ui, &label, None, ButtonKind::Secondary).clicked() {
+        events.push(UiEvent::MarkFiled);
+    }
+    ui.add_space(4.0);
+    let words = crate::i18n::lit(
+        "Mark it once you have filed on the portal. The period's IMS actions then lock.",
+    );
+    para(ui, &words, TEXT_META, tokens(ui).text_3);
 }
 
 #[cfg(test)]

@@ -81,11 +81,11 @@ pub(super) fn total_words(names: &[String]) -> String {
 /// One sentence of the note: the item and why, as the engine words it.
 fn sentence(name: &str, reasons: &[&str]) -> String {
     let why = reasons.join("; ");
-    let why = why.trim_end_matches('.');
+    let why = crate::i18n::stopped(&why);
     if why.starts_with(name) {
-        format!("{why}.")
+        why
     } else {
-        format!("{name}: {why}.")
+        format!("{name}: {why}")
     }
 }
 

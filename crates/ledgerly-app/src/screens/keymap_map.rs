@@ -46,6 +46,8 @@ const MOCK_GROUPS: [(&str, &[(Action, &str)]); 4] = [
             (Action::SwitchCompany, "Switch company"),
             (Action::ImportFile, "Import masters or vouchers from a file"),
             (Action::NextRegion, "Next part of the window"),
+            (Action::ScrollLeft, "Wide table: columns on the left"),
+            (Action::ScrollRight, "Wide table: columns on the right"),
         ],
     ),
     (

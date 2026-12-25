@@ -7,7 +7,7 @@
     reason = "layout arithmetic in points; no figure of the books is computed here"
 )]
 
-use egui::{FontId, Frame, Rect, Role, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
+use egui::{FontId, Frame, Rect, Role, Sense, Stroke, Ui, pos2, vec2};
 use ledgerly_api::Cell;
 
 use crate::i18n::lit;
@@ -118,9 +118,7 @@ pub(super) fn draw(ui: &mut Ui, lines: &Lines<'_>, selected: usize) -> Option<Re
             });
     };
     if need > page {
-        ScrollArea::horizontal()
-            .id_salt("group-report-wide")
-            .show(ui, body);
+        crate::ui::sideways::table(ui, "group-report-wide", body);
     } else {
         body(ui);
     }

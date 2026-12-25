@@ -39,7 +39,7 @@ use ledgerly_core::{Date, Outcome, Period, VoucherId};
 use crate::i18n::{t, tf};
 use crate::screen::{AppCtx, KeyHint, Screen, ScreenAction};
 use crate::screens::einvoice_export::{self, ExportForm, ExportView, Exported};
-use crate::screens::home::draw::{split, title};
+use crate::screens::home::draw::{split_from, title};
 use crate::screens::report_view::VoucherViewScreen;
 use crate::screens::report_view::parse_period_date;
 use crate::screens::wire::{Done, Latest, unsupported_text};
@@ -818,8 +818,9 @@ impl EInvoiceScreen {
         let mut save_clicked = false;
         let mut close_clicked = false;
         let selected = self.selected;
-        split(
+        split_from(
             ui,
+            mock_table::least_width(&COLUMNS),
             |ui| opened = draw_left(ui, &state, selected, &marked),
             |ui| {
                 card(ui, |ui| {

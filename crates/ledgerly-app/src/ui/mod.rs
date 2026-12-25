@@ -36,6 +36,7 @@ pub mod prop;
 pub mod prov;
 pub mod rank;
 pub mod shown_path;
+pub mod sideways;
 pub mod skeleton;
 pub mod step_marker;
 pub mod switch;
