@@ -7,8 +7,9 @@
 use egui::Ui;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::rules::{
-    DeductionStatus, NonResidentIncome, RateBasis, TcsStatus, TcsWorking, TdsWorking,
+    DeductionStatus, NonResidentIncome, PaidBack, RateBasis, TcsStatus, TcsWorking, TdsWorking,
 };
+use ledgerly_api::tds::voucher::PaidBackQuestion;
 use ledgerly_core::{DrCr, Outcome, SignedAmount};
 use ledgerly_model::Voucher;
 
@@ -58,8 +59,10 @@ struct Enabled {
 pub(crate) struct TdsCard {
     open: bool,
     asked: Option<Voucher>,
-    call: Latest<Answer>,
+    call: Latest<(Answer, Option<PaidBackQuestion>)>,
     answer: Option<Answer>,
+    /// Whether the tax turns on a sum the party paid back of an advance.
+    question: Option<PaidBackQuestion>,
     enabled: Option<Enabled>,
     enabled_call: Latest<Enabled>,
 }
@@ -184,10 +187,15 @@ impl TdsCard {
             None => {}
         }
         if let Some(done) = self.call.poll() {
-            self.answer = Some(match done {
-                Done::Ready(a) => a,
-                Done::Lost => Answer::Refused("the engine stopped before it answered".to_owned()),
-            });
+            let (answer, question) = match done {
+                Done::Ready(reply) => reply,
+                Done::Lost => (
+                    Answer::Refused("the engine stopped before it answered".to_owned()),
+                    None,
+                ),
+            };
+            self.answer = Some(answer);
+            self.question = question;
         }
         if self.open
             && !self.call.is_pending()
@@ -196,14 +204,23 @@ impl TdsCard {
         {
             self.asked.clone_from(&draft);
             if let Some(v) = draft {
-                self.call.start(worker, move |api| working(api, &v));
+                self.call.start(worker, move |api| {
+                    let question = api.paid_back_question(&v).unwrap_or(None);
+                    (working(api, &v), question)
+                });
             }
         }
         self.call.is_pending() || self.enabled_call.is_pending()
     }
 
-    /// Draws the card under the narration, while it is open.
-    pub(crate) fn draw(&self, ui: &mut Ui, tr: &Tr) {
+    /// The question about a sum the party paid back, when the last answer had one.
+    pub(super) fn question(&self) -> Option<&PaidBackQuestion> {
+        self.question.as_ref().filter(|_| self.open)
+    }
+
+    /// Draws the card under the narration, while it is open. `paid_back` is the voucher's answer
+    /// about a sum the party paid back, asked here when the tax turns on it.
+    pub(crate) fn draw(&self, ui: &mut Ui, tr: &Tr, paid_back: &mut Option<PaidBack>) {
         if !self.open {
             return;
         }
@@ -248,6 +265,9 @@ impl TdsCard {
                     draw_workings(ui, tr, all, posted);
                 }
                 Some(Answer::Working(Working::Tcs(w), posted)) => draw_tcs(ui, tr, w, posted),
+            }
+            if let Some(question) = &self.question {
+                super::repaid::draw_question(ui, tr, question, paid_back);
             }
         });
     }
@@ -378,6 +398,12 @@ fn advance_rows(tr: &Tr, w: &TdsWorking) -> Vec<(String, String)> {
         rows.push((
             tr.tf("voucher.tds.advance_open", &[("name", &o.name)]),
             amount(o.amount),
+        ));
+    }
+    if let Some(said) = w.paid_back {
+        rows.push((
+            tr.t("voucher.repaid.row"),
+            super::repaid::said_text(tr, said),
         ));
     }
     rows

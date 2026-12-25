@@ -50,6 +50,7 @@ pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_gst, stored_advanc
 pub(crate) use alter::{caught_up_guard, paid_by};
 pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, move_credit, shift_credit};
+pub use refund::{ADVANCE_REPAID_KEY, PaidBackQuestion, paid_back_text, stored_paid_back};
 pub(crate) use several::readable_workings;
 pub use several::stored_tds_workings;
 use several::{
@@ -273,6 +274,7 @@ pub(crate) fn before_tax(
         }
     }
     voucher.rare.extra.remove(ADVANCE_TDS_KEY);
+    voucher.rare.extra.remove(ADVANCE_REPAID_KEY);
     Ok(Outcome::Value(voucher))
 }
 
@@ -642,6 +644,7 @@ fn non_resident_working(
             open_advances: Vec::new(),
             duty_ledger: None,
             taxed: None,
+            paid_back: None,
         }]
     }))
 }
@@ -790,7 +793,10 @@ impl Api {
                     &book.earlier,
                     &book.used_up,
                 )? {
-                    Outcome::Value(taxed) => taxed,
+                    Outcome::Value(taxed) => {
+                        goods::other_reading(&books, one.nature, voucher.date, taxed, &mut book)?;
+                        taxed
+                    }
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
                 }
             } else {
@@ -866,6 +872,7 @@ impl Api {
                 }
                 voucher.rare.extra.remove(TDS_WORKING_KEY);
                 voucher.rare.extra.remove(ADVANCE_TDS_KEY);
+                voucher.rare.extra.remove(ADVANCE_REPAID_KEY);
                 return Ok(Outcome::Value(voucher));
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -925,6 +932,10 @@ impl Api {
         }
         for line in lines {
             voucher.push_ledger_line(line);
+        }
+        // An answer no working used is not kept: nothing the party paid back is in these sums.
+        if workings.iter().all(|w| w.paid_back.is_none()) {
+            voucher.rare.extra.remove(ADVANCE_REPAID_KEY);
         }
         voucher
             .rare

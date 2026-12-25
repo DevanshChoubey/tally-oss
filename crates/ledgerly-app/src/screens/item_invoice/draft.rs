@@ -425,6 +425,9 @@ pub struct InvoiceDraft {
     /// document, not a purchase return. Read through `customer_debit`, which ignores it on any
     /// other kind.
     pub customer_debit_note: bool,
+    /// Whether a sum the party paid back of an advance counts towards the year's TDS limits, as the
+    /// TDS card (Alt+T) of this purchase was answered (round s111).
+    pub paid_back: Option<ledgerly_api::tds::rules::PaidBack>,
     /// "Applicable for Reverse Charge" set for this purchase alone with F12; `None` follows the
     /// ledgers and items of the lines (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
     /// read 2026-11-29).
@@ -522,6 +525,7 @@ impl InvoiceDraft {
             ecommerce: EcommerceDraft::default(),
             registration: GstinChoice::default(),
             customer_debit_note: false,
+            paid_back: None,
             reverse_charge: None,
             supply_date_text: String::new(),
             acceptance_text: String::new(),
@@ -909,7 +913,7 @@ impl InvoiceDraft {
         } else {
             None
         };
-        Ok(Voucher {
+        let mut made = Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: self.typed_number().map(Into::into),
@@ -950,7 +954,9 @@ impl InvoiceDraft {
             inventory_lines: inventory_lines.into(),
             gst: None,
             tally: None,
-        })
+        };
+        crate::screens::voucher_entry::repaid::mark(&mut made, self.paid_back);
+        Ok(made)
     }
 
     /// Why particular `index` (`row`) cannot be a ledger line yet; `None` when it can.

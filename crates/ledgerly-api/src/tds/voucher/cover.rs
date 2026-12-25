@@ -28,8 +28,9 @@
 //! bill used changes the tax or the row it is reported on, and the bill is refused.
 //!
 //! What the party paid back of an advance (the `refund` module) is no longer open for a bill, and
-//! the advance stays a sum of its year. The sums of the year are worked a second time without the
-//! part paid back, and the voucher is refused when the tax differs (`settle`).
+//! the advance stays a sum of its year. Whether the part paid back is still counted is not said by
+//! the Acts, so the sums of the year are worked both ways, and where the tax differs the person says
+//! which (`refund`; `settle`).
 //!
 //! A party's open advance that the bill is not set against does not refuse the bill when the
 //! credit's bill-wise details say so (only `New` and `Against` references): the bill is taxed in
@@ -48,13 +49,14 @@ use ledgerly_core::{
 };
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, LedgerLine, Voucher};
 use ledgerly_tds::{
-    AdvanceCover, DeductionStatus, EarlierCredit, OpenAdvance, TdsInput, TdsNature, TdsWorking,
+    AdvanceCover, DeductionStatus, EarlierCredit, OpenAdvance, PaidBack, TdsInput, TdsNature,
+    TdsWorking,
 };
 
 use super::advance::{
     ADVANCE_TDS_KEY, advance_amount, stored_advance_gst, stored_advance_tds, voucher_name,
 };
-use super::refund::is_refund;
+use super::refund::{ask, is_refund, said_of};
 use super::several::{caught_up, deduct, deducted_on};
 use super::{TdsShape, counts, earlier_credits, shift_party, voucher_ref};
 use crate::command::Command;
@@ -95,8 +97,10 @@ pub(super) struct CreditBook {
     /// Advances of the party still open that the voucher is not set against.
     pub open: Vec<OpenAdvance>,
     /// The other readings the tax must agree with: without what an advance of an earlier year paid
-    /// of a bill, without what the party paid back, and without both.
+    /// of a bill and, until the person has said, without what the party paid back, and without both.
     pub alts: Vec<Reading>,
+    /// What the person said of the sums the party paid back, when there are any this year.
+    pub paid_back: Option<PaidBack>,
     /// The year's advances for goods whose whole sum bills (this one too) have used, so they are
     /// not in `earlier`.
     pub used_up: Vec<String>,
@@ -112,6 +116,11 @@ pub(super) struct Reading {
     pub left_out: Paise,
     /// The part of the bill this year's taxed advances covered.
     pub taxed_cover: Paise,
+    /// As [`CreditBook::used_up`], in this reading.
+    pub used_up: Vec<String>,
+    /// For goods, how much of the year's excess was taxed before in this reading, when it is not
+    /// the one of the book itself (`goods::other_reading`).
+    pub goods: Option<Paise>,
 }
 
 impl CreditBook {
@@ -123,6 +132,7 @@ impl CreditBook {
             cover: Vec::new(),
             open: Vec::new(),
             alts: Vec::new(),
+            paid_back: None,
             used_up: Vec::new(),
         }
     }
@@ -339,6 +349,8 @@ struct Ctx<'a> {
     link_known: bool,
     /// The GST on the bill, when it can be told.
     bill_gst: Option<Paise>,
+    /// What the person said of the sums the party paid back; `None` until they have.
+    paid_back: Option<PaidBack>,
 }
 
 impl Ctx<'_> {
@@ -810,6 +822,46 @@ impl Ctx<'_> {
         Ok(own)
     }
 
+    /// Whether the party paid back, up to the current voucher, part of an advance of this nature and
+    /// of the current voucher's year: only then can the sums of the year turn on it.
+    fn refunds(&self) -> Result<bool, ApiError> {
+        for u in self
+            .uses
+            .iter()
+            .filter(|u| u.refund && u.date <= self.current.date)
+        {
+            for a in self.advances {
+                if a.name == u.name
+                    && a.nature == self.shape.nature
+                    && same_year(a.date, self.current.date)?
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// The year's advances for goods that are not in `earlier`, their whole sum used by bills or
+    /// left out: the tax taken on them still counts.
+    fn used_up(&self, earlier: &[EarlierCredit]) -> Result<Vec<String>, ApiError> {
+        let mut out = Vec::new();
+        for a in self.advances {
+            let id = voucher_ref(a.voucher);
+            if a.nature == TdsNature::PurchaseOfGoods
+                && self.shape.nature == a.nature
+                && a.voucher != self.current.id
+                && a.date <= self.current.date
+                && same_year(a.date, self.current.date)?
+                && !earlier.iter().any(|e| e.id == id)
+                && !out.contains(&id)
+            {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
     /// The sums of the year with every advance counted once, and what the voucher is set
     /// against; see [`credit_book`].
     fn book(&self, mut earlier: Vec<EarlierCredit>) -> Result<Outcome<CreditBook>, ApiError> {
@@ -829,7 +881,10 @@ impl Ctx<'_> {
             }
         }
         let as_read = earlier.clone();
-        if let Outcome::Unsupported(u) = self.count_once(&mut earlier, false)? {
+        let refunds = self.refunds()?;
+        let paid_back = self.paid_back.filter(|_| refunds);
+        let left_out = paid_back == Some(PaidBack::LeftOut);
+        if let Outcome::Unsupported(u) = self.count_once(&mut earlier, left_out)? {
             return Ok(Outcome::Unsupported(u));
         }
         if let Some(u) = self.split_bills(&mut earlier, false)? {
@@ -843,40 +898,27 @@ impl Ctx<'_> {
                  bill against the part of the advances that belongs to it.",
             ));
         }
-        let mut used_up = Vec::new();
-        for a in self.advances {
-            let id = voucher_ref(a.voucher);
-            if a.nature == TdsNature::PurchaseOfGoods
-                && self.shape.nature == a.nature
-                && a.voucher != self.current.id
-                && a.date <= self.current.date
-                && same_year(a.date, self.current.date)?
-                && !earlier.iter().any(|e| e.id == id)
-                && !used_up.contains(&id)
-            {
-                used_up.push(id);
-            }
-        }
+        let used_up = self.used_up(&earlier)?;
         let prior = is_bill && self.prior_uses()?;
-        let refunds = self
-            .uses
-            .iter()
-            .any(|u| u.refund && u.date <= self.current.date);
         let mut alts = Vec::new();
-        for (drop_prior, drop_refunds) in [(true, false), (false, true), (true, true)] {
-            if (drop_prior && !prior) || (drop_refunds && !refunds) {
+        for (drop_prior, other_refunds) in [(true, false), (false, true), (true, true)] {
+            // What the person said of the sums paid back leaves no other reading of them.
+            if (drop_prior && !prior) || (other_refunds && (!refunds || paid_back.is_some())) {
                 continue;
             }
-            let mut left_out = as_read.clone();
-            if let Outcome::Unsupported(u) = self.count_once(&mut left_out, drop_refunds)? {
+            let mut again = as_read.clone();
+            let drop_refunds = left_out || other_refunds;
+            if let Outcome::Unsupported(u) = self.count_once(&mut again, drop_refunds)? {
                 return Ok(Outcome::Unsupported(u));
             }
-            if let Some(u) = self.split_bills(&mut left_out, drop_prior)? {
+            if let Some(u) = self.split_bills(&mut again, drop_prior)? {
                 return Ok(Outcome::Unsupported(u));
             }
             alts.push(Reading {
-                refunds: drop_refunds,
-                earlier: left_out,
+                refunds: other_refunds,
+                used_up: self.used_up(&again)?,
+                goods: None,
+                earlier: again,
                 left_out: if drop_prior { own.prior } else { Paise::ZERO },
                 taxed_cover: if drop_prior {
                     sub(own.taxed, own.prior_taxed)?
@@ -891,6 +933,7 @@ impl Ctx<'_> {
             cover: own.cover,
             open,
             alts,
+            paid_back,
             used_up,
         }))
     }
@@ -921,7 +964,7 @@ pub(super) fn credit_book(
     let (mut uses, foreign) = uses_of(books, roles, current, shape.party, &advances);
     super::gst::take_out_gst(&advances, &mut uses)?;
     let taxed = taxed_advances(books, roles, advances.iter(), current);
-    let ctx = Ctx {
+    let mut ctx = Ctx {
         current,
         shape,
         advances: &advances,
@@ -930,7 +973,14 @@ pub(super) fn credit_book(
         taxed: &taxed,
         link_known: credit_known(current, shape),
         bill_gst: super::gst::gst_on(books, current)?,
+        paid_back: None,
     };
+    if ctx.refunds()? {
+        match said_of(books, current, shape.party)? {
+            Outcome::Value(said) => ctx.paid_back = said,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
+    }
     ctx.book(earlier)
 }
 
@@ -1052,7 +1102,7 @@ fn net_of_cover(
 /// A bill that an advance of an earlier financial year covers part of is worked again with that
 /// part left out of this year, and refused when the tax differs: the sources read do not say
 /// whether such a part counts towards the new year's limits. The same is done with what the party
-/// paid back of an advance.
+/// paid back of an advance, until the person has said whether it counts.
 pub(super) fn settle(
     voucher: &Voucher,
     input: &TdsInput,
@@ -1063,6 +1113,7 @@ pub(super) fn settle(
     let base = input.amount;
     let mut working = net_of_cover(worked, base, book.taxed_cover, book.cover)?;
     working.open_advances = book.open;
+    working.paid_back = book.paid_back;
     if working.nature == TdsNature::PurchaseOfGoods
         && working.taxed.is_some_and(|t| t > working.base)
         && !working.advance_cover.is_empty()
@@ -1089,36 +1140,34 @@ pub(super) fn settle(
             let mut again = input.clone();
             again.amount = left;
             again.earlier = alt.earlier;
-            match deduct(&again, goods)? {
+            match deduct(&again, alt.goods.or(goods))? {
                 Outcome::Value(w) => net_of_cover(w, left, alt.taxed_cover, Vec::new())?.total_tax,
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             }
         };
         if other != working.total_tax {
-            return Ok(Outcome::Unsupported(differs(voucher, alt.refunds)));
+            return Ok(Outcome::Unsupported(if alt.refunds {
+                ask(voucher, Some((working.total_tax, other)))
+            } else {
+                differs(voucher)
+            }));
         }
     }
     Ok(Outcome::Value(working))
 }
 
-/// The refusal of a voucher whose tax depends on whether a sum counts towards the year's limits.
-fn differs(voucher: &Voucher, refunds: bool) -> Unsupported {
-    let name = voucher_name(voucher);
-    if refunds {
-        why(
-            format!("TDS on {name} after an advance was paid back"),
-            "Whether the part of an advance that the party paid back still counts towards the \
-             year's limits is not settled, and the tax comes out differently counted and left \
-             out, so the voucher cannot be saved.",
-        )
-    } else {
-        why(
-            format!("TDS on bill {name} set against an advance of an earlier year"),
-            "Whether the part of the bill that an advance of the earlier financial year paid \
-             counts towards this year's limits is not settled, and the tax comes out differently \
-             counted and left out, so the bill cannot be saved.",
-        )
-    }
+/// The refusal of a bill whose tax depends on whether what an advance of an earlier year paid counts
+/// towards this year's limits.
+fn differs(voucher: &Voucher) -> Unsupported {
+    why(
+        format!(
+            "TDS on bill {} set against an advance of an earlier year",
+            voucher_name(voucher)
+        ),
+        "Whether the part of the bill that an advance of the earlier financial year paid \
+         counts towards this year's limits is not settled, and the tax comes out differently \
+         counted and left out, so the bill cannot be saved.",
+    )
 }
 
 /// The vouchers, each named with its kind, that are set against a reference `advance` holds:

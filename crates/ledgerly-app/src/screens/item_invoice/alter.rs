@@ -106,10 +106,11 @@ fn refusal(v: &Voucher) -> Option<&'static str> {
             "the invoice carries additional costs, which the invoice screen does not show",
         ),
         (
-            v.rare
-                .extra
-                .iter()
-                .any(|(k, value)| !EXPORT_KEYS.contains(&k.as_str()) && !is_harmless(k, value)),
+            v.rare.extra.iter().any(|(k, value)| {
+                !EXPORT_KEYS.contains(&k.as_str())
+                    && k != ledgerly_api::tds::voucher::ADVANCE_REPAID_KEY
+                    && !is_harmless(k, value)
+            }),
             "the invoice carries details another screen made (export, tax or import), which the invoice screen does not show",
         ),
     ];
@@ -162,6 +163,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     // Round s105: the stated fact of a debit note is kept, and one altered to drop it is rebuilt
     // without it.
     draft.customer_debit_note = v.rare.customer_debit_note;
+    draft.paid_back = ledgerly_api::tds::voucher::stored_paid_back(v).and_then(Result::ok);
     // Round s99: the e-commerce operator and section are kept, and a sale altered to name none
     // takes them off (the voucher is rebuilt from the draft).
     if let Some(e) = v.rare.ecommerce {

@@ -163,6 +163,18 @@ pub struct OpenAdvance {
     pub amount: Paise,
 }
 
+/// Whether what a party paid back of an advance is counted among the year's sums, where a limit
+/// turns on it. The Acts speak of the sums "credited or paid" in the year and do not say, so the
+/// person does (round s111).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaidBack {
+    /// The advance stays among the year's sums, whole.
+    Counted,
+    /// The part paid back is left out of them.
+    LeftOut,
+}
+
 /// The engine's working for one voucher; stored with the voucher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TdsWorking {
@@ -218,6 +230,10 @@ pub struct TdsWorking {
     /// stored before it was kept, and then left out of the stored text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taxed: Option<Paise>,
+    /// How this working counted what the party paid back of an advance of the year, once the person
+    /// has said (round s111). `None` otherwise, and then left out of the stored text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid_back: Option<PaidBack>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -479,6 +495,7 @@ fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWork
             open_advances: Vec::new(),
             duty_ledger: None,
             taxed: None,
+            paid_back: None,
         })
     };
 
