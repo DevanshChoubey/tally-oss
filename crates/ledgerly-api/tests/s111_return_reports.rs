@@ -144,8 +144,9 @@ fn reason(cell: &Cell) -> &str {
 
 #[test]
 fn once_the_goods_are_sold_every_report_has_the_one_closing_stock() {
-    // derived: the 15 left are sold on 15 May and 8 bought for 1,040.00 on 20 May. None of the goods
-    // of before the note is left in any reading, so the closing stock is 1,040.00 = 104,000 paise in
+    // derived: the 15 left are sold on 15 May and 8 bought for 1,100.00 on 20 May (with 18%
+    // GST 1,298.00, whole rupees, so the invoice needs no rounding). None of the goods of before the
+    // note is left in any reading, so the closing stock is 1,100.00 = 110,000 paise in
     // the stock summary, the godown summary, the profit and loss, the balance sheet and the
     // ratio analysis.
     let (_dir, mut api) = books();
@@ -166,9 +167,9 @@ fn once_the_goods_are_sold_every_report_has_the_one_closing_stock() {
         buy,
         BOUGHT,
         date!(2026 - 05 - 20),
-        (w, 8, 104_000),
+        (w, 8, 110_000),
     );
-    let value = Paise::new(104_000);
+    let value = Paise::new(110_000);
     for kind in [ReportKind::StockSummary, ReportKind::GodownSummary] {
         let report = shown(&api, kind);
         assert_eq!(report.totals[7], Cell::Amount(SignedAmount::dr(value)));
