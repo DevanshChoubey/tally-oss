@@ -1599,6 +1599,26 @@ impl TdsScreen {
         });
     }
 
+    /// What is wrong with the BSR code or challan number typed, named by its field. What the payment
+    /// holds already is kept as it is.
+    fn challan_problem(&self, f: &ChallanForm) -> Option<String> {
+        let (bsr, number) = (f.bsr.trim(), f.number.trim());
+        let (held_bsr, held_number) = &f.held_challan;
+        [
+            ("tds.bsr", bsr != held_bsr, bsr_problem(bsr)),
+            (
+                "tds.challan_no",
+                number != held_number,
+                challan_number_problem(number),
+            ),
+        ]
+        .into_iter()
+        .find_map(|(what, changed, problem)| {
+            let problem = problem.filter(|_| changed)?;
+            Some(format!("{}: {problem}", self.tr.t(what)))
+        })
+    }
+
     /// Alt+R: checks the challan form's fields and enters them on the payment.
     fn reconcile(&mut self, worker: Option<&crate::worker::ApiWorker>) {
         let Some(worker) = worker else {
@@ -1620,19 +1640,9 @@ impl TdsScreen {
             self.refuse(self.tr.t(need));
             return;
         }
-        for (what, typed, held, problem) in [
-            ("tds.bsr", bsr, &f.held_challan.0, bsr_problem(bsr)),
-            (
-                "tds.challan_no",
-                number,
-                &f.held_challan.1,
-                challan_number_problem(number),
-            ),
-        ] {
-            if let Some(problem) = problem.filter(|_| typed != held) {
-                self.refuse(format!("{}: {problem}", self.tr.t(what)));
-                return;
-            }
+        if let Some(why) = self.challan_problem(&f) {
+            self.refuse(why);
+            return;
         }
         let Some(challan_date) = self.date(&f.date) else {
             self.refuse(self.tr.t("tds.chl.bad_date"));
