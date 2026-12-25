@@ -266,10 +266,10 @@
 | hc | payroll.form138-written | 0.6021 |
 | dark | tds.statement-27q | 0.6025 |
 | hc | payroll.statutory | 0.6028 |
-| hc | keys.standard | 0.6029 |
 | dark | hi.import.file-overwritten | 0.6029 |
 | light | balance-sheet.provisional | 0.6032 |
 | dark | import.no-company | 0.6033 |
+| hc | keys.standard | 0.6034 |
 | hc | balance-sheet.voucher | 0.6037 |
 | hc | gst.gstr1-quarterly | 0.6037 |
 | dark | payroll.form138 | 0.6038 |
@@ -291,11 +291,11 @@
 | hc | security.level | 0.6072 |
 | dark | hi.import.file-imported | 0.6076 |
 | dark | trial-balance.monthly | 0.6077 |
-| hc | keys.standard-in-use | 0.6078 |
 | light | einvoice.export | 0.6079 |
 | hc | ca.sheet-all-companies | 0.6080 |
 | light | payroll.salary-refused | 0.6081 |
 | dark | sales-invoice.price-level | 0.6082 |
+| hc | keys.standard-in-use | 0.6083 |
 | light | sales-invoice.save-confirm | 0.6087 |
 | dark | hi.import.file-error | 0.6091 |
 | light | import.failed | 0.6098 |
@@ -318,9 +318,9 @@
 | dark | import.file-missing-choice | 0.6133 |
 | dark | day-book.print-preview | 0.6135 |
 | light | hi.bank.default | 0.6135 |
-| hc | keys.classic | 0.6137 |
 | light | bank.create-voucher | 0.6140 |
 | hc | godown-summary.detailed | 0.6141 |
+| hc | keys.classic | 0.6142 |
 | dark | einvoice.bulk-imported | 0.6143 |
 | dark | backup.upgraded | 0.6143 |
 | dark | day-book.month | 0.6147 |
@@ -597,12 +597,12 @@
 | hc | payroll.employee-multi-create | 0.6611 |
 | light | balance-sheet.voucher-irn-refused | 0.6611 |
 | hc | bom.default | 0.6612 |
+| light | keys.standard | 0.6613 |
 | dark | tds.tcs-details | 0.6614 |
 | dark | sales-invoice.as-voucher-cost-centres | 0.6617 |
 | dark | balance-sheet.voucher-irn-type | 0.6617 |
 | hc | payroll.pay-head-attendance | 0.6618 |
 | light | balance-sheet.voucher-irn-cancel | 0.6619 |
-| light | keys.standard | 0.6621 |
 | light | home.ai-off | 0.6621 |
 | light | home.default | 0.6621 |
 | light | balance-sheet.voucher-einvoice-exported | 0.6622 |
@@ -620,19 +620,19 @@
 | dark | home.host-sign-in | 0.6638 |
 | dark | sales-invoice.tcs | 0.6639 |
 | light | gst.gstr1-quarterly | 0.6644 |
+| dark | keys.standard | 0.6646 |
 | dark | sales-invoice.alter | 0.6650 |
 | hc | stock-journal.alter-godowns | 0.6650 |
 | dark | home.ai-off | 0.6650 |
 | dark | home.default | 0.6650 |
 | hc | stock-journal.alter-alloc-rate | 0.6651 |
-| dark | keys.standard | 0.6656 |
 | dark | backup.weekly-days | 0.6657 |
+| light | keys.standard-in-use | 0.6657 |
 | dark | gst.recon-explain | 0.6658 |
 | light | sales-invoice.export-port-error | 0.6661 |
 | dark | outstanding.receivables | 0.6662 |
 | light | backup.weekly-days | 0.6663 |
 | hc | party-docs.reminder | 0.6664 |
-| light | keys.standard-in-use | 0.6664 |
 | hc | stock-note.against-order | 0.6668 |
 | hc | voucher-type-pick.other | 0.6669 |
 | light | import.checking | 0.6671 |
@@ -650,12 +650,12 @@
 | hc | sales-invoice.saved | 0.6685 |
 | light | godown-summary.detailed | 0.6689 |
 | light | balance-sheet.voucher-ewb-extend | 0.6689 |
+| dark | keys.standard-in-use | 0.6689 |
 | dark | gst.gstr1-quarterly | 0.6691 |
 | light | stock-journal.manufacture | 0.6691 |
 | dark | balance-sheet.voucher-ewb-extend | 0.6694 |
 | dark | ai.quick-entry.unknown-ledger | 0.6696 |
 | light | import.running | 0.6698 |
-| dark | keys.standard-in-use | 0.6699 |
 | light | ai.quick-entry.unknown-ledger | 0.6701 |
 | hc | palette.default | 0.6702 |
 | light | bank.brs | 0.6702 |
@@ -690,8 +690,8 @@
 | dark | trial-balance.default | 0.6788 |
 | hc | purchase.reverse-charge-f12-yes | 0.6788 |
 | dark | profit-and-loss.detailed | 0.6792 |
+| dark | keys.classic | 0.6792 |
 | dark | tds.details-government | 0.6793 |
-| dark | keys.classic | 0.6794 |
 | hc | purchase.reverse-charge | 0.6795 |
 | dark | tds.return | 0.6798 |
 | hc | stock-note.rejection-in | 0.6799 |
@@ -4821,18 +4821,6 @@ SSIM 0.6028
 </tr>
 </table>
 
-## hc / keys.standard
-
-SSIM 0.6029
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/keys.standard.webp" width="480" alt="mock hc keys.standard"></td>
-<td><img src="app-captures/hc/keys.standard.webp" width="480" alt="app hc keys.standard"></td>
-</tr>
-</table>
-
 ## dark / hi.import.file-overwritten
 
 SSIM 0.6029
@@ -4866,6 +4854,18 @@ SSIM 0.6033
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.no-company.webp" width="480" alt="mock dark import.no-company"></td>
 <td><img src="app-captures/dark/import.no-company.webp" width="480" alt="app dark import.no-company"></td>
+</tr>
+</table>
+
+## hc / keys.standard
+
+SSIM 0.6034
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/keys.standard.webp" width="480" alt="mock hc keys.standard"></td>
+<td><img src="app-captures/hc/keys.standard.webp" width="480" alt="app hc keys.standard"></td>
 </tr>
 </table>
 
@@ -5121,18 +5121,6 @@ SSIM 0.6077
 </tr>
 </table>
 
-## hc / keys.standard-in-use
-
-SSIM 0.6078
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/keys.standard-in-use.webp" width="480" alt="mock hc keys.standard-in-use"></td>
-<td><img src="app-captures/hc/keys.standard-in-use.webp" width="480" alt="app hc keys.standard-in-use"></td>
-</tr>
-</table>
-
 ## light / einvoice.export
 
 SSIM 0.6079
@@ -5178,6 +5166,18 @@ SSIM 0.6082
 <tr>
 <td><img src="mock-v2/captures/states/dark/sales-invoice.price-level.webp" width="480" alt="mock dark sales-invoice.price-level"></td>
 <td><img src="app-captures/dark/sales-invoice.price-level.webp" width="480" alt="app dark sales-invoice.price-level"></td>
+</tr>
+</table>
+
+## hc / keys.standard-in-use
+
+SSIM 0.6083
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/keys.standard-in-use.webp" width="480" alt="mock hc keys.standard-in-use"></td>
+<td><img src="app-captures/hc/keys.standard-in-use.webp" width="480" alt="app hc keys.standard-in-use"></td>
 </tr>
 </table>
 
@@ -5445,18 +5445,6 @@ SSIM 0.6135
 </tr>
 </table>
 
-## hc / keys.classic
-
-SSIM 0.6137
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/keys.classic.webp" width="480" alt="mock hc keys.classic"></td>
-<td><img src="app-captures/hc/keys.classic.webp" width="480" alt="app hc keys.classic"></td>
-</tr>
-</table>
-
 ## light / bank.create-voucher
 
 SSIM 0.6140
@@ -5478,6 +5466,18 @@ SSIM 0.6141
 <tr>
 <td><img src="mock-v2/captures/states/hc/godown-summary.detailed.webp" width="480" alt="mock hc godown-summary.detailed"></td>
 <td><img src="app-captures/hc/godown-summary.detailed.webp" width="480" alt="app hc godown-summary.detailed"></td>
+</tr>
+</table>
+
+## hc / keys.classic
+
+SSIM 0.6142
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/keys.classic.webp" width="480" alt="mock hc keys.classic"></td>
+<td><img src="app-captures/hc/keys.classic.webp" width="480" alt="app hc keys.classic"></td>
 </tr>
 </table>
 
@@ -8793,6 +8793,18 @@ SSIM 0.6612
 </tr>
 </table>
 
+## light / keys.standard
+
+SSIM 0.6613
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/keys.standard.webp" width="480" alt="mock light keys.standard"></td>
+<td><img src="app-captures/light/keys.standard.webp" width="480" alt="app light keys.standard"></td>
+</tr>
+</table>
+
 ## dark / tds.tcs-details
 
 SSIM 0.6614
@@ -8850,18 +8862,6 @@ SSIM 0.6619
 <tr>
 <td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock light balance-sheet.voucher-irn-cancel"></td>
 <td><img src="app-captures/light/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app light balance-sheet.voucher-irn-cancel"></td>
-</tr>
-</table>
-
-## light / keys.standard
-
-SSIM 0.6621
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/keys.standard.webp" width="480" alt="mock light keys.standard"></td>
-<td><img src="app-captures/light/keys.standard.webp" width="480" alt="app light keys.standard"></td>
 </tr>
 </table>
 
@@ -9069,6 +9069,18 @@ SSIM 0.6644
 </tr>
 </table>
 
+## dark / keys.standard
+
+SSIM 0.6646
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/keys.standard.webp" width="480" alt="mock dark keys.standard"></td>
+<td><img src="app-captures/dark/keys.standard.webp" width="480" alt="app dark keys.standard"></td>
+</tr>
+</table>
+
 ## dark / sales-invoice.alter
 
 SSIM 0.6650
@@ -9129,18 +9141,6 @@ SSIM 0.6651
 </tr>
 </table>
 
-## dark / keys.standard
-
-SSIM 0.6656
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/keys.standard.webp" width="480" alt="mock dark keys.standard"></td>
-<td><img src="app-captures/dark/keys.standard.webp" width="480" alt="app dark keys.standard"></td>
-</tr>
-</table>
-
 ## dark / backup.weekly-days
 
 SSIM 0.6657
@@ -9150,6 +9150,18 @@ SSIM 0.6657
 <tr>
 <td><img src="mock-v2/captures/states/dark/backup.weekly-days.webp" width="480" alt="mock dark backup.weekly-days"></td>
 <td><img src="app-captures/dark/backup.weekly-days.webp" width="480" alt="app dark backup.weekly-days"></td>
+</tr>
+</table>
+
+## light / keys.standard-in-use
+
+SSIM 0.6657
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/keys.standard-in-use.webp" width="480" alt="mock light keys.standard-in-use"></td>
+<td><img src="app-captures/light/keys.standard-in-use.webp" width="480" alt="app light keys.standard-in-use"></td>
 </tr>
 </table>
 
@@ -9210,18 +9222,6 @@ SSIM 0.6664
 <tr>
 <td><img src="mock-v2/captures/states/hc/party-docs.reminder.webp" width="480" alt="mock hc party-docs.reminder"></td>
 <td><img src="app-captures/hc/party-docs.reminder.webp" width="480" alt="app hc party-docs.reminder"></td>
-</tr>
-</table>
-
-## light / keys.standard-in-use
-
-SSIM 0.6664
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/keys.standard-in-use.webp" width="480" alt="mock light keys.standard-in-use"></td>
-<td><img src="app-captures/light/keys.standard-in-use.webp" width="480" alt="app light keys.standard-in-use"></td>
 </tr>
 </table>
 
@@ -9429,6 +9429,18 @@ SSIM 0.6689
 </tr>
 </table>
 
+## dark / keys.standard-in-use
+
+SSIM 0.6689
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/keys.standard-in-use.webp" width="480" alt="mock dark keys.standard-in-use"></td>
+<td><img src="app-captures/dark/keys.standard-in-use.webp" width="480" alt="app dark keys.standard-in-use"></td>
+</tr>
+</table>
+
 ## dark / gst.gstr1-quarterly
 
 SSIM 0.6691
@@ -9486,18 +9498,6 @@ SSIM 0.6698
 <tr>
 <td><img src="mock-v2/captures/states/light/import.running.webp" width="480" alt="mock light import.running"></td>
 <td><img src="app-captures/light/import.running.webp" width="480" alt="app light import.running"></td>
-</tr>
-</table>
-
-## dark / keys.standard-in-use
-
-SSIM 0.6699
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/keys.standard-in-use.webp" width="480" alt="mock dark keys.standard-in-use"></td>
-<td><img src="app-captures/dark/keys.standard-in-use.webp" width="480" alt="app dark keys.standard-in-use"></td>
 </tr>
 </table>
 
@@ -9909,6 +9909,18 @@ SSIM 0.6792
 </tr>
 </table>
 
+## dark / keys.classic
+
+SSIM 0.6792
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/keys.classic.webp" width="480" alt="mock dark keys.classic"></td>
+<td><img src="app-captures/dark/keys.classic.webp" width="480" alt="app dark keys.classic"></td>
+</tr>
+</table>
+
 ## dark / tds.details-government
 
 SSIM 0.6793
@@ -9918,18 +9930,6 @@ SSIM 0.6793
 <tr>
 <td><img src="mock-v2/captures/states/dark/tds.details-government.webp" width="480" alt="mock dark tds.details-government"></td>
 <td><img src="app-captures/dark/tds.details-government.webp" width="480" alt="app dark tds.details-government"></td>
-</tr>
-</table>
-
-## dark / keys.classic
-
-SSIM 0.6794
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/keys.classic.webp" width="480" alt="mock dark keys.classic"></td>
-<td><img src="app-captures/dark/keys.classic.webp" width="480" alt="app dark keys.classic"></td>
 </tr>
 </table>
 
