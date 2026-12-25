@@ -222,13 +222,7 @@ pub fn build_unpaid_bills_with_facts(
             paid_in_time += 1;
             continue;
         }
-        if let Some(on) = turned_composition_after(&books.company, v.date, today) {
-            let reason = format!(
-                "the registration turned to composition on {on}, after this purchase, and CGST Act \
-                 s.18(4) takes back the credit held that day; what the 180-day rule then reverses \
-                 is not worked out"
-            );
-            let refused = Outcome::unsupported("the 180-day rule", reason);
+        if let Some(refused) = after_turning_composition(books, v, today) {
             bills.push(row(v, None, credit, refused, facts));
             continue;
         }
@@ -269,6 +263,24 @@ pub fn build_unpaid_bills_with_facts(
         reavailed,
         paid_in_time,
     }))
+}
+
+/// Why what the 180-day rule reverses of purchase `v` is not worked out, when the registration
+/// turned to composition after it; `None` when it did not.
+fn after_turning_composition(
+    books: &Books,
+    v: &Voucher,
+    today: Date,
+) -> Option<Outcome<BillStatus>> {
+    let on = turned_composition_after(&books.company, v.date, today)?;
+    Some(Outcome::unsupported(
+        "the 180-day rule",
+        format!(
+            "the registration turned to composition on {on}, after this purchase, and CGST Act \
+             s.18(4) takes back the credit held that day; what the 180-day rule then reverses is \
+             not worked out"
+        ),
+    ))
 }
 
 /// The input tax credit claimable on the purchase `v`, over all heads, as the GSTR-3B working of

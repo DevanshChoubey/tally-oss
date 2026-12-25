@@ -9,7 +9,9 @@
 //! numbers.
 
 use ledgerly_core::{Date, Gstin};
-use ledgerly_model::{Address, Company, GstRegistration, Voucher};
+use ledgerly_model::{
+    Address, AddressMissing, Company, GstRegistration, Voucher, registration_address,
+};
 
 /// The registration a reverse-charge document is issued by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,10 +22,21 @@ pub struct Recipient<'a> {
     pub address: &'a Address,
 }
 
-/// The address the company keeps for `own`; `None` when it keeps none. The company's own address is
-/// of its first GSTIN.
-fn address_of<'a>(company: &'a Company, own: &GstRegistration) -> Option<&'a Address> {
-    (company.registrations.first() == Some(own)).then_some(&company.address)
+/// `own` with the address the company keeps for it, or the words that say it keeps none.
+fn with_address<'a>(
+    company: &'a Company,
+    own: &'a GstRegistration,
+) -> Result<Recipient<'a>, String> {
+    match registration_address(company, own) {
+        Ok(address) => Ok(Recipient {
+            gstin: &own.gstin,
+            address,
+        }),
+        Err(AddressMissing { gstin }) => Err(format!(
+            "the address of {gstin}, one of the company's several GSTINs, which the document must \
+             show (it is entered on the screen GSTINs of the company)"
+        )),
+    }
 }
 
 /// The registration `purchase` belongs to: the one it records, or, when it records none, the only
@@ -50,16 +63,7 @@ pub fn recipient_of<'a>(company: &'a Company, purchase: &Voucher) -> Result<Reci
             own.effective_from
         ));
     }
-    match address_of(company, own) {
-        Some(address) => Ok(Recipient {
-            gstin: &own.gstin,
-            address,
-        }),
-        None => Err(format!(
-            "the address of {recorded}, one of the company's several GSTINs, which the document \
-             must show"
-        )),
-    }
+    with_address(company, own)
 }
 
 fn only_one_on(company: &Company, on: Date) -> Result<Recipient<'_>, String> {
@@ -72,17 +76,7 @@ fn only_one_on(company: &Company, on: Date) -> Result<Recipient<'_>, String> {
         [] => Err(format!(
             "a GSTIN of the company in force on {on} (none is, or the date it takes effect is later)"
         )),
-        [only] => match address_of(company, only) {
-            Some(address) => Ok(Recipient {
-                gstin: &only.gstin,
-                address,
-            }),
-            None => Err(format!(
-                "the address of {}, one of the company's several GSTINs, which the document must \
-                 show",
-                only.gstin
-            )),
-        },
+        [only] => with_address(company, only),
         [_, _, ..] => Err(
             "which of the company's several GSTINs the purchase belongs to; record it on the \
              purchase"

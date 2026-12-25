@@ -65,8 +65,8 @@
 
 use crate::GstError;
 use crate::compute::bill_of_supply_value;
+use crate::own_transfers::books_for_return;
 use crate::pack::RulePack;
-use crate::registration::registration_books;
 use crate::registration_type::{
     composition_part, note_across_change, sale_against_regular_advance,
 };
@@ -555,7 +555,7 @@ pub fn build_cmp08(
         return Ok(Outcome::unsupported(what, reason));
     }
     // The turnover "in State" is that of this registration only (CGST Act s.10(1) and s.25(4)).
-    let view = match registration_books(books, gstin)? {
+    let view = match books_for_return(books, gstin, covers, what)? {
         Outcome::Value(view) => view,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
