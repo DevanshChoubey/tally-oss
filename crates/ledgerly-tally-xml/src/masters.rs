@@ -220,6 +220,14 @@ pub fn parse_import_masters_bytes(bytes: &[u8]) -> Result<ImportMastersParsed, T
     parser.lenient = true;
     let result = parser.run();
     let imported = std::mem::take(&mut parser.imported);
+    if parser.vouchers > 0 {
+        let message = format!(
+            "the file also holds {} voucher(s), which an import of masters does not read: import \
+             the file as transactions too",
+            parser.vouchers
+        );
+        parser.warn(0, message);
+    }
     match parser.finish(result) {
         Ok(parsed) => Ok(ImportMastersParsed {
             masters: imported,
@@ -975,6 +983,8 @@ struct Parser<'a> {
     lenient: bool,
     /// Masters read in the import form.
     imported: Vec<ImportMaster>,
+    /// Vouchers beside the masters, which this reader leaves out.
+    vouchers: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -990,6 +1000,7 @@ impl<'a> Parser<'a> {
             out: MastersParsed::default(),
             lenient: false,
             imported: Vec::new(),
+            vouchers: 0,
         }
     }
 
@@ -1079,7 +1090,7 @@ impl<'a> Parser<'a> {
                 self.open_offset = offset;
                 self.open.push(element);
             }
-            Class::Voucher => {}
+            Class::Voucher => self.vouchers = self.vouchers.saturating_add(1),
             // No help page read gives the XML layout of a currency (sample-xml and the currency
             // FAQ, read 2026-11-30), so a currency master is said by name, not read.
             Class::Other if name == "CURRENCY" => self.warn(

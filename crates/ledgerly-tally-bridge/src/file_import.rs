@@ -68,7 +68,9 @@ use ledgerly_model::{
 pub use ledgerly_tally_xml::masters::{ImportMaster, ImportMasterKind};
 use ledgerly_tally_xml::masters::{RawElement, decode_xml_bytes, parse_import_masters_bytes};
 pub use ledgerly_tally_xml::vouchers::TVoucher;
-use ledgerly_tally_xml::vouchers::{TLedgerEntry, check_envelope_root, parse_vouchers_xml};
+use ledgerly_tally_xml::vouchers::{
+    TLedgerEntry, action_asked, check_envelope_root, parse_vouchers_listed,
+};
 
 use crate::customer_note::{self, NoteSide};
 use crate::mapping::{
@@ -217,6 +219,9 @@ pub struct FileContents<T> {
     pub items: Vec<T>,
     /// Non-fatal problems the reader met.
     pub warnings: Vec<FileWarning>,
+    /// Objects of the file that could not be read, or are not ones to create. The others are in
+    /// `items`.
+    pub unread: Vec<Exception>,
 }
 
 /// Reads the masters of an import file.
@@ -235,25 +240,34 @@ pub fn read_masters(bytes: &[u8]) -> Result<FileContents<ImportMaster>, String> 
                 message: w.message.clone(),
             })
             .collect(),
+        unread: Vec::new(),
     })
 }
 
-/// Reads the vouchers of an import file.
+/// Reads the vouchers of an import file. A voucher that cannot be read is listed in
+/// [`FileContents::unread`] and the others are read.
 ///
 /// # Errors
-/// The reader's error as text when the file is not a readable XML document of vouchers.
+/// The reader's error as text when the file is not a readable XML document.
 pub fn read_vouchers(bytes: &[u8]) -> Result<FileContents<TVoucher>, String> {
     let text = decode_xml_bytes(bytes).map_err(|e| e.to_string())?;
     check_envelope_root(&text).map_err(|e| e.to_string())?;
-    let (items, warnings) = parse_vouchers_xml(&text).map_err(|e| e.to_string())?;
+    let listed = parse_vouchers_listed(&text).map_err(|e| e.to_string())?;
+    let beside = (listed.masters > 0).then(|| FileWarning {
+        offset: 0,
+        message: format!(
+            "the file also holds {} master(s), which an import of transactions does not read: \
+             import the file as masters too",
+            listed.masters
+        ),
+    });
     Ok(FileContents {
-        items,
-        warnings: warnings
-            .iter()
-            .map(|w| FileWarning {
-                offset: w.offset,
-                message: w.message.clone(),
-            })
+        items: listed.vouchers,
+        warnings: beside.into_iter().collect(),
+        unread: listed
+            .unread
+            .into_iter()
+            .map(|u| exception(&u.object, u.reason))
             .collect(),
     })
 }
@@ -331,6 +345,9 @@ pub fn master_step(
     company_state: Option<StateCode>,
 ) -> Result<MasterPlan, Exception> {
     let object = master_label(m);
+    if let Some(why) = not_to_create(m) {
+        return Err(exception(&object, why));
+    }
     match m.kind {
         ImportMasterKind::Group => group_step(m, masters, behaviour, &object),
         ImportMasterKind::Ledger => ledger_step(m, masters, behaviour, &object, company_state),
@@ -364,6 +381,20 @@ pub fn master_step(
         ImportMasterKind::CostCentre => cost_centre_step(m, masters, behaviour, &object),
         ImportMasterKind::StockItem => stock_item_step(m, masters, behaviour, &object),
     }
+}
+
+/// Why a master of the file is not one to bring in: the file deletes it. (An `Alter` names a master
+/// that is there, and goes by the behaviour chosen for those.)
+fn not_to_create(m: &ImportMaster) -> Option<String> {
+    let delete = m
+        .attributes
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("ACTION") && v.trim().eq_ignore_ascii_case("Delete"));
+    if delete {
+        return action_asked(&m.attributes);
+    }
+    let marked = extra_text(&m.extra, "ISDELETED").is_some_and(|t| t.eq_ignore_ascii_case("Yes"));
+    marked.then(|| "the file marks it as deleted".to_owned())
 }
 
 /// The step for a stock group of the file.
@@ -807,6 +838,29 @@ fn opening(object: &str, extra: &[RawElement]) -> Result<Option<SignedAmount>, E
     Ok(Some(SignedAmount { amount, side }))
 }
 
+/// Refuses a new ledger whose opening balance the file gives only under a name that an answer to a
+/// request has and a masters file does not: taking it as nil would be a wrong opening balance. The
+/// vendor's demo answer (`CollLedgers Without TDL - Response.txt`, linked from
+/// <https://help.tallysolutions.com/getting-started-with-tally-integrations/>, read 2026-12-25)
+/// has these two names and no `OPENINGBALANCE`.
+fn no_other_opening(m: &ImportMaster, object: &str) -> Result<(), Exception> {
+    for tag in ["LEDOPENINGBALANCE", "TBALOPENING"] {
+        let Some(text) = extra_text(&m.extra, tag) else {
+            continue;
+        };
+        if !Decimal::from_str(text).is_ok_and(|d| d.is_zero()) {
+            return Err(exception(
+                object,
+                format!(
+                    "the file gives no <OPENINGBALANCE> but {text} as <{tag}>, so its opening \
+                     balance is not known: export the masters from the other program and import that"
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 const LEDGER_FIELDS: [&str; 4] = [
     "OPENINGBALANCE",
     "ISBILLWISEON",
@@ -860,6 +914,9 @@ fn ledger_step(
         .find(|l| l.name == m.name)
         .or_else(|| profit_and_loss_of_file(m, masters));
     let Some(existing) = existing else {
+        if file_opening.is_none() {
+            no_other_opening(m, object)?;
+        }
         let group = parent_id(m, masters, object)?;
         let (party, mut party_notes) = crate::party_history::party_details(object, &m.extra)
             .map_err(|e| from_map(object, &e))?;
@@ -1234,6 +1291,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
     let party = v
         .party
         .as_deref()
+        .or_else(|| marked_party(v))
         .map(|name| known_ledger(masters, &label, name))
         .transpose()?;
     let (mut ledger_lines, mut dropped) = lines(&label, v, masters)?;
@@ -1264,6 +1322,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
     dropped.extend(supply.notes.iter().cloned());
     let mut extra = voucher_extra(v);
     supply.consume(&mut extra);
+    crate::returned_once::keep_numbers(&mut extra, &stock.credit_tracking);
     let number = match vt.numbering.method {
         // A Manual Override type takes a typed number, so the file's number is kept (round s38).
         NumberingMethod::Manual | NumberingMethod::AutomaticManualOverride => v.number.clone(),
@@ -1309,6 +1368,8 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         NoteSide::Unsure(note) => dropped.push(note),
     }
     dropped.extend(kept_gstin_note(masters, vt.base, &voucher));
+    crate::returned_once::check_voucher(masters, &books.vouchers, &voucher)
+        .map_err(|e| from_map(&label, &e))?;
     Ok(VoucherPlan {
         voucher,
         new_batches: stock.new_batches,
@@ -1329,6 +1390,19 @@ pub fn keep_what_the_file_lacks(
     after: &mut Voucher,
 ) -> Result<Vec<String>, String> {
     crate::kept_here::keep(masters, before, after)
+}
+
+/// The party of a voucher with no `PARTYLEDGERNAME`: the one ledger whose line says
+/// `ISPARTYLEDGER` Yes ("To identify whether the ledger is a party ledger or not",
+/// <https://help.tallysolutions.com/sample-xml/>, read 2026-12-25; the page's sales samples name
+/// their party only so). Lines that mark two ledgers name none.
+fn marked_party(v: &TVoucher) -> Option<&str> {
+    let mut marked = v.ledger_entries.iter().filter(|e| {
+        let mut fields = e.extra.iter();
+        fields.any(|n| n.name == "ISPARTYLEDGER" && n.text.eq_ignore_ascii_case("Yes"))
+    });
+    let first = marked.next()?.ledger_name.as_str();
+    marked.all(|e| e.ledger_name == first).then_some(first)
 }
 
 fn known_ledger(masters: &Masters, label: &str, name: &str) -> Result<LedgerId, Exception> {

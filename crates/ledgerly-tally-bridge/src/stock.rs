@@ -46,7 +46,7 @@
 //!   with details that cannot be imported is refused.
 //! - Costing method: Average Cost "is the default costing method"
 //!   (<https://help.tallysolutions.com/costing-methods/>), so an item without `COSTINGMETHOD` is
-//!   valued at average cost; the names on that page are the values read.
+//!   valued at average cost; the names on that page are the values read, and [`AVG_COST`].
 //! - Cost centres: a voucher line's `CATEGORYALLOCATIONS.LIST` holds `CATEGORY` and
 //!   `COSTCENTREALLOCATIONS.LIST` entries with `NAME` and `AMOUNT` (TDL reference appendix,
 //!   <https://help.tallysolutions.com/developer-reference/tally-definition-language/appendix/>).
@@ -266,6 +266,11 @@ const UNIT_FIELDS: [&str; 8] = [
 /// (`NOS-NUMBERS`). Both are pending an observed capture.
 const UNIT_CODE_LIST: &str = "REPORTINGUQCDETAILS.LIST";
 const UNIT_CODE_NAME: &str = "REPORTINGUQCNAME";
+
+/// How a stock item says Average Cost: the native stock item sample on
+/// <https://help.tallysolutions.com/tally-prime-integration-using-json-1/> (read 2026-12-25) has
+/// "costing method": "Avg. Cost".
+pub(crate) const AVG_COST: &str = "Avg. Cost";
 
 /// The GST unit code the export gives a unit, and what of it was not imported. The books hold one
 /// undated code, so dated codes that differ are not chosen between.
@@ -640,7 +645,7 @@ pub(crate) fn stock_item(
     dropped.extend(rates.dropped);
     let gst_history = rates.taken;
     let valuation = match extra_text(f.extra, "COSTINGMETHOD").map(clean).as_deref() {
-        None | Some("Average Cost") => ValuationMethod::AverageCost,
+        None | Some("Average Cost" | AVG_COST) => ValuationMethod::AverageCost,
         Some("FIFO") => ValuationMethod::Fifo,
         Some("Last Purchase Cost") => ValuationMethod::LastPurchaseCost,
         Some(other) => {
@@ -1320,6 +1325,11 @@ fn node_text<'a>(node: &'a RawNode, tag: &str) -> Option<&'a str> {
         .filter(|t| !t.is_empty())
 }
 
+/// Whether a list has an entry: one the other program writes empty says nothing.
+fn holds_something(node: &RawNode) -> bool {
+    !node.children.is_empty() || !node.text.trim().is_empty()
+}
+
 /// The cost-centre allocations of a ledger line. Each category's centres must total the line in
 /// the line's sign (debit negative), and each centre must be in its category.
 pub(crate) fn line_cost(
@@ -1339,7 +1349,7 @@ pub(crate) fn line_cost(
     for cat in entry
         .extra
         .iter()
-        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST")
+        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST" && holds_something(n))
     {
         let name =
             node_text(cat, "CATEGORY").map_or_else(|| PRIMARY_COST_CATEGORY.to_owned(), clean);
@@ -1349,7 +1359,7 @@ pub(crate) fn line_cost(
         for alloc in cat
             .children
             .iter()
-            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST")
+            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST" && holds_something(c))
         {
             let centre_name = node_text(alloc, "NAME").ok_or_else(|| {
                 unsupported(
@@ -1425,6 +1435,8 @@ pub(crate) struct VoucherStock {
     pub(crate) enable_batches: Vec<StockItemId>,
     /// Fields read but not imported.
     pub(crate) dropped: Vec<String>,
+    /// The tracking numbers of a credit note's lines ([`crate::returned_once`]).
+    pub(crate) credit_tracking: Vec<String>,
 }
 
 /// Inward or outward stock.
@@ -1489,7 +1501,7 @@ pub(crate) fn voucher_stock(
         .flat_map(|e| {
             e.extra
                 .iter()
-                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST")
+                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST" && holds_something(n))
                 .map(move |n| (e, n))
         })
         .collect();
@@ -1502,7 +1514,7 @@ pub(crate) fn voucher_stock(
         let allocations: Vec<&RawNode> = entry
             .extra
             .iter()
-            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST")
+            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST" && holds_something(n))
             .collect();
         let mut item_cost = Vec::new();
         let ledger = match allocations.as_slice() {
@@ -1595,6 +1607,7 @@ pub(crate) fn voucher_stock(
         let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
         // The item keeps its own cost centres: its ledger line may hold those of other items too.
         line.refs.cost = item_cost.into();
+        line.refs.tracking = tracking(label, entry, kind, &mut out)?;
         out.inventory.push(line);
     }
     for (ledger_entry, node) in voucher_mode {
@@ -1606,7 +1619,7 @@ pub(crate) fn voucher_stock(
                 extra.name, entry.stock_item
             ));
         }
-        let line = inventory_line(
+        let mut line = inventory_line(
             label,
             &entry,
             way,
@@ -1615,9 +1628,58 @@ pub(crate) fn voucher_stock(
             &mut out,
             &mut next_batch,
         )?;
+        line.refs.tracking = tracking(label, &entry, kind, &mut out)?;
         out.inventory.push(line);
     }
     Ok(out)
+}
+
+/// What a field with nothing chosen says, after `&#4;`.
+const NOT_APPLICABLE: &str = "Not Applicable";
+/// The tag of a godown allocation's tracking number, as in the native voucher sample on
+/// <https://help.tallysolutions.com/tally-prime-integration-using-json-1/> (read 2026-12-25).
+const TRACKING_NUMBER: &str = "TRACKINGNUMBER";
+
+/// The tracking number of an item line, which its godown allocations carry. It links an invoice to
+/// the note that moved the goods, so that they move once
+/// (<https://help.tallysolutions.com/delivery-note/>, read 2026-11-29): left out, the invoice would
+/// move them again. A credit note's lines have none here, so its number is said and kept with the
+/// voucher ([`crate::returned_once`]).
+fn tracking(
+    label: &str,
+    entry: &TInventoryEntry,
+    kind: BaseVoucherKind,
+    out: &mut VoucherStock,
+) -> Result<Option<String>, MapError> {
+    let mut numbers = entry.batches.iter().map(|b| {
+        let node = b.extra.iter().find(|n| n.name == TRACKING_NUMBER);
+        node.map(|n| clean(&n.text))
+            .filter(|t| !t.is_empty() && !same(t, NOT_APPLICABLE))
+    });
+    let first = numbers.next().flatten();
+    if numbers.any(|n| n != first) {
+        return Err(unsupported(
+            format!(
+                "{label}: stock item '{}' has allocations with different tracking numbers",
+                entry.stock_item
+            ),
+            "a line has one tracking number here: split the line and export again",
+        ));
+    }
+    match first {
+        Some(number) if kind == BaseVoucherKind::CreditNote => {
+            out.dropped.push(format!(
+                "tracking number '{number}' of stock item '{}' is not set on its line: the credit \
+                 note brings the goods back",
+                entry.stock_item
+            ));
+            if !out.credit_tracking.contains(&number) {
+                out.credit_tracking.push(number);
+            }
+            Ok(None)
+        }
+        found => Ok(found),
+    }
 }
 
 /// One quantity from `BILLEDQTY` and `ACTUALQTY`: they must agree when both are written.
@@ -1844,7 +1906,9 @@ fn allocation(
     for node in &b.extra {
         let same_destination =
             node.name == "DESTINATIONGODOWNNAME" && same(&node.text, &godown_name);
-        if !same_destination {
+        // `Not Applicable` is none; a tracking number is read by [`tracking`].
+        let none = same(&clean(&node.text), NOT_APPLICABLE) || node.name == TRACKING_NUMBER;
+        if !same_destination && !none {
             out.dropped.push(format!(
                 "<{}> on the godown allocation of {what} is not imported",
                 node.name
