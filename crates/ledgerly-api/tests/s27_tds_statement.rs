@@ -248,9 +248,9 @@ fn the_second_quarter_file_holds_the_august_bill_under_the_whole_challan() {
             (4, "1"),
             (5, "1"),
             (6, "O"),
-            (8, "02"),
+            (8, "2"),
             (10, "AAAFS1234K"),
-            (12, "10"),
+            (12, "0000000010"),
             (13, "Shah Builders"),
             (14, "700.00"),
             (15, "0.00"),
@@ -342,7 +342,8 @@ fn a_missing_email_is_refused_and_says_where_to_enter_it() {
 /// TCS on scrap, 1,18,000.00 debited to Metal Recyclers (a company, PAN AABCM1234F) on
 /// 1-6-2025, 1,180.00 collected, paid 5-7-2025. F27EQ: collectee code 01 (Annexure 8, fourth PAN
 /// character C), collection code E (scrap), field 21 total value of purchase and field 22 amount
-/// received 118000.00, field 31 resident N, field 49 opting out of 115BAC(1A) as confirmed.
+/// received 118000.00, field 31 empty beside a PAN (`observed`, File Validation Utility 9.5,
+/// T-FV-4339, 2026-12-25), field 49 opting out of 115BAC(1A) as confirmed.
 #[test]
 fn a_tcs_file_needs_the_collectees_confirmed_and_writes_who_opted_out() {
     let (_dir, mut api) = tds_file_with(&full_company(), &full_details());
@@ -401,7 +402,7 @@ fn a_tcs_file_needs_the_collectees_confirmed_and_writes_who_opted_out() {
             "118000.00",
             "118000.00",
             "1.0000",
-            "N",
+            "",
             "E",
             "N"
         )

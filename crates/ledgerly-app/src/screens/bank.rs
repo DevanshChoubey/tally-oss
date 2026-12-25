@@ -63,6 +63,7 @@ pub(crate) mod details;
 mod import;
 mod in_books;
 mod make;
+mod make_tds;
 mod multi;
 mod names;
 mod rules;

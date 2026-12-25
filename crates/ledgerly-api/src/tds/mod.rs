@@ -5,9 +5,11 @@
 //! * [`voucher`]: the deduction or collection on one voucher, worked out by `ledgerly-tds` and
 //!   stored with the voucher.
 //! * [`deposit`]: what a payment's challan deposits: whole rupees, interest and fee.
+//! * [`patterns`]: the shapes of a TAN, a BSR code and a challan number.
 //! * [`payment`]: the statutory payment of deducted or collected tax, with the challan.
 //! * [`reports`]: outstandings and the quarterly return data.
 //! * [`untaxed`]: the quarter's sums with no tax on them, which the return names.
+//! * [`unworked`]: the working of a voucher saved without one, as an import saves it.
 //! * [`statement`]: the quarterly statement as the file the validation utility reads.
 //!
 //! The behaviour follows the accounting product's public help pages on TDS and TCS
@@ -21,10 +23,12 @@
 
 pub mod deposit;
 pub mod masters;
+pub mod patterns;
 pub mod payment;
 pub mod reports;
 pub mod statement;
 pub mod untaxed;
+pub mod unworked;
 pub mod voucher;
 
 pub use ledgerly_tds as rules;

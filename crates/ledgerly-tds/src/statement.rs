@@ -73,7 +73,9 @@ impl StatementForm {
         }
     }
 
-    const fn is_tcs(self) -> bool {
+    /// Whether the form reports tax collected (Forms 27EQ and 143).
+    #[must_use]
+    pub const fn is_tcs(self) -> bool {
         match self {
             StatementForm::Form26Q
             | StatementForm::Form140
@@ -397,6 +399,45 @@ pub enum RowReason {
     NonFiler,
     /// No deduction from a transporter whose declaration and PAN are held (code T).
     Transporter,
+    /// No collection on goods the buyer declared are for manufacture (code B, Forms 27EQ and 143).
+    Declaration,
+    /// No deduction, the sums being within the limit (code Y, Forms 26Q and 140; see
+    /// [`takes_within_limit`]).
+    WithinLimit,
+}
+
+/// Whether the form takes remark Y, "threshold", beside `section_code`. Annexure 6 lists the
+/// sections; the codes here are those the File Validation Utility took in a nil challan's row on
+/// 2026-12-25 (version 9.5 for Form 26Q, 1.2 for Form 140). It answers Y on purchase of goods in
+/// Form 26Q (94Q) with `T_FV_6210`, and on rent (1008, 1009) and a director's fees (1028) in Form
+/// 140 with `T_FV_6446`.
+#[must_use]
+pub fn takes_within_limit(form: StatementForm, section_code: &str) -> bool {
+    match form {
+        StatementForm::Form26Q => matches!(
+            section_code,
+            "94A" | "94C" | "94H" | "4IA" | "4IB" | "4JA" | "4JB" | "94R" | "94S"
+        ),
+        StatementForm::Form140 => matches!(
+            section_code,
+            "1006"
+                | "1020"
+                | "1021"
+                | "1022"
+                | "1023"
+                | "1024"
+                | "1026"
+                | "1027"
+                | "1031"
+                | "1033"
+                | "1037"
+        ),
+        StatementForm::Form27EQ
+        | StatementForm::Form143
+        | StatementForm::Form27Q
+        | StatementForm::Form144
+        | StatementForm::Form138 => false,
+    }
 }
 
 /// One deductee or collectee row.
@@ -404,11 +445,12 @@ pub enum RowReason {
 pub struct StatementRow {
     /// PAN, or `PANNOTAVBL`.
     pub pan: String,
-    /// Deductee reference number (Form 26Q and 27EQ, needed when there is no PAN).
+    /// Deductee reference number (Form 26Q and 27EQ, needed when there is no PAN): ten
+    /// characters, as the File Validation Utility 9.5 takes no shorter one (`T_FV_4325`).
     pub reference: String,
     /// Name.
     pub name: String,
-    /// Deductee code (Form 26Q: `01` or `02`) or collectee code (Form 27EQ and 143).
+    /// Deductee code (Form 26Q: `1` or `2`) or collectee code (Form 27EQ and 143).
     pub party_code: String,
     /// Section code (TDS) or collection code (TCS) from Annexure 2.
     pub section_code: String,
@@ -706,14 +748,18 @@ pub fn write_statement(
     write_statement_with_nil(header, challans, &[])
 }
 
-/// As [`write_statement`], with `nil`, the quarter's rows with no tax under a certificate or a
-/// transporter's declaration, under one nil challan after the others (Forms 26Q and 140).
+/// As [`write_statement`], with `nil`, the quarter's rows with no tax, under one nil challan after
+/// the others: a certificate, a transporter's declaration or a sum within the limit in Forms 26Q
+/// and 140, a certificate or a buyer's declaration in Forms 27EQ and 143.
 ///
 /// The formats (26Q v7.8, 140 v1.1): CD field 6 "NIL Challan Indicator" is "Y" where "no tax has
 /// been deposited in bank", its date the "last date of respective quarter", and no value is given
 /// for the bank challan number, BSR code, mode and minor head; general note 11, "Nil challans ...
 /// need to mandatorily have deductee records with flag 'A', ... 'T'"; DD fields 24 and 26 (27 and
-/// 28 in Form 140), no date of deduction and a rate of 0.0000 where the tax is 0.00.
+/// 28 in Form 140), no date of deduction and a rate of 0.0000 where the tax is 0.00. Forms 27EQ
+/// (v6.9, note 11, flags A and B) and 143 (v1.2, note 10) are laid out the same way. Files with
+/// such rows alone, laid out as here, were found valid by the File Validation Utility on
+/// 2026-12-25: version 9.5 for Forms 26Q (T, Y) and 27EQ (A, B), 1.2 for 140 (T, Y) and 143 (A, B).
 ///
 /// # Errors
 ///
@@ -798,29 +844,47 @@ fn nil_challan(
     }
     let refused = |why: String| Err(Outcome::unsupported("Statement file", why));
     match h.form {
-        StatementForm::Form26Q | StatementForm::Form140 => {}
-        StatementForm::Form27Q
+        StatementForm::Form26Q
+        | StatementForm::Form140
         | StatementForm::Form27EQ
-        | StatementForm::Form143
-        | StatementForm::Form144
-        | StatementForm::Form138 => {
+        | StatementForm::Form143 => {}
+        StatementForm::Form27Q | StatementForm::Form144 | StatementForm::Form138 => {
             return refused(format!(
-                "rows with no tax are written in Forms 26Q and 140 only, not in Form {}",
+                "rows with no tax are written in Forms 26Q, 140, 27EQ and 143 only, not in Form {}",
                 h.form.number()
             ));
         }
     }
     for r in rows {
         match r.reason {
-            RowReason::Certificate | RowReason::Transporter => {}
+            RowReason::Certificate => {}
+            RowReason::Transporter if !h.form.is_tcs() => {}
+            RowReason::Declaration if h.form.is_tcs() => {}
+            RowReason::WithinLimit if takes_within_limit(h.form, &r.section_code) => {}
+            RowReason::Transporter | RowReason::Declaration | RowReason::WithinLimit => {
+                return refused(format!(
+                    "the row of {} has a reason for no tax that Form {} does not take",
+                    r.name,
+                    h.form.number()
+                ));
+            }
             RowReason::None | RowReason::NoPan | RowReason::NonFiler => {
                 return refused(format!("the row of {} has no tax and no reason", r.name));
             }
         }
-        // Annexure 6: "Whether PAN mandatory", Yes for A and T.
+        if r.non_resident {
+            return refused(format!(
+                "the row of {} has no tax and a buyer outside India; how that row is written was \
+                 not read",
+                r.name
+            ));
+        }
+        // Annexure 6: "Whether PAN mandatory", Yes for A, T and Y (the utility answers Y without
+        // one with T-FV-4295). A buyer's declaration is not valid without its PAN (1961
+        // s.206CC(2), in ICAI's text), nor is a certificate issued.
         if matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID") {
             return refused(format!(
-                "the row of {} has no tax under a certificate or a transporter's declaration, \
+                "the row of {} has no tax for a reason (a certificate, a declaration, the limit) \
                  for which its PAN is needed",
                 r.name
             ));
@@ -1146,7 +1210,15 @@ fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
                 ),
             ));
         }
-        (RowReason::None | RowReason::NoPan | RowReason::NonFiler | RowReason::Transporter, _) => {}
+        (
+            RowReason::None
+            | RowReason::NoPan
+            | RowReason::NonFiler
+            | RowReason::Transporter
+            | RowReason::Declaration
+            | RowReason::WithinLimit,
+            _,
+        ) => {}
     }
     Ok(())
 }
@@ -1653,6 +1725,8 @@ fn reason_code(form: StatementForm, r: &StatementRow) -> &'static str {
         (RowReason::None, _) => "",
         (RowReason::Certificate, _) => "A",
         (RowReason::Transporter, _) => "T",
+        (RowReason::Declaration, _) => "B",
+        (RowReason::WithinLimit, _) => "Y",
         (RowReason::NoPan, _) => "C",
         (RowReason::NonFiler, StatementForm::Form26Q) => "U",
         (RowReason::NonFiler, StatementForm::Form27Q) => "J",
@@ -1725,12 +1799,11 @@ fn row_record(
     r: &StatementRow,
     deposited: Date,
 ) -> Record {
-    let certificate = match r.reason {
-        RowReason::Certificate => r.certificate.clone().unwrap_or_default(),
-        RowReason::None | RowReason::NoPan | RowReason::NonFiler | RowReason::Transporter => {
-            String::new()
-        }
-    };
+    let certificate = r
+        .certificate
+        .clone()
+        .filter(|_| r.reason == RowReason::Certificate)
+        .unwrap_or_default();
     let (income_tax, surcharge, cess) = parts(r);
     match form {
         StatementForm::Form138 => salary_row_record(challan, serial, r, deposited, &certificate),
@@ -1812,10 +1885,17 @@ fn row_record(
 /// The fields only Form 27EQ's collectee record has: the total value of purchase (21), whether
 /// the collectee is not resident (31) and has a permanent establishment in India (32), and the
 /// opt-out of the new regime (49).
+///
+/// The sheet asks fields 31 and 32 of every row, but the File Validation Utility 9.5 (2026-12-25)
+/// takes them only beside a missing PAN, where s.206CC asks which collectees they are: with a PAN it
+/// answers any value with T-FV-4339, "No value to be provided under this field", on rows with tax
+/// and without, of 2023-24 and 2025-26; without one it asks for Y or N (T-FV-4351).
 fn set_27eq_fields(dd: &mut Record, r: &StatementRow) {
     dd.set(21, amount(r.amount));
-    dd.set(31, yn(r.non_resident));
-    dd.set(32, r.permanent_establishment.map_or("", yn));
+    if matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID") {
+        dd.set(31, yn(r.non_resident));
+        dd.set(32, r.permanent_establishment.map_or("", yn));
+    }
     dd.set(49, yn(r.opted_out));
 }
 
@@ -2330,9 +2410,12 @@ pub fn party_code(
         }
     };
     match form {
+        // F26Q field 8 is one character, and its remark "01 for Companies / 02 for other than
+        // companies"; the File Validation Utility 9.5 takes 1 and answers 01 with T-FV-4056
+        // (2026-12-25).
         StatementForm::Form26Q => Outcome::Value(match kind {
-            DeducteeType::Company => "01",
-            DeducteeType::IndividualHuf | DeducteeType::Firm | DeducteeType::Other => "02",
+            DeducteeType::Company => "1",
+            DeducteeType::IndividualHuf | DeducteeType::Firm | DeducteeType::Other => "2",
         }),
         StatementForm::Form140 | StatementForm::Form138 => Outcome::Value(""),
         // F27EQ Annexure 8 labels 01 "Company, other than domestic company" but its validation
