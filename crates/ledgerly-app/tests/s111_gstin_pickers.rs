@@ -23,7 +23,7 @@ use ledgerly_api::{Api, Command};
 use ledgerly_app::screens::bank::BankScreen;
 use ledgerly_app::screens::setup::registrations::GstRegistrationsScreen;
 use ledgerly_app::screens::voucher_entry::{LedgerRef, VoucherEntryScreen};
-use ledgerly_app::shell::navigate::bank_screen;
+use ledgerly_app::shell::navigate::{GST_KEY, bank_screen, screen_for_key};
 use ledgerly_app::worker::{ApiWorker, Poll};
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{
@@ -95,7 +95,8 @@ impl Desk {
         }
     }
 
-    fn frame(&mut self, s: &mut dyn Screen, events: Vec<Event>) {
+    /// Draws one frame; the screen that takes this one's place, if one does.
+    fn frame(&mut self, s: &mut dyn Screen, events: Vec<Event>) -> Option<Box<dyn Screen>> {
         let input = RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 Pos2::ZERO,
@@ -105,15 +106,22 @@ impl Desk {
             ..RawInput::default()
         };
         let app = &mut self.app;
-        let out = self.ctx.run_ui(input, |ui| {
-            let _stay: ScreenAction = s.ui(ui, app);
+        let mut next = None;
+        let out = self.ctx.run_ui(input, |ui| match s.ui(ui, app) {
+            ScreenAction::Replace(screen) => next = Some(screen),
+            ScreenAction::Stay | ScreenAction::Push(_) | ScreenAction::Pop => {}
         });
         self.painted = texts(&out.shapes);
         out.drop_without_applying_deltas();
         std::thread::sleep(Duration::from_millis(5));
+        next
     }
 
-    fn press(&mut self, s: &mut dyn Screen, (key, modifiers): (Key, Modifiers)) {
+    fn press(
+        &mut self,
+        s: &mut dyn Screen,
+        (key, modifiers): (Key, Modifiers),
+    ) -> Option<Box<dyn Screen>> {
         self.frame(s, Vec::new());
         let event = Event::Key {
             key,
@@ -122,8 +130,9 @@ impl Desk {
             repeat: false,
             modifiers,
         };
-        self.frame(s, vec![event]);
+        let next = self.frame(s, vec![event]);
         self.frame(s, Vec::new());
+        next
     }
 
     fn type_text(&mut self, s: &mut dyn Screen, text: &str) {
@@ -476,4 +485,31 @@ fn choosing_a_further_gstin_puts_the_keyboard_in_its_address() {
     let chosen = s.further_mut().of(company).unwrap().gstin.clone();
     assert_eq!(chosen, other);
     assert_eq!(s.new_mut().gstin, "");
+}
+
+#[test]
+fn the_returns_of_a_composition_gstin_and_a_regular_one_lead_to_each_other() {
+    // derived: CMP-08 is the statement of a person paying tax under s.10 (CGST Rules, rule 62), and
+    // the other GSTIN's past GSTR-1 and GSTR-3B stay to be looked at, also once it is cancelled.
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
+    let mut api = ledgerly_sample::create(&dir.path().join("kinds.ledgerly"), clock).unwrap();
+    let company = good(api.books()).company;
+    let own = company.registrations[0].gstin.clone();
+    let first14 = format!("29{}", &own.as_str()[2..14]);
+    let check = gstin_check_character(&first14).unwrap();
+    let other = Gstin::parse(&format!("{first14}{check}")).unwrap();
+    good(api.add_gst_registration(&other, company.fy_start, true));
+    let mut desk = Desk::over(dir, api);
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut cmp08 = screen_for_key(GST_KEY, &desk.app).unwrap().unwrap();
+    assert_eq!(cmp08.key_bar_name(&tr), "CMP-08");
+    let mut regular = desk.press(cmp08.as_mut(), NEXT_GSTIN).unwrap();
+    assert_ne!(regular.key_bar_name(&tr), "CMP-08");
+    let subtitle = regular.subtitle(&tr).unwrap();
+    assert!(subtitle.contains(own.as_str()), "{subtitle}");
+    let back = desk.press(regular.as_mut(), NEXT_GSTIN).unwrap();
+    assert_eq!(back.key_bar_name(&tr), "CMP-08");
+    let subtitle = back.subtitle(&tr).unwrap();
+    assert!(subtitle.contains(other.as_str()), "{subtitle}");
 }
