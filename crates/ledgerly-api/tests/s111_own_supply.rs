@@ -187,7 +187,9 @@ fn reversal(api: &Api, gstin: &Gstin) -> UnpaidReversal {
     assert_eq!(w.bills.len(), 1);
     match &w.bills[0].status {
         Outcome::Value(BillStatus::Due(r)) => r.clone(),
-        other => panic!("expected a reversal, got {other:?}"),
+        other @ (Outcome::Value(BillStatus::Running { .. }) | Outcome::Unsupported(_)) => {
+            panic!("expected a reversal, got {other:?}")
+        }
     }
 }
 
