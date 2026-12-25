@@ -11,6 +11,7 @@ mod currency;
 pub mod delivery_purpose;
 pub mod ecommerce;
 mod error;
+mod godown_place;
 mod group;
 mod inventory;
 mod ledger;
@@ -54,6 +55,7 @@ pub use delivery_purpose::DeliveryPurpose;
 pub use ecommerce::{EcommerceSection, EcommerceSupply};
 pub use error::VoucherError;
 pub use extra_fields::ExtraFields;
+pub use godown_place::GodownPlace;
 pub use group::{Group, Nature, ReservedGroup};
 pub use gst_type::{GstTypeChange, TypeOver};
 pub use inventory::{

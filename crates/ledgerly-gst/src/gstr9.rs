@@ -67,6 +67,7 @@ use crate::GstError;
 use crate::advance_book::advance_tables;
 use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tables};
 use crate::gstr3b::{Gstr3bWorking, build_gstr3b_with_facts};
+use crate::own_transfers::untaxed_transfers;
 use crate::pack::RulePack;
 use crate::registration::registration_books;
 use crate::return_facts::ReturnFacts;
@@ -404,6 +405,13 @@ pub fn build_gstr9_with_facts(
                 "the books begin on {}, after the year's start, so they do not hold the whole year",
                 books.company.books_begin
             ),
+        ));
+    }
+    let whole = Period::new(year.start, end)?;
+    if let Some(why) = untaxed_transfers(books, gstin, whole)? {
+        return Ok(Outcome::unsupported(
+            format!("GSTR-9 for {}", year.label()),
+            why,
         ));
     }
     let view = match registration_books(books, gstin)? {

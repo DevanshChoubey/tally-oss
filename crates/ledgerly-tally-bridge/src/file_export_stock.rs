@@ -323,6 +323,16 @@ pub(crate) fn inventory_masters(
             Vec::new(),
         )));
     }
+    left_out.extend(
+        m.godowns
+            .values()
+            .filter(|g| g.gst_place.is_some())
+            .map(|g| LeftOut {
+                object: format!("godown '{}'", g.name),
+                reason: "the GSTIN it is under not exported: the import form has no field for it"
+                    .to_owned(),
+            }),
+    );
     for item in m.stock_items.values() {
         if let Some(master) = item_master(m, item, left_out) {
             out.push(master);

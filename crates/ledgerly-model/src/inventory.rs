@@ -4,6 +4,7 @@ use ledgerly_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::godown_place::GodownPlace;
 use crate::ledger::Taxability;
 
 /// A unit of measure.
@@ -276,6 +277,10 @@ pub struct Godown {
     pub parent: Option<GodownId>,
     /// Identity in Tally, when imported.
     pub tally: Option<TallyRef>,
+    /// Which GSTIN of the company the stock here is under (round s111). `None` when the user has
+    /// not said, as in every company stored before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gst_place: Option<GodownPlace>,
 }
 
 /// A batch of an item.

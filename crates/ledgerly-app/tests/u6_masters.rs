@@ -293,6 +293,7 @@ fn fill_inventory(m: &mut Masters) {
             name: "Main Godown".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         },
     );
     m.cost_categories.insert(

@@ -37,6 +37,7 @@ fn sample(name: &str, store_room: bool) -> (Api, Books) {
             name: "Store Room".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         }))
         .unwrap();
     }

@@ -166,6 +166,7 @@ use crate::classify::{
 use crate::compute::{
     GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax, rounded_shares,
 };
+use crate::own_transfers::untaxed_transfers;
 use crate::pack::{RulePack, RuleSet};
 use crate::registration::registration_books;
 use crate::stray_outward::{is_money_ledger, stray_outward};
@@ -228,6 +229,9 @@ pub fn build_gstr1(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
+    if let Some(why) = untaxed_transfers(books, gstin, period)? {
+        return Ok(Outcome::unsupported("GSTR-1", why));
+    }
     let view = match registration_books(books, gstin)? {
         Outcome::Value(view) => view,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -324,6 +328,9 @@ fn evaluate_period(
         "a composition taxpayer does not file GSTR-1",
     ) {
         return Ok(Outcome::Unsupported(u));
+    }
+    if let Some(why) = untaxed_transfers(books, gstin, period)? {
+        return Ok(Outcome::unsupported("GSTR-1", why));
     }
     // Only the vouchers of this registration (round s110).
     let view = match registration_books(books, gstin)? {

@@ -130,6 +130,7 @@ fn godown(id: u64, name: &str, parent: Option<u64>) -> Godown {
         name: name.to_owned(),
         parent: parent.map(GodownId),
         tally: None,
+        gst_place: None,
     }
 }
 

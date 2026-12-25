@@ -149,6 +149,7 @@ fn godown(id: u64) -> MasterSnapshot {
         name: format!("godown {id}"),
         parent: None,
         tally: None,
+        gst_place: None,
     })
 }
 

@@ -1431,6 +1431,7 @@ fn build_godown(
         name,
         parent: d.parent.map(GodownId),
         tally: orig.and_then(|o| o.tally.clone()),
+        gst_place: None,
     }))
 }
 

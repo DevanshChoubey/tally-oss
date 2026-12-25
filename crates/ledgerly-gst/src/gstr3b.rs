@@ -270,6 +270,7 @@ use crate::gstr1::{ZeroRatedNote, first_unplaced_note, supply_of, zero_rated_not
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility, purchase_line_of};
 use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
+use crate::own_transfers::untaxed_transfers;
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
@@ -899,6 +900,9 @@ pub fn build_gstr3b_with_facts(
     portal: Option<&Gstr3bPortalValues>,
     facts: &ReturnFacts,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
+    if let Some(why) = untaxed_transfers(books, gstin, period)? {
+        return Ok(Outcome::unsupported("GSTR-3B", why));
+    }
     let view = supported!(registration_books(books, gstin)?);
     let books = view.as_ref();
     supported!(check_registration(books, gstin, period)?);

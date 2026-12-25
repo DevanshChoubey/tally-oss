@@ -3665,6 +3665,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
             name: "Store Room".to_owned(),
             parent: None,
             tally: None,
+            gst_place: None,
         }),
     );
     let template = books

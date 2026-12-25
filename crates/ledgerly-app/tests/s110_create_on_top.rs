@@ -173,6 +173,7 @@ fn godown_company(stem: &str, feature_on: bool) -> (egui::Context, Shell) {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     })));
     drop(api);
     open(&path)
