@@ -1440,16 +1440,17 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::CreditNote => Ok(Way::In),
-        BaseVoucherKind::Sales | BaseVoucherKind::DeliveryNote | BaseVoucherKind::RejectionOut => {
-            Ok(Way::Out)
-        }
+        // A debit note sends goods back to the supplier (round s111, `crate::debit_note`).
+        BaseVoucherKind::Sales
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::DebitNote => Ok(Way::Out),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
         | BaseVoucherKind::Journal
         | BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::DebitNote
         | BaseVoucherKind::StockJournal
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
@@ -1465,7 +1466,10 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
 fn needs_ledger(kind: BaseVoucherKind) -> bool {
     matches!(
         kind,
-        BaseVoucherKind::Sales | BaseVoucherKind::Purchase | BaseVoucherKind::CreditNote
+        BaseVoucherKind::Sales
+            | BaseVoucherKind::Purchase
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
     )
 }
 
@@ -1593,6 +1597,7 @@ pub(crate) fn voucher_stock(
             ));
         }
         let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
+        check_debit_note(label, kind, m, entry, &line)?;
         // The item keeps its own cost centres: its ledger line may hold those of other items too.
         line.refs.cost = item_cost.into();
         out.inventory.push(line);
@@ -1615,9 +1620,30 @@ pub(crate) fn voucher_stock(
             &mut out,
             &mut next_batch,
         )?;
+        check_debit_note(label, kind, m, &entry, &line)?;
         out.inventory.push(line);
     }
     Ok(out)
+}
+
+/// Refuses a stock line of a debit note that is not read ([`crate::debit_note::refusal`]).
+fn check_debit_note(
+    label: &str,
+    kind: BaseVoucherKind,
+    m: &Masters,
+    entry: &TInventoryEntry,
+    line: &InventoryLine,
+) -> Result<(), MapError> {
+    if kind != BaseVoucherKind::DebitNote {
+        return Ok(());
+    }
+    match crate::debit_note::refusal(m, entry, line) {
+        None => Ok(()),
+        Some(reason) => Err(unsupported(
+            format!("{label}: stock item '{}'", entry.stock_item),
+            reason,
+        )),
+    }
 }
 
 /// One quantity from `BILLEDQTY` and `ACTUALQTY`: they must agree when both are written.
