@@ -442,7 +442,7 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, index: usize) {
             tr.t("voucher.tds.outside_india"),
         ),
         None => (
-            (tr.t("voucher.tds.nature"), w.nature.label().to_owned()),
+            (tr.t("voucher.tds.nature"), tr.lit(w.nature.label())),
             basis(
                 tr,
                 w.rate_basis,
