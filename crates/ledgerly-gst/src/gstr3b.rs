@@ -1873,7 +1873,9 @@ fn add_customer_debit_note(
         // Exempt goods exported or sent to an SEZ are zero-rated (as in [`scan_note`]).
         let fits = match note_line(kind) {
             NoteLine::ZeroRated(_) => line_tax.taxability != Taxability::NonGst,
-            _ => line_tax.taxability == Taxability::Taxable,
+            NoteLine::Ordinary | NoteLine::NilExempt | NoteLine::NonGst | NoteLine::Unplaced => {
+                line_tax.taxability == Taxability::Taxable
+            }
         };
         if !fits {
             return Err(disagree(v));
