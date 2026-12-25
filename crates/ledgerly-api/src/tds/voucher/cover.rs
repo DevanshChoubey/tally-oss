@@ -51,7 +51,9 @@ use ledgerly_tds::{
     AdvanceCover, DeductionStatus, EarlierCredit, OpenAdvance, TdsInput, TdsNature, TdsWorking,
 };
 
-use super::advance::{ADVANCE_TDS_KEY, advance_amount, stored_advance_tds, voucher_name};
+use super::advance::{
+    ADVANCE_TDS_KEY, advance_amount, stored_advance_gst, stored_advance_tds, voucher_name,
+};
 use super::refund::is_refund;
 use super::several::{caught_up, deduct, deducted_on};
 use super::{TdsShape, counts, earlier_credits, shift_party, voucher_ref};
@@ -66,7 +68,10 @@ pub(super) struct Advance {
     pub date: Date,
     pub nature: TdsNature,
     pub name: String,
+    /// The sum tax was worked on: what was paid less `gst`.
     pub amount: Paise,
+    /// The GST in what was paid that the agreement shows separately.
+    pub gst: Paise,
 }
 
 /// An allocation `Against` an advance reference on a credit to the party.
@@ -154,6 +159,8 @@ pub(super) fn advances_of(
         let Some((nature, _)) = advance_amount(books, roles, v, party)? else {
             continue;
         };
+        // A payment with GST in its advance has one Advance reference (`gst::without_gst`).
+        let gst = stored_advance_gst(v).unwrap_or(Paise::ZERO);
         for line in v.ledger_lines.iter().filter(|l| l.ledger == party) {
             for b in &line.bills {
                 if b.kind == BillRefKind::Advance && b.amount.side == DrCr::Dr {
@@ -163,7 +170,8 @@ pub(super) fn advances_of(
                         date: v.date,
                         nature,
                         name: b.name.clone(),
-                        amount: b.amount.amount,
+                        amount: sub(b.amount.amount, gst)?,
+                        gst,
                     });
                 }
             }
@@ -244,13 +252,15 @@ fn same_year(a: Date, b: Date) -> Result<bool, ApiError> {
 }
 
 /// Whether which of `group`, advances with one reference, a voucher used makes no difference: tax
-/// was deducted on all (`taxed`), and they are of one nature and one financial year.
+/// was deducted on all (`taxed`), none has GST in it, and they are of one nature and one financial
+/// year.
 fn alike(group: &[&Advance], taxed: &BTreeMap<VoucherId, bool>) -> Result<bool, ApiError> {
     let Some(first) = group.first() else {
         return Ok(false);
     };
     for a in group {
         if taxed.get(&a.voucher) != Some(&true)
+            || !a.gst.is_zero()
             || a.nature != first.nature
             || !same_year(a.date, first.date)?
         {
@@ -323,6 +333,8 @@ struct Ctx<'a> {
     taxed: &'a BTreeMap<VoucherId, bool>,
     /// Whether the bill's credit says what it is set against.
     link_known: bool,
+    /// The GST on the bill, when it can be told.
+    bill_gst: Option<Paise>,
 }
 
 impl Ctx<'_> {
@@ -465,6 +477,22 @@ impl Ctx<'_> {
                 others.join(", ")
             )));
         }
+        if !rec.gst.is_zero() {
+            if self.uses.iter().any(|u| u.name == name && u.refund) {
+                return Ok(Some(format!(
+                    "part of advance {}, which has GST in it, was paid back, and how much of that \
+                     was GST is not known",
+                    rec.label
+                )));
+            }
+            if !super::gst::same_share(rec, self.shape, self.bill_gst)? {
+                return Ok(Some(format!(
+                    "advance {} has GST in it, and this bill's GST is not in the same proportion, \
+                     so how much of the bill the advance paid is not known",
+                    rec.label
+                )));
+            }
+        }
         if rec.nature != self.shape.nature {
             return Ok(Some(format!(
                 "advance {} is for another nature of payment",
@@ -516,7 +544,7 @@ impl Ctx<'_> {
                 .collect();
             let refunded = self.uses_up_to_now(name).any(|u| u.refund);
             let settled = if used == total && !refunded {
-                flags.len() == 1
+                flags.len() == 1 && group.iter().all(|a| a.gst.is_zero())
             } else {
                 used <= total && self.alike(&group)?
             };
@@ -868,7 +896,8 @@ pub(super) fn credit_book(
     if advances.is_empty() {
         return Ok(Outcome::Value(CreditBook::plain(earlier)));
     }
-    let (uses, foreign) = uses_of(books, roles, current, shape.party, &advances);
+    let (mut uses, foreign) = uses_of(books, roles, current, shape.party, &advances);
+    super::gst::take_out_gst(&advances, &mut uses)?;
     let taxed = taxed_advances(books, roles, advances.iter(), current);
     let ctx = Ctx {
         current,
@@ -878,6 +907,7 @@ pub(super) fn credit_book(
         foreign: &foreign,
         taxed: &taxed,
         link_known: credit_known(current, shape),
+        bill_gst: super::gst::gst_on(books, current)?,
     };
     ctx.book(earlier)
 }

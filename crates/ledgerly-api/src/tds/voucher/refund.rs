@@ -78,7 +78,7 @@ fn refund_problem(
     };
     let paid = group
         .iter()
-        .try_fold(Paise::ZERO, |t, a| sum(t, a.amount))?;
+        .try_fold(Paise::ZERO, |t, a| sum(sum(t, a.amount)?, a.gst))?;
     // Every use counts, a bill dated later too: it was saved when this part was still open.
     let taken = uses
         .iter()
