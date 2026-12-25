@@ -662,10 +662,17 @@ fn rows(w: &Cmp08Working) -> (Vec<Row<'_>>, Row<'_>) {
     (out, amounts_row(total, None, &w.tax_payable))
 }
 
+/// The width of a tax column in a line `width` points wide: "Integrated" is whole where the table
+/// has the page to itself.
+fn tax_width(width: f32) -> f32 {
+    if width >= 700.0 { TAX_W + 12.0 } else { TAX_W }
+}
+
 /// The label cell and the five figure cells of a line.
 #[allow(clippy::float_arithmetic, reason = "laying out the columns")]
 fn columns(line: Rect) -> [Rect; 6] {
-    let figures_w = VALUE_W + TAX_W * 4.0;
+    let tax_w = tax_width(line.width());
+    let figures_w = VALUE_W + tax_w * 4.0;
     let label = Rect::from_min_max(
         line.min,
         egui::pos2(line.right() - figures_w, line.bottom()),
@@ -674,7 +681,7 @@ fn columns(line: Rect) -> [Rect; 6] {
         Rect::from_min_max(egui::pos2(x, line.top()), egui::pos2(x + w, line.bottom()))
     };
     let value = cell(label.right(), VALUE_W);
-    let tax = |i: f32| cell(value.right() + TAX_W * i, TAX_W);
+    let tax = |i: f32| cell(value.right() + tax_w * i, tax_w);
     [label, value, tax(0.0), tax(1.0), tax(2.0), tax(3.0)]
 }
 

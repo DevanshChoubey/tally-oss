@@ -28,9 +28,11 @@ pub(super) fn shots() -> Vec<Shot> {
     all
 }
 
-/// The sample company with a second GSTIN in force from 1 Nov 2026.
+/// The sample company with a second GSTIN in force from 1 Nov 2026, locked to its first day only, so
+/// the GSTIN can be recorded on the vouchers of April to October.
 pub(super) fn two_gstins_file(dir: &Path) -> Api {
     let mut api = godavari_company_file(dir);
+    run(&mut api, Command::LockPeriod(date!(2026 - 04 - 01)));
     match api.add_gst_registration(&gstin("29ZZZZZ0000Z1Z"), date!(2026 - 11 - 01), false) {
         Ok(Outcome::Value(())) => api,
         other => panic!("the second GSTIN is not added: {other:?}"),
@@ -123,9 +125,7 @@ fn gstins() -> Vec<Shot> {
         open("gst-registrations.one"),
         typed("gst-registrations.refused", REFUSED),
         typed("gst-registrations.added", SECOND),
-        counted("gst-registrations.counted")
-            .scroll_until_shown("Record the GSTIN", 1, "Add GSTIN")
-            .expect(TITLE, None),
+        counted("gst-registrations.counted").expect(TITLE, None),
         counted("gst-registrations.recorded")
             .press(&[(Key::R, Modifiers::ALT)])
             .wait(120)
