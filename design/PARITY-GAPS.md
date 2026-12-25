@@ -775,37 +775,38 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `ledgerly_stock::returns` works it out two ways (A: the return is an issue at the method's cost;
   B: the quantity and the note's amount come off the purchase it came from, every earlier purchase
   that could have held it, and the opening stock, being tried; average cost has one pool, so one
-  reading; up to 2,500 readings; a place that holds the quantity but not the amount refuses the
-  item; nothing left in stock, and standard cost, need no reading) and shows the value only when
-  all agree to the paisa; else
+  reading; every reading, exactly, since round s111; a place that holds the quantity but not the
+  amount refuses the item only while its cost can be in the closing value; nothing left in stock,
+  and standard cost, need no reading) and shows the value only when all agree to the paisa; else
   the item is refused naming the note and the difference. A debit note line with no quantity comes
   off the first purchase under average cost (Stock Items FAQ, read 2026-12-20: "the value will get
   adjusted with first purchase", "Calculation is based on the inward value"); standard cost is
-  unchanged; FIFO and last purchase cost are refused because no page says which layer changes.
-  The balance sheet and profit and loss need every item and name the item and the note.
-- **BUILT (round s96)** the stock summary refuses only the items it
-  cannot value: `stock_summary_by_item` takes the items with no value and why (a stock journal, a
-  tracking number, a negative or missing standard cost, a return that cannot be valued), keeps their
-  quantities, puts the reason in their value, rate and consumption cells, and makes every total that
-  includes them `Unsupported` naming the item; a filter by item that leaves them out gives a total
-  without them. The godown and batch summaries still need every item. Mock state
+  unchanged; FIFO and last purchase cost try every layer and none, and show the value when all
+  agree (round s111), since no page says which layer changes. The balance sheet and profit and loss
+  need every item and name the item and the note.
+- **BUILT (round s96)** the stock summary refuses only the items it cannot value:
+  `stock_summary_by_item` takes the items with no value and why (a stock journal, a tracking
+  number, a negative or missing standard cost, a return that cannot be valued), keeps their
+  quantities, puts the reason in their value, rate and consumption cells, and makes every total
+  that includes them `Unsupported` naming the item; a filter by item that leaves them out gives a
+  total without them. The godown and batch summaries do the same since round s111. Mock state
   `stock-summary.item-refused`; the screen, the export and the command line show the engine's cells
   as they come. Hindi words for the new state are not added.
-- **BUILT (round s96)** the stock summary screen shows a refused item
-  as the mock does: "Not shown" in its cost and value cells (recognised by the engine's marker,
-  `ledgerly_api::STOCK_UNSHOWN`, the start of the `what` of every refused cell, never by the words
-  of the reason), "Not shown: no value for <items>" after the total's label (the first item and a
-  count when the names are long), and an amber note over the table with one sentence per item, the
-  engine's reason; when some items are provisional and others refused, both notes show. The screen
-  reader's name for the line, the CSV, the XLSX and the printed report keep the engine's full words
-  (the print wraps a cell over lines). The balance sheet, profit and loss, godown and batch
-  summaries show a whole-report refusal as the wrapped red note with the item and the entry, and
-  the command line prints it whole. The words are in the English and Hindi catalogues.
-- **NOT BUILT** (round s96) FIFO and last purchase cost with several returns: the readings of where
-  each return came from multiply, and past 2,500 combinations of purchases (two returns over about
-  50 purchases) the item is refused. FIFO with one return values every place it could have come
-  from in full. The godown and batch summaries still refuse as a whole when any item cannot be
-  valued; only the stock summary refuses item by item.
+- **BUILT (round s96)** the stock summary screen shows a refused item as the mock does: "Not shown"
+  in its cost and value cells (recognised by the engine's marker, `ledgerly_api::STOCK_UNSHOWN`,
+  the start of the `what` of every refused cell, never by the words of the reason), "Not shown: no
+  value for <items>" after the total's label (the first item and a count when the names are long),
+  and an amber note over the table with one sentence per item, the engine's reason; when some items
+  are provisional and others refused, both notes show. The screen reader's name for the line, the
+  CSV, the XLSX and the printed report keep the engine's full words (the print wraps a cell over
+  lines). The balance sheet and profit and loss show a whole-report refusal as the wrapped red note
+  with the item and the entry, and the command line prints it whole. The words are in the English
+  and Hindi catalogues.
+- **BUILT (round s111)** FIFO and last purchase cost with several returns: the least and greatest
+  value over all readings are worked out exactly (`ledgerly_stock::returns`), checked against a
+  brute-force listing. Refused: readings that differ (the reason gives the item, the notes and both
+  figures); a return larger than any one purchase at mixed prices; more than 500,000 steps for an
+  item (many different returns at once).
 - **BUILT, NOT VERIFIED** (round s110; was: valued as an inward at the note's
   amount) goods a customer returns come back at cost, as a negative outward, under every costing
   method. No page read states the value in words (the sources are in `ledgerly_stock::avg`).

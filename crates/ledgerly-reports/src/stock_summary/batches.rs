@@ -23,6 +23,8 @@
 //!   and its rate are `Unsupported`, because no source gives the value of one batch of an item
 //!   valued at average cost or FIFO across its batches.
 //! * Totals are the sum of the shown items' own values, as in the stock summary.
+//! * An item that cannot be valued ([`batch_summary_by_item`], round s111) keeps its quantities;
+//!   its value cells and every total that would include it give the reason.
 //! * Parameters as in the stock summary; the detail setting is not used (the batches are the
 //!   report).
 //!
@@ -34,8 +36,8 @@ use ledgerly_model::{Books, StockItem};
 use ledgerly_stock::StockValuation;
 
 use super::{
-    Flow, ItemFlow, Val, Vals, collect, collect_flows, column_headers, inwards_value, row_cells,
-    totals,
+    Flow, ItemFlow, RefusedValuation, Val, Vals, collect, collect_flows, column_headers,
+    inwards_value, row_cells, totals,
 };
 use crate::{
     Cell, Detail, DrillKey, Report, ReportError, ReportKind, ReportParams, ReportRow, RowKind,
@@ -58,13 +60,28 @@ pub fn batch_summary(
     params: &ReportParams,
     valuations: &Outcome<Vec<StockValuation>>,
 ) -> Result<Outcome<Report>, ReportError> {
+    batch_summary_by_item(books, params, valuations, &[])
+}
+
+/// [`batch_summary`] where the items in `refused` have no value, as in
+/// [`super::stock_summary_by_item`]: they keep their quantities, and each value and total that
+/// would include one of them says why it is not shown.
+///
+/// # Errors
+/// As [`batch_summary`] and [`super::stock_summary_by_item`].
+pub fn batch_summary_by_item(
+    books: &Books,
+    params: &ReportParams,
+    valuations: &Outcome<Vec<StockValuation>>,
+    refused: &[RefusedValuation],
+) -> Result<Outcome<Report>, ReportError> {
     if params.kind != ReportKind::BatchSummary {
         return Err(ReportError::Invalid {
             field: "kind".to_owned(),
             reason: "the batch summary engine only runs the batch summary".to_owned(),
         });
     }
-    let collected = match collect(books, params, valuations, &[], Detail::Condensed)? {
+    let collected = match collect(books, params, valuations, refused, Detail::Condensed)? {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };

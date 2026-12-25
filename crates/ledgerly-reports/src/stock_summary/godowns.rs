@@ -32,6 +32,9 @@
 //!   any is and `Unsupported` when any is. Its rate is empty.
 //! * Totals are the stock summary's totals: the sum of every item's own values (across all its
 //!   godowns), so they are the same figures as the stock summary's.
+//! * An item that cannot be valued ([`godown_summary_by_item`], round s111) keeps its quantities;
+//!   its value cells give the reason, and so does the row of every godown that holds it or is above
+//!   one that does, and every total that would include it. The other godowns' figures are shown.
 //! * Parameters as in the stock summary; [`Detail::Condensed`] shows the godown rows alone.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,7 +43,7 @@ use ledgerly_core::{Decimal, GodownId, Outcome, Qty, StockItemId, UnitId};
 use ledgerly_model::Books;
 use ledgerly_stock::StockValuation;
 
-use super::{GodownPart, Vals, collect, column_headers, total_cell, totals};
+use super::{GodownPart, RefusedValuation, Vals, collect, column_headers, total_cell, totals};
 use crate::{
     Cell, Detail, DrillKey, Report, ReportError, ReportKind, ReportParams, ReportRow, RowKind,
 };
@@ -59,13 +62,28 @@ pub fn godown_summary(
     params: &ReportParams,
     valuations: &Outcome<Vec<StockValuation>>,
 ) -> Result<Outcome<Report>, ReportError> {
+    godown_summary_by_item(books, params, valuations, &[])
+}
+
+/// [`godown_summary`] where the items in `refused` have no value, as in
+/// [`super::stock_summary_by_item`]: they keep their quantities, and each value, godown row and
+/// total that would include one of them says why it is not shown.
+///
+/// # Errors
+/// As [`godown_summary`] and [`super::stock_summary_by_item`].
+pub fn godown_summary_by_item(
+    books: &Books,
+    params: &ReportParams,
+    valuations: &Outcome<Vec<StockValuation>>,
+    refused: &[RefusedValuation],
+) -> Result<Outcome<Report>, ReportError> {
     if params.kind != ReportKind::GodownSummary {
         return Err(ReportError::Invalid {
             field: "kind".to_owned(),
             reason: "the godown summary engine only runs the godown summary".to_owned(),
         });
     }
-    let collected = match collect(books, params, valuations, &[], Detail::Detailed)? {
+    let collected = match collect(books, params, valuations, refused, Detail::Detailed)? {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };

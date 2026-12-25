@@ -267,4 +267,39 @@ mod tests {
             "Value is not shown for Stainless steel pickaxe and 2 more."
         );
     }
+
+    #[test]
+    fn a_batch_summary_keeps_the_refused_figures_of_an_item_and_not_of_its_batches() {
+        // provenance: derived (round s111): the item's own row says its value is not shown and the
+        // note says why; its batches never had a value of their own to draw, so theirs stay blank.
+        let refused_line = |label: &str, depth: u8| ViewRow {
+            depth,
+            ..row(
+                label,
+                vec![
+                    ViewCell::Empty,
+                    ViewCell::Empty,
+                    ViewCell::Empty,
+                    refused("stock summary: closing value of Valve", DN),
+                    refused("stock summary: closing rate of Valve", DN),
+                ],
+            )
+        };
+        let mut engine = report(vec![refused_line("Valve", 0), refused_line("V-0301", 1)]);
+        engine.columns = [
+            "Inwards quantity",
+            "Outwards quantity",
+            "Closing quantity",
+            "Closing value",
+            "Closing rate",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let shown = super::super::mock::batch_summary(engine, &|_| None);
+        assert_eq!(refused_names(&shown), vec!["Valve".to_owned()]);
+        assert_eq!(
+            shown.rows[0].cells.iter().filter(|c| is_unshown(c)).count(),
+            2
+        );
+    }
 }

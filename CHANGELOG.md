@@ -53,6 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Production), and go out in the XML export, with batches and prices.
 - **Batches** (round s111): the expiry can be typed as "3 months" after the Mfg date. A sale or
   delivery note from a batch past its recorded expiry says the date and is not blocked.
+- **Stock value with goods returned to suppliers** (round s111): it is shown whenever every reading
+  of where the goods came from gives one figure, worked out exactly over any number of purchases
+  (before: at most 2,500 combinations). Goods bought and returned at one price, and goods all sold
+  since, are valued however many returns there are.
+- **Debit notes with an amount only** (round s111): under FIFO and last purchase cost they no longer
+  hide the item's value when the goods they can be for are all sold, or a later purchase sets the
+  rate.
+- **Godown and batch summaries** (round s111): an item that cannot be valued no longer stops the
+  report; its values and the totals that include it say why.
 
 ### Fixed
 

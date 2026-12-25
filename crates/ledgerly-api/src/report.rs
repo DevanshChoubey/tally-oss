@@ -4,7 +4,8 @@
 //! until it is dispatched. The report engines do not value stock themselves; they take the
 //! valuations as input. This module values each item with its own method (average cost, FIFO,
 //! last purchase cost or standard cost) from `Books::stock_moves`, dated as each report needs.
-//! When an item cannot be valued, the report is `Unsupported` and names the item.
+//! When an item cannot be valued, the report is `Unsupported` and names the item; the stock, godown
+//! and batch summaries leave only that item's values, and the totals over it, without a figure.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,7 +22,9 @@ use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup,
 use ledgerly_reports::ledger::ledger_vouchers_with_stock;
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
-use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
+use ledgerly_reports::stock_summary::{
+    RefusedValuation, batch_summary_by_item, godown_summary_by_item, stock_summary_by_item,
+};
 use ledgerly_reports::valuation_columns::{
     balance_sheet_by_method, books_valued_by, profit_loss_by_method, stock_summary_by_method,
 };
@@ -105,16 +108,14 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
         ReportKind::Register(kind) => register(books, p, *kind)?,
         ReportKind::Outstanding { receivable } => outstanding(books, p, *receivable)?,
         ReportKind::StockSummary => stock_summary_run(books, p)?,
-        ReportKind::GodownSummary => ledgerly_reports::stock_summary::godown_summary(
-            books,
-            p,
-            &whole_valuations(books, p.period),
-        )?,
-        ReportKind::BatchSummary => ledgerly_reports::stock_summary::batch_summary(
-            books,
-            p,
-            &whole_valuations(books, p.period),
-        )?,
+        ReportKind::GodownSummary => {
+            let (valued, refused) = stock_summary_valuations(books, p.period);
+            godown_summary_by_item(books, p, &valued, &refused)?
+        }
+        ReportKind::BatchSummary => {
+            let (valued, refused) = stock_summary_valuations(books, p.period);
+            batch_summary_by_item(books, p, &valued, &refused)?
+        }
         ReportKind::CostCategorySummary => cost_category_summary(books, p)?,
         ReportKind::CostCentreBreakup(centre) => cost_centre_breakup(books, p, *centre)?,
         ReportKind::CostLedgerBreakup(ledger) => ledger_breakup(books, p, *ledger)?,
@@ -334,13 +335,15 @@ fn returns_by_item<'a>(
             if !line.moves_stock(BaseVoucherKind::DebitNote) {
                 continue;
             }
-            let entry = found
-                .entry(line.item)
-                .or_insert_with(|| ItemReturns::new(purchases, as_of));
+            let entry = found.entry(line.item).or_insert_with(|| ItemReturns {
+                from: Some(books.company.books_begin),
+                ..ItemReturns::new(purchases, as_of)
+            });
             if line.qty.0.is_zero() {
                 entry.cuts.push(PriceCut {
                     name: name.clone(),
                     amount: line.amount,
+                    on: Some((voucher.date, voucher.id)),
                 });
             } else {
                 entry.notes.insert(voucher.id, name.clone());
@@ -396,7 +399,7 @@ pub(crate) fn opening_valuations(books: &Books, from: Date) -> Outcome<Vec<Stock
     }
 }
 
-/// The valuations the stock summary takes: the opening (day before the period) and the closing
+/// The valuations the stock, godown and batch summaries take: the opening (day before the period) and the closing
 /// (the period end) values together, told apart by their dates, and the items with no value at
 /// either date (round s96). `Unsupported` only when no item can be valued at a date.
 fn stock_summary_valuations(
@@ -428,16 +431,6 @@ fn stock_summary_valuations(
         }
     }
     (Outcome::Value(valued), refused)
-}
-
-/// The valuations the godown and batch summaries take: every item must be valued, as for the
-/// balance sheet, so the first item without a value refuses the report.
-fn whole_valuations(books: &Books, period: Period) -> Outcome<Vec<StockValuation>> {
-    let (valued, refused) = stock_summary_valuations(books, period);
-    match refused.into_iter().next() {
-        Some(first) => Outcome::Unsupported(first.why),
-        None => valued,
-    }
 }
 
 /// The period a valuation is computed over. Movements start at the books' first day, so the

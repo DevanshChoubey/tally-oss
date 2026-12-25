@@ -79,8 +79,8 @@ mod batches;
 mod godowns;
 mod valuation;
 
-pub use self::batches::batch_summary;
-pub use self::godowns::godown_summary;
+pub use self::batches::{batch_summary, batch_summary_by_item};
+pub use self::godowns::{godown_summary, godown_summary_by_item};
 
 use std::collections::{BTreeMap, BTreeSet};
 

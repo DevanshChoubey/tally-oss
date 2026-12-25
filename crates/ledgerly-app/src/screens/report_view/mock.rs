@@ -882,8 +882,9 @@ pub(super) fn godown_summary(
 /// and outwards quantities (round s27), then the godown summary's columns (closing quantity, unit,
 /// rate, value), each batch row with its item's unit. A batch has no value of its own when its
 /// item is in more than one batch: the engine's `Unsupported` rate and value are left blank
-/// there, and the report's note under the table says why. A report without the engine's columns
-/// is returned as it came.
+/// there, and the report's note under the table says why. An item with no value (round s111) keeps
+/// the engine's refused cells on its own row, as in the stock summary. A report without the
+/// engine's columns is returned as it came.
 pub(super) fn batch_summary(
     report: ViewReport,
     facts: &dyn Fn(StockItemId) -> Option<ItemFacts>,
@@ -916,6 +917,11 @@ pub(super) fn batch_summary(
                 .cells
                 .iter()
                 .map(|c| match c {
+                    ViewCell::Unsupported(_)
+                        if row.depth == 0 && super::stock_words::is_unshown(c) =>
+                    {
+                        c.clone()
+                    }
                     ViewCell::Unsupported(_) => ViewCell::Empty,
                     ViewCell::Amount(_)
                     | ViewCell::Signed(_)
