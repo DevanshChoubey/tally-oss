@@ -7,9 +7,9 @@
 //! books do not record it otherwise, so with none stored the working is `Unsupported`, never a
 //! default.
 
-use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported};
+use ledgerly_core::{Date, Gstin, Outcome, Paise, Unsupported};
 use ledgerly_gst::composition::{
-    Cmp08Working, CompositionCategory, build_cmp08_with_cancellations,
+    Cmp08Working, CompositionCategory, build_cmp08_with_cancellations, quarter_of,
 };
 use ledgerly_gst::composition_option::{Cancellations, days_in_force};
 
@@ -163,12 +163,9 @@ impl Api {
         category: CompositionCategory,
         (start, cancelled): (Date, &Cancellations),
     ) -> Result<Option<Gstin>, ApiError> {
-        // Three months from the first of a month end within 92 days; a wrong start is the engine's
-        // to refuse.
-        let last = start + time::Duration::days(91);
+        let quarter = quarter_of(start)?;
         for r in &books.company.registrations {
             let other = &r.gstin;
-            let quarter = Period::new(start, last).map_err(ledgerly_gst::GstError::from)?;
             if other == gstin || days_in_force(r, cancelled, quarter).is_none() {
                 continue;
             }
