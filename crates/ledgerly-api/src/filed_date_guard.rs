@@ -7,8 +7,9 @@
 //! has the sources). A small consumer sale has no row of its own: Table 10 lowers the total it was
 //! filed in, so it may move.
 
-use ledgerly_core::Unsupported;
+use ledgerly_core::{Period, Unsupported};
 use ledgerly_gst::gstr1::reported_on;
+use ledgerly_gst::gstr1_amend::FiledGstr1;
 use ledgerly_model::Books;
 
 use crate::command::Command;
@@ -39,18 +40,29 @@ impl Api {
             return Ok(None);
         }
         let filed = self.all_gstr1_filed()?;
+        // The period it has to stay in: the return's own, or, for a document that went in a later
+        // return as a late one (round s111), the period it belongs to.
+        let held_to = |f: &FiledGstr1| {
+            let late = f.amendments.late.iter();
+            let own = f.tables.documents.iter().any(|d| d.voucher == before.id);
+            own.then_some(f.period).or_else(|| {
+                late.filter(|l| l.document.voucher == before.id)
+                    .map(|l| l.period)
+                    .next()
+            })
+        };
+        let leaves = |f: &FiledGstr1, period: Period| {
+            period.contains(was)
+                && (!period.contains(now) || moved_to.is_some_and(|g| *g != f.gstin))
+        };
         Ok(filed
             .iter()
-            .find(|f| {
-                f.period.contains(was)
-                    && (!f.period.contains(now) || moved_to.is_some_and(|g| *g != f.gstin))
-                    && f.tables.documents.iter().any(|d| d.voucher == before.id)
-            })
-            .map(|f| Unsupported {
+            .find_map(|f| held_to(f).filter(|p| leaves(f, *p)).map(|p| (f, p)))
+            .map(|(f, stays)| Unsupported {
                 what: "moving a filed invoice or note to another return".to_owned(),
                 reason: format!(
                     "voucher {} was filed in GSTR-1 of {} for {} to {}, and another return would \
-                     report it a second time; keep its date in that period and its GSTIN, or \
+                     report it a second time; keep its date in {} to {} and its GSTIN, or \
                      cancel it and correct the portal, or withdraw the record if that return was not filed",
                     before
                         .number
@@ -58,7 +70,9 @@ impl Api {
                         .map_or_else(|| format!("id {}", before.id.0), str::to_owned),
                     f.gstin,
                     f.period.from(),
-                    f.period.to()
+                    f.period.to(),
+                    stays.from(),
+                    stays.to()
                 ),
             }))
     }

@@ -8,7 +8,7 @@
 //! advance cannot be amended; "you have to pay the tax in this tax period only on the differential
 //! liability". The offline tool's guide
 //! (<https://tutorial.gst.gov.in/downloads/invoiceuploadofflineutility.pdf>): the recipient's GSTIN
-//! is not amendable. The Table 10 help page
+//! is not amendable in that tool. The Table 10 help page
 //! (<https://tutorial.gst.gov.in/contextualhelp/Einv/B2CSA.htm>): "can be amended only once". CGST
 //! Act s.37(3) as amended by the Finance Act 2022, s.103: 30 November after the year, or the annual
 //! return when earlier. Tax is 18 per cent: IGST 18 between States, CGST 9 and SGST 9 within
@@ -342,9 +342,13 @@ fn a_place_already_amended_to_nil_is_not_reported_again() {
 
 #[test]
 fn what_the_portal_does_not_take_is_named_and_left_out() {
-    // derived from the sources above. S/1 now names another recipient; S/2 (1,20,000.00 to a
-    // consumer in another State, over the Rs 1 lakh of Table 5) has another place of supply; S/3 is
-    // cancelled; S/4 was not filed. None is an amendment, and each is named.
+    // derived from the sources above. S/2 (1,20,000.00 to a consumer in another State, over the
+    // Rs 1 lakh of Table 5) has another place of supply; S/3 is cancelled. Neither is an amendment,
+    // and each is named. Since round s111 two more are not refused (sources read 2026-12-25): S/1
+    // now names another recipient, which Table 9A takes (FORM GSTR-1 Table 9 has a revised GSTIN;
+    // the GSTR-1A FAQ: a recipient's GSTIN is amended "only through GSTR 1 of the following tax
+    // periods"); and S/4 was not filed, so it is a late document of this return (portal FAQ 11:
+    // "adding any missed invoice").
     let (_dir, mut api) = file();
     post(&mut api, sale(1, "S/1", MH_BUYER, 27, 1_000_000));
     post(&mut api, sale(2, "S/2", WALK_IN, 27, 12_000_000));
@@ -355,19 +359,21 @@ fn what_the_portal_does_not_take_is_named_and_left_out() {
     ok(api.execute(Command::CancelVoucher(VoucherId(3))));
     post(&mut api, sale(4, "S/4", MH_BUYER, 27, 400_000));
     let t = november_tables(&api);
-    assert!(t.amendments.is_empty(), "{:?}", t.amendments);
+    assert_eq!(t.amendments.documents.len(), 1);
+    let row = &t.amendments.documents[0];
+    assert_eq!(row.table(), "9A");
+    assert_ne!(row.filed.recipient, row.amended.recipient);
+    assert_eq!(t.amendments.late.len(), 1);
+    assert_eq!(t.amendments.late[0].table(), "4");
+    assert_eq!(t.amendments.late[0].document.number, "S/4");
     let told = |id: u64, words: &str| {
         t.issues
             .iter()
             .any(|i| i.voucher == Some(VoucherId(id)) && i.reason.contains(words))
     };
-    assert_eq!(t.issues.len(), 4, "{:?}", t.issues);
-    assert!(told(1, "another recipient"));
+    assert_eq!(t.issues.len(), 2, "{:?}", t.issues);
     assert!(told(2, "another place of supply"));
     assert!(told(3, "is cancelled in the books"));
-    assert!(told(4, "was not in the return as filed"));
-    // S/4 is dated in October, so the November return worked out here does not have it.
-    assert!(told(4, "add it by hand"));
     let text = gstr1_amendments_text(&t).unwrap();
     assert!(
         !text.contains("\nchange\t"),

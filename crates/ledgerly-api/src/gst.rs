@@ -27,6 +27,7 @@ use ledgerly_gst::gstr1::{
     EcoTables, build_gstr1_hsn_split, build_gstr1_with_documents, ecommerce_tables,
 };
 use ledgerly_gst::gstr3b::build_gstr3b_with_facts;
+use ledgerly_gst::gstr3b_amend::add_earlier;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
 use ledgerly_gst::registration::registration_books;
 use ledgerly_model::cash_buyer::customer_gstin_note;
@@ -473,8 +474,11 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         let facts = self.return_facts(gstin)?;
-        Ok(build_gstr3b_with_facts(
-            books, gstin, period, pack, None, &facts,
-        )?)
+        let working = match build_gstr3b_with_facts(books, gstin, period, pack, None, &facts)? {
+            Outcome::Value(w) => w,
+            other @ Outcome::Unsupported(_) => return Ok(other),
+        };
+        // Corrections of earlier returns that GSTR-1 of this period carries (round s111).
+        Ok(add_earlier(working, &self.earlier_returns(gstin, period)?)?)
     }
 }

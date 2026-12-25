@@ -55,6 +55,7 @@ mod gstr1_filed;
 mod gstr1_sections;
 mod gstr1_table13;
 mod gstr3b_answers;
+mod gstr3b_earlier;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
@@ -206,7 +207,10 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr1::{EcoIssue, EcoRow, EcoTables};
-pub use ledgerly_gst::gstr1_amend::{AmendmentIssue, AmendmentTables, Amendments, FiledGstr1};
+pub use ledgerly_gst::gstr1_amend::{
+    AmendmentIssue, AmendmentTables, Amendments, FiledGstr1, LateDocument,
+};
+pub use ledgerly_gst::gstr3b_amend::EarlierReturns;
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
 pub use ledgerly_gst::itc_adjustment::{
     AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,

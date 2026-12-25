@@ -115,6 +115,18 @@ pub(crate) struct AmendmentsArgs {
     out: Option<PathBuf>,
 }
 
+/// Arguments of `export gstr1a`.
+#[derive(Debug, Args)]
+pub(crate) struct Gstr1aArgs {
+    #[command(flatten)]
+    company: CompanyArgs,
+    #[command(flatten)]
+    period: PeriodArgs,
+    /// Write the text to this file (atomically) instead of standard output.
+    #[arg(long)]
+    out: Option<PathBuf>,
+}
+
 impl CompanyArgs {
     fn gstin(&self) -> anyhow::Result<Gstin> {
         Gstin::parse(&self.gstin)
@@ -200,6 +212,7 @@ fn list(args: &CompanyArgs) -> anyhow::Result<ExitCode> {
                 .documents
                 .len()
                 .saturating_add(f.amendments.rows.len())
+                .saturating_add(f.amendments.late.len())
         );
     }
     Ok(ExitCode::SUCCESS)
@@ -230,24 +243,69 @@ fn record(args: &RecordArgs) -> anyhow::Result<ExitCode> {
     }
 }
 
+/// What the GSTR-3B of `period` has from earlier returns recorded as filed (round s111).
+pub(crate) fn earlier_lines(
+    api: &ledgerly_api::Api,
+    gstin: &Gstin,
+    period: Period,
+) -> anyhow::Result<Vec<String>> {
+    let e = api
+        .earlier_returns(gstin, period)
+        .context("the earlier returns could not be compared")?;
+    let mut lines = Vec::new();
+    if e.entries > 0 {
+        lines.push(format!(
+            "table 3.1 has the change from {} corrections of earlier returns (export gstr1-amendments lists them)",
+            e.entries
+        ));
+    }
+    if e.left_out > 0 {
+        let why = e.first_left_out.unwrap_or_default().replace('\n', " ");
+        lines.push(format!(
+            "{} differences from earlier returns are not in these figures; the first: {why}",
+            e.left_out
+        ));
+    }
+    Ok(lines)
+}
+
+/// Runs `export gstr1a`.
+pub(crate) fn export_gstr1a(args: &Gstr1aArgs) -> anyhow::Result<ExitCode> {
+    let (gstin, period) = (args.company.gstin()?, args.period.parse()?);
+    let api = open_company(&args.company.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
+    let tables = api
+        .gstr1a_tables(&gstin, period)
+        .context("the GSTR-1A working failed")?;
+    write_tables(&tables, args.out.as_ref())
+}
+
+/// Writes the amendment tables as text, or says why there are none.
+fn write_tables(
+    tables: &Outcome<ledgerly_api::AmendmentTables>,
+    out: Option<&PathBuf>,
+) -> anyhow::Result<ExitCode> {
+    match tables {
+        Outcome::Value(t) => {
+            let text = ledgerly_api::gstr1_amendments_text(t)?;
+            match out {
+                Some(path) => write_atomic(path, text.as_bytes())?,
+                None => print!("{text}"),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Outcome::Unsupported(u) => Ok(refuse(u)),
+    }
+}
+
 /// Runs `export gstr1-amendments`.
 pub(crate) fn export(args: &AmendmentsArgs) -> anyhow::Result<ExitCode> {
     let (gstin, period) = (args.company.gstin()?, args.period.parse()?);
     let on = parse_date("--on", &args.on)?;
     let api = open_company(&args.company.file)?;
     api.allow_report(ReportFacility::GstReports, Action::Print)?;
-    match api
+    let tables = api
         .gstr1_amendments(&gstin, period, on)
-        .context("the amendment working failed")?
-    {
-        Outcome::Value(t) => {
-            let text = ledgerly_api::gstr1_amendments_text(&t)?;
-            match &args.out {
-                Some(path) => write_atomic(path, text.as_bytes())?,
-                None => print!("{text}"),
-            }
-            Ok(ExitCode::SUCCESS)
-        }
-        Outcome::Unsupported(u) => Ok(refuse(&u)),
-    }
+        .context("the amendment working failed")?;
+    write_tables(&tables, args.out.as_ref())
 }

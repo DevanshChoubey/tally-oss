@@ -330,7 +330,7 @@ fn document_lines(out: &mut String, head: &str, which: &str, d: &FiledDocument) 
     }
 }
 
-/// The amendment tables as tab-separated text (table, period, filed or amended, recipient, number,
+/// The amendment tables as tab-separated text (table, period, filed, amended or late, recipient, number,
 /// date, place of supply, document value, rate, taxable value, integrated, central and state tax,
 /// cess), then the change in tax, and one line starting `#` for each difference left out and each
 /// note. The change in tax is given only when nothing is left out. Not a filing format.
@@ -346,6 +346,10 @@ pub fn gstr1_amendments_text(t: &AmendmentTables) -> Result<String, ApiError> {
         let head = format!("{}\t{}", d.table(), span(d.period));
         document_lines(&mut out, &head, "as filed", &d.filed);
         document_lines(&mut out, &head, "amended", &d.amended);
+    }
+    for l in &t.amendments.late {
+        let head = format!("{}\t{}", l.table(), span(l.period));
+        document_lines(&mut out, &head, "late", &l.document);
     }
     for r in &t.amendments.rows {
         for (which, lines) in [("as filed", &r.filed), ("amended", &r.amended)] {
