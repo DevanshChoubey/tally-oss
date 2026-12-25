@@ -55,6 +55,7 @@ mod item_gst;
 mod list;
 mod look;
 pub mod party_changes;
+pub mod party_terms;
 pub mod stock;
 pub mod view;
 
@@ -68,6 +69,7 @@ use list::snapshot_name;
 use thiserror::Error;
 
 use crate::screen::KeyHint;
+use crate::screens::wire::{Done, Latest};
 use crate::shell::submit::{self, CommandReply};
 use crate::theme::{SPACE_2, SPACE_3, TEXT_H2, TEXT_META};
 use crate::ui::badge::BadgeKind;
@@ -523,6 +525,15 @@ enum KeyCmd {
     No,
 }
 
+/// A command waiting to be sent, with what its form showed.
+struct Queued {
+    /// The master being altered, as its form opened it.
+    opened: Option<ledgerly_model::MasterSnapshot>,
+    cmd: Command,
+    /// What the form changes of a party's credit limit and MSME details.
+    terms: Option<party_terms::TermsChange>,
+}
+
 /// The masters screen (card U6).
 pub struct MastersScreen {
     /// The strings of the language the user chose, set each frame from the app context.
@@ -534,9 +545,14 @@ pub struct MastersScreen {
     notice: Option<Notice>,
     requests: Vec<MasterRequest>,
     /// Commands waiting to be sent, oldest first. One runs at a time.
-    commands: std::collections::VecDeque<(Option<ledgerly_model::MasterSnapshot>, Command)>,
+    commands: std::collections::VecDeque<Queued>,
     /// The masters of the alterations in `requests`, as their forms opened them, in order.
     opened: std::collections::VecDeque<ledgerly_model::MasterSnapshot>,
+    /// What the forms behind the creates and alterations in `requests` change of a party's credit
+    /// limit and MSME details, in order (round s111).
+    terms: std::collections::VecDeque<Option<party_terms::TermsChange>>,
+    /// The read of what is stored of them for the ledger being altered.
+    terms_read: Latest<(LedgerId, Result<ledgerly_api::PartyTerms, String>)>,
     /// The command the worker is running, if any. While it runs the screen takes no keys.
     posting: Option<Ticket<CommandReply>>,
     /// A ledger name to open the create form with, on the first frame that has books (the
@@ -605,6 +621,8 @@ impl MastersScreen {
             requests: Vec::new(),
             commands: std::collections::VecDeque::new(),
             opened: std::collections::VecDeque::new(),
+            terms: std::collections::VecDeque::new(),
+            terms_read: Latest::default(),
             posting: None,
             pending_create: None,
             pending_alter: None,
@@ -852,6 +870,7 @@ impl MastersScreen {
 
     /// Takes the requests queued for the host, oldest first.
     pub fn take_requests(&mut self) -> Vec<MasterRequest> {
+        self.terms.clear();
         std::mem::take(&mut self.requests)
     }
 
@@ -954,6 +973,12 @@ impl MastersScreen {
                 self.open_form(d, Some(target.id));
                 if let Mode::Form(form) = &mut self.mode {
                     form.opened = Some(snapshot);
+                    // What is kept beside a ledger is read once the form is open.
+                    for draft in [&mut form.draft, &mut form.initial] {
+                        if let MasterDraft::Ledger(d) = draft {
+                            d.terms.stored = party_terms::Stored::Reading;
+                        }
+                    }
                 }
                 Ok(())
             }
@@ -983,6 +1008,17 @@ impl MastersScreen {
         let editing = form.editing;
         let snapshot = form.draft.build(books, editing)?;
         let opened = form.opened.clone();
+        let terms = match &form.draft {
+            MasterDraft::Ledger(d) => d.terms.change(books, d.group)?,
+            MasterDraft::Group(_)
+            | MasterDraft::Unit(_)
+            | MasterDraft::StockGroup(_)
+            | MasterDraft::StockItem(_)
+            | MasterDraft::Godown(_)
+            | MasterDraft::CostCategory(_)
+            | MasterDraft::CostCentre(_)
+            | MasterDraft::VoucherType(_) => None,
+        };
         let name = snapshot_name(&snapshot).to_owned();
         let request = if editing.is_some() {
             self.opened.extend(opened);
@@ -991,6 +1027,7 @@ impl MastersScreen {
             MasterRequest::Create(snapshot)
         };
         self.requests.push(request);
+        self.terms.push_back(terms);
         if let Mode::Form(form) = std::mem::replace(&mut self.mode, Mode::List) {
             self.sent = Some(form);
         }
@@ -2405,6 +2442,11 @@ impl Screen for MastersScreen {
             self.stock.tick(ctx.api.as_ref());
             self.follow_bills(books);
             self.bills.tick(ctx.api.as_ref());
+            if let Some(worker) = ctx.api.as_ref()
+                && self.follow_terms(worker)
+            {
+                crate::ui::skeleton::poll_repaint(ui.ctx());
+            }
             if self.levels.tick(books, ctx.api.as_ref()) {
                 crate::ui::skeleton::poll_repaint(ui.ctx());
             }
@@ -2518,6 +2560,60 @@ impl MastersScreen {
         self.bills_for = Some(key);
     }
 
+    /// Reads the stored credit limit and MSME details of the ledger being altered, and puts them in
+    /// its form. `true` while they are on their way.
+    fn follow_terms(&mut self, worker: &ApiWorker) -> bool {
+        use party_terms::{Stored, TermsDraft};
+        let read = self.terms_read.poll();
+        let mut waiting = None;
+        // The form may be under one that Alt+C opened for its group.
+        let shown = match &mut self.mode {
+            Mode::Form(form) => Some(form),
+            Mode::List | Mode::ConfirmDelete(_) => None,
+        };
+        for form in shown.into_iter().chain(self.parent.as_mut()) {
+            let Some(id) = form.editing.map(LedgerId) else {
+                continue;
+            };
+            let MasterDraft::Ledger(d) = &form.draft else {
+                continue;
+            };
+            if d.terms.stored != Stored::Reading {
+                continue;
+            }
+            let terms = match &read {
+                Some(Done::Ready((ledger, Ok(terms)))) if *ledger == id => {
+                    TermsDraft::of(terms.clone())
+                }
+                Some(Done::Ready((ledger, Err(why)))) if *ledger == id => TermsDraft {
+                    stored: Stored::Unread(why.clone()),
+                    ..TermsDraft::default()
+                },
+                Some(Done::Lost) => TermsDraft {
+                    stored: Stored::Unread(self.tr.t("currencies.worker_stopped")),
+                    ..TermsDraft::default()
+                },
+                Some(Done::Ready(_)) | None => {
+                    waiting = Some(id);
+                    continue;
+                }
+            };
+            for draft in [&mut form.draft, &mut form.initial] {
+                if let MasterDraft::Ledger(d) = draft {
+                    d.terms = terms.clone();
+                }
+            }
+        }
+        let Some(id) = waiting else {
+            return false;
+        };
+        if !self.terms_read.is_pending() {
+            self.terms_read
+                .start(worker, move |api| (id, party_terms::read(api, id)));
+        }
+        true
+    }
+
     /// The Open bills card's bills, as the screen holds them.
     #[must_use]
     pub fn bills(&self) -> &bills::PartyBills {
@@ -2601,13 +2697,16 @@ impl MastersScreen {
     /// Turns the requests a confirmed form or delete queued into commands. A request with no
     /// command in this build is refused with its reason.
     fn queue_requests(&mut self) {
-        for request in self.take_requests() {
-            let opened = match &request {
-                MasterRequest::Alter(_) => self.opened.pop_front(),
-                MasterRequest::Create(_) | MasterRequest::Delete(_) => None,
+        for request in std::mem::take(&mut self.requests) {
+            let (opened, terms) = match &request {
+                MasterRequest::Alter(_) => {
+                    (self.opened.pop_front(), self.terms.pop_front().flatten())
+                }
+                MasterRequest::Create(_) => (None, self.terms.pop_front().flatten()),
+                MasterRequest::Delete(_) => (None, None),
             };
             match command_for(request) {
-                Ok(cmd) => self.commands.push_back((opened, cmd)),
+                Ok(cmd) => self.commands.push_back(Queued { opened, cmd, terms }),
                 Err(reason) => self.notice = Some(Notice::Error(reason)),
             }
         }
@@ -2618,10 +2717,13 @@ impl MastersScreen {
         if self.posting.is_some() {
             return;
         }
-        if let Some((opened, cmd)) = self.commands.pop_front() {
-            self.posting = Some(match opened {
-                Some(opened) => submit::send_master_alteration(worker, opened, cmd),
-                None => submit::send(worker, cmd),
+        if let Some(Queued { opened, cmd, terms }) = self.commands.pop_front() {
+            self.posting = Some(match (opened, terms) {
+                (opened, Some((shown, terms))) => {
+                    submit::send_party_ledger(worker, opened.zip(shown), cmd, terms)
+                }
+                (Some(opened), None) => submit::send_master_alteration(worker, opened, cmd),
+                (None, None) => submit::send(worker, cmd),
             });
             self.notice = Some(Notice::Info(crate::i18n::t("voucher.saving")));
         }

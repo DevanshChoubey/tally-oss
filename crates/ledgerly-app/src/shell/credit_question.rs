@@ -195,6 +195,12 @@ pub fn question_words(parties: &[CreditExcess], tr: &Tr) -> String {
                     ("limit", &amount(limit)),
                 ],
             ));
+            if !p.post_dated.is_zero() {
+                out.push(tr.tf(
+                    "credit.ask.post_dated",
+                    &[("amount", &amount(p.post_dated))],
+                ));
+            }
         }
         match &p.overdue {
             Outcome::Value(bills) => out.extend(overdue_words(&p.party, bills, tr)),

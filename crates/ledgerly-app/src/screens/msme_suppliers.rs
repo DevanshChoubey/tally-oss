@@ -406,19 +406,21 @@ impl MsmeSuppliersScreen {
         }
     }
 
-    fn draw(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
-        let mut new = false;
+    /// Draws the screen; `true` when its bank rates were asked for.
+    fn draw(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> bool {
+        let (mut new, mut rates) = (false, false);
         page_head_with(
             ui,
             &t("msme.title"),
             |ui| {
                 let tk = tokens(ui);
-                ui.set_max_width((ui.available_width() - 220.0).max(160.0));
+                ui.set_max_width((ui.available_width() - 360.0).max(160.0));
                 ui.add(egui::Label::new(para_text(&t("msme.sub"), TEXT_BODY, tk.text_2)).wrap());
             },
             |ui| {
                 new =
                     button(ui, &t("msme.btn.new"), Some("Alt+C"), ButtonKind::Secondary).clicked();
+                rates = button(ui, &t("msme.rates.btn"), None, ButtonKind::Secondary).clicked();
             },
         );
         if new {
@@ -453,6 +455,7 @@ impl MsmeSuppliersScreen {
             self.selected = index;
         }
         self.act(asked, worker);
+        rates
     }
 }
 
@@ -519,14 +522,20 @@ fn form_of(row: &EntryRow) -> EntryForm {
     EntryForm {
         altering: Some((row.ledger, row.fact.from)),
         supplier: Some(row.ledger),
-        from: format_entry_date(row.fact.from),
-        class: Some(row.fact.class),
-        udyam: row.fact.udyam.clone().unwrap_or_default(),
-        trader: row.fact.trader,
-        agreed_days: row
-            .fact
-            .agreed_days
-            .map_or_else(String::new, |n| n.to_string()),
+        ..form_of_fact(&row.fact)
+    }
+}
+
+/// The fields of `fact`, with no supplier named.
+pub(crate) fn form_of_fact(fact: &MsmeFact) -> EntryForm {
+    EntryForm {
+        altering: None,
+        supplier: None,
+        from: format_entry_date(fact.from),
+        class: Some(fact.class),
+        udyam: fact.udyam.clone().unwrap_or_default(),
+        trader: fact.trader,
+        agreed_days: fact.agreed_days.map_or_else(String::new, |n| n.to_string()),
     }
 }
 
@@ -584,7 +593,7 @@ fn replace(
     })?
 }
 
-fn class_label(class: EnterpriseClass) -> String {
+pub(crate) fn class_label(class: EnterpriseClass) -> String {
     t(match class {
         EnterpriseClass::Micro => "msme.class.micro",
         EnterpriseClass::Small => "msme.class.small",
@@ -852,7 +861,15 @@ impl Screen for MsmeSuppliersScreen {
         self.handle_keys(ui, worker);
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| self.draw(ui, worker));
-        ScreenAction::Stay
+            .show(ui, |ui| {
+                if self.draw(ui, worker) {
+                    ScreenAction::Push(Box::new(
+                        crate::screens::msme_bank_rates::MsmeBankRatesScreen::new(),
+                    ))
+                } else {
+                    ScreenAction::Stay
+                }
+            })
+            .inner
     }
 }
