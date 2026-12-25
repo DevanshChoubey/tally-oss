@@ -37,7 +37,9 @@
 //!
 //! # On account
 //!
-//! `OnAccount` allocations are not linked to a bill, so they are never aged. They are summed per
+//! `OnAccount` allocations are not linked to a bill, so they are never aged, and neither is a line
+//! or a part of one without any allocation (the ledger was made bill by bill after it was entered,
+//! round s111): with them the net is the ledger's balance. They are summed per
 //! party (counting the same vouchers as the bill projection: regular and post-dated vouchers dated
 //! on or before `as_of`, never memorandum or reversing journals) and shown in their own row and
 //! column. `Net outstanding` is `Pending` plus `On account`.
@@ -721,7 +723,9 @@ fn notes(params: &ReportParams, any_without_due: bool, not_bill_wise: &[String])
     notes
 }
 
-/// Adds the on-account allocations of `voucher` on the wanted ledgers to `totals`.
+/// Adds what `voucher` puts on the wanted ledgers without naming a bill to `totals`: its on-account
+/// allocations, and whatever of a line no allocation covers, which is the whole of a line entered
+/// while the ledger was not yet kept bill by bill.
 fn add_on_account(
     totals: &mut BTreeMap<LedgerId, Paise>,
     voucher: &Voucher,
@@ -732,21 +736,26 @@ fn add_on_account(
         .iter()
         .filter(|l| wanted.contains(&l.ledger))
     {
-        for alloc in line
-            .bills
-            .iter()
-            .filter(|a| a.kind == BillRefKind::OnAccount)
-        {
-            if alloc.amount.amount.is_negative() {
-                return Err(ReportError::Invalid {
-                    field: "bill allocation".to_owned(),
-                    reason: "an on-account amount is negative; give a positive amount with a \
-                             Dr/Cr side"
-                        .to_owned(),
-                });
+        let mut without = line.amount.to_signed()?;
+        for alloc in &line.bills {
+            match alloc.kind {
+                BillRefKind::OnAccount if alloc.amount.amount.is_negative() => {
+                    return Err(ReportError::Invalid {
+                        field: "bill allocation".to_owned(),
+                        reason: "an on-account amount is negative; give a positive amount with a \
+                                 Dr/Cr side"
+                            .to_owned(),
+                    });
+                }
+                BillRefKind::OnAccount => {}
+                BillRefKind::New | BillRefKind::Advance | BillRefKind::Against => {
+                    without = without.checked_sub(alloc.amount.to_signed()?)?;
+                }
             }
+        }
+        if !without.is_zero() {
             let slot = totals.entry(line.ledger).or_insert(Paise::ZERO);
-            *slot = slot.checked_add(alloc.amount.to_signed()?)?;
+            *slot = slot.checked_add(without)?;
         }
     }
     Ok(())

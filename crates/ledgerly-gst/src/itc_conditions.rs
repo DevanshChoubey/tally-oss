@@ -921,7 +921,7 @@ const BILLS_RULE: &str = "the 180-day rule from bill references";
 /// `Unsupported` when the amount not paid cannot be told from the books: no single `New`
 /// reference on the supplier's line, no supplier's invoice date, the bill settled by a voucher
 /// other than a payment, a reference that adds to the bill, or a debit to the supplier on
-/// account (tied to no bill).
+/// account or with no reference (tied to no bill).
 ///
 /// # Errors
 ///
@@ -975,12 +975,19 @@ pub fn unpaid_invoice_from_bills<'a>(
                 ),
             ));
         }
-        for r in v
-            .ledger_lines
-            .iter()
-            .filter(|l| l.ledger == supplier)
-            .flat_map(|l| l.bills.iter())
-        {
+        let lines = || v.ledger_lines.iter().filter(|l| l.ledger == supplier);
+        for line in lines() {
+            // A debit no reference covers, entered before the supplier was kept bill by bill, is
+            // tied to no bill, as one on account is (round s111).
+            let mut without = line.amount.to_signed()?;
+            for r in &line.bills {
+                without = without.checked_sub(r.amount.to_signed()?)?;
+            }
+            if !without.is_zero() && !without.is_negative() {
+                return Ok(Outcome::unsupported(BILLS_RULE, tied_to_no_bill(v)));
+            }
+        }
+        for r in lines().flat_map(|l| l.bills.iter()) {
             match settlement(kind, v, r, &bill.name) {
                 Ok(Some(paid)) => payments.push(paid),
                 Ok(None) => {}
@@ -1041,6 +1048,14 @@ fn names_invoice(note: &Voucher, purchase: &Voucher) -> bool {
             .is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
 }
 
+/// Why a debit of `v` that names no bill leaves the amount not paid unknown.
+fn tied_to_no_bill(v: &Voucher) -> String {
+    format!(
+        "{} debits the supplier on account, tied to no bill, so it may or may not pay this invoice",
+        voucher_label(v)
+    )
+}
+
 /// What reference `r` on the supplier's ledger in voucher `v` (of base `kind`) does to the bill
 /// named `bill`: a payment of it (`Some`), nothing (`None`), or a reason the amount not paid is
 /// unknown (`Err`).
@@ -1052,11 +1067,7 @@ fn settlement(
 ) -> Result<Option<(Date, Paise)>, String> {
     let settles = match (r.kind, r.amount.side) {
         (BillRefKind::OnAccount, DrCr::Dr) => {
-            return Err(format!(
-                "{} debits the supplier on account, tied to no bill, so it may or may not \
-                 pay this invoice",
-                voucher_label(v)
-            ));
+            return Err(tied_to_no_bill(v));
         }
         (BillRefKind::OnAccount, DrCr::Cr) => return Ok(None),
         (BillRefKind::New | BillRefKind::Against | BillRefKind::Advance, DrCr::Dr | DrCr::Cr)
