@@ -259,6 +259,12 @@ pub(crate) fn earlier_lines(
             e.entries
         ));
     }
+    if e.paid_there > 0 {
+        lines.push(format!(
+            "{} corrections of earlier returns are not added: the books had them when the GSTR-3B of their own month was recorded as filed",
+            e.paid_there
+        ));
+    }
     if e.left_out > 0 {
         let why = e.first_left_out.unwrap_or_default().replace('\n', " ");
         lines.push(format!(

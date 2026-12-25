@@ -10,7 +10,6 @@
 //! (<https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf>, read 2026-12-25). So
 //! a composition GSTIN beside a regular one on the same PAN is a state of affairs the Act does not
 //! allow, and no composition tax is worked out from it.
-
 //!
 //! The proviso speaks of "registered persons": a GSTIN whose registration is cancelled (s.29) is none
 //! from the day the cancellation takes effect. One revoked under s.30 is taken as never cancelled.
