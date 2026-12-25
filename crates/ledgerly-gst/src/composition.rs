@@ -614,7 +614,10 @@ pub fn build_cmp08_with_cancellations(
 }
 
 /// The calendar quarter starting on `start`.
-fn quarter_of(start: Date) -> Result<Period, GstError> {
+///
+/// # Errors
+/// [`GstError::Invalid`] when `start` is not the first day of a quarter.
+pub fn quarter_of(start: Date) -> Result<Period, GstError> {
     let starts = matches!(
         start.month(),
         Month::January | Month::April | Month::July | Month::October

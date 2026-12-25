@@ -561,3 +561,28 @@ fn a_regular_gstin_cancelled_before_the_quarter_does_not_stop_the_statement() {
         }
     }
 }
+
+#[test]
+fn a_gstin_that_starts_the_day_after_the_quarter_does_not_stop_the_statement() {
+    // provenance: derived. CGST Act s.10(2A), proviso: all persons registered on the PAN opt under
+    // one sub-section. Karnataka's registration takes effect on 1 April 2027 under s.10(2A), so in
+    // the quarter January to March 2027, 90 days ending on 31 March, Maharashtra under s.10(1) has
+    // no other on its PAN. In April to June 2027 it has.
+    let (_dir, mut api) = company_file(true);
+    let ka = Gstin::parse(KARNATAKA).unwrap();
+    assert!(matches!(
+        api.add_gst_registration(&ka, date!(2027 - 04 - 01), true),
+        Ok(Outcome::Value(()))
+    ));
+    api.set_composition_category(CompositionCategory::Manufacturer)
+        .unwrap();
+    let _ = api
+        .set_composition_category_of(&ka, CompositionCategory::Section10_2A)
+        .unwrap();
+    let january = api.cmp08(&gstin(), date!(2027 - 01 - 01)).unwrap();
+    assert!(matches!(january, Outcome::Value(_)), "{january:?}");
+    let Outcome::Unsupported(u) = api.cmp08(&gstin(), date!(2027 - 04 - 01)).unwrap() else {
+        panic!("two sub-sections in one quarter")
+    };
+    assert!(u.reason.contains("different sub-sections"), "{u:?}");
+}
