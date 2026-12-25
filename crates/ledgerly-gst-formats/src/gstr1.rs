@@ -18,14 +18,11 @@
 //! - Dates are `dd-mm-yyyy`; place of supply is the two-digit state code; `fp` is `MMYYYY` of the
 //!   last month of the period.
 //!
-//! Provenance: the GSTN does not publish a JSON schema for GSTR-1 (research 04-gst.md, row
-//! "GSTR-1 / IFF upload"). The key names and code values here (`inum`, `idt`, `itms`, `sply_ty`,
-//! `INTRB2B`, `SEWP`, and so on) are **recalled from the offline-tool layout, not yet checked
-//! against an official sample**. The owner supplies a sample from the offline tool, and until then
-//! the format tests carry that caveat. The one exception is the two Table 12 lists `hsn_b2b` and
-//! `hsn_b2c` of [`gstr1_to_json_with_hsn_tabs`], named by GSTN's developer-portal release note of
-//! 23 January 2025 (read 2026-11-28). Invoice-number length (at most 16 characters) is CGST Rules
-//! 2017 rule 46(b).
+//! Provenance: GSTN's request schemas "GSTR1 - Save GSTR1 data" v4.1 (Table 12 in the two lists
+//! `hsn_b2b` and `hsn_b2c`) and v4.0 (one list, `data`) and "GSTR1A - Save GSTR1A data" v1.1, on
+//! its developer portal (developer.gst.gov.in/apiportal/taxpayer/returns, public, read
+//! 2026-12-25; round s111). Key names, code values, patterns and limits here were checked against
+//! them. A file saved by the offline tool itself, or an upload on the portal, was not seen.
 
 mod b2b;
 mod b2c;
