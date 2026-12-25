@@ -597,14 +597,12 @@ fn recheck_settlements(
     let after_books = hypothetical(books, changed.id, after, &[]);
     for w in dependents {
         validate_bill_refs(w, &after_books).map_err(|e| {
-            invalid(
-                &format!("voucher {}", w.id.0),
-                format!(
-                    "this change would break voucher {} that settles the same bill ({e}); \
-                     alter or cancel that voucher first",
-                    w.id.0
-                ),
-            )
+            let named = crate::bills::voucher_label(books, w);
+            let reason = format!(
+                "this change would break {named} that settles the same bill ({e}); alter or \
+                 cancel that voucher first"
+            );
+            invalid("bill references", reason)
         })?;
     }
     Ok(())

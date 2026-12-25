@@ -193,7 +193,7 @@ impl Api {
         if !self.payroll_features()?.statutory_on() {
             return Ok(Outcome::Value(None));
         }
-        let rows = match self.pending_salary_tax() {
+        let rows = match self.pending_salary_tax_paid_by(Some(as_of)) {
             Ok(Outcome::Value(rows)) => rows,
             Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
             // A level that may see the TDS reports and not the payroll ones keeps the rest.
@@ -220,7 +220,8 @@ impl Api {
         ))
     }
 
-    /// Tax deducted (or collected) on or before `as_of` and not yet paid.
+    /// Tax deducted (or collected) on or before `as_of` and not paid by the end of that day: a
+    /// payment dated later does not count.
     ///
     /// # Errors
     /// As [`Api::pending_deductions`].
@@ -229,7 +230,7 @@ impl Api {
         tax: TaxKind,
         as_of: Date,
     ) -> Result<Outcome<Outstandings>, ApiError> {
-        let pending = match self.pending_deductions(tax)? {
+        let pending = match self.pending_deductions_on(tax, as_of)? {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -353,6 +354,7 @@ impl Api {
             tax,
             details.office,
             details.government_challan,
+            None,
         )?;
         let in_quarter = |d: Date| d >= from && d <= to;
 

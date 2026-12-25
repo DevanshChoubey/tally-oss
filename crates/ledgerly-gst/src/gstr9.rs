@@ -66,7 +66,7 @@ use time::Month;
 use crate::GstError;
 use crate::advance_book::advance_tables;
 use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tables};
-use crate::gstr3b::{Gstr3bWorking, build_gstr3b_with_facts};
+use crate::gstr3b::{InwardReverseCharge, reverse_charge_of_period};
 use crate::pack::RulePack;
 use crate::registration::registration_books;
 use crate::return_facts::ReturnFacts;
@@ -361,7 +361,7 @@ impl Sums {
 /// 4G1 is `Unsupported` (see [`build_gstr9_with_facts`]).
 ///
 /// # Errors
-/// As [`build_gstr1_with_documents`] and [`build_gstr3b_with_facts`], and [`GstError::Money`] on overflow.
+/// As [`build_gstr1_with_documents`] and [`crate::gstr3b::build_gstr3b_with_facts`], and [`GstError::Money`] on overflow.
 pub fn build_gstr9(
     books: &Books,
     gstin: &Gstin,
@@ -458,8 +458,8 @@ pub fn build_gstr9_with_facts(
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
         if sums.rc.is_none() {
-            let w = build_gstr3b_with_facts(books, gstin, period, pack, None, facts)?;
-            add_reverse_charge(w, &mut sums)?;
+            let rc = reverse_charge_of_period(books, gstin, period, pack, facts)?;
+            add_reverse_charge(rc, &mut sums)?;
         }
         from = next_month(from)?;
     }
@@ -509,11 +509,7 @@ fn invalid(reason: &str) -> GstError {
 }
 
 /// A month's GSTR-3B 3.1(d) into 4G, or why the row is not worked out.
-fn add_reverse_charge(working: Outcome<Gstr3bWorking>, sums: &mut Sums) -> Result<(), GstError> {
-    let row = match working {
-        Outcome::Value(w) => w.inward_reverse_charge,
-        Outcome::Unsupported(u) => Outcome::Unsupported(u),
-    };
+fn add_reverse_charge(row: Outcome<InwardReverseCharge>, sums: &mut Sums) -> Result<(), GstError> {
     match row {
         Outcome::Value(rc) => sums.add4(
             Table4Row::G,
