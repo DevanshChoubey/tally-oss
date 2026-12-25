@@ -896,7 +896,7 @@ fn advance_refund_note(ret: &Gstr1Return) -> Option<String> {
         return None;
     }
     Some(match ret.advances.refunded_tax() {
-        Ok(tax) => tf(
+        Ok(tax) => crate::i18n::tf(
             "gst.advance.refunded",
             &[
                 ("igst", &format_inr(tax.integrated)),

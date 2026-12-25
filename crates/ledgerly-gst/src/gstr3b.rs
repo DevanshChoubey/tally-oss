@@ -2305,7 +2305,7 @@ fn add_debit_note(
 }
 
 /// `true` when any head of `amounts` is below zero.
-fn has_negative(amounts: Gstr3bTaxAmounts) -> bool {
+pub(crate) fn has_negative(amounts: Gstr3bTaxAmounts) -> bool {
     [
         amounts.integrated,
         amounts.central,
@@ -3032,6 +3032,25 @@ fn rc_credit(
         );
     }
     Ok(Outcome::Value(credit))
+}
+
+/// The claimable credit the debit note `note` to a supplier takes off 4(A)(5) in the working of its
+/// month, for the 180-day rule ([`crate::rule37_settled`]); `Unsupported` where that working is.
+pub(crate) fn debit_note_credit(
+    books: &Books,
+    pack: &RulePack,
+    note: &Voucher,
+    facts: &ReturnFacts,
+) -> Result<Outcome<Gstr3bTaxAmounts>, GstError> {
+    let scope = Scope {
+        books,
+        period: month_containing(note.date)?,
+        pack,
+        facts,
+    };
+    let mut totals = Totals::default();
+    supported!(add_debit_note(&scope, note, &mut totals)?);
+    Ok(Outcome::Value(totals.debit.eligible))
 }
 
 /// The claimable input tax credit of one purchase, as the GSTR-3B working of `month` (the month
