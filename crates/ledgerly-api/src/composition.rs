@@ -7,8 +7,11 @@
 //! books do not record it otherwise, so with none stored the working is `Unsupported`, never a
 //! default.
 
-use ledgerly_core::{Date, Gstin, Outcome, Paise, Unsupported};
-use ledgerly_gst::composition::{Cmp08Working, CompositionCategory, build_cmp08};
+use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported};
+use ledgerly_gst::composition::{
+    Cmp08Working, CompositionCategory, build_cmp08_with_cancellations,
+};
+use ledgerly_gst::composition_option::{Cancellations, days_in_force};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -134,16 +137,39 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
+    /// The cancellations recorded for each GSTIN of `books`
+    /// ([`Api::registration_cancellations`]).
+    ///
+    /// # Errors
+    /// As [`Api::registration_cancellations`].
+    fn all_cancellations(&self, books: &Books) -> Result<Cancellations, ApiError> {
+        let mut out = Cancellations::new();
+        for r in &books.company.registrations {
+            let history = self.registration_cancellations(&r.gstin)?;
+            if !history.is_empty() {
+                out.insert(r.gstin.clone(), history);
+            }
+        }
+        Ok(out)
+    }
+
     /// The GSTIN of the company whose category is under the other sub-section than `category`:
-    /// s.10(1) for one of s.10(2A) and the other way round.
+    /// s.10(1) for one of s.10(2A) and the other way round. One not in force on any day of the
+    /// quarter from `start` does not count.
     fn other_sub_section(
         &self,
         books: &Books,
         gstin: &Gstin,
         category: CompositionCategory,
+        (start, cancelled): (Date, &Cancellations),
     ) -> Result<Option<Gstin>, ApiError> {
-        for other in books.company.registrations.iter().map(|r| &r.gstin) {
-            if other == gstin {
+        // Three months from the first of a month end within 92 days; a wrong start is the engine's
+        // to refuse.
+        let last = start + time::Duration::days(91);
+        for r in &books.company.registrations {
+            let other = &r.gstin;
+            let quarter = Period::new(start, last).map_err(ledgerly_gst::GstError::from)?;
+            if other == gstin || days_in_force(r, cancelled, quarter).is_none() {
                 continue;
             }
             if let Outcome::Value(Some(its)) = self.category_at(&category_key(books, other))?
@@ -187,7 +213,9 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if let Some(other) = self.other_sub_section(books, gstin, category)? {
+        let cancelled = self.all_cancellations(books)?;
+        let since = (quarter_start, &cancelled);
+        if let Some(other) = self.other_sub_section(books, gstin, category, since)? {
             return Ok(Outcome::unsupported(
                 "CMP-08 working",
                 format!(
@@ -197,12 +225,13 @@ impl Api {
                 ),
             ));
         }
-        Ok(build_cmp08(
+        Ok(build_cmp08_with_cancellations(
             books,
             gstin,
             quarter_start,
             category,
             &bundled_pack()?,
+            &cancelled,
         )?)
     }
 }

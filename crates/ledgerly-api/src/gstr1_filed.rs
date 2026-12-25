@@ -33,7 +33,7 @@ use crate::gst::bundled_pack;
 const FILED_PREFIX: &str = "gstr1.filed.";
 const ANNUAL_PREFIX: &str = "gstr9.filed.";
 
-fn filed_key(gstin: &Gstin, period: Period) -> String {
+pub(crate) fn filed_key(gstin: &Gstin, period: Period) -> String {
     format!("{FILED_PREFIX}{gstin}.{}", period.from())
 }
 
@@ -222,6 +222,7 @@ impl Api {
             recorded_on: self.clock_date(),
             tables,
             amendments,
+            tells_late: true,
         };
         let key = filed_key(gstin, period);
         let value = serde_json::to_string(&record).map_err(|e| bad(&key, &e.to_string()))?;
@@ -290,7 +291,10 @@ impl Api {
             filed: &filed,
             annual: &annual,
         };
-        Ok(amendment_tables(books, &bundled_pack()?, ask)?)
+        match amendment_tables(books, &bundled_pack()?, ask)? {
+            Outcome::Value(tables) => Ok(Outcome::Value(self.without_unsure(&filed, tables)?)),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
     }
 }
 

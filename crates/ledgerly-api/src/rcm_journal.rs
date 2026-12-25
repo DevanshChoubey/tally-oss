@@ -490,7 +490,7 @@ impl Api {
         ledgers: &RcmLedgers,
     ) -> Result<Outcome<RcmJournal>, ApiError> {
         let period = month_period(year, month)?;
-        let working = match self.gstr3b_worked(gstin, period, &crate::gst::bundled_pack()?)? {
+        let working = match self.gstr3b_by_date(gstin, period, &crate::gst::bundled_pack()?)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
