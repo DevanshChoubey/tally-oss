@@ -25,9 +25,11 @@
 //! group and Loans (Liability) the group of that name (Bank OD A/c sits under it in the reserved
 //! chart). The days of the period count both its ends.
 //!
-//! Not computed: the Operating Cost % (`Unsupported`: no page defines operating cost), the
-//! vertical analysis view (no page says what it shows), and the Recv. Turnover drill to the payment
-//! performance of debtors. A quotient with a zero divisor is `Unsupported`, never zero. A figure
+//! Not computed: the Operating Cost % (`Unsupported`: no page defines operating cost) and the
+//! Recv. Turnover drill to the payment performance of debtors (read again 2026-12-25: the page
+//! gives an "average performance" without saying how it is averaged). Show Vertical Analysis puts
+//! the principal ratios under the principal groups in place of beside them (same page, read
+//! 2026-12-25), which is how this report is always laid out. A quotient with a zero divisor is `Unsupported`, never zero. A figure
 //! that rests on a provisional stock value says so after its value and in the notes.
 
 use ledgerly_core::{Outcome, SignedAmount, Unsupported};

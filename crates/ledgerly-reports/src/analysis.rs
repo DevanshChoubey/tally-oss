@@ -26,6 +26,14 @@ pub enum AnalysisKind {
     CashFlow,
     /// Cash Flow Summary: one period's cash flow by group ([`crate::cash_flow`]).
     CashFlowSummary,
+    /// Cash Flow Projection: the bank balance expected for each month left of the year
+    /// ([`crate::cash_flow_projection`]).
+    CashFlowProjection {
+        /// Whether the Cash-in-Hand is in the balance.
+        cash: bool,
+        /// Whether the bills past their due date are in the first month.
+        overdue: bool,
+    },
     /// Funds Flow: the movement of working capital for each month ([`crate::funds_flow`]).
     FundsFlow,
     /// Funds Flow Summary: one period's sources and applications of funds ([`crate::funds_flow`]).
@@ -63,6 +71,10 @@ pub enum AnalysisKind {
         ledgerly_core::CurrencyId,
         ledgerly_core::Rate,
     ),
+    /// The Balance Sheet in the form of Schedule III, Division I ([`crate::schedule3`]).
+    Schedule3BalanceSheet,
+    /// The Statement of Profit and Loss in that form ([`crate::schedule3`]).
+    Schedule3ProfitAndLoss,
 }
 
 impl AnalysisKind {
@@ -73,6 +85,7 @@ impl AnalysisKind {
             AnalysisKind::RatioAnalysis => crate::ratios::TITLE,
             AnalysisKind::CashFlow => crate::cash_flow::TITLE,
             AnalysisKind::CashFlowSummary => crate::cash_flow::SUMMARY_TITLE,
+            AnalysisKind::CashFlowProjection { .. } => crate::cash_flow_projection::TITLE,
             AnalysisKind::FundsFlow => crate::funds_flow::TITLE,
             AnalysisKind::FundsFlowSummary => crate::funds_flow::SUMMARY_TITLE,
             AnalysisKind::BudgetVariance(_) => crate::budgets::TITLE,
@@ -86,6 +99,8 @@ impl AnalysisKind {
             AnalysisKind::Interest => crate::interest::TITLE,
             AnalysisKind::LedgerInterest(_) => crate::interest::LEDGER_TITLE,
             AnalysisKind::InCurrency(statement, ..) => statement.title(),
+            AnalysisKind::Schedule3BalanceSheet => crate::schedule3::SHEET_TITLE,
+            AnalysisKind::Schedule3ProfitAndLoss => crate::schedule3::PROFIT_TITLE,
         }
     }
 }

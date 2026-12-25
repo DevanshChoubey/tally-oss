@@ -152,6 +152,12 @@ fn analysis_key(kind: &AnalysisKind) -> String {
         AnalysisKind::RatioAnalysis => "ratio-analysis",
         AnalysisKind::CashFlow => "cash-flow",
         AnalysisKind::CashFlowSummary => "cash-flow-summary",
+        AnalysisKind::CashFlowProjection { cash, overdue } => match (cash, overdue) {
+            (false, false) => CASH_PROJECTION_KEY,
+            (true, false) => "cash-flow-projection-cash",
+            (false, true) => "cash-flow-projection-overdue",
+            (true, true) => CASH_PROJECTION_ALL_KEY,
+        },
         AnalysisKind::FundsFlow => "funds-flow",
         AnalysisKind::FundsFlowSummary => "funds-flow-summary",
         AnalysisKind::MsmeDues => "msme-dues",
@@ -169,6 +175,8 @@ fn analysis_key(kind: &AnalysisKind) -> String {
             };
             return format!("in-currency:{name}:{}:{}", currency.0, rate.0);
         }
+        AnalysisKind::Schedule3BalanceSheet => SCHEDULE3_SHEET_KEY,
+        AnalysisKind::Schedule3ProfitAndLoss => SCHEDULE3_PROFIT_KEY,
         AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
         AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
         AnalysisKind::GroupSummaryBudget(group, name) => {
@@ -300,6 +308,12 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "msme-paid-later" => Some(ReportKind::Analysis(AnalysisKind::MsmePaidLater)),
         INTEREST_REPORT_KEY => Some(ReportKind::Analysis(AnalysisKind::Interest)),
         "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
+        CASH_PROJECTION_KEY => Some(projection(false, false)),
+        "cash-flow-projection-cash" => Some(projection(true, false)),
+        "cash-flow-projection-overdue" => Some(projection(false, true)),
+        CASH_PROJECTION_ALL_KEY => Some(projection(true, true)),
+        SCHEDULE3_SHEET_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3BalanceSheet)),
+        SCHEDULE3_PROFIT_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3ProfitAndLoss)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
             receivable: true,
@@ -347,6 +361,12 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
             }
         }
     }
+}
+
+/// The Cash Flow Projection with the choices of its Basis of Values.
+fn projection(cash: bool, overdue: bool) -> ReportKind {
+    let kind = AnalysisKind::CashFlowProjection { cash, overdue };
+    ReportKind::Analysis(kind)
 }
 
 /// The number after `prefix` in `key`, if `key` is exactly `prefix` and digits.
@@ -535,6 +555,18 @@ pub const INTEREST_KEY: &str = "interest-calculation";
 pub const INTEREST_REPORT_KEY: &str = "interest-receivable-payable";
 /// The palette key of the Statement in a foreign currency screen (round s111).
 pub const IN_CURRENCY_KEY: &str = "statement-in-currency";
+/// The palette key of the Schedule III Balance Sheet (round s111).
+pub const SCHEDULE3_SHEET_KEY: &str = "schedule3-balance-sheet";
+/// The palette key of the Schedule III Statement of Profit and Loss (round s111).
+pub const SCHEDULE3_PROFIT_KEY: &str = "schedule3-profit-and-loss";
+/// The palette key of the Schedule III heads screen (round s111).
+pub const SCHEDULE3_HEADS_KEY: &str = "schedule3-heads";
+/// The palette key of the Cost centre classes screen (round s111).
+pub const COST_CLASSES_KEY: &str = "cost-classes";
+/// The palette key of the Cash Flow Projection (round s111).
+pub const CASH_PROJECTION_KEY: &str = "cash-flow-projection";
+/// The palette key of the Cash Flow Projection with the cash account and the overdue bills.
+pub const CASH_PROJECTION_ALL_KEY: &str = "cash-flow-projection-all";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -707,6 +739,18 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(IN_CURRENCY_KEY, "Statement in a foreign currency"),
         screen(INTEREST_KEY, "Interest calculation"),
         screen(INTEREST_REPORT_KEY, "Interest receivable and payable"),
+        screen(SCHEDULE3_SHEET_KEY, "Schedule III balance sheet"),
+        screen(
+            SCHEDULE3_PROFIT_KEY,
+            "Schedule III statement of profit and loss",
+        ),
+        screen(SCHEDULE3_HEADS_KEY, "Schedule III heads"),
+        screen(CASH_PROJECTION_KEY, "Cash flow projection"),
+        screen(
+            CASH_PROJECTION_ALL_KEY,
+            "Cash flow projection with cash and overdue bills",
+        ),
+        screen(COST_CLASSES_KEY, "Cost centre classes"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -1322,6 +1366,22 @@ fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The Schedule III heads screen (round s111).
+fn schedule3_heads_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Schedule III heads")?;
+    Ok(Box::new(
+        crate::screens::schedule3_heads::Schedule3HeadsScreen::new(),
+    ))
+}
+
+/// The Cost centre classes screen (round s111).
+fn cost_classes_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Cost centre classes")?;
+    Ok(Box::new(
+        crate::screens::cost_classes::CostClassesScreen::new(),
+    ))
+}
+
 /// The Invoice printing screen of the open company.
 fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     company_open(ctx, "Invoice printing")?;
@@ -1392,6 +1452,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         IN_CURRENCY_KEY | INTEREST_KEY | MSME_BANK_RATES_KEY => s111_screen(key, ctx),
+        SCHEDULE3_HEADS_KEY => schedule3_heads_screen(ctx),
+        COST_CLASSES_KEY => cost_classes_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),

@@ -128,7 +128,7 @@ fn comparative_column(period: Period) -> ColumnHeader {
     }
 }
 
-fn period_column(period: Period) -> ColumnHeader {
+pub(crate) fn period_column(period: Period) -> ColumnHeader {
     ColumnHeader {
         label: format!(
             "{} to {}",
@@ -185,7 +185,7 @@ fn next_month_start(month_start: Date) -> Result<Date, PeriodError> {
     Date::from_calendar_date(year, month, 1).map_err(|_| PeriodError::OutOfRange)
 }
 
-fn date_label(date: Date) -> String {
+pub(crate) fn date_label(date: Date) -> String {
     format!(
         "{:02}-{}-{}",
         date.day(),

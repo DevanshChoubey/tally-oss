@@ -380,6 +380,9 @@ fn place_order(report: &ViewReport) -> Vec<Place> {
 fn heading_words(name: &str) -> String {
     if name == "Open" {
         crate::i18n::t("report.col.open")
+    } else if let Some(date) = name.strip_prefix("As at ") {
+        // The columns of the Schedule III Balance Sheet.
+        crate::i18n::tf("schedule3.as_at", &[("date", date)])
     } else {
         crate::i18n::lit(name)
     }

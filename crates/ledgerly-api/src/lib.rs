@@ -33,6 +33,7 @@ mod company_details;
 mod company_vault;
 mod composition;
 mod copy_choice;
+mod cost_class;
 mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
@@ -101,6 +102,7 @@ mod return_facts;
 mod review;
 mod rule42;
 mod save_feedback;
+mod schedule3;
 mod search;
 pub mod security;
 pub mod shared;
@@ -291,6 +293,7 @@ pub use home::{
 };
 pub use invoice_settings::{InvoiceSettings, MAX_SIGNATORY_CHARS, MAX_TERMS_CHARS, invoice_banks};
 pub use ledgerly_engine::bills::OpenBill;
+pub use ledgerly_engine::cost_class::{CostClass, CostClassPart, split as split_by_cost_class};
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
@@ -316,6 +319,7 @@ pub use ledgerly_reports::budget_columns::UNSHOWN as BUDGET_UNSHOWN;
 pub use ledgerly_reports::ledger::{BalanceExtreme, BalanceExtremes, highest_and_lowest};
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::params::{day_periods, month_periods, quarter_periods};
+pub use ledgerly_reports::schedule3 as schedule3_form;
 pub use ledgerly_reports::stock_summary::UNSHOWN as STOCK_UNSHOWN;
 pub use ledgerly_reports::valuation_columns::{
     CURRENT_LABEL as VALUATION_CURRENT_LABEL, METHODS as VALUATION_METHODS,
