@@ -4847,8 +4847,11 @@ rate.
 - **BUILT, PARTLY** (round s110; was DELIBERATE) rent from 1 April 2026 (2025
   Act s.393(1) Table Sl. 2(ii): 2% on machinery, 10% on land or building, limit Rs 50,000 by the
   month of the voucher's date). A quarter's rent in one bill may therefore be taxed when each month
-  alone is within the limit. **NOT BUILT** rent before that date (194-I), Sl. 2(i), and two kinds
-  of rent that pass the limit only together. The reasoning below is why it waited. The 1961 proviso
+  alone is within the limit. Rent of 2025-26
+  (194-I, same rates and monthly limit, Form 26Q codes 4IA and 4IB) was built in round s111 from ICAI's account
+  (<https://resource.cdn.icai.org/88894bos-aps2299-m3-ch13.pdf>, 13.3.14, read 2026-12-25). **NOT
+  BUILT** rent before 1-4-2025, 194-IB / Sl. 2(i), and two kinds of rent that pass the limit only
+  together. The reasoning below is why it waited. The 1961 proviso
   (as substituted by
   Act 7 of 2025 from 1-4-2025, footnote 40) excuses rent "credited or paid for a month or part of
   a month" that does not exceed Rs 50,000, and Sl. 2 has the same monthly limit. A voucher does
@@ -4906,6 +4909,10 @@ rate.
   in the pack. Its 2023-24 text was amended back to 1-7-2023 by Act No. 8 of 2024 (the rates
   between 1-7-2023 and 30-9-2023 are those of 1-4-2023, proviso 82c), so building it needs the
   dated versions.
+  Rechecked 2026-12-25: from 1-4-2026 a tour package takes 2% with no limit (ICAI's chapter 13; the
+  amending text was not read), but Form 143 still has two codes, 1088 up to and 1089 above a
+  "threshold limit", and does not say which a flat-rate sale takes. Remittances need the remitter's
+  undertaking of sums sent through other dealers, which the books do not hold.
 - **FIXED (round s61)** TDS on a sum to a non-resident in 2023-24 and its Form 27Q return. The
   Finance Act 2023 First Schedule Part II (wm.incometaxindia.gov.in/w/first-schedule-102, "Finance
   Acts, Year 2023", read 2026-12-08) gives every line built the 2024-25 rate (other income 30%;
@@ -5218,40 +5225,48 @@ rate.
   technical fees and director remuneration; a bill set against it is taxed only on the part the
   advance did not cover, so the sum is taxed once. Each deduction is rounded on its own base, so
   the total can differ by a paisa from one rounding of the whole.
-- **NOT BUILT** for TDS on an advance, each refused with the voucher named: an advance with GST in
-  it (the Board's Circular 23/2017 could not be read from the official site), a refund or other
-  voucher set against such an advance, two advances with one reference that bills have partly used,
-  a bill when the link to an open advance is not known (no bill-wise details, or an On Account
-  part), an advance and bill in two years when working it twice gives two answers, an advance to a
-  goods supplier above Rs 50 lakh of the year (within it one is allowed since round s110), and
-  other natures than these.
+- **BUILT, PARTLY REFUSED** (round s111) TDS on an advance: one with GST on services shown
+  separately (CBDT Circular 23/2017 as ICAI quotes it,
+  <https://resource.cdn.icai.org/94601bos-aps5939-ch13.pdf>, 13.60 and 13.66, read 2026-12-25; the
+  Board's copy could not be opened), an advance paid back by a receipt, two taxed advances of one
+  nature and year sharing a reference, and goods above Rs 50 lakh. Still refused: GST in an advance
+  for goods or not shown separately, a bill whose GST is in another proportion or that follows a
+  part refund of such an advance, a voucher other than a bill or receipt set against an advance, a
+  shared reference whose advances differ or were not taxed, a bill when the link to an open advance
+  is not known, a voucher whose tax depends on counting a sum paid back or an earlier year's
+  advance, and other natures.
 - **BUILT, PARTLY REFUSED** (round s110) several natures in one voucher, each
   worked with its own limit and rate, and TDS on an item (purchase) invoice
   (<https://help.tallysolutions.com/tds-on-purchase-of-goods-under-section-194q/>, read
-  2026-12-21). Still refused: a contract with its material shown separately (2025 Act Note to Sl.
-  6(i) and s.402(47)(e): the books do not say from whom the material was bought), a purchase
+  2026-12-21). Still refused: an item invoice with a contract's material on a ledger with no
+  nature of payment (2025 Act Note to Sl. 6(i) and s.402(47)(e); since round s111 the refusal says
+  how to enter each case), a purchase
   return, several natures to a party outside India, a limit crossed only by two natures together,
   and a foreign currency.
 - **DELIBERATE** (round s110) TDS on a returned bill is not reversed, as the Act has the amount
   deducted paid (2025 Act s.397(3)(a), read 2026-12-21). **NOT BUILT** its adjustment against the
-  next purchase of goods from the same seller (CBDT Circular 13/2021, read only in ICAI's account
-  of it).
+  next purchase of goods from the same seller (CBDT Circular 13/2021; the Department's site
+  refused it again on 2026-12-25, and ICAI's account does not say how the year's limit, the
+  statement row or the challan follow the adjustment).
 - **DELIBERATE** (round s110) tax under 194Q found late goes on the original bill and the next bill
   waits; one challan is for one financial year; and a bill whose tax a later bill caught up is
   cancelled only after that later bill.
-- **NOT BUILT** (round s110) rows in the statement for sums within the limit (flag Y), and rows
-  with no tax in Forms 27EQ and 143. **NOT VERIFIED** that the file validation utility accepts the
-  nil challan that certificate and transporter rows stand under; the transporter provision was read
-  in ICAI's text, not in the Act.
+- **Built (s111)** rows with no tax: Y (optional) in Forms 26Q and 140, A and B in 27EQ and 143;
+  layouts found valid by the official File Validation Utility 9.5 and 1.2 on hand-written files,
+  2026-12-25. Y is not taken for section codes 94Q, 1008, 1009 and 1028. **DELIBERATE** Y is off by
+  default: a later catch-up row repeats the amount. **NOT VERIFIED** taxed rows under a bank challan
+  (they need the department's `.csi` file), and Form 27Q in the utility; the transporter provision
+  was read in ICAI's text. **NOT BUILT** a warning when fewer than 85% of a statement's rows have a
+  valid PAN, which the utility rejects (T-FV-4276).
 - **NOT VERIFIED** (round s110) a party's PAN is taken from its GSTIN when none is typed: no source
   read says that counts as furnished under s.206AA.
 - **DELIBERATE** (round s110) a deposit is rounded up to the whole rupee and the difference goes to
   a ledger the user names (s.516 does not settle it). Interest under s.398(3)(a)(ii) is shown by
   two counts of months and never entered by itself; it is not shown for tax deducted before 1 April
   2026 or deducted late.
-- **NOT BUILT** (round s110) TDS on a voucher drafted from a bank line, and on imported vouchers: a
-  bank draft that tax would change is refused and is entered on its own screen; an import does not
-  work tax out.
+- **Built (s111)** TDS on a payment made from a bank line (the user gives the amount before TDS) and,
+  when asked for, the working of imported vouchers where the tax agrees; the others are named and
+  unchanged. **NOT BUILT** tax on several bank lines at once and on AI drafts.
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
@@ -5328,6 +5343,8 @@ rate.
   The product's help does not say how a limit is entered or applied; checked 2026-11-30:
   help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, /create-tds-masters/,
   /tally-prime/india-tds/tds-masters-tally/ and /docs/te9rel66/Tax_India/tds/tds-at-lower-rate.htm.
+  Rechecked 2026-12-25: the 2025 Act s.395(1)(c), in ICAI's copy, speaks of rate and validity only,
+  and the rules could not be read (incometaxindia.gov.in, 403).
 - TCS collected under the 1961 Act is due within one week from the last day of the month, March
   included (Income-tax Rules 1962 r.37CA(2), incometaxindia.gov.in/income-tax-rules, read
   2026-11-30).
@@ -5408,9 +5425,9 @@ rate.
   files, linked from <https://tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html>,
   read 2026-12-09. Tests: `ledgerly-tds/tests/s66_government_statement_act_2025.rs`,
   `ledgerly-api/tests/s66_government_statement_act_2025.rs`.
-- **NOT BUILT** the statement file of a Government office in Form 138: its Government fields
-  and the section code for Government employees were not read, so the file is refused
-  (`s62_government_statement.rs` `the_government_fields_of_form_138_are_not_written`).
+- **BUILT, PARTLY** (round s111) Form 138 for quarters 1 to 3 of a Government office: Central (section
+  code 1003) and State (1001), by challan or book entry. **NOT BUILT** for statutory or autonomous
+  bodies and local authorities: Annexure 2 of the format does not say their code.
 - **DELIBERATE** (round s110, was FIX) the statement file of a non-resident collectee is refused:
   residence and permanent establishment are recorded, but no official source says whether Form 27EQ
   field 26 (Form 143 field 28) includes surcharge and cess (searched again 2026-12-21; unofficial
@@ -5460,7 +5477,8 @@ rate.
   missing source; it waits for a round.
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet
   (version 7.8) lists no section code for 194J(1)(ba), so the row is refused (`Unsupported`), not
-  given another section's code. Form 140 has one (1028) and writes it.
+  given another section's code. Form 140 has one (1028) and writes it. Rechecked 2026-12-25: version
+  7.8 still lists none.
 - **DELIBERATE** a company buyer is collectee code 01 in Form 27EQ. The 27EQ sheet (version 6.9,
   Annexure 6) labels code 01 "Company, other than domestic company" while its validation column
   says "4th character of PAN is C"; the file validation utility checks the validation column, so
@@ -5475,15 +5493,10 @@ rate.
   year's purchases.
 - **DELIBERATE** tax is rounded half up to the paisa on each bill; no rounding to ten rupees
   (s.288B speaks of the amount payable, not each deduction).
-- **NOT BUILT** a TAN's letter and digit pattern, and the length of a BSR code and a challan
-  number when they are entered: a TAN is checked for ten capital letters and digits, a BSR code
-  and a challan number for digits only (a salary tax challan's for 7 and 5 digits since round
-  s110). The statement file's sheets give the field sizes (TAN
-  10 characters, BSR code 7 and challan serial 5 digits, read 2026-11-30) and the file is refused
-  when a value is longer; the sheets do not say whether a shorter one is padded, so entry is not
-  checked against them. incometaxindia.gov.in refused the tools for the patterns (403,
-  2026-11-30), and the challan help (help.tallysolutions.com/tds-outstanding-challan/, read
-  2026-11-30) names the fields without their lengths.
+- **Built (s111)** the shape of a TAN (observed in the File Validation Utility 9.5), a BSR code of
+  seven digits and a challan number of one to five (Protean's instructions to deductors), checked on
+  entry; a stored value is kept until it is changed. **NOT BUILT** the TAN's check letter: how it is
+  worked out is unpublished.
 - **DELIBERATE** the deductor details and the ledger roles are stored as company settings, so the
   XML export does not carry them. Risk if built without a source for the importing program's TDS
   tags: a company read back could deduct on a ledger under a wrong nature or deductee type, at a
@@ -5528,40 +5541,40 @@ Sources, all read 2026-11-30, are cited on each rule in `crates/ledgerly-payroll
 
 The screen's figures are the engine's: the reports read the workings stored on the posted payroll vouchers and are not worked out again.
 
-- Professional tax also covers, since round s110 (India Code, read 2026-12-21): Karnataka from April 2023 (Rs 300 each February from 2026), Telangana from June 2014, Andhra Pradesh from March 2021, Nagaland from February 2013, and Assam from November 2014 to March 2025. Delhi and Uttar Pradesh are nil for 2026-27, which is inferred from the heads of tax in PRS analyses of their budgets, not from a statement of law; Haryana, Rajasthan, Uttarakhand, Himachal Pradesh, Goa and Jammu and Kashmir stay refused.
+- Professional tax also covers, since round s110 (India Code, read 2026-12-21): Karnataka from April 2023 (Rs 300 each February from 2026), Telangana from June 2014, Andhra Pradesh from March 2021, Nagaland from February 2013, and Assam from November 2014 to March 2025. Delhi and Uttar Pradesh are nil for 2026-27, which is inferred from the heads of tax in PRS analyses of their budgets, not from a statement of law; Since round s111 (read 2026-12-25), Tripura from November 2018, and nil for Odisha from April 2026, Himachal Pradesh, Haryana, Rajasthan and Chhattisgarh; Uttarakhand, Goa and Jammu and Kashmir stay refused. **NOT VERIFIED** that Tripura has no later rates: the State's own site was not reachable.
 - Professional tax for Karnataka and Telangana (read 2026-12-01). Karnataka, from the Commercial Taxes Department's FAQ (<https://ptax.karnataka.gov.in/ptemployer/FAQ>): a monthly gross below Rs 25,000 is exempt from 1-4-2023; Rs 25,000 and above pays Rs 200, and Rs 300 in February 2026 (the page's notice, Notification DPAL 08 SHASANA 2025 of 15-04-2025). Telangana, from the Act's First Schedule entry 1 "as amended upto date" (<https://www.tgct.gov.in/tgportal/AllActs/APPT/APPTSchedule.aspx>): up to Rs 15,000 nil, Rs 15,001 to Rs 20,000 Rs 150, above Rs 20,000 Rs 200, each a month.
 - **NOT BUILT** these professional tax cases, each refused (`Unsupported`):
   - Karnataka before 1-4-2023.
   - Telangana before June 2014 and Andhra Pradesh before March 2021. Missing source: the commencement of Act 12 of 2013.
-  - West Bengal from October 2026: Notification 1607-F.T. of 16-9-2026 is reported to replace the slabs and could not be opened.
+  - West Bengal from October 2026: Notification 1607-F.T. of 16-9-2026 is reported to replace the slabs and could not be opened. Tried again 2026-12-25: both State sites refuse the connection.
   - Nagaland at Rs 9,000 to below Rs 12,000: the Act as printed gives "1870 per mensem", plainly a misprint.
-  - Assam from April 2025, and a wage of exactly Rs 15,000 (the reading does not say which slab holds it): the official rate page (<https://tax.assam.gov.in/content/professional_tax.html>) gives slabs from 15-10-2014 (up to Rs 10,000 nil; to Rs 15,000 Rs 150; to Rs 25,000 Rs 180; Rs 25,000 and more Rs 208). Secondary sources (payroll vendors' pages found by search, 2026-12-01) report notification eCF No. 169350/124 revising the slabs from 1-4-2025, which that page does not show. Missing source: the 2025 notification on an Assam government site.
+  - Assam from April 2025, and a wage of exactly Rs 15,000 (the reading does not say which slab holds it): the official rate page (<https://tax.assam.gov.in/content/professional_tax.html>) gives slabs from 15-10-2014 (up to Rs 10,000 nil; to Rs 15,000 Rs 150; to Rs 25,000 Rs 180; Rs 25,000 and more Rs 208). Secondary sources (payroll vendors' pages found by search, 2026-12-01) report notification eCF No. 169350/124 revising the slabs from 1-4-2025, which that page does not show. The notification is on tax.assam.gov.in (No. 139 169350-124 Dated 01-04-25.pdf), not reachable on 2026-12-25.
   - Tamil Nadu: the tax is levied half-yearly by each local body on the half-year's income; only Greater Chennai Corporation's table was read (<https://chennaicorporation.gov.in/gcc/department/revenue/>, from the second half of 2024-25). The employee records a state, not a local body, and the pay head's Period choice is not built (see the pay head line below), so Chennai's table cannot be applied without risking a wrong number elsewhere in the state.
-  - Odisha: the Commercial Tax page (<https://odishatax.gov.in/professional_tax.php>, read 2026-12-01) gives bands of annual income (below Rs 1.6 lakh nil; to Rs 3 lakh Rs 125 a month; above, Rs 200 a month for the first 11 months and Rs 300 for the last), with no date, no rule for which month is the last, and none for estimating the year's income mid-year. Missing source: those rules. The tax is also reported repealed from 1-4-2026 by an ordinance, which was not read.
+  - Odisha before April 2026: its page (<https://odishatax.gov.in/professional_tax.php>) gives no rule for which month is the last, nor for estimating the year's income.
   - Jharkhand: the Act's schedule (Jharkhand Tax on Professions, Trades, Callings and Employments Act 2011, linked from <https://ctax.jharkhand.gov.in/web/10231/professional-tax-acts>, read 2026-12-01) gives annual bands (up to Rs 3 lakh nil; to Rs 5 lakh Rs 1,200; to Rs 8 lakh Rs 1,800; to Rs 10 lakh Rs 2,100; above Rs 2,500, each a year), deducted from the monthly salary. The copy is the 2011 Bill, and it does not say how the year's tax is split over months or how the year's salary is estimated. Missing source: the in-force schedule and the monthly deduction rule.
-  - Meghalaya: the only official text read is a 2012 Gazette notification of the Jaintia Hills Autonomous District Council (<https://megpns.gov.in/gazette/2012/06/14-06-12-IV.pdf>), annual-income bands for that district council from 1-4-2012. Missing source: a state-wide or current schedule and the monthly deduction rule.
+  - Meghalaya: rates are set by State notification since Act 15 of 2022; the notification was not read.
   - Kerala: the tax is levied half-yearly by each local body; the only official document read is a Kerala State Audit Department training deck (<https://ksad.kerala.gov.in/wp-content/uploads/2024/11/ProfessionTax.pdf>), not a schedule. Missing source: the local bodies' schedules and the Period deduction.
-  - These were tried on 2026-12-01 and could not be read: Bihar <https://www.biharcommercialtax.gov.in/bweb/download/schedule/PT_Schedule.pdf> (certificate not verifiable); Sikkim <http://www.sikkimtax.gov.in/wp-content/uploads/Professional-Rate-of-tax2.pdf> (self-signed certificate); Madhya Pradesh <https://mptax.mp.gov.in/mpvatweb/download/home/MPCTD_Registration_Checklist&_Rates.pdf> (certificate not verifiable); Manipur <http://manipurvat.gov.in/professionaltax.asp> (expired certificate); Punjab <https://psdt.punjab.gov.in/docs/FrequentlyAskedQuestionApproved.pdf> (certificate not verifiable); Puducherry <https://lad.py.gov.in/sites/default/files/ladprofessionaltaxrules.pdf> (certificate not verifiable); Tripura <https://taxes.tripura.gov.in/profession_rules> (the rates are only in a linked 2024 notification PDF, not read). Mizoram: no official page was found. Each is refused.
-  - a Gujarat employee for part of a month, and a Maharashtra employee whose gender is not recorded.
+  - These were tried on 2026-12-01 and could not be read: Bihar <https://www.biharcommercialtax.gov.in/bweb/download/schedule/PT_Schedule.pdf> (certificate not verifiable); Sikkim <http://www.sikkimtax.gov.in/wp-content/uploads/Professional-Rate-of-tax2.pdf> (self-signed certificate); Madhya Pradesh <https://mptax.mp.gov.in/mpvatweb/download/home/MPCTD_Registration_Checklist&_Rates.pdf> (certificate not verifiable); Manipur <http://manipurvat.gov.in/professionaltax.asp> (expired certificate); Punjab <https://psdt.punjab.gov.in/docs/FrequentlyAskedQuestionApproved.pdf> (certificate not verifiable); Puducherry <https://lad.py.gov.in/sites/default/files/ladprofessionaltaxrules.pdf> (certificate not verifiable). Read 2026-12-25 and not enough: Punjab (due only when yearly taxable income passes the tax limit), Manipur and Mizoram (yearly tax, no monthly rule), Sikkim (Act of 2006; commencement and later rates not read). Each is refused.
+  - a Gujarat employee who leaves inside a month on wages above Rs 12,000, and a Maharashtra employee whose gender is not recorded.
 - **NOT BUILT** these ESI cases:
-  - wage months before June 2026: the rounding rule in force before 8-5-2026 was not read;
+  - wage months before December 2025, the first whole month under the Code;
   - low pay from piece rates, typed amounts or mixed daily rates, when the rates do not show
     whether the average daily wage is above Rs 176 (the limit is from ESIC's page; the notification
     was not opened);
   - wages above the ceiling when nothing recorded shows that the employee was covered earlier in
     the contribution period.
 - **NOT BUILT** these PF cases:
-  - wage months before April 2026;
-  - admin charges before September 2026: the rate then in force was not read;
-  - in September 2026, an existing employee who joins the fund or the pension scheme on the 17th,
-    and a joiner or leaver whose wages may reach the ceiling of the part month (EPFO FAQ Q7
+  - wage months before December 2025;
+  - in September 2026, a joiner or leaver whose wages may reach the ceiling of the part month
+    (EPFO FAQ Q7
     scenarios A and B);
   - a member outside the pension scheme on wages up to Rs 25,000 from
-    17-09-2026, until that is confirmed on the employee: G.S.R. 847(E), which is reported to bring
-    such members in, was not opened;
+    17-09-2026, until that is confirmed on the employee: G.S.R. 847(E), read
+    2026-12-25, brings such members in;
   - PF below the ceiling, and ESI, when exclusions above half
     of the pay would have to be added back to wages (Code on Social Security 2020 s.2(88));
-  - members aged 58 or over: the EPS rule was not read;
+  - the month in which a member reaches 58 or 60, and contributions on a pension deferred between
+    them;
   - contributions on wages above the ceiling.
 - **NOT BUILT** these income tax cases, each refused:
   - tax years before 2025-26 and after 2026-27;
@@ -5569,16 +5582,18 @@ The screen's figures are the engine's: the reports read the workings stored on t
   - an employee without a PAN whose average rate is below 20%, or whose tax a
     rebate makes nil;
   - the regular regime without a date of birth, on income above Rs 2,50,000;
-  - exemptions and Chapter VIII deductions other than the employer's NPS contribution (HRA, LTA,
-    declarations);
-  - the employer's NPS contribution above 10% in the regular regime, or where it
+  - exemptions other than HRA for 2026-27 and on-duty travel and conveyance, and deductions other
+    than s.123, 124(3), 126, 129 and the employer's NPS (round s111);
+  - the employer's NPS contribution above 10% in the regular regime while the TDS details do not
+    say who the employer is, or where it
     may pass Rs 7,50,000 together with PF; and Form 16, 24Q and Form 138 with one;
-  - reimbursements and earnings marked not taxable.
-- **NOT BUILT** employee categories. Missing source: the help pages read do not say how employees are placed under a category or how a category's allocation works.
+  - reimbursements and earnings marked not taxable, unless their component is travel or conveyance
+    on duty.
+- **NOT BUILT** employee categories: the help's category page (read 2026-12-25) gives a name and two allocation options, and no field that places a group in a category.
 - **NOT BUILT** the auto-fill's "User Defined" process, the VPF column of the PF statement (Ledgerly has no voluntary PF pay type), and the ESI statement's "Fixed Wages" column: the help does not say which pay heads it holds.
 - The salary tax payment, its challan and the Form 138 (24Q) statement file for quarters 1 to 3 of 2026-27 (S26; screen: Income tax tab, key 6; CLI: `ledgerly payroll salary-tax-pay`, `salary-challan`, `salary-challans`, `form138`). Alt+C posts a payment voucher that debits the income tax pay head's ledger and credits the bank with the tax still pending on the payroll vouchers of the period (`Api::salary_tax_payment_draft`); Enter types the challan counterfoil on it (BSR code, challan number and date, interest and fee as the challan shows them). The challan is kept apart from S27's TDS stat payment, so Form 26Q/140 and its challan reconciliation never see salary tax. Ctrl+E writes the file from Protean's `Form Number 138-24Q - Q1 to Q3_22072026.xlsx` (version 1.1, read 2026-12-01), laid out by S27's writer (`ledgerly_tds::statement`): one DD row per payroll voucher per employee, under the challan that paid it (the legacy Form 24Q sheet v6.3 says at its PAN reference field that "A deductee may have multiple entries in a Statement"); a row's quarter is its voucher date; the date of deposit (DD field 29) is the challan date. Employees with salary and no tax in the quarter are left out of the file and named on screen.
-- **NOT BUILT** the Q4 file of Form 138 (with Annexure II, the salary details of the year): refused. Missing source: the Q4 layout of Form 138; the format read is "Form Number 138 (24Q) - Q1 to Q3", and the legacy Q4 sheet (24Q v7.5) is the 1961 Act's Form 24Q, whose Annexure II is not taken as Form 138's.
-- **NOT BUILT** these Form 138 cases, each refused (`Unsupported`) with its reason: a challan that deposits a fee (CD field 25 reads both "fees allocation" and "value as provided in field no. 11", the penalty, so the fee cannot be placed); a row with an earning not marked taxable, or a reimbursement, loan or gratuity (DD field 20, "the Amount paid to Employee", is not settled for them); tax not paid by exactly one salary challan, or a payment whose counterfoil is not entered; a government deductor (its AIN, ministry and book-entry details are not recorded); and a date after the day the file is made (general note 7). DD field 29's type column reads DECIMAL 7 while its remark asks for DDMMYYYY; the remark is followed.
+- **NOT BUILT** the Q4 file of Form 138 (with Annexure II, the salary details of the year): refused. Missing source: the Q4 layout of Form 138; the format read is "Form Number 138 (24Q) - Q1 to Q3", and the legacy Q4 sheet (24Q v7.5) is the 1961 Act's Form 24Q, whose Annexure II is not taken as Form 138's. Rechecked 2026-12-25: Protean's page says "Expected to be released soon".
+- **NOT BUILT** these Form 138 cases, each refused (`Unsupported`) with its reason: a challan that deposits a fee (CD field 25 reads both "fees allocation" and "value as provided in field no. 11", the penalty, so the fee cannot be placed); a row with an earning not marked taxable, or a reimbursement, loan or gratuity (DD field 20, "the Amount paid to Employee", is not settled for them); tax not paid by exactly one salary challan, or a payment whose counterfoil is not entered; a statutory or autonomous body or a local authority (its section code); and a date after the day the file is made (general note 7). DD field 29's type column reads DECIMAL 7 while its remark asks for DDMMYYYY; the remark is followed.
 - **DELIBERATE** Form 16 data is refused until the salary for March 2027, or for the month an employee leaves, is posted. Part B of a part year would be a projection, not the year's figure. A month between with pay due and no salary posted, or a salary voucher dated outside the tax year, is refused too (round s110).
 - **DELIBERATE** (round s110) a salary revision or a slab revision dated inside a month is refused, and so is recovering more of a loan or an advance than its ledger shows (the whole ledger, not each employee's part).
 - **DELIBERATE** EDLI and PF admin charges are company figures in the rule pack: the payroll statement of those heads is refused, not split by employee.
@@ -5588,9 +5603,9 @@ The screen's figures are the engine's: the reports read the workings stored on t
 - **NOT BUILT** "Standard working days per month" in the ESI section. The help says it sets the daily wage and the monthly gross for ESI, the calendar period being used when it is blank. The ESI source the engine cites, rule 2(g) of the Social Security (Central) Rules 2026 (average daily wages), does not say how a standard number of working days changes the ESI wage. Missing source: how standard working days change the ESI wage under the 2026 rules.
 - The employees are the Masters tab's fifth kind: listed by name with the group, number, designation and date of joining, created with Alt+C and altered with Ctrl+Enter. The form follows the help's sections (<https://help.tallysolutions.com/payroll-create-employees-tally/> and <https://help.tallysolutions.com/create-employees-with-statutory/>, read 2026-11-30): name, Under (Primary or a group, picked), date of joining; general information (employee number, designation, location, gender, blood group, date of birth, address); "Provide bank details" with A/c No., IFS code, bank name, branch and transaction type; statutory details (PAN or PANAPPLIED, PANINVALID, PANNOTAVBL; Aadhaar; UAN; PF number; EPS account number; date of joining for PF; ESI number; ESI dispensary name; PRAN; applicable tax regime). The form also has the engine's fields that change a figure and that the help pages do not show (member of EPS, date of joining for EPS, confirmed outside EPS after 17-09-2026, person with disability for ESI, professional tax state, resident in India), each picked and never assumed, and the separation fields (date of resignation, reason for leaving, PF date of relieving). The API checks the employee and the form shows its refusal; an untouched alter keeps every field.
 - The tax regime choices are "Tax regime under section 202" and "Regular tax regime": the same two regimes as the help's, worked by the engine under the Income-tax Act 2025, where the regime is section 202. The help names the first "Tax Regime U/s 115BAC", its section in the Income-tax Act 1961. Only the citation differs, so this is a note, not a gap.
-- **NOT BUILT** the employee's previous employment on the form. The help puts it on separate screens, one per income tax component, and shows the tax deducted fields only in an animated image, so their layout is not sourced. Missing source: the previous employment screens' fields. The previous employment recorded with `ledgerly payroll put` is kept unchanged by an alter.
+- Previous employment is a section of the employee form since round s111: tax year, salary and tax. The help's own layout is not sourced.
 - **NOT BUILT** the employee's contact details and passport/visa details. Missing source: the help pages read do not cover these sections.
-- The screen shows the reports and posts the auto-fill's draft for salary or for the PF, ESI or NPS contribution (a click on the "process for" box steps the process, F4 the group). It opens on the open period's month while a group has no salary posted for it, else the month after; its From and To take the period the user types, as the payroll Autofill's "From (blank for beginning)" and "To (blank for end)" (<https://help.tallysolutions.com/salary-process-tally/>, read 2026-11-30), Enter processing it. The engine processes one calendar month at a time and refuses any other period with its reason (`Api::payroll_draft`), shown in place of the figures; the voucher is dated the To. Since round s110 it takes the payroll ledger (Alt+L) and the As User Defined Value amounts of each employee. **NOT BUILT** there: a voucher date other than the month's last day, a narration, Sort by, and the mode of payment when a bank ledger is credited.
+- The screen shows the reports and posts the auto-fill's draft for salary or for the PF, ESI or NPS contribution (a click on the "process for" box steps the process, F4 the group). It opens on the open period's month while a group has no salary posted for it, else the month after; its From and To take the period the user types, as the payroll Autofill's "From (blank for beginning)" and "To (blank for end)" (<https://help.tallysolutions.com/salary-process-tally/>, read 2026-11-30), Enter processing it. The engine processes one calendar month at a time and refuses any other period with its reason (`Api::payroll_draft`), shown in place of the figures; the voucher is dated the To. Since round s110 it takes the payroll ledger (Alt+L) and the As User Defined Value amounts of each employee. Since round s111 it takes a voucher date and a narration. **NOT BUILT** there: Sort by, and the mode of payment when a bank ledger is credited.
 - **NOT BUILT** a blank From or To on the process tab: the page says only "blank for beginning" and "blank for end". Missing source: which beginning and end a blank stands for (the books', the tax year's or the period's); a blank date is refused.
 - The attendance tab (key 3) lists the period's attendance vouchers (number, date, number of lines, narration) beside the attendance sheet, creates one with Alt+C, alters one with Ctrl+Enter and deletes one with Alt+D, after Y. The voucher follows <https://help.tallysolutions.com/create-attendance-or-production-vouchers-payroll-tally/> (read 2026-11-30): the date, then per line the employee and the Attendance/Production Type, each picked from a list, and the Value with its unit (days, or the production type's unit), then the Narration; Ctrl+A saves. Ctrl+F opens Autofill on a new voucher with the help's fields in its order: Type of transaction (Attendance Autofill), Voucher Date (the voucher's, which opens on the last entry date), Employee/Group, Attendance/Production Type, Default Value to Fill and Sort by (Employee Name or Employee Number). As in the help, Autofill is not available in alteration. The number of a new voucher is the API's. Nothing on the form is added up; the attendance sheet's totals are the engine's. The palette row "Create attendance voucher" opens a new voucher.
 - **DELIBERATE** an attendance voucher dated in the month of a posted payroll voucher (salary or a PF, ESI or NPS contribution) that worked one of its employees is neither altered nor deleted, and no new one is saved for such an employee in that month: the posted pay would no longer agree with the attendance it was worked from. The API names the posted vouchers (`Api::put_attendance_voucher`, `Api::delete_attendance_voucher`); cancel them first. A save that changes only the narration, or nothing, is kept. The help does not say what happens to processed salary when its attendance changes.
@@ -5599,7 +5614,7 @@ The screen's figures are the engine's: the reports read the workings stored on t
 - The pay heads are the Masters tab's sixth kind: listed by name with the pay head type, Under and calculation type, created with Alt+C, altered with Ctrl+Enter and deleted with Alt+D. The form has the fields of the help pages in their order (<https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>, <https://help.tallysolutions.com/professional-tax-deduction-pay-head-tally/>, <https://help.tallysolutions.com/payroll-create-loans-and-advances-pay-head-tally/>, <https://help.tallysolutions.com/payroll-employers-eps-contribution-pay-head/> and <https://help.tallysolutions.com/payroll-create-gratuity-pay-head-tally/>, read 2026-11-30), each choice picked from a list. As in the help, the pay head's ledger (Name and Under) is created and altered with it: the API checks the pay head first and writes both in one audited change, so a refused pay head leaves no ledger. A delete is refused while salary details, another pay head's formula or a posted payroll voucher uses the pay head. A statutory pay type whose rates the law fixes (PF, EPS, EDLI, admin charges, ESI, professional tax) shows the rule pack's statement in place of the slabs, and only what the figure is worked on is chosen. The registration number and the name to be displayed in payslip are recorded; the pay slip shows the payslip name.
 - **NOT BUILT** calculation periods other than Months and Days. The attendance page lists the period "such as Days, Months, and so on" and the form offers Months and Days, the two the engine works. Missing source: no page read says what the other periods are or how a period changes the amount.
 - **NOT BUILT** the professional tax pay head's choice of Month or Period. The PT page says a Period-based deduction is worked "once every six months, as applicable in Tamil Nadu"; the rule pack deducts monthly for every state it holds (Maharashtra, Gujarat, West Bengal, Karnataka, Telangana, Andhra Pradesh, Nagaland and Assam; nil in Delhi and Uttar Pradesh). Tamil Nadu's tax is set by each local body (only Greater Chennai Corporation's half-yearly table was read, see the professional tax lines above). Missing source: the help does not say in which month of the half-year the Period deduction is made or on which months' salary it is worked.
-- **NOT BUILT** the income tax details of an earning beyond "taxable": the Income Tax Component, the Tax Calculation Basis (On Projected Value or On Actual Value) and "Deduct TDS Across Periods" (No or Yes). Missing source: the help page does not list the income tax components or say how each choice changes the tax.
+- The income tax component (taxable, HRA, on duty) and calculation basis of an earning are built (round s111). **NOT BUILT** the help's full component list, which is not in its text.
 - **NOT BUILT** the gratuity pay head's Gratuity Period screen and the gratuity calculation (rechecked 2026-12-01). The help page (<https://help.tallysolutions.com/payroll-create-gratuity-pay-head-tally/>) and the older release's pages (<https://help.tallysolutions.com/article/Tally.ERP9/Payroll/Creating_Gratuity_Pay_head.htm> and <https://help.tallysolutions.com/docs/te9rel49/Payroll/Creating_Gratuity_Pay_head.htm>, read 2026-12-01) name only "Slab Rate details for Gratuity Calculation"; the screen's fields (the period bands, days of salary per year, divisor) appear only in screenshots, and its text names no divisor, rounding or ceiling and does not say which salary the gratuity is worked on (the last drawn salary, or the earnings marked "Use for gratuity"). The statute, the Code on Social Security 2020 Chapter V in force from 21-11-2025, was not readable (indiacode.nic.in, labour.gov.in and incometaxindia.gov.in answered 403; esic.gov.in's copy of the Code is a PDF). Missing source: the slab screen's fields and how the help turns them into an amount, or a readable text of the Code's gratuity section and its rules on wages and the ceiling. Salary details refuse a gratuity pay head, since no payroll voucher would hold it (round s110).
 - **NOT BUILT** "Not Applicable" as an attendance pay head's attendance type: the help lists it but does not say how such a head is worked out, so the form offers only the recorded attendance types. Missing source: how the help works an attendance pay head with no attendance type.
 - The salary details are the Masters tab's seventh kind: one row per revision (the owner, group or employee, Effective From and the number of pay heads), created with Alt+C, altered with Ctrl+Enter and deleted with Alt+D. The form follows <https://help.tallysolutions.com/define-salary-structure-for-employees-and-employee-groups/> (read 2026-11-30): the employee group or employee, Effective From, then one line per pay head with a Rate where the calculation type takes one (flat rate, on attendance, on production; the help skips it for "As User Defined Value" and "As Computed Value"). End of List removes a line, Alt+Up and Alt+Down move one, and a new revision copies another owner's latest lines or starts afresh. No amount is shown on the form: the engine works the salary when it is processed. "Define salary details" (Yes/No) on the employee group and employee forms opens the owner's salary details after the save: its latest revision, or a new one. The API checks the lines and the form shows its refusal; an untouched alter keeps every line. A revision is not deleted while a posted payroll voucher pays an employee it covers for a month ending on or after its Effective From: a voucher does not record which revision it was worked from.

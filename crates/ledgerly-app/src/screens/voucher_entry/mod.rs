@@ -58,6 +58,7 @@ mod state;
 pub(crate) mod tds_card;
 
 pub use advance_card::{AdvanceSupply, AdvanceTaxChoice};
+pub(crate) use advance_tds_card::NATURES as ADVANCE_NATURES;
 pub(crate) use alter::forex_text;
 pub use alter::{BankDateChoice, DraftSource, alterable, carries_tax_at_source, merged};
 pub use amount::{AmountError, eval_amount};

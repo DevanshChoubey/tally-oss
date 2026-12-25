@@ -22,6 +22,7 @@ mod bank_details;
 mod bank_overlap;
 mod bank_rules;
 mod bank_voucher;
+mod bank_voucher_tds;
 mod books_changed;
 mod brs_statement;
 mod budgets;
@@ -155,6 +156,7 @@ pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use bank_details::{BankDetail, IncompleteBank, incomplete_banks};
 pub use bank_overlap::{BookedLine, VoucherTitle};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
+pub use bank_voucher_tds::BankLineTds;
 pub use books_changed::BooksChange;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{

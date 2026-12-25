@@ -8,6 +8,13 @@
 //! transaction without deducting the TDS amount. You can always alter the transaction ... and
 //! apply TDS" (help.tallysolutions.com/tds-on-purchase-of-goods-under-section-194q/, read
 //! 2026-12-20). So the next bill does not take it: it is refused, naming the earlier ones.
+//!
+//! An advance is a payment before the credit, so it owes the tax on its own part of the excess
+//! (round s111; that the provision reaches advances: CBDT Circular 13/2021 as ICAI gives it,
+//! <https://resource.cdn.icai.org/94601bos-aps5939-ch13.pdf>, 13.68, read 2026-12-25). A bill set
+//! against it adds to the year only what the advance did not pay, so what is left to tax is the
+//! year's excess, each sum counted once, less what was taxed before, the advance's tax included.
+//! Which rupees of the advance were taxed does not enter into it.
 
 use ledgerly_core::{Date, Outcome, Paise};
 use ledgerly_model::Books;
@@ -34,13 +41,15 @@ fn above(sum: Paise, limit: Paise) -> Result<Paise, ApiError> {
 }
 
 /// How much of the year's excess over the limit the `earlier` bills of `nature` took tax on;
-/// `None` for a nature taxed on whole sums. `Unsupported` when they took it on less than their own
-/// excess, naming those that fell short.
+/// `None` for a nature taxed on whole sums. `used_up` are the year's advances that bills have used
+/// wholly: their sums are in the bills, and the tax taken on them counts. `Unsupported` when they
+/// took it on less than their own excess, naming those that fell short.
 pub(super) fn excess_taxed(
     books: &Books,
     nature: TdsNature,
     on: Date,
     earlier: &[EarlierCredit],
+    used_up: &[String],
 ) -> Result<Outcome<Option<Paise>>, ApiError> {
     let Outcome::Value(rule) = tds_rule(nature, on) else {
         // The engine refuses the bill itself with the rule's reason.
@@ -79,6 +88,14 @@ pub(super) fn excess_taxed(
             let name = voucher.map_or_else(|| e.id.clone(), voucher_name);
             let worked = voucher.is_some_and(|v| stored_tds_workings(v).is_some());
             short.push((format!("{name} of {}", e.date), worked));
+        }
+    }
+    for id in used_up {
+        let voucher = books.vouchers.values().find(|v| voucher_ref(v.id) == *id);
+        for w in voucher.map_or_default(readable_workings) {
+            if w.nature == nature && w.status == DeductionStatus::Deducted {
+                taxed = add(taxed, w.taxed.unwrap_or(Paise::ZERO))?;
+            }
         }
     }
     let excess = above(so_far, limit)?;

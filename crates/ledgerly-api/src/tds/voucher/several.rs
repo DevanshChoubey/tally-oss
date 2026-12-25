@@ -20,7 +20,7 @@
 //! * an item invoice with some items on a ledger with a nature of payment and others on one
 //!   without, a contract with its material shown separately among them. The 2025 Act
 //!   leaves the material's value out only where it was purchased from the customer or its
-//!   associate (Note to Sl. 6(i) and s.402(47)(e), read 2026-12-21 in the Gazette print at
+//!   associate (Note to Sl. 6(i) and s.402(47)(e), read 2026-12-25 in the Gazette print at
 //!   <https://resource.cdn.icai.org/87647dtc-aps2139-inceome-tax-act-2025.pdf>), and the books do
 //!   not say from whom it was; the 1961 text could not be opened.
 //! * a purchase return or any other item voucher that credits such a ledger: the tax already
@@ -208,7 +208,7 @@ pub(super) fn work_parts(
         for p in &mut parts {
             for other in alone.iter().filter(|w| w.nature != p.input.nature) {
                 see_other(&mut p.input.earlier, voucher, other);
-                if let Some(alt) = p.book.alt.as_mut() {
+                for alt in &mut p.book.alts {
                     see_other(&mut alt.earlier, voucher, other);
                 }
             }
@@ -369,8 +369,11 @@ fn check_purchase(
                     "Other items of this invoice have a nature of payment and these have none, so \
                      whether tax is due on them is not known. Give the ledger its nature of \
                      payment (purchase of goods, for example), or enter the items on their own \
-                     invoice. Material shown separately in a contractor's bill is left out of the \
-                     tax in some cases only, which is not worked out.",
+                     invoice. In a contractor's bill, material shown separately is left out of the \
+                     tax only when the contractor made the goods from material bought from your \
+                     company or its associate: enter such a bill as a voucher with ledger lines, \
+                     the material on this ledger. In any other works contract the whole bill is \
+                     taxed: give this ledger the contractor's nature of payment.",
                 ));
             }
         }

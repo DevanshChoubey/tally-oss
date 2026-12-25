@@ -322,17 +322,19 @@ fn a_government_office_by_book_entry_needs_the_receipt_and_serial_numbers() {
 }
 
 #[test]
-fn the_government_fields_of_form_138_are_not_written() {
-    // Round s66 built Forms 140 and 143 (`s66_government_statement_act_2025.rs`). Form 138's
-    // Government fields and its section code for Government employees were not read, so the
-    // file is refused, never written without them.
+fn form_138_by_book_entry_writes_the_government_fields() {
+    // Round s111: Form 138's Q1 to Q3 format (version 1.2, read 2026-12-25) was read, so the
+    // refusal this test held is now the record. Batch header 32 Annexure 4 A; 54 no State for A;
+    // 55, 56, 60, 61 fillers; 57 ministry 46; 68 the AIN. Challan 13 B, 23 no minor head.
     let d = date!(2026 - 05 - 10);
     let h = header(StatementForm::Form138, 2026, central_book_entry());
-    let reason = refusal(&h, &[challan(vec![row("1001", d)], 200_000, d)]);
-    assert!(
-        reason.contains("the Government fields of Form 138"),
-        "{reason}"
+    let got = lines(&h, &[challan(vec![row("1003", d)], 200_000, d)]);
+    assert_eq!(
+        fields(&got[1], &[5, 32, 54, 55, 56, 57, 60, 61, 68]),
+        ["138", "A", "", "", "", "46", "", "", "1000234"]
     );
+    assert_eq!(fields(&got[2], &[13, 23]), ["B", ""]);
+    assert_eq!(fields(&got[3], &[15]), ["1003"]);
 }
 
 #[test]

@@ -470,6 +470,7 @@ fn employee_multi_create_needs_the_four_choices_then_saves_every_row() {
         tax_regime: TaxRegime::Section202,
         resident: true,
         previous_employment: Vec::new(),
+        tax_claims: ledgerly_api::payroll::rules::tax_claims::TaxClaims::default(),
         resigned: None,
         leaving_reason: String::new(),
     };

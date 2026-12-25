@@ -6,10 +6,11 @@
 //! and the amount received "on which tax was not collected in view of the furnishing of declaration
 //! under sub-section (1A) of section 206C" (r.31AA(4); both read 2026-12-20 on
 //! `wm.incometaxindia.gov.in`). The file formats give such a row a flag (A for a certificate) and,
-//! a nil challan to stand under; [`super::statement`] writes them in Forms 26Q and 140 for a
+//! a nil challan to stand under; [`super::statement`] writes them: in Forms 26Q and 140 for a
 //! certificate (A) and a transporter's declaration (T; r.31A(4) asks for the sums under s.194C(6)
-//! too), and refuses a TCS file that would need one. A sum within the limit has a flag as well
-//! (Y); it is listed here only.
+//! too), in Forms 27EQ and 143 for a certificate (A) and a buyer's declaration (B). A sum within
+//! the limit has a flag as well (Y), which is written when the person asks for it: the rules do
+//! not, and Protean's Deductors' Manual says it "may be selected".
 
 use std::collections::BTreeSet;
 
@@ -17,7 +18,7 @@ use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::{Books, Voucher};
 use ledgerly_tds::pack::{PayerRule, TaxBase};
 use ledgerly_tds::{
-    DeducteeType, DeductionStatus, RateBasis, TcsStatus, TdsNature, TdsWorking,
+    DeducteeType, DeductionStatus, RateBasis, TcsNature, TcsStatus, TdsNature, TdsWorking,
     collect::TcsWorking, tds_rule,
 };
 use serde::Serialize;
@@ -61,6 +62,8 @@ pub struct UntaxedSum {
     pub party_type: DeducteeType,
     /// The nature of payment; `None` for goods collected on (TCS).
     pub nature: Option<TdsNature>,
+    /// The nature of goods; `None` for a payment (TDS).
+    pub goods: Option<TcsNature>,
     /// The deductee's or buyer's name.
     pub party_name: String,
     /// The provision.
@@ -176,6 +179,10 @@ fn linked(books: &Books) -> Linked {
 
 /// The untaxed sums dated in `from..=to`, in date order. `abroad` picks the sums to parties
 /// outside India, as the return does; these have no limit, so only a resident's are listed.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one row's fields, then each tax's sums in turn"
+)]
 pub(super) fn untaxed_sums(
     books: &Books,
     map: &DutyMap,
@@ -200,21 +207,23 @@ pub(super) fn untaxed_sums(
     quarter.sort_by_key(|v| (v.date, v.id));
     for v in quarter {
         let party = party_of(map, v);
-        let row =
-            |section: String, amount: Paise, reason: UntaxedReason, kind, nature| UntaxedSum {
+        let row = |section: String, amount: Paise, reason: UntaxedReason, kind, (nature, goods)| {
+            UntaxedSum {
                 voucher: v.id,
                 number: number_of(v),
                 date: v.date,
                 party,
                 party_type: kind,
                 nature,
+                goods,
                 party_name: party
                     .and_then(|p| books.masters.ledgers.get(&p))
                     .map_or_else(String::new, |l| l.name.clone()),
                 section,
                 amount,
                 reason,
-            };
+            }
+        };
         match tax {
             TaxKind::Tds => {
                 for w in readable_workings(v) {
@@ -240,7 +249,13 @@ pub(super) fn untaxed_sums(
                         }
                     };
                     if !amount.is_zero() {
-                        out.push(row(w.section, amount, reason, w.deductee, Some(w.nature)));
+                        out.push(row(
+                            w.section,
+                            amount,
+                            reason,
+                            w.deductee,
+                            (Some(w.nature), None),
+                        ));
                     }
                 }
             }
@@ -248,7 +263,13 @@ pub(super) fn untaxed_sums(
                 if let Some(Ok(w)) = stored_tcs_working(v)
                     && let Some(reason) = tcs_reason(&w)
                 {
-                    out.push(row(w.section, w.base, reason, w.buyer, None));
+                    out.push(row(
+                        w.section,
+                        w.base,
+                        reason,
+                        w.buyer,
+                        (None, Some(w.nature)),
+                    ));
                 }
             }
         }

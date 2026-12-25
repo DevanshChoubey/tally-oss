@@ -17,12 +17,13 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise};
 use ledgerly_payroll::PayWorking;
-use ledgerly_payroll::income_tax::{NpsInput, TAX_YEAR, TaxInput, TaxWorking, monthly_tds};
+use ledgerly_payroll::income_tax::{NpsInput, TAX_YEAR, TaxInput, TaxWorking, monthly_tds_with};
 use ledgerly_payroll::masters::{
     AttendanceKind, AttendanceTypeId, Employee, EmployeeGroupId, EmployeeId, PayHeadType,
-    StatutoryType,
+    StatutoryType, TaxRegime,
 };
 use ledgerly_payroll::statutory::employer_nps;
+use ledgerly_payroll::tax_claims::{Relief, RentMonth, rent_exempt};
 use ledgerly_payroll::{PayrollError, Process};
 use serde::Serialize;
 
@@ -377,7 +378,7 @@ pub(crate) fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise,
         };
         if h.statutory == Some(StatutoryType::IncomeTax) {
             tax = add(tax, l.amount)?;
-        } else if h.statutory.is_none() && h.kind.is_earning() && h.taxable {
+        } else if h.statutory.is_none() && h.taxed() {
             paid = add(paid, l.amount)?;
         }
     }
@@ -799,6 +800,35 @@ struct YearPaid {
     tax: Paise,
     /// Professional tax deducted.
     pt: Paise,
+    /// House rent allowance, month by month.
+    rent_months: Vec<RentMonth>,
+}
+
+/// The salary and tax of the year's other employers.
+fn previous_employers(e: &Employee) -> Result<(Paise, Paise), ApiError> {
+    let (mut salary, mut tax) = (Paise::ZERO, Paise::ZERO);
+    for p in e
+        .previous_employment
+        .iter()
+        .filter(|p| p.tax_year == TAX_YEAR.0.year())
+    {
+        salary = add(salary, p.salary)?;
+        tax = add(tax, p.tax_deducted)?;
+    }
+    Ok((salary, tax))
+}
+
+/// What the employee claims against the tax of the year, on the year's house rent allowance.
+fn claimed(e: &Employee, months: &[RentMonth]) -> Result<Outcome<Relief>, ApiError> {
+    let declared = e.tax_claims.declared(TAX_YEAR.0.year());
+    let exempt = match e.tax_regime {
+        TaxRegime::Section202 => Outcome::Value(Paise::ZERO),
+        TaxRegime::Regular => rent_exempt(e, months)?,
+    };
+    Ok(exempt.map(|rent_exempt| Relief {
+        rent_exempt,
+        declared: declared.copied().unwrap_or_default(),
+    }))
 }
 
 /// The salary of the tax year's months, each in the quarter of its voucher date.
@@ -811,6 +841,7 @@ fn year_paid(
     let mut quarters: Vec<(u8, Paise, Paise)> =
         (1..=4).map(|q| (q, Paise::ZERO, Paise::ZERO)).collect();
     let (mut salary, mut tax, mut pt) = (Paise::ZERO, Paise::ZERO, Paise::ZERO);
+    let mut rent_months = Vec::new();
     let paid_in_year = posted
         .iter()
         .filter(|p| {
@@ -834,6 +865,7 @@ fn year_paid(
         if holds_employer_nps(m, w) {
             return Ok(Outcome::unsupported(what, employer_nps_unsettled(&e.name)));
         }
+        rent_months.push(RentMonth::of(w.from, &w.lines, &m.pay_heads)?);
         let (paid, deducted) = taxable_paid(m, w)?;
         if let Some(slot) = quarters.get_mut(usize::from(quarter_of(on) - 1)) {
             slot.1 = add(slot.1, paid)?;
@@ -850,6 +882,7 @@ fn year_paid(
         salary,
         tax,
         pt,
+        rent_months,
     }))
 }
 
@@ -1096,20 +1129,17 @@ impl Api {
             salary,
             tax,
             pt,
+            rent_months,
         } = match year_paid(&m, &posted, e)? {
             Outcome::Value(y) => y,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let (mut previous_salary, mut previous_tax) = (Paise::ZERO, Paise::ZERO);
-        for p in e
-            .previous_employment
-            .iter()
-            .filter(|p| p.tax_year == TAX_YEAR.0.year())
-        {
-            previous_salary = add(previous_salary, p.salary)?;
-            previous_tax = add(previous_tax, p.tax_deducted)?;
-        }
-        let computation = match monthly_tds(&TaxInput {
+        let (previous_salary, previous_tax) = previous_employers(e)?;
+        let relief = match claimed(e, &rent_months)? {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let year = TaxInput {
             regime: e.tax_regime,
             resident: e.resident,
             pan_furnished: e.pan.furnished(),
@@ -1124,7 +1154,8 @@ impl Api {
             tax_to_date: tax,
             previous_tax,
             nps: NpsInput::default(),
-        })? {
+        };
+        let computation = match monthly_tds_with(&year, &relief)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };

@@ -18,8 +18,8 @@ use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{
     DeductorDetails, DeductorIncomeTax, GovernmentDetails, ReceiptCollection, TcsSurchargeAnswer,
 };
-use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
+use ledgerly_api::tds::payment::{bsr_problem, challan_field_problem, challan_number_problem};
 use ledgerly_api::tds::rules::statement::GovernmentCategory;
 use ledgerly_api::tds::rules::{
     DeducteeType, NonResidentAnswers, PayeeAge, SurchargeBand, TcsNature, TdsNature,
@@ -134,6 +134,9 @@ pub struct ChallanForm {
     pub deposit: DepositForm,
     /// The deposit details the payment holds, so an unchanged form does not alter the voucher.
     held: Option<DepositDetails>,
+    /// The BSR code and challan number the payment holds: kept as they are, whatever their
+    /// lengths, until they are changed (round s111).
+    held_challan: (String, String),
     /// The BSR code field is still to take the keyboard, as the form opens.
     focus: bool,
 }
@@ -464,6 +467,10 @@ enum Reveal {
 /// The answers to the questions the statement file asks that the books do not answer, as
 /// typed and chosen. A yes or no is `None` until answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate yes/no the form or the command takes"
+)]
 pub struct StatementQuestions {
     /// File sequence number, as typed.
     pub sequence: String,
@@ -482,6 +489,9 @@ pub struct StatementQuestions {
     pub opted_out: Vec<(LedgerId, String, Option<bool>)>,
     /// Form 27Q: each challan's split, typed.
     pub splits: Vec<SplitInput>,
+    /// Forms 26Q and 140: also give the sums within the limit (remark Y). Not a question the
+    /// file asks: unticked, they are left out.
+    pub within_limit: bool,
     /// The form asks the address questions (the 1961 Act's forms).
     ask_addresses: bool,
     /// The form is for TCS.
@@ -571,6 +581,7 @@ impl StatementQuestions {
             collectees_confirmed: self.tcs && confirmed,
             deductees_confirmed: self.deductees && confirmed,
             challan_splits,
+            within_limit: self.within_limit && !self.tcs && !self.deductees,
             opted_out: self
                 .opted_out
                 .iter()
@@ -584,6 +595,8 @@ impl StatementQuestions {
 /// A key or click the screen acts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cmd {
+    /// The working of vouchers saved without one was asked for.
+    Imported,
     /// 1 to 4: that tab.
     Tab(TdsTab),
     /// T: switch between TDS and TCS.
@@ -1036,7 +1049,15 @@ impl TdsScreen {
         self.notice = Some(match std::fs::write(&path, &file.text) {
             Ok(()) => {
                 self.statement_form = None;
-                (self.tr.tf("tds.stmt.written", &[("path", &shown)]), false)
+                let mut said = self.tr.tf("tds.stmt.written", &[("path", &shown)]);
+                if !file.left_out.is_empty() {
+                    let sums = file.left_out.join(" ");
+                    said = format!(
+                        "{said} {}",
+                        self.tr.tf("tds.stmt.left_out", &[("sums", &sums)])
+                    );
+                }
+                (said, false)
             }
             Err(e) => (
                 self.tr.tf(
@@ -1092,6 +1113,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Imported
             | Cmd::Quarter(_)
             | Cmd::Back => {}
         }
@@ -1113,6 +1135,14 @@ impl TdsScreen {
                     && !opted_out.iter().any(|c| c.0 == id)
                 {
                     opted_out.push((id, row.party_name.clone(), None));
+                }
+            }
+            // The rows with no tax under a declaration or a certificate are in the file too.
+            for sum in r.untaxed.iter().filter(|u| u.needed_in_statement()) {
+                if let Some(id) = sum.party
+                    && !opted_out.iter().any(|c| c.0 == id)
+                {
+                    opted_out.push((id, sum.party_name.clone(), None));
                 }
             }
         }
@@ -1148,12 +1178,33 @@ impl TdsScreen {
             collectees_confirmed: None,
             opted_out,
             splits,
+            within_limit: false,
             ask_addresses: r.regime == Regime::Act1961,
             tcs: r.tax == TaxKind::Tcs,
             deductees,
             at: 0,
         });
         self.notice = None;
+    }
+
+    /// The button beside what the return finds to correct: stores the working of the quarter's
+    /// vouchers saved without one, as an import saves them, where the tax is what they hold, and
+    /// names the others (round s111). No line of a voucher changes.
+    fn record_unworked(&mut self, worker: Option<&crate::worker::ApiWorker>) {
+        let (year, quarter) = self.quarter;
+        let (Some(worker), Some((from, to))) = (
+            worker,
+            ledgerly_api::tds::reports::quarter_dates(year, quarter),
+        ) else {
+            return;
+        };
+        if self.action.is_pending() {
+            return;
+        }
+        let tr = self.tr.clone();
+        self.action.start(worker, move |api| {
+            fetch::record_unworked(api, &tr, from, to).map_err(ActionRefused::from)
+        });
     }
 
     /// Ctrl+A on the statement form: the engine writes the file, or says why not.
@@ -1200,6 +1251,7 @@ impl TdsScreen {
                 self.statement_form = None;
             }
             Cmd::Statement | Cmd::Answer(..) => self.apply_statement(cmd),
+            Cmd::Imported => self.record_unworked(worker),
             Cmd::Quarter(false) => self.show_quarter(self.earlier_quarter()),
             Cmd::Quarter(true) => self.show_quarter(self.later_quarter()),
             Cmd::Abroad => {
@@ -1293,6 +1345,7 @@ impl TdsScreen {
     }
 
     /// A list choice of the details or role form.
+    #[allow(clippy::too_many_lines, reason = "one arm per command of the forms")]
     fn set_field(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::SetStatus(status) => self.details.status = status,
@@ -1371,6 +1424,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Imported
             | Cmd::Quarter(_)
             | Cmd::Alter
             | Cmd::Toggle
@@ -1468,6 +1522,10 @@ impl TdsScreen {
                         cheque_date: c.cheque_date.map_or_else(String::new, format_entry_date),
                         deposit: deposit_form(c.deposit.as_ref(), data),
                         held: c.deposit.clone(),
+                        held_challan: (
+                            c.bsr_code.clone().unwrap_or_default(),
+                            c.challan_number.clone().unwrap_or_default(),
+                        ),
                         focus: true,
                     };
                     self.challan_form = Some(form);
@@ -1541,6 +1599,26 @@ impl TdsScreen {
         });
     }
 
+    /// What is wrong with the BSR code or challan number typed, named by its field. What the payment
+    /// holds already is kept as it is.
+    fn challan_problem(&self, f: &ChallanForm) -> Option<String> {
+        let (bsr, number) = (f.bsr.trim(), f.number.trim());
+        let (held_bsr, held_number) = &f.held_challan;
+        [
+            ("tds.bsr", bsr != held_bsr, bsr_problem(bsr)),
+            (
+                "tds.challan_no",
+                number != held_number,
+                challan_number_problem(number),
+            ),
+        ]
+        .into_iter()
+        .find_map(|(what, changed, problem)| {
+            let problem = problem.filter(|_| changed)?;
+            Some(format!("{}: {problem}", self.tr.t(what)))
+        })
+    }
+
     /// Alt+R: checks the challan form's fields and enters them on the payment.
     fn reconcile(&mut self, worker: Option<&crate::worker::ApiWorker>) {
         let Some(worker) = worker else {
@@ -1562,11 +1640,9 @@ impl TdsScreen {
             self.refuse(self.tr.t(need));
             return;
         }
-        for (what, text) in [("tds.bsr", bsr), ("tds.challan_no", number)] {
-            if let Some(problem) = challan_field_problem(text) {
-                self.refuse(format!("{}: {problem}", self.tr.t(what)));
-                return;
-            }
+        if let Some(why) = self.challan_problem(&f) {
+            self.refuse(why);
+            return;
         }
         let Some(challan_date) = self.date(&f.date) else {
             self.refuse(self.tr.t("tds.chl.bad_date"));
@@ -1643,8 +1719,12 @@ impl TdsScreen {
         let challan = match typed {
             0 => None,
             3 => {
-                for (what, text) in [("BSR code", &f.bsr), ("Challan No.", &f.number)] {
-                    if let Some(problem) = challan_field_problem(text.trim()) {
+                for (what, problem) in [
+                    ("tds.bsr", bsr_problem(f.bsr.trim())),
+                    ("tds.challan_no", challan_number_problem(f.number.trim())),
+                ] {
+                    let what = self.tr.t(what);
+                    if let Some(problem) = problem {
                         self.refuse(format!("{what}: {problem}"));
                         return;
                     }

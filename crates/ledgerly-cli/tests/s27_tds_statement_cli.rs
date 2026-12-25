@@ -5,7 +5,8 @@
 //! voucher 2 on 5 Sep 2025 with challan 00123 at BSR 0510308. Record layout from Protean's
 //! `File_Format_26Q_Regular_Q1_to_Q4_Version_7.8_27052025_201011.xls` (version 7.8,
 //! <https://tinpan.proteantech.in/downloads/e-tds/>, read 2026-11-30): CD field 27 the deposit,
-//! DD field 33 the section code 94C, field 8 deductee code 02 for a firm.
+//! DD field 33 the section code 94C, field 8 deductee code 2 for a firm (one character:
+//! File Validation Utility 9.5, T-FV-4056, 2026-12-25).
 //!
 //! Seen failing: before `tds statement` and the contact flags existed (clap refused them).
 
@@ -157,7 +158,7 @@ fn contact_details_are_kept_and_the_statement_file_is_written() {
     assert!(lines[0].starts_with("1^FH^NS1^R^15102025^1^D^PNEF12345C^1^Ledgerly"));
     let cd: Vec<&str> = lines[2].split('^').collect();
     let dd: Vec<&str> = lines[3].split('^').collect();
-    assert_eq!((cd[26], dd[7], dd[32]), ("700.00", "02", "94C"));
+    assert_eq!((cd[26], dd[7], dd[32]), ("700.00", "2", "94C"));
 }
 
 #[test]

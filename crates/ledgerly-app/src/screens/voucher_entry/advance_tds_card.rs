@@ -2,7 +2,8 @@
 //! `payment.advance-tds`, `payment.advance-tds-below` and `payment.advance-tds-gst`).
 //!
 //! A payment with an Advance reference on a deductee's line is a sum paid before the bill. The
-//! card asks the nature of payment and whether the amount has GST in it, and the payment keeps
+//! card asks the nature of payment, whether the amount has GST in it and, when it has, the GST the
+//! agreement shows separately (round s111; tax is worked without that GST), and the payment keeps
 //! the answers (`ledgerly_api::tds::voucher::ADVANCE_TDS_KEY`). Nothing is worked out here: the
 //! engine deducts the tax when the payment is saved, and Alt+T shows its working.
 
@@ -11,8 +12,8 @@ use std::collections::BTreeSet;
 use egui::Ui;
 use ledgerly_api::tds::masters::TdsLedgerRole;
 use ledgerly_api::tds::rules::TdsNature;
-use ledgerly_api::tds::voucher::{AdvanceTds, stored_advance_tds};
-use ledgerly_core::LedgerId;
+use ledgerly_api::tds::voucher::{AdvanceTds, stored_advance_gst, stored_advance_tds};
+use ledgerly_core::{LedgerId, Paise};
 use ledgerly_model::Voucher;
 
 use super::state::VoucherEntryScreen;
@@ -23,7 +24,7 @@ use crate::ui::{bold_font, para, para_text, tokens};
 use crate::worker::ApiWorker;
 
 /// The natures an advance is worked for.
-const NATURES: [TdsNature; 6] = [
+pub(crate) const NATURES: [TdsNature; 6] = [
     TdsNature::Contractor,
     TdsNature::Commission,
     TdsNature::ProfessionalFees,
@@ -38,6 +39,8 @@ pub(crate) struct AdvanceTdsCard {
     open: bool,
     nature: Option<TdsNature>,
     includes_gst: Option<bool>,
+    /// The GST in the advance, as typed.
+    gst_text: String,
     /// The ledgers TDS is deducted from, once the engine has said.
     deductees: Option<BTreeSet<LedgerId>>,
     deductees_call: Latest<BTreeSet<LedgerId>>,
@@ -91,11 +94,23 @@ impl AdvanceTdsCard {
         })
     }
 
+    /// The GST typed, when the amount has GST in it and the figure can be read as one above nil.
+    fn gst(&self) -> Option<Paise> {
+        if self.includes_gst != Some(true) {
+            return None;
+        }
+        crate::screens::masters::parse_rupees("GST", &self.gst_text)
+            .ok()
+            .filter(|p| !p.is_zero())
+    }
+
     /// Takes the answers a saved payment keeps, so an alteration shows them.
     pub(crate) fn load(&mut self, stored: &Voucher) {
         if let Some(Ok(details)) = stored_advance_tds(stored) {
             self.nature = Some(details.nature);
             self.includes_gst = Some(details.includes_gst);
+            self.gst_text =
+                stored_advance_gst(stored).map_or_default(|p| p.to_rupees().to_string());
         }
     }
 
@@ -126,10 +141,31 @@ impl AdvanceTdsCard {
             );
         });
         if self.includes_gst == Some(true) {
-            crate::ui::note::note(
+            ui.horizontal(|ui| {
+                let label = ui.label(para_text(
+                    &tr.t("voucher.advtds.gst_shown"),
+                    TEXT_BODY,
+                    t.text_2,
+                ));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.gst_text)
+                        .id_salt("voucher-advtds-gst")
+                        .desired_width(120.0),
+                )
+                .labelled_by(label.id);
+            });
+            if self.gst().is_none() {
+                crate::ui::note::note(
+                    ui,
+                    crate::ui::note::NoteKind::Warn,
+                    &tr.t("voucher.advtds.gst_missing"),
+                );
+            }
+            let _note = para(
                 ui,
-                crate::ui::note::NoteKind::Warn,
                 &tr.t("voucher.advtds.with_gst_note"),
+                TEXT_META,
+                t.text_2,
             );
         }
     }
@@ -221,7 +257,8 @@ impl VoucherEntryScreen {
         if self.draft.kind != super::kind::EntryKind::Payment || !self.has_advance_ref() {
             return None;
         }
-        let text = self.advance_tds_card.details()?.to_text().ok()?;
+        let card = &self.advance_tds_card;
+        let text = card.details()?.to_text_with_gst(card.gst()).ok()?;
         Some((ledgerly_api::tds::voucher::ADVANCE_TDS_KEY.to_owned(), text))
     }
 
@@ -240,5 +277,10 @@ impl VoucherEntryScreen {
     /// Says whether the amount of the advance has GST in it.
     pub fn set_advance_tds_includes_gst(&mut self, includes_gst: bool) {
         self.advance_tds_card.includes_gst = Some(includes_gst);
+    }
+
+    /// Types the GST in the advance that the agreement shows separately.
+    pub fn set_advance_tds_gst(&mut self, rupees: &str) {
+        rupees.clone_into(&mut self.advance_tds_card.gst_text);
     }
 }

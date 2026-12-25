@@ -833,9 +833,10 @@ fn a_bill_set_against_more_than_its_amount_before_gst_is_refused() {
 }
 
 #[test]
-fn a_refund_against_the_advance_is_refused_naming_it() {
-    // The party returns the advance: a receipt crediting it Against reference A1. The tax
-    // deducted on the advance would be left as it was, so the receipt is refused.
+fn a_refund_against_the_advance_is_saved_as_typed_and_its_tax_stands() {
+    // The party returns the advance: a receipt crediting it Against reference A1. Round s111: the
+    // tax deducted on the advance is still to be paid (2025 Act s.397(3)(a), 1961 s.200(1)), so
+    // the receipt takes nothing back and is saved as typed. Until then it was refused.
     let (_dir, api) = with_advance();
     let mut party = line(BUILDER, SignedAmount::cr(rs(50_000)));
     party.bills = vec![BillAllocation {
@@ -852,6 +853,8 @@ fn a_refund_against_the_advance_is_refused_naming_it() {
         date!(2025 - 08 - 20),
         vec![line(BANK, SignedAmount::dr(rs(50_000))), party],
     );
-    let text = refused_text(api.apply_tax_at_source(refund).unwrap());
-    assert!(text.contains("advance A1"), "{text}");
+    assert_eq!(
+        value(api.apply_tax_at_source(refund.clone()).unwrap()),
+        refund
+    );
 }

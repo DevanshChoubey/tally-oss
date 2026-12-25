@@ -14,8 +14,8 @@ pub use ledgerly_tds::statement::ChallanSplit;
 use ledgerly_tds::statement::{
     AbroadRow, DeductorKind, GovernmentHeader, ResponsiblePerson, RowReason, StatementChallan,
     StatementForm, StatementHeader, StatementRow, deductor_category, non_resident_section_code,
-    party_code, remittance_code, statement_country_code, statement_state_code, tcs_collection_code,
-    tds_section_code, write_statement_with_nil,
+    party_code, remittance_code, statement_country_code, statement_state_code, takes_within_limit,
+    tcs_collection_code, tds_section_code, write_statement_with_nil,
 };
 use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime, TcsNature};
 
@@ -25,7 +25,7 @@ use super::payment::Challan;
 
 use super::TaxKind;
 use super::reports::{AbroadDetail, DeducteeRow, ReturnData, RowNature};
-use super::untaxed::{UntaxedReason, UntaxedSum};
+use super::untaxed::UntaxedReason;
 use super::voucher::{Residence, residence};
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -66,6 +66,9 @@ pub struct StatementOptions {
     /// Form 27Q: each challan's income-tax, surcharge and cess as the challan shows them (CD
     /// fields 22 to 24), by its payment voucher.
     pub challan_splits: BTreeMap<VoucherId, ChallanSplit>,
+    /// Forms 26Q and 140: also give the quarter's sums within the limit, on which no tax was
+    /// deducted, with remark Y. The rules do not ask for them.
+    pub within_limit: bool,
 }
 
 /// A statement file ready to be validated.
@@ -77,6 +80,9 @@ pub struct StatementFile {
     pub file_name: String,
     /// The text, records ending CR LF.
     pub text: String,
+    /// The sums within the limit asked for ([`StatementOptions::within_limit`]) that the file
+    /// cannot hold, each in words with the reason.
+    pub left_out: Vec<String>,
 }
 
 const WHERE: &str = "The deductor's name, address, PIN code and PAN are in the company details; \
@@ -87,69 +93,95 @@ fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Outcome::unsupported("Statement file", reason)
 }
 
-/// Why a TCS file would be incomplete: the quarter has sums with no tax on them whose particulars
-/// the rules ask for, and the rows for them are not built. `None` when it has none, and for TDS,
-/// whose rows are written ([`nil_rows`]).
-fn particulars_missing(tax: TaxKind, data: &ReturnData) -> Option<String> {
-    if tax == TaxKind::Tds {
-        return None;
-    }
-    let sums: Vec<String> = data
-        .untaxed
-        .iter()
-        .filter(|u| u.needed_in_statement())
-        .map(UntaxedSum::text)
-        .collect();
-    (!sums.is_empty()).then(|| {
-        format!(
-            "the statement must also give the sums with no tax under a certificate for no \
-             collection or a buyer's declaration (rule 31AA(4)), and writing rows with no tax is \
-             not built for TCS; add them in the return utility: {}",
-            sums.join(" ")
-        )
-    })
+/// The rows with no tax a file gives under its nil challan, and the sums within the limit asked
+/// for that cannot be rows, in words.
+struct NilRows {
+    rows: Vec<StatementRow>,
+    left_out: Vec<String>,
 }
 
-/// The rows with no tax a Form 26Q or 140 file gives under its nil challan.
+/// The rows of the quarter's sums with no tax: those whose particulars the rules ask for, and with
+/// `options.within_limit` the sums within the limit.
+#[allow(
+    clippy::too_many_lines,
+    reason = "each reason for no tax, then the row's fields in the order of the file"
+)]
 fn nil_rows(
     form: StatementForm,
     data: &ReturnData,
     books: &Books,
     deductor: DeductorStatus,
-) -> Outcome<Vec<StatementRow>> {
-    let mut out = Vec::new();
-    for u in data.untaxed.iter().filter(|u| u.needed_in_statement()) {
-        let Some(nature) = u.nature else {
-            continue;
-        };
+    options: &StatementOptions,
+) -> Outcome<NilRows> {
+    let mut out = NilRows {
+        rows: Vec::new(),
+        left_out: Vec::new(),
+    };
+    for u in &data.untaxed {
         let (reason, certificate) = match &u.reason {
             UntaxedReason::NilCertificate(n) => (RowReason::Certificate, Some(n.clone())),
             UntaxedReason::Transporter => (RowReason::Transporter, None),
-            UntaxedReason::ManufacturingDeclaration
-            | UntaxedReason::WithinLimit
-            | UntaxedReason::LimitPassedOn(_) => continue,
+            UntaxedReason::ManufacturingDeclaration => (RowReason::Declaration, None),
+            UntaxedReason::WithinLimit if options.within_limit && !form.is_tcs() => {
+                (RowReason::WithinLimit, None)
+            }
+            UntaxedReason::WithinLimit => continue,
+            UntaxedReason::LimitPassedOn(_) => {
+                if options.within_limit {
+                    out.left_out.push(u.text());
+                }
+                continue;
+            }
         };
-        let pan = u
-            .party
-            .and_then(|p| books.masters.ledgers.get(&p))
-            .and_then(|l| l.party.as_ref())
-            .and_then(ledgerly_model::PartyDetails::pan_on_record)
-            .map(str::to_owned);
         let named = |x: ledgerly_core::Unsupported| {
             Outcome::unsupported(x.what, format!("{}: {}", u.party_name, x.reason))
         };
+        let party = u.party.and_then(|p| books.masters.ledgers.get(&p));
+        if let (true, Some(p)) = (form.is_tcs(), u.party)
+            && !matches!(residence(books, p), Residence::India)
+        {
+            return refused(format!(
+                "{}: the row of a sale with no TCS to a buyer outside India is not built",
+                u.party_name
+            ));
+        }
+        let pan = party
+            .and_then(|l| l.party.as_ref())
+            .and_then(ledgerly_model::PartyDetails::pan_on_record)
+            .map(str::to_owned);
+        let section = match (u.nature, u.goods) {
+            (Some(nature), _) => tds_section_code(form, nature, u.party_type, deductor, &u.section),
+            (None, Some(goods)) => tcs_collection_code(form, goods, u.date),
+            (None, None) => continue,
+        };
+        // Not asked for by the rules, so a sum the file cannot hold is named, not refused.
+        if reason == RowReason::WithinLimit {
+            let holds = match &section {
+                Outcome::Value(code) => takes_within_limit(form, code),
+                Outcome::Unsupported(_) => false,
+            };
+            if !holds || pan.is_none() {
+                let why = if holds {
+                    "the party has no PAN"
+                } else {
+                    "the file takes no such row for this section"
+                };
+                out.left_out
+                    .push(format!("{} Not in the file: {why}.", u.text()));
+                continue;
+            }
+        }
         let party_code = match party_code(form, u.party_type, pan.as_deref()) {
             Outcome::Value(c) => c,
             Outcome::Unsupported(x) => return named(x),
         };
-        let section_code = match tds_section_code(form, nature, u.party_type, deductor, &u.section)
-        {
+        let section_code = match section {
             Outcome::Value(c) => c,
             Outcome::Unsupported(x) => return named(x),
         };
-        out.push(StatementRow {
+        out.rows.push(StatementRow {
             pan: pan.unwrap_or_else(|| "PANNOTAVBL".to_owned()),
-            reference: u.party.map_or_else(String::new, |p| p.0.to_string()),
+            reference: reference(u.party),
             name: u.party_name.clone(),
             party_code: party_code.to_owned(),
             section_code: section_code.to_owned(),
@@ -163,11 +195,17 @@ fn nil_rows(
             non_resident: false,
             permanent_establishment: None,
             collected_split: None,
-            opted_out: false,
+            opted_out: u.party.is_some_and(|p| options.opted_out.contains(&p)),
             abroad: None,
         });
     }
     Outcome::Value(out)
+}
+
+/// The party's reference number in the file: its ledger's id, in the ten characters the File
+/// Validation Utility asks for (see [`StatementRow::reference`]).
+fn reference(party: Option<LedgerId>) -> String {
+    party.map_or_else(String::new, |p| format!("{:010}", p.0))
 }
 
 /// Whether every deduction `challan` pays is a row of this file.
@@ -237,9 +275,6 @@ impl Api {
                 "correct these first: {}",
                 data.uncertain.join(" ")
             )));
-        }
-        if let Some(why) = particulars_missing(tax, &data) {
-            return Ok(refused(why));
         }
         let form = match (tax, data.regime, abroad) {
             (TaxKind::Tds, Regime::Act1961, false) => StatementForm::Form26Q,
@@ -417,7 +452,7 @@ impl Api {
             ch.rows.push(row);
         }
         let challans: Vec<StatementChallan> = challans.into_iter().map(|(_, c)| c).collect();
-        let nil = match nil_rows(form, &data, &books, details.status) {
+        let nil = match nil_rows(form, &data, &books, details.status, options) {
             Outcome::Value(rows) => rows,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -427,7 +462,7 @@ impl Api {
             .iter()
             .flat_map(|c| std::iter::once(c.date).chain(c.rows.iter().map(|r| r.date)))
             // A nil challan is dated the last day of the quarter.
-            .chain((!nil.is_empty()).then_some(data.to))
+            .chain((!nil.rows.is_empty()).then_some(data.to))
             .max();
         if let Some(latest) = latest.filter(|d| *d > today) {
             return Ok(refused(format!(
@@ -435,7 +470,7 @@ impl Api {
                  {latest}"
             )));
         }
-        let text = match write_statement_with_nil(&header, &challans, &nil)? {
+        let text = match write_statement_with_nil(&header, &challans, &nil.rows)? {
             Outcome::Value(t) => t,
             Outcome::Unsupported(u) => {
                 return Ok(Outcome::unsupported(
@@ -453,6 +488,7 @@ impl Api {
                 form.number()
             ),
             text,
+            left_out: nil.left_out,
         }))
     }
 }
@@ -719,7 +755,7 @@ fn statement_row(
     };
     Outcome::Value(StatementRow {
         pan: r.pan.clone(),
-        reference: r.party.map_or_else(String::new, |p| p.0.to_string()),
+        reference: reference(r.party),
         name: r.party_name.clone(),
         party_code: party_code.to_owned(),
         section_code: section_code.to_owned(),

@@ -22,6 +22,7 @@
 //! (<https://help.tallysolutions.com/faq-banking-tally/>, read 2026-12-21).
 
 use egui::{Area, Frame, Margin, Order, RichText, Sense, Stroke, Ui, pos2};
+use ledgerly_api::tds::rules::TdsNature;
 use ledgerly_api::{Api, BankLineVoucher};
 use ledgerly_core::{BankStatementId, Date, Gstin, Outcome, Paise};
 
@@ -68,6 +69,8 @@ pub(super) struct VoucherDialog {
     /// Which of the company's GSTINs the voucher belongs to, asked of a company with several
     /// (round s111).
     pub(super) gstin: GstinChoice,
+    /// The TDS taken off a payment, when the person says it was (round s111).
+    pub(super) tds: super::make_tds::TdsPart,
     /// Why the last save was refused, shown under the fields.
     pub(super) error: Option<String>,
     /// A save is running on the worker.
@@ -100,6 +103,8 @@ pub(super) struct MakeRequest {
     another: bool,
     /// The GSTIN chosen, if any.
     gstin: Option<Gstin>,
+    /// The TDS taken off the payment.
+    tds: Option<ledgerly_api::BankLineTds>,
 }
 
 /// The line, the rule that filled the ledger, and the saved voucher's type and number in words
@@ -151,6 +156,7 @@ impl BankScreen {
             in_books,
             another: false,
             gstin: GstinChoice::default(),
+            tds: super::make_tds::TdsPart::default(),
             error: None,
             saving: false,
             focused: false,
@@ -190,6 +196,16 @@ impl BankScreen {
         }
     }
 
+    /// Ticks the dialog's TDS box and fills its fields as typed (round s111).
+    pub fn set_voucher_tds(&mut self, nature: TdsNature, gross: &str, reference: &str) {
+        if let Some(d) = self.voucher.as_mut() {
+            d.tds.on = true;
+            d.tds.nature = Some(nature);
+            gross.clone_into(&mut d.tds.gross);
+            reference.clone_into(&mut d.tds.reference);
+        }
+    }
+
     /// Closes the dialog with nothing saved. A save already sent still lands.
     pub fn close_voucher_dialog(&mut self) {
         if self.voucher.as_ref().is_some_and(|d| !d.saving) {
@@ -217,6 +233,13 @@ impl BankScreen {
             d.error = Some(unanswered);
             return;
         }
+        let tds = match d.tds.read() {
+            Ok(tds) => tds,
+            Err(key) => {
+                d.error = Some(self.tr.t(key));
+                return;
+            }
+        };
         d.error = None;
         d.saving = true;
         let request = MakeRequest {
@@ -227,6 +250,7 @@ impl BankScreen {
             rule: d.rule.as_ref().map(|r| r.rule),
             another: d.in_books.is_some() && d.another,
             gstin: d.gstin.chosen().cloned(),
+            tds,
         };
         if let Some(run) = self.run.as_mut() {
             run.make_pending = Some(request);
@@ -342,12 +366,18 @@ fn make_voucher(api: &mut Api, request: &MakeRequest) -> Result<Outcome<(String,
         ledger,
         narration: request.narration.clone(),
     };
-    let saved = api.voucher_from_bank_line_of(
-        request.statement,
-        &entry,
-        request.gstin.as_ref(),
-        request.another,
-    );
+    let gstin = request.gstin.as_ref();
+    let saved = if let Some(tds) = &request.tds {
+        api.voucher_from_bank_line_with_tds_of(
+            request.statement,
+            &entry,
+            tds,
+            gstin,
+            request.another,
+        )
+    } else {
+        api.voucher_from_bank_line_of(request.statement, &entry, gstin, request.another)
+    };
     let result = match saved.map_err(|e| e.to_string())? {
         Outcome::Value(result) => result,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -489,7 +519,13 @@ fn fields(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoi
     );
     gstin_field(ui, &mut d.gstin, tr);
     ui.add_space(8.0);
-    para(ui, &tr.t("bank.voucher.bills"), TEXT_META, t.text_3);
+    if out {
+        d.tds.draw(ui, tr);
+        ui.add_space(8.0);
+    }
+    if !d.tds.on {
+        para(ui, &tr.t("bank.voucher.bills"), TEXT_META, t.text_3);
+    }
     if let Some(error) = &d.error {
         ui.add_space(6.0);
         para(ui, error, TEXT_META, t.bad);

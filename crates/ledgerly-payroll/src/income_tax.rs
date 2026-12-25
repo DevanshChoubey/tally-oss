@@ -42,8 +42,8 @@
 //! of the pay is taxed in India turns on where the work is done and the pay received, and on any
 //! treaty claimed, which the books do not hold); the regular regime without a date of birth when
 //! the slab tax depends on age; exemptions and Chapter VIII deductions other than the employer's
-//! NPS contribution (HRA, LTA, declarations); reimbursements and earnings marked not taxable;
-//! and the cases the modules name.
+//! NPS contribution and those of [`crate::tax_claims`] (leave travel, for one); reimbursements and
+//! earnings marked not taxable; and the cases the modules name.
 
 mod no_pan;
 mod nps;
@@ -54,6 +54,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::PayrollError;
 use crate::masters::TaxRegime;
+use crate::tax_claims::Relief;
 
 pub use nps::NpsInput;
 
@@ -130,6 +131,15 @@ pub struct TaxWorking {
     /// The deduction for that contribution.
     #[serde(default)]
     pub nps_deduction: Paise,
+    /// House rent allowance exempt.
+    #[serde(default)]
+    pub rent_exempt: Paise,
+    /// The loss from house property set off.
+    #[serde(default)]
+    pub house_property_loss: Paise,
+    /// The deductions declared, within their limits.
+    #[serde(default)]
+    pub declared_deductions: Paise,
     /// Standard deduction.
     pub standard_deduction: Paise,
     /// Professional tax deducted (regular regime only).
@@ -265,7 +275,16 @@ fn slabs_for(
     }
 }
 
-/// The year's tax on the estimated salary and the month's deduction.
+/// The year's tax on the estimated salary and the month's deduction, with nothing claimed.
+///
+/// # Errors
+/// [`PayrollError`] on overflow.
+pub fn monthly_tds(input: &TaxInput) -> Result<Outcome<TaxWorking>, PayrollError> {
+    monthly_tds_with(input, &Relief::default())
+}
+
+/// The year's tax on the estimated salary less what the employee claims, and the month's
+/// deduction. The claims count in the regular regime only (s.202(2)).
 ///
 /// # Errors
 /// [`PayrollError`] on overflow.
@@ -273,7 +292,10 @@ fn slabs_for(
     clippy::too_many_lines,
     reason = "the computation in the order of the Act: income, deductions, slabs, rebate, cess"
 )]
-pub fn monthly_tds(input: &TaxInput) -> Result<Outcome<TaxWorking>, PayrollError> {
+pub fn monthly_tds_with(
+    input: &TaxInput,
+    relief: &Relief,
+) -> Result<Outcome<TaxWorking>, PayrollError> {
     let what = "Income Tax";
     let year = tax_year(input.month);
     if !(2025..=2026).contains(&year) {
@@ -305,12 +327,23 @@ pub fn monthly_tds(input: &TaxInput) -> Result<Outcome<TaxWorking>, PayrollError
         TaxRegime::Section202 => (75_000, Paise::ZERO),
         TaxRegime::Regular => (50_000, input.professional_tax),
     };
-    let standard_deduction = gross.min(Paise::new(sd_cap * 100)).max(Paise::ZERO);
-    let income = gross
+    let (rent_exempt, house_property_loss, declared_deductions) = match input.regime {
+        TaxRegime::Section202 => (Paise::ZERO, Paise::ZERO, Paise::ZERO),
+        TaxRegime::Regular => (
+            relief.rent_exempt,
+            relief.house_loss(),
+            relief.deductions()?,
+        ),
+    };
+    let salary = gross.checked_sub(rent_exempt)?.max(Paise::ZERO);
+    let standard_deduction = salary.min(Paise::new(sd_cap * 100)).max(Paise::ZERO);
+    let income = salary
         .checked_sub(standard_deduction)?
         .checked_sub(pt)?
         .max(Paise::ZERO)
+        .checked_sub(house_property_loss)?
         .checked_sub(nps.deduction)?
+        .checked_sub(declared_deductions)?
         .max(Paise::ZERO);
     let total_income = nearest_ten(income.to_rupees())?;
     let ti = total_income.to_rupees();
@@ -371,6 +404,9 @@ pub fn monthly_tds(input: &TaxInput) -> Result<Outcome<TaxWorking>, PayrollError
         gross,
         employer_nps: nps.contribution,
         nps_deduction: nps.deduction,
+        rent_exempt,
+        house_property_loss,
+        declared_deductions,
         standard_deduction,
         professional_tax: pt,
         total_income,

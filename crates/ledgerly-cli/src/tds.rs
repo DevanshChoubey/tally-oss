@@ -59,6 +59,22 @@ pub(crate) enum TdsCmd {
     Return(ReturnArgs),
     /// Write one quarter's statement file for the validation utility.
     Statement(StatementArgs),
+    /// Work out the tax on vouchers saved without a working (imported ones) and store it where it
+    /// is what they hold; list the others. No line of a voucher changes.
+    Imported(ImportedArgs),
+}
+
+/// Arguments of `tds imported`.
+#[derive(Debug, Args)]
+pub(crate) struct ImportedArgs {
+    /// The company file.
+    file: PathBuf,
+    /// First day, YYYY-MM-DD.
+    #[arg(long)]
+    from: String,
+    /// Last day, YYYY-MM-DD.
+    #[arg(long)]
+    to: String,
 }
 
 /// A yes or no the statement file asks for.
@@ -549,6 +565,10 @@ impl ContactArgs {
 
 /// Arguments of `tds statement`.
 #[derive(Debug, Args)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate yes/no the form or the command takes"
+)]
 pub(crate) struct StatementArgs {
     /// The company file.
     file: PathBuf,
@@ -589,6 +609,10 @@ pub(crate) struct StatementArgs {
     /// the new tax regime (repeat for each).
     #[arg(long)]
     opted_out: Vec<String>,
+    /// TDS (Forms 26Q and 140): also give the sums within the limit, on which no tax was
+    /// deducted (remark Y).
+    #[arg(long)]
+    within_limit: bool,
     /// TDS: the Form 27Q (Form 144) file of sums to non-residents, not Form 26Q (Form 140).
     #[arg(long)]
     non_resident: bool,
@@ -993,6 +1017,7 @@ pub(crate) fn run(cmd: &TdsCmd) -> anyhow::Result<ExitCode> {
         TdsCmd::Challan(a) => challan(a),
         TdsCmd::Challans(a) => challans(a),
         TdsCmd::Outstandings(a) => outstandings(a),
+        TdsCmd::Imported(a) => imported(a),
         TdsCmd::Return(a) => quarterly_return(a),
         TdsCmd::Statement(a) => statement(a),
     }
@@ -2236,6 +2261,17 @@ fn parse_split(text: &str) -> Result<(VoucherId, ChallanSplit), String> {
     ))
 }
 
+fn imported(a: &ImportedArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company_for_changes(&a.file)?;
+    let (from, to) = (parse_date("--from", &a.from)?, parse_date("--to", &a.to)?);
+    let found = take!(api.record_unworked_tax(from, to)?);
+    println!("working stored\t{}", found.recorded.len());
+    for v in &found.differing {
+        println!("not as worked out\t{}\t{}\t{}", v.number, v.date, v.reason);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
     let mut api = open_company(&a.file)?;
     if let Some(d) = &a.date {
@@ -2269,6 +2305,7 @@ fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
         opted_out,
         deductees_confirmed: a.deductees_confirmed,
         challan_splits,
+        within_limit: a.within_limit,
     };
     let f = match (a.non_resident, a.tax.kind()) {
         (false, tax) => take!(api.statement_file(tax, a.year, a.quarter, &options)?),
@@ -2284,5 +2321,8 @@ fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
     println!("form\t{}", f.form);
     println!("file\t{}", a.out.display());
     println!("suggested name\t{}", f.file_name);
+    for text in &f.left_out {
+        println!("not in the file\t{text}");
+    }
     Ok(ExitCode::SUCCESS)
 }
