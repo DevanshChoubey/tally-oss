@@ -158,3 +158,13 @@ fn the_statements_and_the_heads_are_in_the_palette() {
     }
     assert!(navigate::report_from_key(SCHEDULE3_HEADS_KEY).is_none());
 }
+
+/// Every head has its words in the translation files, so none is shown in English in Hindi.
+#[test]
+fn every_head_is_a_known_phrase() {
+    for head in Head::ALL {
+        let label = head.label();
+        assert!(ledgerly_app::i18n::phrase_key(label).is_some(), "{label}");
+        assert_eq!(Head::from_code(head.code()), Some(head));
+    }
+}
