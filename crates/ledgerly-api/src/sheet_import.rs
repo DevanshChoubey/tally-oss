@@ -947,7 +947,7 @@ fn opt_cell(row: &[Cell], col: Option<usize>) -> String {
 }
 
 /// Rupees into paise: digits, optional western or Indian grouping, at most two decimals.
-fn parse_amount(text: &str) -> Result<Paise, String> {
+pub(crate) fn parse_amount(text: &str) -> Result<Paise, String> {
     let (int_part, frac) = match text.split_once('.') {
         Some((i, f)) => (i, Some(f)),
         None => (text, None),
@@ -1048,7 +1048,7 @@ fn parse_date(c: Option<&Cell>) -> Result<Date, String> {
     Date::from_calendar_date(i32::from(y), month, day).map_err(|e| format!("'{text}': {e}"))
 }
 
-fn parse_bill_type(text: &str) -> Result<BillRefKind, String> {
+pub(crate) fn parse_bill_type(text: &str) -> Result<BillRefKind, String> {
     match normalise(text).as_str() {
         "new ref" => Ok(BillRefKind::New),
         "agst ref" => Ok(BillRefKind::Against),
@@ -1216,7 +1216,7 @@ fn resolve_gst(
     }))
 }
 
-fn parse_taxability(text: &str) -> Result<Taxability, String> {
+pub(crate) fn parse_taxability(text: &str) -> Result<Taxability, String> {
     match normalise(text).replace('-', " ").as_str() {
         "taxable" => Ok(Taxability::Taxable),
         "exempt" => Ok(Taxability::Exempt),
@@ -1229,7 +1229,7 @@ fn parse_taxability(text: &str) -> Result<Taxability, String> {
 }
 
 /// A rate in percent: digits with optional decimals, at most 100.
-fn parse_percent(text: &str) -> Result<Rate, String> {
+pub(crate) fn parse_percent(text: &str) -> Result<Rate, String> {
     let (int_part, frac) = text.split_once('.').unwrap_or((text, ""));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if int_part.is_empty() || !digits(int_part) || !digits(frac) || text.ends_with('.') {
@@ -1244,7 +1244,7 @@ fn parse_percent(text: &str) -> Result<Rate, String> {
     Ok(Rate(value))
 }
 
-fn parse_nature(text: &str) -> Result<NatureOfTransaction, String> {
+pub(crate) fn parse_nature(text: &str) -> Result<NatureOfTransaction, String> {
     let words = normalise(&text.replace('\u{2013}', "-").replace('-', " - "));
     match words.as_str() {
         "system inferred" => Ok(NatureOfTransaction::SystemInferred),
@@ -1264,7 +1264,10 @@ fn parse_nature(text: &str) -> Result<NatureOfTransaction, String> {
 
 /// The rate a row's taxability and Rate cell give: a taxable row needs one, any other must have
 /// none.
-fn taxable_rate(taxability: Taxability, rate_text: &str) -> Result<Option<Rate>, String> {
+pub(crate) fn taxable_rate(
+    taxability: Taxability,
+    rate_text: &str,
+) -> Result<Option<Rate>, String> {
     match (taxability, rate_text.is_empty()) {
         (Taxability::Taxable, true) => {
             Err("a taxable row needs its rate; it is not guessed".to_owned())
@@ -1337,7 +1340,7 @@ struct VoucherCols {
 }
 
 /// The transaction types a bank line may name, as the voucher entry screen's Mode lists them.
-const TRANSACTION_TYPES: [(&str, InstrumentKind); 7] = [
+pub(crate) const TRANSACTION_TYPES: [(&str, InstrumentKind); 7] = [
     ("Cheque", InstrumentKind::Cheque),
     ("NEFT", InstrumentKind::Neft),
     ("RTGS", InstrumentKind::Rtgs),
@@ -1582,7 +1585,7 @@ fn plan_vouchers(
 /// (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>, read 2026-11-29), and a sheet
 /// row has no column for the mark or for the supply date such a purchase needs. Saved unmarked,
 /// it would be taken as the supplier's forward charge.
-fn reverse_charge_refusal(v: &Voucher, books: &Books) -> Option<String> {
+pub(crate) fn reverse_charge_refusal(v: &Voucher, books: &Books) -> Option<String> {
     let purchase = books
         .masters
         .voucher_types

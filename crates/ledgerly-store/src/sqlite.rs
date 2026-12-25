@@ -26,6 +26,21 @@ impl SqliteStore {
         &self.path
     }
 
+    /// Whether the file is open for reading only, because it or its folder cannot be written: every
+    /// write then fails and changes nothing. Meaningless for a copy of a company that another
+    /// computer keeps ([`SqliteStore::from_snapshot`]).
+    ///
+    /// # Errors
+    /// [`StoreError::Sqlite`] when the connection cannot be asked.
+    pub fn is_read_only(&self) -> Result<bool, StoreError> {
+        if self.vault.is_some() {
+            return Ok(self.folder_takes_a_file().is_err());
+        }
+        // A plain file is in memory only when it could not be opened where it is.
+        let in_memory = self.conn.path().is_none_or(str::is_empty);
+        Ok(in_memory || self.conn.is_readonly(rusqlite::MAIN_DB)?)
+    }
+
     /// Switches on maintenance of the `masters`, `vouchers` and `postings` projection tables
     /// (card C6). The tables are first built from the whole event log, then every later
     /// [`Store::commit`] updates them in the same transaction as its events, so

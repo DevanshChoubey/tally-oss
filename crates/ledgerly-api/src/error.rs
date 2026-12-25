@@ -37,6 +37,10 @@ pub enum ApiError {
     /// and says whether it may be confirmed.
     #[error("{0}")]
     StockBelowZero(crate::stock_gate::StockRefusal),
+    /// The company is open for reading only, because its file or folder cannot be written (round
+    /// s111). Nothing was written. The text is in the language of the screen that asked.
+    #[error("{0}")]
+    ReadOnly(String),
     /// The store failed. When a commit failed, nothing was written.
     #[error(transparent)]
     Store(#[from] StoreError),

@@ -391,6 +391,7 @@ impl Api {
         password: &Password,
     ) -> Result<UserId, ApiError> {
         self.guard_kept_here("switch security control on")?;
+        self.may_save()?;
         // Another program on this file may have switched it on, with a password of its own.
         self.catch_up()?;
         if self.security_enabled() {

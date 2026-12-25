@@ -112,7 +112,8 @@ impl Api {
     /// engine refuses a predefined ledger; [`ApiError::BackupSetting`] as for
     /// [`Api::backup_settings`].
     pub fn upgrade(&mut self) -> Result<Option<UpgradeReport>, ApiError> {
-        if self.is_shared_copy() {
+        // A file that cannot be written is read as it is.
+        if self.is_shared_copy() || self.is_read_only() {
             return Ok(None);
         }
         // Only the newest record says which build wrote the file last.
