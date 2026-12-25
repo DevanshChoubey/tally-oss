@@ -27,6 +27,7 @@
     reason = "developer tool, not product code: it stops on any setup failure"
 )]
 
+mod s111;
 mod s30;
 
 use std::collections::VecDeque;
@@ -792,6 +793,8 @@ enum Fixture {
     New,
     /// A company just created, with no master and no voucher ([`blank_company_file`]).
     Blank,
+    /// The companies of round s111 ([`s111::Books111`]).
+    S111(s111::Books111),
     /// [`Fixture::Blank`] with inventory on ([`blank_inventory_company_file`]).
     BlankInventory,
     /// [`Fixture::Blank`] with books from 1 April 2025, a year before the current one: the
@@ -1039,6 +1042,7 @@ impl Fixture {
             Fixture::GodavariBankRules => Some(godavari_bank_rules_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
+            Fixture::S111(books) => Some(books.open(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
             Fixture::BlankInventory => Some(blank_inventory_company_file(dir)),
             Fixture::Blank2025 => Some(blank_2025_company_file(dir)),
@@ -1302,6 +1306,7 @@ impl Fixture {
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
                     | Fixture::New
+                    | Fixture::S111(_)
                     | Fixture::Blank
                     | Fixture::BlankInventory
                     | Fixture::Blank2025
@@ -1489,6 +1494,7 @@ impl Fixture {
             | Fixture::GodavariOcrHeld
             | Fixture::Main
             | Fixture::New
+            | Fixture::S111(_)
             | Fixture::Blank
             | Fixture::BlankInventory
             | Fixture::Blank2025
@@ -4882,6 +4888,9 @@ enum Inject {
     /// state no key reaches the same way twice, such as a recovery key (drawn at random when the
     /// file is encrypted) shown as the mock's fixed one (S23).
     PushScreen(fn(&Path) -> Box<dyn ledgerly_app::Screen>),
+    /// As `PushScreen`, with a screen built from the open company (a report of its books, round
+    /// s111). It opens the same in every language, where a palette query is in one.
+    OpenWith(fn(&ledgerly_app::AppCtx) -> Box<dyn ledgerly_app::Screen>),
     /// Panics unless the top screen is the expected one (see [`Expect`]). Every flow that drills
     /// or picks a row ends in one, so a capture of the wrong screen stops the run.
     Expect(Expect),
@@ -5235,6 +5244,16 @@ impl Shot {
     /// [`Inject::PushScreen`]).
     fn push_screen(mut self, build: fn(&Path) -> Box<dyn ledgerly_app::Screen>) -> Self {
         self.after.push(Inject::PushScreen(build));
+        self
+    }
+
+    /// The same shot with the screen `build` gives for the open company on top (see
+    /// [`Inject::OpenWith`]).
+    fn open_with(
+        mut self,
+        build: fn(&ledgerly_app::AppCtx) -> Box<dyn ledgerly_app::Screen>,
+    ) -> Self {
+        self.after.push(Inject::OpenWith(build));
         self
     }
 
@@ -6080,10 +6099,28 @@ fn file_import_shots(w: &FileImportWords) -> Vec<Shot> {
     ]
 }
 
+/// The entry as asked for with `CAPTURE_LANG=<code>` and `CAPTURE_THEME=<light|dark|hc>`: with
+/// `CAPTURE_SIZE`, any entry can be looked at in each language, theme and window.
+fn asked_look(mut shot: Shot) -> Shot {
+    match std::env::var("CAPTURE_LANG").as_deref() {
+        Ok("hi") => shot.lang = "hi",
+        Ok("en") | Err(_) => {}
+        Ok(other) => panic!("CAPTURE_LANG={other}: en or hi"),
+    }
+    match std::env::var("CAPTURE_THEME").as_deref() {
+        Ok("light") => shot.themed(Theme::Light),
+        Ok("dark") => shot.themed(Theme::Dark),
+        Ok("hc") => shot.themed(Theme::Hc),
+        Ok(other) => panic!("CAPTURE_THEME={other}: light, dark or hc"),
+        Err(_) => shot,
+    }
+}
+
 fn shots() -> Vec<Shot> {
     let mut light = light_shots();
     light.extend(s13_shots());
     light.extend(s30::shots());
+    light.extend(s111::shots());
     light.extend(hindi_shots(&light));
     light.extend(small_shots(&light));
     light.extend(wide_shots(&light));
@@ -12076,6 +12113,7 @@ impl eframe::App for Snapshots {
                 | Inject::OpenUnnamed
                 | Inject::App(_)
                 | Inject::PushScreen(_)
+                | Inject::OpenWith(_)
                 | Inject::Key(..)
                 | Inject::Text(_)
                 | Inject::ScriptFile(_)
@@ -12112,6 +12150,10 @@ impl eframe::App for Snapshots {
                 | Inject::WheelToTop(_) => {}
                 Inject::App(change) => change(self.shell.app_ctx_mut()),
                 Inject::PushScreen(build) => push(&mut self.shell, build(&self.out)),
+                Inject::OpenWith(build) => {
+                    let screen = build(self.shell.app_ctx_mut());
+                    push(&mut self.shell, screen);
+                }
                 Inject::HoldWorker => {
                     self.held = self.shell.app_ctx_mut().api.as_ref().map(ApiWorker::hold);
                 }
@@ -12318,6 +12360,7 @@ fn main() -> eframe::Result<()> {
                 .is_none_or(|needles| needles.split('|').any(|needle| s.label().contains(needle)))
         })
         .collect();
+    let entries: Vec<Shot> = entries.into_iter().map(asked_look).collect();
     assert!(!entries.is_empty(), "no entry matches --only {only:?}");
     std::fs::create_dir_all(&out).unwrap();
     // No image may show where the captures were taken: the output folder and its documents
