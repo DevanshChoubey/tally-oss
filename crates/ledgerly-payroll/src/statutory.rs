@@ -13,20 +13,22 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use ledgerly_core::{Date, LedgerId, Outcome, Paise, Rate};
+use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, Rate};
 use serde::{Deserialize, Serialize};
 
 use crate::check::round;
 use crate::compute::{PayInput, PayLine, days_in_month};
 use crate::error::PayrollError;
 use crate::esi::{EsiInput, EsiPay, esi_shares};
-use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds, tax_year};
+use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds_with, tax_year};
 use crate::masters::{
-    CalcPeriod, Calculation, ComputeOn, IncomeType, PayHead, PayHeadType, StatutoryType,
+    CalcPeriod, Calculation, ComputeOn, IncomeType, PayHead, PayHeadType, StatutoryType, TaxBasis,
+    TaxComponent, TaxRegime,
 };
 use crate::pf::{PfInput, pf_shares};
 use crate::projection::project;
 use crate::pt::{PtInput, professional_tax};
+use crate::tax_claims::{Relief, RentMonth, rent_exempt};
 
 /// Income tax already accounted for this tax year, before the month being worked.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -51,6 +53,13 @@ pub struct TaxToDate {
     /// employed in; the working names it.
     #[serde(default)]
     pub uncounted_from: Option<Date>,
+    /// Whether the employer is the Central or a State Government, which the limit on the
+    /// deduction for its NPS contribution turns on; `None` when the books do not record it.
+    #[serde(default)]
+    pub government_employer: Option<bool>,
+    /// The house rent allowance of earlier months, with the salary its exemption is limited by.
+    #[serde(default)]
+    pub rent_months: Vec<RentMonth>,
 }
 
 /// What the statutory pay types need beyond the employee and the month.
@@ -374,13 +383,20 @@ pub fn income_tax(
         };
         let after = position.is_some_and(|p| i > p);
         let problem = match h.kind {
-            PayHeadType::Earnings if !h.taxable => {
-                Some("an earning marked not taxable (exemptions are not built)")
+            PayHeadType::Earnings | PayHeadType::Reimbursements
+                if h.tax_component == TaxComponent::OnDuty && !after =>
+            {
+                None
             }
+            PayHeadType::Earnings if !h.taxable => Some(
+                "an earning marked not taxable (exemptions are not built); an allowance spent in full on travel or conveyance on duty has an income tax component of its own in the pay head",
+            ),
             PayHeadType::Earnings if after => {
                 Some("an earning listed after the income tax pay head; list income tax last")
             }
-            PayHeadType::Reimbursements => Some("a reimbursement (its tax treatment is not built)"),
+            PayHeadType::Reimbursements => Some(
+                "a reimbursement (its tax treatment is not built); one of travel or conveyance on duty, listed before the income tax pay head, has an income tax component of its own in the pay head",
+            ),
             PayHeadType::EmployerStatutoryContributions if after && employer_nps(h) => Some(
                 "an employer NPS contribution listed after the income tax pay head; list income tax last",
             ),
@@ -440,8 +456,12 @@ pub fn income_tax(
                     )
             })
         }),
+        government: to_date.government_employer,
         ..NpsInput::default()
     };
+    let mut on_duty = Paise::ZERO;
+    // Earnings whose tax is deducted in the month they are paid.
+    let mut in_month = Paise::ZERO;
     for l in lines {
         let Some(h) = input.heads.get(&l.pay_head) else {
             continue;
@@ -452,17 +472,25 @@ pub fn income_tax(
         if h.kind == PayHeadType::Earnings && h.nps_salary {
             nps.salary_this_month = nps.salary_this_month.checked_add(l.amount)?;
         }
+        if h.kind.is_earning() && h.tax_component == TaxComponent::OnDuty {
+            on_duty = on_duty.checked_add(l.amount)?;
+        }
+        if h.taxed() && h.tax_basis == TaxBasis::ActualInMonth {
+            in_month = in_month.checked_add(l.amount)?;
+        }
         if h.statutory == Some(StatutoryType::ProfessionalTax) {
             pt_this_month = pt_this_month.checked_add(l.amount)?;
         }
     }
+    // What is spent on duty is not income.
+    let earnings = earnings.checked_sub(on_duty)?;
     let year = tax_year(input.from);
     let (mut previous_salary, mut previous_tax) = (Paise::ZERO, Paise::ZERO);
     for p in e.previous_employment.iter().filter(|p| p.tax_year == year) {
         previous_salary = previous_salary.checked_add(p.salary)?;
         previous_tax = previous_tax.checked_add(p.tax_deducted)?;
     }
-    let w = match monthly_tds(&TaxInput {
+    let tax_input = TaxInput {
         regime: e.tax_regime,
         resident: e.resident,
         pan_furnished: e.pan.furnished(),
@@ -480,12 +508,46 @@ pub fn income_tax(
         tax_to_date: to_date.tax_deducted,
         previous_tax,
         nps,
-    })? {
+    };
+    let mut relief = Relief {
+        rent_exempt: Paise::ZERO,
+        declared: e.tax_claims.declared(year).copied().unwrap_or_default(),
+    };
+    if e.tax_regime == TaxRegime::Regular {
+        let mut months = to_date.rent_months.clone();
+        months.push(RentMonth::of(input.from, lines, input.heads)?);
+        months.extend(projection.rent_months);
+        relief.rent_exempt = match rent_exempt(e, &months)? {
+            Outcome::Value(v) => v,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+    }
+    let w = match monthly_tds_with(&tax_input, &relief)? {
         Outcome::Value(w) => w,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    let amount = round(w.monthly, head.rounding)?;
-    let mut working = tax_working(&w, to_date.tax_deducted.checked_add(previous_tax)?);
+    let deducted = to_date.tax_deducted.checked_add(previous_tax)?;
+    let mut monthly = w.monthly;
+    let mut working = tax_working(&w, deducted);
+    if !in_month.is_zero() {
+        let without = TaxInput {
+            salary_this_month: earnings.checked_sub(in_month)?,
+            ..tax_input
+        };
+        let without = match monthly_tds_with(&without, &relief)? {
+            Outcome::Value(w) => w,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let added = w.annual.checked_sub(without.annual)?;
+        monthly = in_month_tax(&without, added, deducted)?;
+        let _ = write!(
+            working,
+            "; of it {} is the tax on {} deducted in this month",
+            added.to_rupees(),
+            in_month.to_rupees()
+        );
+    }
+    let amount = round(monthly, head.rounding)?;
     if projection.held_at_current {
         working.push_str(
             "; pay by the day, by production or typed in the voucher is taken at this month's amount for the months left",
@@ -506,6 +568,25 @@ pub fn income_tax(
     }))
 }
 
+/// The month's deduction when `added` of the year's tax, on earnings paid this month, is deducted
+/// in it: the rest of the year's tax less what is `deducted`, over this month and the months left,
+/// and the added tax whole. A rest already over-deducted is set against the added tax first.
+fn in_month_tax(
+    without: &TaxWorking,
+    added: Paise,
+    deducted: Paise,
+) -> Result<Decimal, PayrollError> {
+    let rest = without.annual.checked_sub(deducted)?;
+    if rest.get() < 0 {
+        return Ok(rest.checked_add(added)?.max(Paise::ZERO).to_rupees());
+    }
+    // `without.monthly` is the rest over the months, worked by the same rule.
+    without
+        .monthly
+        .checked_add(added.to_rupees())
+        .ok_or(PayrollError::Money(ledgerly_core::MoneyError::Overflow))
+}
+
 /// The year's computation in words.
 fn tax_working(w: &TaxWorking, deducted: Paise) -> String {
     let part = |amount: Paise, before: &str, after: &str| {
@@ -516,16 +597,19 @@ fn tax_working(w: &TaxWorking, deducted: Paise) -> String {
         }
     };
     format!(
-        "estimated salary {}{} less standard deduction {}{}{} = total income {}; tax {} less rebate {}{}{} plus cess {} = {} for the year; less {} deducted, over {} months",
+        "estimated salary {}{}{} less standard deduction {}{}{}{}{} = total income {}; tax {} less rebate {}{}{} plus cess {} = {} for the year; less {} deducted, over {} months",
         w.gross.to_rupees(),
         part(
             w.employer_nps,
             " (employer's NPS contribution ",
             " included)"
         ),
+        part(w.rent_exempt, " less house rent allowance exempt ", ""),
         w.standard_deduction.to_rupees(),
         part(w.professional_tax, " and professional tax ", ""),
+        part(w.house_property_loss, " and house property loss ", ""),
         part(w.nps_deduction, " and NPS deduction ", ""),
+        part(w.declared_deductions, " and declared deductions ", ""),
         w.total_income.to_rupees(),
         w.tax.to_rupees(),
         w.rebate.to_rupees(),

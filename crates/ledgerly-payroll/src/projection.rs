@@ -13,7 +13,8 @@
 //!   is not refused: the Act asks for an estimate, each later month works it again from what was
 //!   paid, and a refusal would stop the salary of every such employee;
 //! * a variable earning is not projected: it counts as nil, also in a value or a professional
-//!   tax slab worked on it;
+//!   tax slab worked on it. An earning's tax calculation basis, when chosen, says so in place of
+//!   its income type ([`crate::masters::TaxBasis`]);
 //! * professional tax is the slab of each month left on that month's estimated pay, nothing for
 //!   a month its rules refuse.
 //!
@@ -27,9 +28,10 @@ use crate::check::round;
 use crate::compute::{PayInput, PayLine, Worked, base_of, days_in_month, div, mul, slab_for};
 use crate::error::PayrollError;
 use crate::income_tax::months_left_until;
-use crate::masters::{CalcPeriod, Calculation, IncomeType, PayHead, SlabValue, StatutoryType};
+use crate::masters::{CalcPeriod, Calculation, PayHead, SlabValue, StatutoryType, TaxComponent};
 use crate::pt::{PtInput, professional_tax};
 use crate::statutory::employer_nps;
+use crate::tax_claims::RentMonth;
 
 /// The estimate for the months left after the month being worked.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -40,6 +42,8 @@ pub(crate) struct Projection {
     pub nps: Paise,
     /// Basic pay and dearness allowance of all the months left.
     pub nps_salary: Paise,
+    /// House rent allowance and the salary it is limited by, for each month left.
+    pub rent_months: Vec<RentMonth>,
     /// Professional tax of all the months left.
     pub professional_tax: Paise,
     /// Whether an earning was taken at this month's amount for want of a monthly rate.
@@ -52,6 +56,7 @@ struct Month {
     pay: Paise,
     nps: Paise,
     nps_salary: Paise,
+    house_rent: Paise,
     pt_wages: Option<Paise>,
     held_at_current: bool,
 }
@@ -109,6 +114,11 @@ pub(crate) fn project(input: &PayInput<'_>, lines: &[PayLine]) -> Result<Project
             }
         };
         out.add(m)?;
+        out.rent_months.push(RentMonth {
+            month: from,
+            received: m.house_rent,
+            salary: m.nps_salary,
+        });
         if let Some(wages) = m.pt_wages
             && let Outcome::Value(pt) = professional_tax(&PtInput {
                 state: e.pt_state,
@@ -152,7 +162,7 @@ fn month(input: &PayInput<'_>, lines: &[PayLine], share: Decimal) -> Result<Mont
             m.pt_wages = Some(wages);
         }
         let estimate = head_amount(input, head, rate, share, &worked)?;
-        let fixed = head.income == IncomeType::Fixed;
+        let fixed = head.projected();
         let amount = if head.kind.is_earning() && !fixed {
             Paise::ZERO
         } else {
@@ -162,8 +172,13 @@ fn month(input: &PayInput<'_>, lines: &[PayLine], share: Decimal) -> Result<Mont
         if head.kind.is_earning() {
             worked.earnings = worked.earnings.checked_add(amount)?;
             if fixed {
-                m.pay = m.pay.checked_add(amount)?;
+                if head.tax_component != TaxComponent::OnDuty {
+                    m.pay = m.pay.checked_add(amount)?;
+                }
                 m.held_at_current |= estimate.is_none();
+                if head.tax_component == TaxComponent::HouseRent {
+                    m.house_rent = m.house_rent.checked_add(amount)?;
+                }
                 if head.nps_salary {
                     m.nps_salary = m.nps_salary.checked_add(amount)?;
                 }
@@ -183,7 +198,7 @@ fn head_amount(
     share: Decimal,
     worked: &Worked,
 ) -> Result<Option<Paise>, PayrollError> {
-    if head.income == IncomeType::Variable {
+    if !head.projected() {
         return Ok(None);
     }
     Ok(match &head.calculation {

@@ -43,6 +43,10 @@ pub struct Selection {
     pub process: Process,
     /// The month the process tab processes.
     pub process_period: (Date, Date),
+    /// The voucher date typed on the process tab; `None` is the last day of its month.
+    pub process_date: Option<Date>,
+    /// The narration typed on the process tab; empty keeps the engine's.
+    pub process_narration: String,
     /// The group the process tab processes; `None` is every employee.
     pub process_group: Option<EmployeeGroupId>,
     /// The payroll ledger picked on the process tab; `None` is that of the newest posted voucher
@@ -291,6 +295,8 @@ fn resolve(
         employee,
         process: Process::Salary,
         process_period,
+        process_date: None,
+        process_narration: String::new(),
         process_group,
         process_ledger: None,
         user_values: BTreeMap::new(),
@@ -327,7 +333,7 @@ fn fill_for(s: &Selection, ledger: LedgerId) -> PayrollFill {
         to: s.process_period.1,
         group: s.process_group,
         ledger,
-        date: s.process_period.1,
+        date: s.process_date.unwrap_or(s.process_period.1),
         id: VoucherId(0),
         user_values: s.user_values.clone(),
     }
@@ -473,7 +479,14 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
     };
     let draft = match ledger {
-        Some(l) => Some(api.payroll_draft(&fill_for(&s, l)).map_err(e)?),
+        Some(l) => Some(
+            api.payroll_draft(&fill_for(&s, l))
+                .map_err(e)?
+                .map(|d| PayrollDraft {
+                    voucher: narrated(d.voucher, &s),
+                    ..d
+                }),
+        ),
         None => None,
     };
     Ok(PayrollFeed::Ready(Box::new(PayrollData {
@@ -545,6 +558,14 @@ pub(super) fn post(
         .map_or_else(crate::ui::format::no_number, String::from))
 }
 
+/// The voucher with the narration typed for it, when there is one.
+fn narrated(mut voucher: Voucher, s: &Selection) -> Voucher {
+    if !s.process_narration.is_empty() {
+        voucher.narration = s.process_narration.as_str().into();
+    }
+    voucher
+}
+
 /// The voucher the engine fills for `selection`. Its id is 0, so the engine numbers it when it is
 /// posted: only the engine knows which deleted voucher's id is still taken (round s110).
 fn drafted(api: &Api, selection: &Selection) -> Result<Voucher, String> {
@@ -560,7 +581,7 @@ fn drafted(api: &Api, selection: &Selection) -> Result<Voucher, String> {
         .payroll_draft(&fill_for(selection, ledger))
         .map_err(|e| e.to_string())?
     {
-        Outcome::Value(d) => Ok(d.voucher),
+        Outcome::Value(d) => Ok(narrated(d.voucher, selection)),
         Outcome::Unsupported(u) => Err(unsupported_text(&u)),
     }
 }
