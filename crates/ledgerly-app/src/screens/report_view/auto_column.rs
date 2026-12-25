@@ -35,6 +35,11 @@ pub enum AutoColumns {
     Monthly,
     /// A column for each quarter of the financial year.
     Quarterly,
+    /// A column for each half of the financial year (round s111,
+    /// `ledgerly_reports::params::half_year_periods`).
+    HalfYearly,
+    /// A column for each financial year (round s111).
+    Yearly,
     /// A column for the report as it stands, then one for each stock valuation method (round
     /// s101): offered on the Profit & Loss A/c and the Balance Sheet of a company that values
     /// stock items, and (round s106) on the Stock Summary.
@@ -50,6 +55,8 @@ impl AutoColumns {
             AutoColumns::Daily => "Daily",
             AutoColumns::Monthly => "Monthly",
             AutoColumns::Quarterly => "Quarterly",
+            AutoColumns::HalfYearly => "Half Yearly",
+            AutoColumns::Yearly => "Yearly",
             AutoColumns::ValuationMethods => "Stock Valuation Methods",
         }
     }
@@ -70,6 +77,15 @@ impl AutoColumns {
                 .map_err(|e| e.to_string())
                 .and_then(|fy| ledgerly_api::quarter_periods(period, fy).map_err(|e| e.to_string()))
                 .map(ColumnSpec::Comparative),
+            AutoColumns::HalfYearly => FinancialYear::containing(period.from())
+                .map_err(|e| e.to_string())
+                .and_then(|fy| {
+                    ledgerly_api::half_year_periods(period, fy).map_err(|e| e.to_string())
+                })
+                .map(ColumnSpec::Comparative),
+            AutoColumns::Yearly => ledgerly_api::year_periods(period)
+                .map(ColumnSpec::Comparative)
+                .map_err(|e| e.to_string()),
             AutoColumns::ValuationMethods => Ok(ColumnSpec::ValuationMethods),
         }
     }
@@ -131,6 +147,8 @@ impl AutoColumn {
                 AutoColumns::Daily,
                 AutoColumns::Monthly,
                 AutoColumns::Quarterly,
+                AutoColumns::HalfYearly,
+                AutoColumns::Yearly,
                 AutoColumns::ValuationMethods,
             ]
         } else {
@@ -139,6 +157,8 @@ impl AutoColumn {
                 AutoColumns::Daily,
                 AutoColumns::Monthly,
                 AutoColumns::Quarterly,
+                AutoColumns::HalfYearly,
+                AutoColumns::Yearly,
             ]
         };
         self.list = Some(
@@ -211,7 +231,13 @@ impl ReportViewScreen {
         );
         let spec = match columns {
             AutoColumns::None if ledger => Ok(ColumnSpec::Monthly),
-            AutoColumns::Daily | AutoColumns::Monthly | AutoColumns::ValuationMethods if ledger => {
+            AutoColumns::Daily
+            | AutoColumns::Monthly
+            | AutoColumns::HalfYearly
+            | AutoColumns::Yearly
+            | AutoColumns::ValuationMethods
+                if ledger =>
+            {
                 Err(format!(
                     "a ledger's summary has no {} columns",
                     columns.label()
@@ -221,6 +247,8 @@ impl ReportViewScreen {
             | AutoColumns::Daily
             | AutoColumns::Monthly
             | AutoColumns::Quarterly
+            | AutoColumns::HalfYearly
+            | AutoColumns::Yearly
             | AutoColumns::ValuationMethods => columns.spec(run.engine.period),
         };
         match spec {

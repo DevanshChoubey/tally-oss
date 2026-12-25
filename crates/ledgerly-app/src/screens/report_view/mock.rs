@@ -229,6 +229,8 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
 /// The engine's ageing columns for a bill past its due date (`outstanding.rs`, "Ageing").
 pub(super) const OVERDUE_BUCKETS: [&str; 4] =
     ["0-30 days", "31-60 days", "61-90 days", "Over 90 days"];
+/// Heading of the bucket a bill is in when it is aged from its bill date (round s111).
+pub(super) const AGE: &str = "Age";
 /// What a bill due on the as-at date reads in the Overdue column.
 const DUE_TODAY: &str = "Due today";
 
@@ -238,11 +240,10 @@ const DUE_TODAY: &str = "Due today";
 fn aged_cell(
     report: &ViewReport,
     row: &ViewRow,
-    due: usize,
+    due: Option<usize>,
     buckets: std::ops::RangeInclusive<usize>,
 ) -> ViewCell {
-    let due_today =
-        matches!(row.cells.get(due), Some(ViewCell::Date(d)) if *d == report.params.period.to());
+    let due_today = matches!(due.and_then(|at| row.cells.get(at)), Some(ViewCell::Date(d)) if *d == report.params.period.to());
     let name = buckets
         .into_iter()
         .find(|i| !matches!(row.cells.get(*i), None | Some(ViewCell::Empty)))
@@ -254,6 +255,17 @@ fn aged_cell(
     }
 }
 
+/// Whether the bills are aged from the bill date (round s111: the engine then has no column for a
+/// bill not yet due), and the first and the last of the ageing columns.
+fn ageing_columns(at: &dyn Fn(&str) -> Option<usize>) -> (bool, Option<usize>, Option<usize>) {
+    let by_bill = at("Not yet due").is_none();
+    if by_bill {
+        (true, at(OVERDUE_BUCKETS[0]), at(OVERDUE_BUCKETS[3]))
+    } else {
+        (false, at("Not yet due"), at("No due date"))
+    }
+}
+
 /// Outstanding bills as the mock draws them: one line per open bill, with the party, the bill,
 /// its date and due date, the open amount and where the engine aged it. What a party paid or was
 /// billed on account has a line of its own with its amount in the open column, and the total is
@@ -262,13 +274,10 @@ fn aged_cell(
 #[must_use]
 pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
     let at = |name: &str| report.columns.iter().position(|c| c == name);
-    let (Some(bill_date), Some(due), Some(pending), Some(first), Some(last)) = (
-        at("Bill date"),
-        at("Due date"),
-        at("Pending"),
-        at("Not yet due"),
-        at("No due date"),
-    ) else {
+    let (by_bill, first, last) = ageing_columns(&at);
+    let (Some(bill_date), Some(due), Some(pending), Some(first), Some(last)) =
+        (at("Bill date"), at("Due date"), at("Pending"), first, last)
+    else {
         return report;
     };
     // The open amount of a line: the bill's, or the amount on account when that is what it holds
@@ -294,7 +303,8 @@ pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
                     Some(other) => other.clone(),
                     None => ViewCell::Empty,
                 };
-                let aged = aged_cell(&report, row, due, first..=last);
+                let due_at = (!by_bill).then_some(due);
+                let aged = aged_cell(&report, row, due_at, first..=last);
                 rows.push(ViewRow {
                     key: row.key.clone(),
                     label: party.clone(),
@@ -338,7 +348,7 @@ pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
             "Bill date",
             "Due",
             open_heading(receivable),
-            "Overdue",
+            if by_bill { AGE } else { "Overdue" },
         ]
         .map(str::to_owned)
         .to_vec(),
@@ -494,7 +504,7 @@ pub(super) enum Mock {
         /// Receivables, else payables.
         receivable: bool,
     },
-    /// The Sales Register and the Purchase Register (round s110).
+    /// The registers of vouchers with ledger lines (rounds s110, s111).
     Register(super::register_look::RegisterLook),
 }
 
@@ -670,7 +680,7 @@ impl Mock {
                 )
             }
             Mock::Flow(f) => f.subtitle(period),
-            Mock::Register(_) => super::register_look::RegisterLook::subtitle(period),
+            Mock::Register(r) => r.subtitle(period),
             Mock::Audit(AuditTab::Integrity) => crate::i18n::t("report.sub.audit_integrity"),
             Mock::Audit(AuditTab::EditLog | AuditTab::AfterLock) => tf(
                 "report.sub.audit_period",
@@ -728,7 +738,7 @@ impl Mock {
                 ("F2", "Period"),
             ],
             Mock::Flow(f) => f.keys(),
-            Mock::Register(r) => r.keys(),
+            Mock::Register(_) => super::register_look::RegisterLook::keys(),
         }
     }
 }

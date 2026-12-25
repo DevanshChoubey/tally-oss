@@ -156,6 +156,7 @@ fn analysis_key(kind: &AnalysisKind) -> String {
         AnalysisKind::MsmeDues => "msme-dues",
         AnalysisKind::MsmeYearEnd => "msme-year-end",
         AnalysisKind::CreditLimits => "parties-over-limit",
+        AnalysisKind::CashBankBook => "cash-bank-book",
         AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
         AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
         AnalysisKind::GroupSummaryBudget(group, name) => {
@@ -192,19 +193,21 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Forex(ForexReport::LedgerVouchers(ledger)) => {
             Some(format!("forex-vouchers:{}", ledger.0))
         }
-        // The registers with a screen (round s110); no screen opens another kind's.
+        // The registers with a screen (rounds s110, s111); no screen opens another kind's.
         ReportKind::Register(BaseVoucherKind::Sales) => plain("sales-register"),
         ReportKind::Register(BaseVoucherKind::Purchase) => plain("purchase-register"),
+        ReportKind::Register(BaseVoucherKind::Contra) => plain("contra-register"),
+        ReportKind::Register(BaseVoucherKind::Payment) => plain("payment-register"),
+        ReportKind::Register(BaseVoucherKind::Receipt) => plain("receipt-register"),
+        ReportKind::Register(BaseVoucherKind::Journal) => plain("journal-register"),
+        ReportKind::Register(BaseVoucherKind::CreditNote) => plain("credit-note-register"),
+        ReportKind::Register(BaseVoucherKind::DebitNote) => plain("debit-note-register"),
+        ReportKind::Register(BaseVoucherKind::Memorandum) => plain("memorandum-register"),
+        ReportKind::Register(BaseVoucherKind::ReversingJournal) => {
+            plain("reversing-journal-register")
+        }
         ReportKind::Register(
-            BaseVoucherKind::Contra
-            | BaseVoucherKind::Payment
-            | BaseVoucherKind::Receipt
-            | BaseVoucherKind::Journal
-            | BaseVoucherKind::CreditNote
-            | BaseVoucherKind::DebitNote
-            | BaseVoucherKind::Memorandum
-            | BaseVoucherKind::ReversingJournal
-            | BaseVoucherKind::ReceiptNote
+            BaseVoucherKind::ReceiptNote
             | BaseVoucherKind::DeliveryNote
             | BaseVoucherKind::RejectionIn
             | BaseVoucherKind::RejectionOut
@@ -249,6 +252,17 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "day-book" => Some(ReportKind::DayBook),
         "sales-register" => Some(ReportKind::Register(BaseVoucherKind::Sales)),
         "purchase-register" => Some(ReportKind::Register(BaseVoucherKind::Purchase)),
+        "contra-register" => Some(ReportKind::Register(BaseVoucherKind::Contra)),
+        "payment-register" => Some(ReportKind::Register(BaseVoucherKind::Payment)),
+        "receipt-register" => Some(ReportKind::Register(BaseVoucherKind::Receipt)),
+        "journal-register" => Some(ReportKind::Register(BaseVoucherKind::Journal)),
+        "credit-note-register" => Some(ReportKind::Register(BaseVoucherKind::CreditNote)),
+        "debit-note-register" => Some(ReportKind::Register(BaseVoucherKind::DebitNote)),
+        "memorandum-register" => Some(ReportKind::Register(BaseVoucherKind::Memorandum)),
+        "reversing-journal-register" => {
+            Some(ReportKind::Register(BaseVoucherKind::ReversingJournal))
+        }
+        "cash-bank-book" => Some(ReportKind::Analysis(AnalysisKind::CashBankBook)),
         "receivables" => Some(ReportKind::Outstanding { receivable: true }),
         "payables" => Some(ReportKind::Outstanding { receivable: false }),
         "stock-summary" => Some(ReportKind::StockSummary),
@@ -549,6 +563,8 @@ pub const PRICE_LIST_KEY: &str = "price-list";
 pub const BOM_KEY: &str = "bom";
 /// The palette key of the Budgets screen (round s26), reached from the palette.
 pub const BUDGETS_KEY: &str = "budgets";
+/// The palette key of the Scenarios screen (round s111), reached from the palette.
+pub const SCENARIOS_KEY: &str = "scenarios";
 /// The palette key of the statements, reminders and balance confirmations (round s110).
 pub const PARTY_DOCS_KEY: &str = "party-docs";
 
@@ -659,6 +675,18 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PRICE_LIST_KEY, "Price list"),
         screen(BOM_KEY, "Bill of materials"),
         screen(BUDGETS_KEY, "Budgets"),
+        screen(SCENARIOS_KEY, "Scenarios"),
+        // Round s111: opened from here, as each ledger's break-up is; the report menu lists the
+        // reports a mock state draws.
+        screen("cash-bank-book", "Cash/Bank Book").with_aliases(["Cash book, Bank book"]),
+        screen("payment-register", "Payment register"),
+        screen("receipt-register", "Receipt register"),
+        screen("contra-register", "Contra register"),
+        screen("journal-register", "Journal register"),
+        screen("credit-note-register", "Credit note register"),
+        screen("debit-note-register", "Debit note register"),
+        screen("memorandum-register", "Memorandum register"),
+        screen("reversing-journal-register", "Reversing journal register"),
         screen(PARTY_DOCS_KEY, "Statements and letters"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST returns"),
@@ -1315,6 +1343,9 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
+        SCENARIOS_KEY => company_open(ctx, "Scenarios").map(|()| {
+            Box::new(crate::screens::scenarios::ScenariosScreen::new()) as Box<dyn Screen>
+        }),
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {

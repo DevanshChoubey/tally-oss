@@ -96,7 +96,11 @@ pub fn column_kinds(report: &ViewReport) -> Vec<ColumnKind> {
         .map(|i| {
             // The overdue column holds words ("31-60 days") but sits at the right like a figure
             // (index.html `outstanding.receivables`).
-            if report.columns.get(i).is_some_and(|c| c == "Overdue") {
+            if report
+                .columns
+                .get(i)
+                .is_some_and(|c| c == "Overdue" || c == super::mock::AGE)
+            {
                 return ColumnKind::Figure;
             }
             // The Cheque Register's counts are words to the engine but figures in the mock

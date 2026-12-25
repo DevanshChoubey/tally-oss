@@ -54,6 +54,7 @@ pub mod report_view;
 pub mod review;
 pub mod rule42;
 pub(crate) mod save_gate;
+pub mod scenarios;
 pub mod security;
 pub mod setup;
 pub(crate) mod source_tags;

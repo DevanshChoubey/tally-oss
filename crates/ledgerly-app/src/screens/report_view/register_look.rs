@@ -1,4 +1,7 @@
-//! The Sales Register and the Purchase Register (round s110): their title, the line under it, the
+//! The registers: the Sales and the Purchase Register (round s110), and those of the other vouchers
+//! with ledger lines (round s111; the product has a page for the credit note, the memorandum and the
+//! reversing journal register, <https://help.tallysolutions.com/memorandum-voucher-register/>, read
+//! 2026-12-25, "a month-wise view of all recorded memorandum vouchers"): their title, the line under it, the
 //! key hints, the lines drawn, and the month Enter opens.
 //!
 //! Source: <https://help.tallysolutions.com/how-to-work-with-sales-register-in-tallyprime/>, read
@@ -21,23 +24,39 @@ pub(super) enum RegisterLook {
     Sales,
     /// The Purchase Register.
     Purchase,
+    /// The Payment Register.
+    Payment,
+    /// The Receipt Register.
+    Receipt,
+    /// The Contra Register.
+    Contra,
+    /// The Journal Register.
+    Journal,
+    /// The Credit Note Register.
+    CreditNote,
+    /// The Debit Note Register.
+    DebitNote,
+    /// The Memorandum Register.
+    Memorandum,
+    /// The Reversing Journal Register.
+    ReversingJournal,
 }
 
-/// The look of the register of `kind`; `None` for a kind that no screen opens a register of, which
-/// the generic table draws.
+/// The look of the register of `kind`; `None` for a kind without ledger lines, which no screen opens
+/// a register of.
 pub(super) fn mock_of(kind: BaseVoucherKind) -> Option<Mock> {
     match kind {
         BaseVoucherKind::Sales => Some(Mock::Register(RegisterLook::Sales)),
         BaseVoucherKind::Purchase => Some(Mock::Register(RegisterLook::Purchase)),
-        BaseVoucherKind::Contra
-        | BaseVoucherKind::Payment
-        | BaseVoucherKind::Receipt
-        | BaseVoucherKind::Journal
-        | BaseVoucherKind::CreditNote
-        | BaseVoucherKind::DebitNote
-        | BaseVoucherKind::Memorandum
-        | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::ReceiptNote
+        BaseVoucherKind::Contra => Some(Mock::Register(RegisterLook::Contra)),
+        BaseVoucherKind::Payment => Some(Mock::Register(RegisterLook::Payment)),
+        BaseVoucherKind::Receipt => Some(Mock::Register(RegisterLook::Receipt)),
+        BaseVoucherKind::Journal => Some(Mock::Register(RegisterLook::Journal)),
+        BaseVoucherKind::CreditNote => Some(Mock::Register(RegisterLook::CreditNote)),
+        BaseVoucherKind::DebitNote => Some(Mock::Register(RegisterLook::DebitNote)),
+        BaseVoucherKind::Memorandum => Some(Mock::Register(RegisterLook::Memorandum)),
+        BaseVoucherKind::ReversingJournal => Some(Mock::Register(RegisterLook::ReversingJournal)),
+        BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::DeliveryNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::RejectionOut
@@ -54,19 +73,39 @@ impl RegisterLook {
         match self {
             RegisterLook::Sales => "Sales register",
             RegisterLook::Purchase => "Purchase register",
+            RegisterLook::Payment => "Payment register",
+            RegisterLook::Receipt => "Receipt register",
+            RegisterLook::Contra => "Contra register",
+            RegisterLook::Journal => "Journal register",
+            RegisterLook::CreditNote => "Credit note register",
+            RegisterLook::DebitNote => "Debit note register",
+            RegisterLook::Memorandum => "Memorandum register",
+            RegisterLook::ReversingJournal => "Reversing journal register",
         }
     }
 
-    /// The line under the title: the period and what the amounts are.
-    pub(super) fn subtitle(period: Period) -> String {
+    /// The line under the title: the period and what the amounts are (an invoice's or a note's is
+    /// its party's, any other voucher's its total: `ledgerly_reports::registers`).
+    pub(super) fn subtitle(self, period: Period) -> String {
         let from = period.from();
         let start = format!(
             "{} {}",
             from.day(),
             crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
         );
+        let key = match self {
+            RegisterLook::Sales
+            | RegisterLook::Purchase
+            | RegisterLook::CreditNote
+            | RegisterLook::DebitNote => "report.sub.register",
+            RegisterLook::Payment
+            | RegisterLook::Receipt
+            | RegisterLook::Contra
+            | RegisterLook::Journal => "s111.register.sub",
+            RegisterLook::Memorandum | RegisterLook::ReversingJournal => "s111.register.sub_off",
+        };
         crate::i18n::tf(
-            "report.sub.register",
+            key,
             &[
                 ("start", &start),
                 ("end", &crate::ui::format::date(period.to())),
@@ -75,16 +114,14 @@ impl RegisterLook {
     }
 
     /// The key hints after the report's name, as (key, action).
-    pub(super) fn keys(self) -> Vec<(&'static str, &'static str)> {
-        match self {
-            RegisterLook::Sales | RegisterLook::Purchase => vec![
-                ("J / K", "Move"),
-                ("Enter", "Open"),
-                ("Esc", "Back"),
-                ("Ctrl+E", "Export"),
-                ("F2", "Period"),
-            ],
-        }
+    pub(super) fn keys() -> Vec<(&'static str, &'static str)> {
+        vec![
+            ("J / K", "Move"),
+            ("Enter", "Open"),
+            ("Esc", "Back"),
+            ("Ctrl+E", "Export"),
+            ("F2", "Period"),
+        ]
     }
 }
 
