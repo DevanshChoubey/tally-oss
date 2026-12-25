@@ -355,6 +355,9 @@ impl ReportViewScreen {
     pub(super) fn run_choices(&mut self, ui: &Ui, ctx: &AppCtx) {
         self.read_choice_keys(ui);
         self.load_scenarios(ctx);
+        if self.choices.load.is_pending() {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
         match self.choices.wanted {
             None => {}
             Some(Wanted::Ageing) => {
@@ -378,7 +381,15 @@ impl ReportViewScreen {
         }
     }
 
-    /// Reads the company's scenarios, once, for a report that can be under one.
+    /// Notes what was asked for. The scenarios are read again: one may have been made since.
+    fn want(&mut self, wanted: Wanted) {
+        self.choices.wanted = Some(wanted);
+        if wanted == Wanted::Scenario {
+            self.choices.asked = false;
+        }
+    }
+
+    /// Reads the company's scenarios for a report that can be under one.
     fn load_scenarios(&mut self, ctx: &AppCtx) {
         if self.can_be_under_a_scenario()
             && (!self.choices.asked || self.choices.load.is_stale())
@@ -390,7 +401,14 @@ impl ReportViewScreen {
                 .start(worker, |api| api.scenarios().map_err(|e| e.to_string()));
         }
         match self.choices.load.poll() {
-            Some(Done::Ready(Ok(all))) => self.choices.scenarios = Some(all),
+            Some(Done::Ready(Ok(all))) => {
+                // The open list names the scenarios by their place, so it is opened again.
+                if matches!(self.choices.open, Open::Scenario(_)) {
+                    self.choices.open = Open::Nothing;
+                    self.choices.wanted = Some(Wanted::Scenario);
+                }
+                self.choices.scenarios = Some(all);
+            }
             Some(Done::Ready(Err(why))) => {
                 if self.choices.wanted.take() == Some(Wanted::Scenario) {
                     self.notice = Some(Notice::Error(why));
@@ -407,6 +425,9 @@ impl ReportViewScreen {
 
     /// Opens the list of scenarios once they are read, or says that there is none.
     fn open_scenarios(&mut self) {
+        if self.choices.load.is_pending() {
+            return;
+        }
         let Some(all) = &self.choices.scenarios else {
             return;
         };
@@ -452,7 +473,7 @@ impl ReportViewScreen {
             }
         }
         if self.can_be_under_a_scenario() && key(Modifiers::ALT, Key::S) {
-            self.choices.wanted = Some(Wanted::Scenario);
+            self.want(Wanted::Scenario);
         }
     }
 
@@ -510,9 +531,9 @@ impl ReportViewScreen {
         if self.bills() || self.register_vouchers() || self.shows_scenario() {
             let clicked = ui.horizontal_wrapped(|ui| self.draw_bar(ui)).inner;
             ui.add_space(8.0);
-            if clicked.is_some() {
+            if let Some(wanted) = clicked {
                 self.choices.close();
-                self.choices.wanted = clicked;
+                self.want(wanted);
                 ui.ctx().request_repaint();
             }
         }

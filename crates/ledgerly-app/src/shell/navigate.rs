@@ -677,16 +677,20 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(BUDGETS_KEY, "Budgets"),
         screen(SCENARIOS_KEY, "Scenarios"),
         // Round s111: opened from here, as each ledger's break-up is; the report menu lists the
-        // reports a mock state draws.
+        // reports a mock state draws. "Register of payments", not "Payment register": typing
+        // "payment" must still find New payment first.
         screen("cash-bank-book", "Cash/Bank Book").with_aliases(["Cash book, Bank book"]),
-        screen("payment-register", "Payment register"),
-        screen("receipt-register", "Receipt register"),
-        screen("contra-register", "Contra register"),
-        screen("journal-register", "Journal register"),
-        screen("credit-note-register", "Credit note register"),
-        screen("debit-note-register", "Debit note register"),
-        screen("memorandum-register", "Memorandum register"),
-        screen("reversing-journal-register", "Reversing journal register"),
+        screen("payment-register", "Register of payments"),
+        screen("receipt-register", "Register of receipts"),
+        screen("contra-register", "Register of contras"),
+        screen("journal-register", "Register of journals"),
+        screen("credit-note-register", "Register of credit notes"),
+        screen("debit-note-register", "Register of debit notes"),
+        screen("memorandum-register", "Register of memorandums"),
+        screen(
+            "reversing-journal-register",
+            "Register of reversing journals",
+        ),
         screen(PARTY_DOCS_KEY, "Statements and letters"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST returns"),

@@ -73,14 +73,14 @@ impl RegisterLook {
         match self {
             RegisterLook::Sales => "Sales register",
             RegisterLook::Purchase => "Purchase register",
-            RegisterLook::Payment => "Payment register",
-            RegisterLook::Receipt => "Receipt register",
-            RegisterLook::Contra => "Contra register",
-            RegisterLook::Journal => "Journal register",
-            RegisterLook::CreditNote => "Credit note register",
-            RegisterLook::DebitNote => "Debit note register",
-            RegisterLook::Memorandum => "Memorandum register",
-            RegisterLook::ReversingJournal => "Reversing journal register",
+            RegisterLook::Payment => "Register of payments",
+            RegisterLook::Receipt => "Register of receipts",
+            RegisterLook::Contra => "Register of contras",
+            RegisterLook::Journal => "Register of journals",
+            RegisterLook::CreditNote => "Register of credit notes",
+            RegisterLook::DebitNote => "Register of debit notes",
+            RegisterLook::Memorandum => "Register of memorandums",
+            RegisterLook::ReversingJournal => "Register of reversing journals",
         }
     }
 
