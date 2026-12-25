@@ -992,6 +992,14 @@ impl TdsScreen {
                 },
             );
         }
+        if !r.uncertain.is_empty() {
+            ui.add_space(8.0);
+            let label = tr.t("tds.imported.button");
+            if button(ui, &label, None, ButtonKind::Secondary).clicked() {
+                clicked.push(Cmd::Imported);
+            }
+            para(ui, &tr.t("tds.imported.hint"), TEXT_META, tokens(ui).text_3);
+        }
         untaxed_note(ui, tr, &r.untaxed);
         ui.add_space(SPACE_3);
         let quarter = format!(

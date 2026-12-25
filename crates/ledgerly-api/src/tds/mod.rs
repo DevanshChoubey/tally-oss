@@ -9,6 +9,7 @@
 //! * [`payment`]: the statutory payment of deducted or collected tax, with the challan.
 //! * [`reports`]: outstandings and the quarterly return data.
 //! * [`untaxed`]: the quarter's sums with no tax on them, which the return names.
+//! * [`unworked`]: the working of a voucher saved without one, as an import saves it.
 //! * [`statement`]: the quarterly statement as the file the validation utility reads.
 //!
 //! The behaviour follows the accounting product's public help pages on TDS and TCS
@@ -27,6 +28,7 @@ pub mod payment;
 pub mod reports;
 pub mod statement;
 pub mod untaxed;
+pub mod unworked;
 pub mod voucher;
 
 pub use ledgerly_tds as rules;

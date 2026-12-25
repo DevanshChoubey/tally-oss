@@ -592,6 +592,8 @@ impl StatementQuestions {
 /// A key or click the screen acts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cmd {
+    /// The working of vouchers saved without one was asked for.
+    Imported,
     /// 1 to 4: that tab.
     Tab(TdsTab),
     /// T: switch between TDS and TCS.
@@ -1108,6 +1110,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Imported
             | Cmd::Quarter(_)
             | Cmd::Back => {}
         }
@@ -1181,6 +1184,26 @@ impl TdsScreen {
         self.notice = None;
     }
 
+    /// The button beside what the return finds to correct: stores the working of the quarter's
+    /// vouchers saved without one, as an import saves them, where the tax is what they hold, and
+    /// names the others (round s111). No line of a voucher changes.
+    fn record_unworked(&mut self, worker: Option<&crate::worker::ApiWorker>) {
+        let (year, quarter) = self.quarter;
+        let (Some(worker), Some((from, to))) = (
+            worker,
+            ledgerly_api::tds::reports::quarter_dates(year, quarter),
+        ) else {
+            return;
+        };
+        if self.action.is_pending() {
+            return;
+        }
+        let tr = self.tr.clone();
+        self.action.start(worker, move |api| {
+            fetch::record_unworked(api, &tr, from, to).map_err(ActionRefused::from)
+        });
+    }
+
     /// Ctrl+A on the statement form: the engine writes the file, or says why not.
     fn write_statement(&mut self, worker: Option<&crate::worker::ApiWorker>) {
         let Some(worker) = worker else {
@@ -1225,6 +1248,7 @@ impl TdsScreen {
                 self.statement_form = None;
             }
             Cmd::Statement | Cmd::Answer(..) => self.apply_statement(cmd),
+            Cmd::Imported => self.record_unworked(worker),
             Cmd::Quarter(false) => self.show_quarter(self.earlier_quarter()),
             Cmd::Quarter(true) => self.show_quarter(self.later_quarter()),
             Cmd::Abroad => {
@@ -1318,6 +1342,7 @@ impl TdsScreen {
     }
 
     /// A list choice of the details or role form.
+    #[allow(clippy::too_many_lines, reason = "one arm per command of the forms")]
     fn set_field(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::SetStatus(status) => self.details.status = status,
@@ -1396,6 +1421,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Imported
             | Cmd::Quarter(_)
             | Cmd::Alter
             | Cmd::Toggle

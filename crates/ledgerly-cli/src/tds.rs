@@ -59,6 +59,22 @@ pub(crate) enum TdsCmd {
     Return(ReturnArgs),
     /// Write one quarter's statement file for the validation utility.
     Statement(StatementArgs),
+    /// Work out the tax on vouchers saved without a working (imported ones) and store it where it
+    /// is what they hold; list the others. No line of a voucher changes.
+    Imported(ImportedArgs),
+}
+
+/// Arguments of `tds imported`.
+#[derive(Debug, Args)]
+pub(crate) struct ImportedArgs {
+    /// The company file.
+    file: PathBuf,
+    /// First day, YYYY-MM-DD.
+    #[arg(long)]
+    from: String,
+    /// Last day, YYYY-MM-DD.
+    #[arg(long)]
+    to: String,
 }
 
 /// A yes or no the statement file asks for.
@@ -1001,6 +1017,7 @@ pub(crate) fn run(cmd: &TdsCmd) -> anyhow::Result<ExitCode> {
         TdsCmd::Challan(a) => challan(a),
         TdsCmd::Challans(a) => challans(a),
         TdsCmd::Outstandings(a) => outstandings(a),
+        TdsCmd::Imported(a) => imported(a),
         TdsCmd::Return(a) => quarterly_return(a),
         TdsCmd::Statement(a) => statement(a),
     }
@@ -2242,6 +2259,17 @@ fn parse_split(text: &str) -> Result<(VoucherId, ChallanSplit), String> {
             cess: amount(cess)?,
         },
     ))
+}
+
+fn imported(a: &ImportedArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company_for_changes(&a.file)?;
+    let (from, to) = (parse_date("--from", &a.from)?, parse_date("--to", &a.to)?);
+    let found = take!(api.record_unworked_tax(from, to)?);
+    println!("working stored\t{}", found.recorded.len());
+    for v in &found.differing {
+        println!("not as worked out\t{}\t{}\t{}", v.number, v.date, v.reason);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {

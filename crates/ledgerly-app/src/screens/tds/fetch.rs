@@ -722,6 +722,43 @@ pub(super) fn statement(
     }
 }
 
+/// Stores the workings of the vouchers dated in `from..=to` that were saved without one, and says
+/// how many, naming those whose tax is not as worked out.
+pub(super) fn record_unworked(
+    api: &mut Api,
+    tr: &crate::i18n::Tr,
+    from: ledgerly_core::Date,
+    to: ledgerly_core::Date,
+) -> Result<String, String> {
+    match api
+        .record_unworked_tax(from, to)
+        .map_err(|e| e.to_string())?
+    {
+        Outcome::Value(found) => {
+            if !found.recorded.is_empty() {
+                crate::shell::submit::note_changed();
+            }
+            let count = found.recorded.len().to_string();
+            let mut text = tr.tf("tds.imported.stored", &[("count", &count)]);
+            for v in &found.differing {
+                let date = v.date.to_string();
+                let line = tr.tf(
+                    "tds.imported.differs",
+                    &[
+                        ("number", v.number.as_str()),
+                        ("date", date.as_str()),
+                        ("reason", v.reason.as_str()),
+                    ],
+                );
+                text.push(' ');
+                text.push_str(&line);
+            }
+            Ok(text)
+        }
+        Outcome::Unsupported(u) => Err(unsupported_text(&u)),
+    }
+}
+
 pub(super) fn save_details(
     api: &mut Api,
     tax: TaxKind,
