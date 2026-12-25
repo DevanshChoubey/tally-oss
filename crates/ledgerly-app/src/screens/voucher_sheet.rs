@@ -135,6 +135,9 @@ fn scroll_at<R>(
     ScrollArea::new([narrow, true])
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            if narrow {
+                crate::ui::sideways::follow(ui);
+            }
             ui.set_max_width(width);
             add(ui)
         })

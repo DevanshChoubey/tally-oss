@@ -315,7 +315,10 @@ impl ItemInvoiceScreen {
         let chosen = if let Some(typed) = self.cost_typed.clone() {
             let labels = self.cost_category_labels(masters);
             let Some(name) = labels.get(self.cost_pick).or_else(|| labels.first()) else {
-                return self.fail(format!("No cost category '{}'.", typed.trim()));
+                return self.fail(crate::i18n::tf(
+                    "s111.cost.no_category",
+                    &[("name", typed.trim())],
+                ));
             };
             masters
                 .cost_categories
@@ -326,9 +329,7 @@ impl ItemInvoiceScreen {
             self.cost_part_category(masters).map(|c| c.id)
         };
         let Some(id) = chosen else {
-            return self.fail(
-                "The company has no cost category. Create one in the masters first.".to_owned(),
-            );
+            return self.fail(crate::i18n::t("s111.cost.none"));
         };
         if let Some(part) = self.cost_part_mut(k) {
             part.category = Some(id);
@@ -427,12 +428,13 @@ impl ItemInvoiceScreen {
             .cost_parts()
             .and_then(|parts| part_category(masters, parts, k));
         let Some(category) = category else {
-            return self.fail(
-                "The company has no cost category. Create one in the masters first.".to_owned(),
-            );
+            return self.fail(crate::i18n::t("s111.cost.none"));
         };
         let Some(centre) = find_centre(masters, category, &typed) else {
-            return self.fail(format!("No cost centre '{typed}' in {}.", category.name));
+            return self.fail(crate::i18n::tf(
+                "s111.cost.no_centre",
+                &[("name", typed.as_ref()), ("category", &category.name)],
+            ));
         };
         let name = centre.name.clone();
         let left = self.cost_left(masters, k);
@@ -502,15 +504,19 @@ impl ItemInvoiceScreen {
             .find(|p| !p.centre_text.trim().is_empty() && p.amount_text.trim().is_empty())
         {
             let name = part.centre_text.clone();
-            return self.fail(format!("Type the part of the line for {name}."));
+            return self.fail(crate::i18n::tf(
+                "s111.cost.type_part",
+                &[("name", name.as_ref())],
+            ));
         }
         if parts.iter().all(|p| p.centre_text.trim().is_empty()) {
             // The ledger takes cost centres: the whole line goes to them (the popup says so).
             let line = self
                 .cost_line_value(masters)
                 .map_or_else(String::new, crate::ui::format::amount);
-            return self.fail(format!(
-                "Give the line to at least one cost centre; the parts must add up to {line}."
+            return self.fail(crate::i18n::tf(
+                "s111.cost.at_least_one",
+                &[("line", line.as_ref())],
             ));
         }
         if let Some(parts) = self.cost_parts_mut() {

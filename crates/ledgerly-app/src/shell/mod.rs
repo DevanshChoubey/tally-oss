@@ -589,7 +589,9 @@ impl Shell {
             | Action::Export
             | Action::Email
             | Action::ImportFile
-            | Action::NextRegion) => match sidebar::command_route(other) {
+            | Action::NextRegion
+            | Action::ScrollLeft
+            | Action::ScrollRight) => match sidebar::command_route(other) {
                 CommandRoute::Screen => self.open_in_tab(&choice.target, choice.mode),
                 CommandRoute::Shell | CommandRoute::Hidden => {
                     self.notice = Some(format!(
@@ -1679,7 +1681,9 @@ fn asked_name(target: &PaletteTarget) -> &str {
             | Action::Export
             | Action::Email
             | Action::ImportFile
-            | Action::NextRegion) => other.label(),
+            | Action::NextRegion
+            | Action::ScrollLeft
+            | Action::ScrollRight) => other.label(),
         },
         PaletteTarget::Report(key) => {
             if key == navigate::BANK_RECON_KEY || key.starts_with("bank:") {

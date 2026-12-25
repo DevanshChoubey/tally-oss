@@ -52,7 +52,7 @@ impl VoucherEntryScreen {
                         ui.set_width(WIDTH - 28.0);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(format!("Bill-wise details for {name}"))
+                                RichText::new(crate::i18n::tf("s111.bills.title", &[("name", &name)]))
                                     .font(bold_font(ui, TEXT_BODY + 1.0))
                                     .color(t.text),
                             );
@@ -61,7 +61,7 @@ impl VoucherEntryScreen {
                             });
                         });
                         ui.label(para_text(
-                            "Opened automatically because this party tracks bills. Enter accepts.",
+                            &crate::i18n::lit("Opened automatically because this party tracks bills. Enter accepts."),
                             TEXT_CAP,
                             t.text_3,
                         ));
@@ -75,7 +75,7 @@ impl VoucherEntryScreen {
                             );
                         } else if open.is_empty() {
                             ui.label(para_text(
-                                "No bill is open for this party. Enter leaves the amount On Account.",
+                                &crate::i18n::lit("No bill is open for this party. Enter leaves the amount On Account."),
                                 TEXT_BODY,
                                 t.text_2,
                             ));
@@ -293,7 +293,7 @@ impl VoucherEntryScreen {
             ui.painter().text(
                 egui::pos2(quiet.left() + CELL_PAD_X, quiet.center().y),
                 Align2::LEFT_CENTER,
-                format!("Left open on {} after saving", bill.name),
+                crate::i18n::tf("s111.bills.left", &[("bill", &bill.name)]),
                 FontId::proportional(TEXT_BODY),
                 t.text_2,
             );

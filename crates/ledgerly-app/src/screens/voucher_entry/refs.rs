@@ -225,7 +225,7 @@ impl VoucherEntryScreen {
             return self.accept_bills();
         }
         let Some(kind) = BillRow::parse_kind(&typed) else {
-            return self.fail("The type is New Ref, Agst Ref, Advance or On Account.");
+            return self.fail(crate::i18n::t("s111.refs.kinds"));
         };
         if let Some(r) = self.ref_mut(k) {
             BillRow::kind_label(kind).clone_into(&mut r.kind_text);
@@ -247,7 +247,7 @@ impl VoucherEntryScreen {
         let kind = self.ref_kind(k);
         if name.is_empty() {
             let label = kind.map_or("reference", BillRow::kind_label);
-            return self.fail(format!("Give the {label} a name."));
+            return self.fail(crate::i18n::tf("s111.refs.name", &[("label", label)]));
         }
         if kind == Some(BillRefKind::Against)
             && let Some(open) = self.open_bills()
@@ -258,25 +258,24 @@ impl VoucherEntryScreen {
                 .map(|r| r.side);
             match (open.iter().find(|b| b.name == name), side) {
                 (None, _) => {
-                    return self.fail(format!("No bill named '{name}' is open for this party."));
+                    return self.fail(crate::i18n::tf("s111.refs.no_bill", &[("name", &name)]));
                 }
                 // The engine settles a bill only from the side opposite it
                 // (`ledgerly_engine::bills::validate_bill_refs`).
                 (Some(bill), Some(side)) if bill.open.side == side => {
-                    let word = match side {
-                        DrCr::Dr => "debit",
-                        DrCr::Cr => "credit",
-                    };
-                    return self.fail(format!(
-                        "{name} is open on the {word} side, like this line; an Agst Ref settles a bill from the other side. Type a New Ref instead."
+                    let word = crate::i18n::t(match side {
+                        DrCr::Dr => "s111.refs.debit",
+                        DrCr::Cr => "s111.refs.credit_word",
+                    });
+                    return self.fail(crate::i18n::tf(
+                        "s111.refs.same_side",
+                        &[("name", &name), ("word", &word)],
                     ));
                 }
                 // Every open bill the line can settle has its own row above; typing it here too
                 // would settle the one bill twice.
                 (Some(_), Some(_) | None) => {
-                    return self.fail(format!(
-                        "{name} is listed above; type its amount on its own row."
-                    ));
+                    return self.fail(crate::i18n::tf("s111.refs.listed", &[("name", &name)]));
                 }
             }
         }
@@ -295,7 +294,7 @@ impl VoucherEntryScreen {
             .ref_mut(k)
             .map_or_else(String::new, |r| r.due_text.clone());
         let Some(due) = read_due(&typed, Some(self.fy)) else {
-            return self.fail("Type the credit days (30) or the due date (dd-mm-yyyy).");
+            return self.fail(crate::i18n::t("s111.refs.credit"));
         };
         if let Some(r) = self.ref_mut(k) {
             r.due_text = due_label(due);
@@ -347,7 +346,7 @@ impl VoucherEntryScreen {
             Err(e) => return self.fail(e.to_string()),
         };
         if amount.is_zero() {
-            return self.fail("An amount of zero settles nothing.");
+            return self.fail(crate::i18n::t("s111.refs.zero"));
         }
         if let Some(r) = self.ref_mut(k) {
             r.amount_text = amount.to_rupees().to_string();

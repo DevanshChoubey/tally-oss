@@ -162,6 +162,10 @@ pub enum Action {
     ImportFile,
     /// Move the keyboard to the next region of the window (UX review F-13).
     NextRegion,
+    /// Scroll a table wider than the window to its columns on the left (round s111).
+    ScrollLeft,
+    /// Scroll a table wider than the window to its columns on the right (round s111).
+    ScrollRight,
 }
 
 impl Action {
@@ -212,6 +216,8 @@ impl Action {
         Action::Email,
         Action::ImportFile,
         Action::NextRegion,
+        Action::ScrollLeft,
+        Action::ScrollRight,
     ];
 
     /// The stable id used as the key in the keymap file.
@@ -263,6 +269,8 @@ impl Action {
             Action::Email => "email",
             Action::ImportFile => "import-file",
             Action::NextRegion => "next-region",
+            Action::ScrollLeft => "scroll-left",
+            Action::ScrollRight => "scroll-right",
         }
     }
 
@@ -321,6 +329,8 @@ impl Action {
             Action::Email => "Email",
             Action::ImportFile => "Import masters or vouchers from a file",
             Action::NextRegion => "Next part of the window",
+            Action::ScrollLeft => "Wide table: columns on the left",
+            Action::ScrollRight => "Wide table: columns on the right",
         }
     }
 }

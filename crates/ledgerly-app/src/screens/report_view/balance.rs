@@ -105,7 +105,10 @@ pub fn subtitle(as_of: Date) -> String {
 /// goes back up").
 #[must_use]
 pub fn drill_subtitle(as_of: Date) -> String {
-    subtitle_with(as_of, "Enter goes deeper, Esc goes back up")
+    subtitle_with(
+        as_of,
+        &crate::i18n::lit("Enter goes deeper, Esc goes back up"),
+    )
 }
 
 fn subtitle_with(as_of: Date, keys: &str) -> String {
@@ -372,8 +375,8 @@ fn provisional_banner(reasons: &[String]) -> (String, String) {
     (
         "Closing stock is Provisional.".to_owned(),
         format!(
-            "Why: {}. The stock engine keeps the figure and marks it Provisional; the totals that follow from it are provisional too.",
-            reasons.join("; ")
+            "Why: {} The stock engine keeps the figure and marks it Provisional; the totals that follow from it are provisional too.",
+            crate::i18n::stopped(&reasons.join("; "))
         ),
     )
 }

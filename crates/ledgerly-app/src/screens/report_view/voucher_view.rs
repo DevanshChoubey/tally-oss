@@ -210,60 +210,50 @@ pub fn item_label(item: &VoucherViewItem) -> String {
     crate::i18n::tf(key, &[("item", &item.name)])
 }
 
-/// `text` ended with one full stop: a name such as "Ananya K." already ends with one.
-fn sentence(mut text: String) -> String {
-    if !text.ends_with('.') {
-        text.push('.');
-    }
-    text
-}
-
 /// The Audit card's bullets for a voucher (index.html:1629): who created it and how, what changed
 /// it since, whether the period is locked, then the log record. Every fact is the audit log's.
 #[must_use]
 pub fn audit_lines(detail: &VoucherDetail) -> Vec<String> {
-    let lock = if detail.period_locked() {
+    let lock = crate::i18n::lit(if detail.period_locked() {
         "Period locked."
     } else {
         "Alter is allowed: the period is open."
-    };
+    });
     let Some(audit) = &detail.audit else {
         return vec![
             crate::i18n::lit("The audit log holds no record of who entered this voucher."),
-            lock.to_owned(),
+            lock,
         ];
     };
     let day = crate::ui::format::date(audit.posted_at.date());
     let by = &audit.entered_by;
-    let created = match audit.origin {
-        EntryOrigin::Typed => format!("Created {day} by {by}, typed by hand."),
-        EntryOrigin::AiDraft | EntryOrigin::AcceptedDraft(_) => {
-            sentence(format!("Created {day} from an AI draft, accepted by {by}"))
-        }
-        EntryOrigin::Imported => format!("Created {day} by {by}, through an import."),
-        EntryOrigin::BankRule => {
-            format!("Created {day} by {by}, from a bank line by a saved rule.")
-        }
+    let how = match audit.origin {
+        EntryOrigin::Typed => "s111.audit.typed",
+        EntryOrigin::AiDraft | EntryOrigin::AcceptedDraft(_) => "s111.audit.draft",
+        EntryOrigin::Imported => "s111.audit.imported",
+        EntryOrigin::BankRule => "s111.audit.bank_rule",
     };
+    let created = crate::i18n::tf(how, &[("day", &day), ("by", by)]);
     let mut lines = vec![created];
     if audit.changes.is_empty() {
-        lines.push(format!("Not altered since. {lock}"));
+        lines.push(format!("{} {lock}", crate::i18n::lit("Not altered since.")));
     } else {
         for change in &audit.changes {
-            let word = match change.kind {
-                ChangeKind::Altered => "Altered",
-                ChangeKind::Cancelled => "Cancelled",
+            let what = match change.kind {
+                ChangeKind::Altered => "s111.audit.altered",
+                ChangeKind::Cancelled => "s111.audit.cancelled",
             };
-            lines.push(sentence(format!(
-                "{word} {} by {}",
-                crate::ui::format::date(change.at.date()),
-                change.by
-            )));
+            let day = crate::ui::format::date(change.at.date());
+            lines.push(crate::i18n::tf(what, &[("day", &day), ("by", &change.by)]));
         }
-        lines.push(lock.to_owned());
+        lines.push(lock);
     }
     let short: String = audit.hash.chars().take(12).collect();
-    lines.push(format!("Audit log entry {}, hash {short}.", audit.event.0));
+    let entry = audit.event.0.to_string();
+    lines.push(crate::i18n::tf(
+        "s111.audit.entry",
+        &[("entry", &entry), ("hash", &short)],
+    ));
     lines
 }
 

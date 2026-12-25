@@ -1087,8 +1087,8 @@ pub(super) fn provisional_banner(
         Mock::ProfitLoss => Some((
             "Closing stock is Provisional.".to_owned(),
             format!(
-                "{}. The stock engine keeps the figure and marks it Provisional. The profit figures that follow from it are provisional too.",
-                capital(&reasons.join("; "))
+                "{} The stock engine keeps the figure and marks it Provisional. The profit figures that follow from it are provisional too.",
+                crate::i18n::sentence(&reasons.join("; "))
             ),
         )),
         Mock::Stock | Mock::Godowns | Mock::Batches => {
@@ -1102,17 +1102,26 @@ pub(super) fn provisional_banner(
                     capital(&reasons.join("; ")),
                 ),
                 (false, Some(tail)) => (
-                    format!("Value is Provisional for {}.", items.join(", ")),
+                    format!(
+                        "Value is Provisional for {}",
+                        crate::i18n::stopped(&items.join(", "))
+                    ),
                     format!("Its quantity{tail}"),
                 ),
                 (false, None) => (
-                    format!("Value is Provisional for {}.", items.join(", ")),
+                    format!(
+                        "Value is Provisional for {}",
+                        crate::i18n::stopped(&items.join(", "))
+                    ),
                     capital(&reasons.join("; ")),
                 ),
             };
             Some((
                 lead,
-                format!("{why}. The value is shown and marked, and the total with it."),
+                format!(
+                    "{} The value is shown and marked, and the total with it.",
+                    crate::i18n::stopped(&why)
+                ),
             ))
         }
         Mock::Trial
