@@ -1,21 +1,32 @@
-//! Round s111: what Protean's File Validation Utility takes as the rate of a row to a non-resident,
-//! which carries surcharge and cess.
+//! Round s111: files laid out by the writer, as they were given to Protean's File Validation
+//! Utility on 2026-12-25, are written the same today (the evidence is in `fvu/`, with a `README`):
+//! rows to non-residents, which the engine refuses for their rate, and one row for every section
+//! and collection code.
 //!
-//! Provenance: `derived` amounts. Other income of a non-resident firm at 30% (Finance Act, First
-//! Schedule Part II): on 1,00,000.00, 30,000.00 and cess at 4% 1,200.00, in all 31,200.00, 31.2%
-//! of the sum; on 2,00,00,000.00, 60,00,000.00, surcharge at 12% 7,20,000.00 and cess at 4% of
-//! 67,20,000.00, 2,68,800.00, in all 69,88,800.00, 34.944%.
+//! Provenance: `observed` for the layout. Amounts `derived`: other income of a non-resident firm
+//! at 30% (Finance Act, First Schedule Part II): on 1,00,000.00, 30,000.00 and cess at 4%
+//! 1,200.00, in all 31,200.00, 31.2% of the sum; on 2,00,00,000.00, 60,00,000.00, surcharge at 12%
+//! 7,20,000.00 and cess at 4% of 67,20,000.00, 2,68,800.00, in all 69,88,800.00, 34.944%.
 
 #![allow(
     clippy::panic,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
+#[path = "../../ledgerly-api/tests/fvu_kept/mod.rs"]
+mod fvu_kept;
+
+use std::collections::BTreeSet;
+
+use fvu_kept::kept;
+
 use ledgerly_core::{Date, Decimal, Outcome, Paise, Rate};
 use ledgerly_tds::statement::{
     AbroadRow, ChallanSplit, GovernmentCategory, GovernmentHeader, ResponsiblePerson, RowReason,
-    StatementChallan, StatementForm, StatementHeader, StatementRow, write_statement,
+    StatementChallan, StatementForm, StatementHeader, StatementRow, party_code,
+    tcs_collection_code, tds_section_code, write_statement,
 };
+use ledgerly_tds::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
 use time::macros::date;
 
 fn header(form: StatementForm, year: i32) -> StatementHeader {
@@ -100,8 +111,8 @@ fn file(form: StatementForm, whole: bool) -> String {
     let thirty = Decimal::from(30);
     let (section, code, remittance) = match form {
         StatementForm::Form144 => ("1057", "7", "99"),
-        StatementForm::Form27EQ => ("E", "07", ""),
-        StatementForm::Form26Q
+        StatementForm::Form27EQ
+        | StatementForm::Form26Q
         | StatementForm::Form140
         | StatementForm::Form143
         | StatementForm::Form27Q
@@ -160,16 +171,105 @@ fn file(form: StatementForm, whole: bool) -> String {
     }
 }
 
-#[test]
-fn write_all() {
-    for (form, name) in [
-        (StatementForm::Form27Q, "27q-2025"),
-        (StatementForm::Form144, "144-2026"),
-    ] {
-        for (whole, rate) in [(true, "whole-rate"), (false, "act-rate")] {
-            let folder = std::env::var("LEDGERLY_FVU_OUT").unwrap_or_default();
-            std::fs::write(format!("{folder}/{name}-{rate}.txt"), file(form, whole))
-                .unwrap_or_else(|e| panic!("{e}"));
+/// One row for each section or collection code the form's natures take, under one voucher: a sum of
+/// 1,00,000.00 and 1,000.00 of tax, 1%.
+fn codes(form: StatementForm) -> String {
+    let year = match form {
+        StatementForm::Form140 | StatementForm::Form143 => 2026,
+        StatementForm::Form26Q
+        | StatementForm::Form27EQ
+        | StatementForm::Form27Q
+        | StatementForm::Form144
+        | StatementForm::Form138 => 2025,
+    };
+    let day = |m, d| Date::from_calendar_date(year, m, d).unwrap_or_else(|e| panic!("{e}"));
+    let paid = day(time::Month::July, 10);
+    let mut found = BTreeSet::new();
+    if form.is_tcs() {
+        for nature in TcsNature::ALL {
+            if let Outcome::Value(code) = tcs_collection_code(form, nature, paid) {
+                found.insert(code);
+            }
+        }
+    } else {
+        for nature in TdsNature::ALL {
+            for kind in [DeducteeType::Company, DeducteeType::IndividualHuf] {
+                for section in [
+                    "194A",
+                    "393(1) Sl. 5(ii) D(a)",
+                    "393(1) Sl. 5(ii) D(b)",
+                    "393(1) Sl. 5(iii)",
+                ] {
+                    let status = DeductorStatus::NotIndividualHuf;
+                    if let Outcome::Value(code) =
+                        tds_section_code(form, nature, kind, status, section)
+                    {
+                        found.insert(code);
+                    }
+                }
+            }
         }
     }
+    let party_code = match party_code(form, DeducteeType::Company, Some("AAACB5678K")) {
+        Outcome::Value(code) => code,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let rows: Vec<StatementRow> = found
+        .iter()
+        .map(|code| StatementRow {
+            pan: "AAACB5678K".into(),
+            reference: "0000000010".into(),
+            name: "Build Co".into(),
+            party_code: party_code.into(),
+            section_code: (*code).into(),
+            date: paid,
+            amount: rs(100_000),
+            tax: rs(1_000),
+            tax_date: paid,
+            rate: Rate(Decimal::ONE),
+            reason: RowReason::None,
+            certificate: None,
+            non_resident: false,
+            permanent_establishment: None,
+            collected_split: None,
+            opted_out: false,
+            abroad: None,
+        })
+        .collect();
+    let challan = StatementChallan {
+        amount: rows
+            .iter()
+            .try_fold(Paise::ZERO, |t, r| t.checked_add(r.tax))
+            .unwrap_or_else(|e| panic!("{e}")),
+        interest: Paise::ZERO,
+        fee: Paise::ZERO,
+        bsr_code: "3000012".into(),
+        challan_number: "00061".into(),
+        date: day(time::Month::July, 31),
+        rows,
+        split: None,
+    };
+    match write_statement(&header(form, year), &[challan]) {
+        Ok(Outcome::Value(text)) => text,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The utility takes both rates, and any other that does not make more tax than the row holds (it
+/// answered 45% with T-FV-4278), so it does not say which one the field means: the engine goes on
+/// refusing these files (`s27_non_resident_statement`), and only the layout is settled.
+#[test]
+fn rows_to_non_residents_with_either_rate() {
+    kept("27q-2025-whole-rate", &file(StatementForm::Form27Q, true));
+    kept("27q-2025-act-rate", &file(StatementForm::Form27Q, false));
+    kept("144-2026-whole-rate", &file(StatementForm::Form144, true));
+    kept("144-2026-act-rate", &file(StatementForm::Form144, false));
+}
+
+#[test]
+fn every_section_and_collection_code() {
+    kept("26q-2025-codes", &codes(StatementForm::Form26Q));
+    kept("27eq-2025-codes", &codes(StatementForm::Form27EQ));
+    kept("140-2026-codes", &codes(StatementForm::Form140));
+    kept("143-2026-codes", &codes(StatementForm::Form143));
 }

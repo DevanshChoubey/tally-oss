@@ -3,7 +3,7 @@
 //!
 //! Provenance: `observed`. The files under `crates/ledgerly-tds/tests/fvu/` were written by these
 //! tests and read by the utility, offline and with no challan (.csi) file, on 2026-12-25; what it
-//! answered is kept beside each one and explained in that folder's `README.txt`. They are the
+//! answered is kept beside each one and explained in that folder's `README.md`. They are the
 //! evidence for the layout, not a source of amounts: the tax is derived where each is tested
 //! (`s25_tds_voucher`, `s110_tds_hunt`, `s111_rent_2025_26`, `s27_non_filer`). A test here that
 //! fails means a file the utility has not read: with `LEDGERLY_FVU_OUT` set to a folder the files
