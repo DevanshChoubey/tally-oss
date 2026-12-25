@@ -255,8 +255,14 @@ fn account<'a>(
     let mut advances = Advances::new();
     opening_advances(books, ledger.id, &mut advances)?;
     for (base, v, line) in lines {
-        if line.bills.is_empty() {
-            unlinked(&mut acc, v, line.amount.side, line.amount.amount);
+        // What no reference covers: the whole of a line entered before bill by bill was on.
+        let mut without = line.amount.to_signed()?;
+        for r in &line.bills {
+            without = without.checked_sub(r.amount.to_signed()?)?;
+        }
+        if !without.is_zero() {
+            let rest = ledgerly_core::SignedAmount::from_signed(without)?;
+            unlinked(&mut acc, v, rest.side, rest.amount);
         }
         for r in line.bills.iter().filter(|r| !is_new_credit(r)) {
             settle(&mut acc, &index, &mut advances, base, v, r)?;
