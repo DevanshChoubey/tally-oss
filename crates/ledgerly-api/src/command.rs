@@ -532,7 +532,8 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     }
     ledgerly_model::validate::validate_voucher(v, &books.masters, &books.company)?;
     ledgerly_stock::journal::check_entry(v, &books.masters)
-        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))?;
+    crate::own_transfers::refuse_supply(v, books)
 }
 
 /// Refuses a voucher change that leaves a physical stock count the stock engine cannot apply

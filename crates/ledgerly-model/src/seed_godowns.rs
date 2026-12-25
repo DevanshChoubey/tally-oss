@@ -22,5 +22,6 @@ pub fn default_godowns() -> Vec<Godown> {
         name: "Main Location".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     }]
 }

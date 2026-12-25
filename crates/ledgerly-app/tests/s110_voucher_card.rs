@@ -227,6 +227,7 @@ fn transferred() -> Books {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     }))
     .unwrap();
     let books = api.books().unwrap().value().unwrap();

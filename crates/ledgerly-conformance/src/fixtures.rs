@@ -606,6 +606,7 @@ fn godowns() -> Vec<Godown> {
         name: name.to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     };
     vec![godown(GODOWN_MAIN, "Main"), godown(GODOWN_PUNE, "Pune")]
 }

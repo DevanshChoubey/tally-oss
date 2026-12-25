@@ -67,8 +67,8 @@ use crate::GstError;
 use crate::advance_book::advance_tables;
 use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tables, exempt_note};
 use crate::gstr3b::{Gstr3bWorking, build_gstr3b_with_facts};
+use crate::own_transfers::books_for_return;
 use crate::pack::RulePack;
-use crate::registration::registration_books;
 use crate::return_facts::ReturnFacts;
 use crate::voucher_label::voucher_name;
 
@@ -406,7 +406,7 @@ pub fn build_gstr9_with_facts(
             ),
         ));
     }
-    let view = match registration_books(books, gstin)? {
+    let view = match books_for_return(books, gstin, Period::new(year.start, end)?, "GSTR-9")? {
         Outcome::Value(view) => view,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };

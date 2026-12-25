@@ -409,6 +409,7 @@ fn godown_step(
         || stock::godown(&fields(m, "godown"), masters),
         |after, before| {
             after.id = before.id;
+            after.gst_place.clone_from(&before.gst_place);
             if m.parent.is_none() {
                 after.parent = before.parent;
             }

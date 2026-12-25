@@ -255,7 +255,7 @@ fn counted(word: &str, count: Outcome<usize>) -> ExitCode {
     }
 }
 
-fn refuse(what: &str, reason: &str) -> ExitCode {
+pub(crate) fn refuse(what: &str, reason: &str) -> ExitCode {
     eprintln!("unsupported: {what}: {reason}");
     ExitCode::from(EXIT_COULD_NOT_RUN)
 }

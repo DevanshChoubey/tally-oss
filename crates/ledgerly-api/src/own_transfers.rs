@@ -1,21 +1,35 @@
-//! What a return says of the stock journals it does not check, when the company has several GSTINs
-//! (round s110). Why they cannot be checked is in [`ledgerly_gst::own_transfers`].
+//! What a save and a return say of a stock journal that may move goods between two of the company's
+//! GSTINs (rounds s110 and s111). The rules are in [`ledgerly_gst::own_transfers`].
 
 use std::collections::BTreeSet;
 
 use ledgerly_core::{Outcome, Period, VoucherId};
-use ledgerly_gst::own_transfers::unchecked_stock_journals;
-use ledgerly_model::Books;
+use ledgerly_engine::EngineError;
+use ledgerly_gst::own_transfers::{JournalCheck, check_stock_journal, stock_journals_to_name};
+use ledgerly_model::{Books, Voucher};
 
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::voucher_name;
 
+/// Refuses a stock journal that moves goods between two distinct persons of the company: it is a
+/// supply that needs a tax invoice.
+pub(crate) fn refuse_supply(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    let refused = |reason: String| EngineError::Invalid {
+        field: "godowns".to_owned(),
+        reason,
+    };
+    match check_stock_journal(v, books).map_err(|e| refused(e.to_string()))? {
+        JournalCheck::NoSupply | JournalCheck::NotChecked(_) => Ok(()),
+        JournalCheck::Supply { reason, .. } => Err(refused(reason)),
+    }
+}
+
 impl Api {
-    /// What a return for `period` has to say of the stock journals in it, naming each one: they
-    /// may be supplies between the company's own registrations, and nothing in the books tells.
-    /// `None` when there are none, and for a company with at most one GSTIN. The same for the
-    /// return of every GSTIN, since either may be the supplier or the recipient.
+    /// What a return for `period` has to say of the stock journals in it, naming each one: those
+    /// that are a supply between the company's own registrations, which are not in the return, and
+    /// those whose godowns do not tell. `None` when every one stays within one registration. The
+    /// same for the return of every GSTIN, since either may be the supplier or the recipient.
     ///
     /// # Errors
     /// [`ApiError::Gst`] when a voucher type is missing; [`ApiError::Stale`] after a saved change
@@ -32,18 +46,32 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let found = unchecked_stock_journals(books, period)?;
-        if found.is_empty() {
-            return Ok(Outcome::Value(None));
+        let mut supplies = Vec::new();
+        let mut unchecked = Vec::new();
+        for (id, check) in stock_journals_to_name(books, period)? {
+            let name = named(books, id);
+            match check {
+                JournalCheck::NoSupply => {}
+                JournalCheck::NotChecked(why) => unchecked.push(format!("{name}: {why}")),
+                JournalCheck::Supply { reason, .. } => supplies.push(format!("{name}: {reason}")),
+            }
         }
-        let named: Vec<String> = found.into_iter().map(|id| named(books, id)).collect();
-        Ok(Outcome::Value(Some(format!(
-            "stock journals are not checked: {}. The company has several GSTINs, and a godown does \
-             not say which State it is in. Goods moved from one State to another are a supply \
-             between the company's registrations, with tax (CGST Act s.25(4) and Schedule I para \
-             2), and are not in this return",
-            named.join("; ")
-        ))))
+        let mut said = Vec::new();
+        if !supplies.is_empty() {
+            said.push(format!(
+                "stock journals that are supplies are not in this return: {}",
+                supplies.join("; ")
+            ));
+        }
+        if !unchecked.is_empty() {
+            said.push(format!(
+                "stock journals are not checked: {}. Goods moved from one GSTIN of the company to \
+                 another, or to its place in another State, are a supply with tax (CGST Act \
+                 s.25(4) and (5), Schedule I para 2), and are not in this return",
+                unchecked.join("; ")
+            ));
+        }
+        Ok(Outcome::Value((!said.is_empty()).then(|| said.join(". "))))
     }
 }
 

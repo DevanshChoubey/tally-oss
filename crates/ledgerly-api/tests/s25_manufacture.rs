@@ -492,6 +492,7 @@ fn an_item_or_godown_named_in_a_bom_cannot_be_deleted() {
         name: "Store Room".to_owned(),
         parent: None,
         tally: None,
+        gst_place: None,
     };
     ok(api.execute(Command::CreateGodown(store)));
     let mut bom = standard_bom();
