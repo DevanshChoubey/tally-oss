@@ -464,6 +464,10 @@ enum Reveal {
 /// The answers to the questions the statement file asks that the books do not answer, as
 /// typed and chosen. A yes or no is `None` until answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate yes/no the form or the command takes"
+)]
 pub struct StatementQuestions {
     /// File sequence number, as typed.
     pub sequence: String,
@@ -482,6 +486,9 @@ pub struct StatementQuestions {
     pub opted_out: Vec<(LedgerId, String, Option<bool>)>,
     /// Form 27Q: each challan's split, typed.
     pub splits: Vec<SplitInput>,
+    /// Forms 26Q and 140: also give the sums within the limit (remark Y). Not a question the
+    /// file asks: unticked, they are left out.
+    pub within_limit: bool,
     /// The form asks the address questions (the 1961 Act's forms).
     ask_addresses: bool,
     /// The form is for TCS.
@@ -571,6 +578,7 @@ impl StatementQuestions {
             collectees_confirmed: self.tcs && confirmed,
             deductees_confirmed: self.deductees && confirmed,
             challan_splits,
+            within_limit: self.within_limit && !self.tcs && !self.deductees,
             opted_out: self
                 .opted_out
                 .iter()
@@ -1036,7 +1044,15 @@ impl TdsScreen {
         self.notice = Some(match std::fs::write(&path, &file.text) {
             Ok(()) => {
                 self.statement_form = None;
-                (self.tr.tf("tds.stmt.written", &[("path", &shown)]), false)
+                let mut said = self.tr.tf("tds.stmt.written", &[("path", &shown)]);
+                if !file.left_out.is_empty() {
+                    let sums = file.left_out.join(" ");
+                    said = format!(
+                        "{said} {}",
+                        self.tr.tf("tds.stmt.left_out", &[("sums", &sums)])
+                    );
+                }
+                (said, false)
             }
             Err(e) => (
                 self.tr.tf(
@@ -1115,6 +1131,14 @@ impl TdsScreen {
                     opted_out.push((id, row.party_name.clone(), None));
                 }
             }
+            // The rows with no tax under a declaration or a certificate are in the file too.
+            for sum in r.untaxed.iter().filter(|u| u.needed_in_statement()) {
+                if let Some(id) = sum.party
+                    && !opted_out.iter().any(|c| c.0 == id)
+                {
+                    opted_out.push((id, sum.party_name.clone(), None));
+                }
+            }
         }
         // Form 27Q asks each challan's own split; Form 144 does not (its challan field is the
         // total). Nothing is filled in from the rows: the split is what the challan shows.
@@ -1148,6 +1172,7 @@ impl TdsScreen {
             collectees_confirmed: None,
             opted_out,
             splits,
+            within_limit: false,
             ask_addresses: r.regime == Regime::Act1961,
             tcs: r.tax == TaxKind::Tcs,
             deductees,

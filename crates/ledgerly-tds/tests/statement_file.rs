@@ -386,6 +386,9 @@ fn form_26q_lays_out_one_challan_and_one_deductee() {
 /// F143 and F27EQ: TCS on scrap (collection code 1073 in F143, E in F27EQ). File Type TC1;
 /// the collectee code (F143 field 12, F27EQ field 8), non-resident (F143 11, F27EQ 31) and
 /// opting out (F143 14, F27EQ 49) are written; F27EQ field 21 carries the value of purchase.
+/// F27EQ field 31 is empty beside a PAN: `observed`, File Validation Utility 9.5, 2026-12-25,
+/// T-FV-4339 "No value to be provided under this field" (round s111; this test expected N, which
+/// the utility rejects).
 #[test]
 fn tcs_statements_write_the_collectee_fields() {
     let d = date!(2026 - 05 - 10);
@@ -410,7 +413,7 @@ fn tcs_statements_write_the_collectee_fields() {
     assert_eq!(f.len(), 54);
     assert_eq!(
         (f[7], f[20], f[21], f[30], f[32], f[48]),
-        ("01", "100000.00", "100000.00", "N", "E", "N"),
+        ("01", "100000.00", "100000.00", "", "E", "N"),
         "F27EQ DD fields 8, 21, 22, 31, 33, 49"
     );
 }
@@ -638,7 +641,9 @@ fn tcs_collection_codes_follow_annexure_2() {
     }
 }
 
-/// Party codes. F26Q field 8: "01 for Companies / 02 for other than companies". F27EQ Annexure
+/// Party codes. F26Q field 8, one character: 1 for a company, 2 for any other (`observed`, File
+/// Validation Utility 9.5, 2026-12-25: it takes 1 and answers the sheet's 01 with T-FV-4056; this
+/// test expected 01 and 02 before round s111). F27EQ Annexure
 /// 8 (code by the PAN's fourth character): C company 01, P individual 02, H HUF 03, F firm 07.
 /// F143 Annexure 8: company 1, individual 2, HUF 3, firm 7. Without a PAN an individual and a
 /// HUF cannot be told apart, and "Other" could be any of codes 4, 5, 6, 8, 9 and 10: refused.
@@ -651,10 +656,10 @@ fn party_codes_follow_the_formats() {
         Outcome::Unsupported(u) => panic!("{f:?} {k:?} {p:?}: {u:?}"),
     };
     let refused = |f, k, p| matches!(party_code(f, k, p), Outcome::Unsupported(_));
-    assert_eq!(v(Form26Q, Company, None), "01");
-    assert_eq!(v(Form26Q, Firm, None), "02");
-    assert_eq!(v(Form26Q, IndividualHuf, Some("ABCPK1234D")), "02");
-    assert_eq!(v(Form26Q, Other, None), "02");
+    assert_eq!(v(Form26Q, Company, None), "1");
+    assert_eq!(v(Form26Q, Firm, None), "2");
+    assert_eq!(v(Form26Q, IndividualHuf, Some("ABCPK1234D")), "2");
+    assert_eq!(v(Form26Q, Other, None), "2");
     assert_eq!(v(Form140, Company, None), "");
     assert_eq!(v(Form27EQ, Company, Some("AAACB5678K")), "01");
     assert_eq!(v(Form27EQ, IndividualHuf, Some("ABCPK1234D")), "02");

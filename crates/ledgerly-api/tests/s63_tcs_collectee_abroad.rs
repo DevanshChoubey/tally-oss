@@ -234,7 +234,9 @@ fn a_form_143_row_for_a_buyer_outside_india_is_refused() {
     );
 }
 
-/// Control: a buyer in India is written as resident, by name or with no country.
+/// Control: a buyer in India, by name or with no country, needs no answer. Fields 31 and 32 are
+/// empty beside its PAN (`observed`, File Validation Utility 9.5, T-FV-4339, 2026-12-25; N before
+/// round s111).
 #[test]
 fn a_buyer_in_india_is_written_as_resident() {
     for country in ["", "India"] {
@@ -248,7 +250,7 @@ fn a_buyer_in_india_is_written_as_resident() {
         assert_eq!(f.form, "Form 27EQ");
         assert_eq!(
             (dd_field(&f, 31), dd_field(&f, 32)),
-            ("N".to_owned(), String::new())
+            (String::new(), String::new())
         );
     }
 }

@@ -219,7 +219,8 @@ fn a_cleared_answer_is_refused_again() {
     assert!(u.reason.contains("permanent establishment"), "{u:?}");
 }
 
-/// An answer on a buyer who is in India changes nothing: field 31 is "N" and 32 is empty.
+/// An answer on a buyer who is in India changes nothing: fields 31 and 32 are empty beside
+/// its PAN (`observed`, File Validation Utility 9.5, T-FV-4339, 2026-12-25; 31 was N before s111).
 #[test]
 fn an_answer_on_a_buyer_in_india_is_not_written() {
     let (_dir, mut api) = file();
@@ -232,7 +233,7 @@ fn an_answer_on_a_buyer_in_india_is_not_written() {
     };
     assert_eq!(
         (dd_field(&f, 31), dd_field(&f, 32)),
-        ("N".to_owned(), String::new())
+        (String::new(), String::new())
     );
 }
 

@@ -549,6 +549,10 @@ impl ContactArgs {
 
 /// Arguments of `tds statement`.
 #[derive(Debug, Args)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate yes/no the form or the command takes"
+)]
 pub(crate) struct StatementArgs {
     /// The company file.
     file: PathBuf,
@@ -589,6 +593,10 @@ pub(crate) struct StatementArgs {
     /// the new tax regime (repeat for each).
     #[arg(long)]
     opted_out: Vec<String>,
+    /// TDS (Forms 26Q and 140): also give the sums within the limit, on which no tax was
+    /// deducted (remark Y).
+    #[arg(long)]
+    within_limit: bool,
     /// TDS: the Form 27Q (Form 144) file of sums to non-residents, not Form 26Q (Form 140).
     #[arg(long)]
     non_resident: bool,
@@ -2269,6 +2277,7 @@ fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
         opted_out,
         deductees_confirmed: a.deductees_confirmed,
         challan_splits,
+        within_limit: a.within_limit,
     };
     let f = match (a.non_resident, a.tax.kind()) {
         (false, tax) => take!(api.statement_file(tax, a.year, a.quarter, &options)?),
@@ -2284,5 +2293,8 @@ fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
     println!("form\t{}", f.form);
     println!("file\t{}", a.out.display());
     println!("suggested name\t{}", f.file_name);
+    for text in &f.left_out {
+        println!("not in the file\t{text}");
+    }
     Ok(ExitCode::SUCCESS)
 }

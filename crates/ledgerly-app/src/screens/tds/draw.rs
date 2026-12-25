@@ -1940,6 +1940,16 @@ impl TdsScreen {
                     }
                 });
             }
+            if !f.tcs && !f.deductees {
+                ui.add_space(8.0);
+                ui.checkbox(&mut f.within_limit, tr.t("tds.stmt.within_limit"));
+                para(
+                    ui,
+                    &tr.t("tds.stmt.within_limit_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
+            }
             ui.add_space(10.0);
             para(
                 ui,
