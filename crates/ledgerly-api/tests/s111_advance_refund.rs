@@ -240,7 +240,10 @@ fn an_advance_that_was_paid_back_cannot_be_cancelled_under_the_receipt() {
     save(&mut api, advance(1, date!(2025 - 08 - 01), 50_000, "A1"));
     save(&mut api, refund(2, date!(2025 - 08 - 20), 50_000));
     let result = api.execute(Command::CancelVoucher(VoucherId(1))).unwrap();
-    assert!(matches!(result, Outcome::Unsupported(_)), "{result:?}");
+    let Outcome::Unsupported(u) = result else {
+        panic!("cancelled")
+    };
+    assert!(u.reason.contains("receipt 2"), "{u:?}");
 }
 
 #[test]

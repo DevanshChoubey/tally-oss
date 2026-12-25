@@ -528,8 +528,8 @@ impl Ctx<'_> {
 
     /// The refusal for a reference two advances carry that bills have been set against, when
     /// which advance a bill used cannot be told and matters: the two advances differ in whether
-    /// tax was deducted, or only part of it is used and they are not `alike`. A bill that names such a reference is refused by
-    /// `untold_link`; two advances whose reference nothing uses are not refused here.
+    /// tax was deducted, or only part of it is used and they are not [`alike`]. Two advances whose
+    /// reference nothing uses are not refused.
     fn shared_reference(&self) -> Result<Option<Unsupported>, ApiError> {
         let names: BTreeSet<&str> = self.advances.iter().map(|a| a.name.as_str()).collect();
         for name in names {
@@ -1121,7 +1121,8 @@ fn differs(voucher: &Voucher, refunds: bool) -> Unsupported {
     }
 }
 
-/// The vouchers that are set against a reference `advance` holds: another voucher that credits
+/// The vouchers, each named with its kind, that are set against a reference `advance` holds:
+/// another voucher that credits
 /// the same party `Against` the name. Empty when `advance` carries no answers about tax on an
 /// advance (it is not one this round worked) or nothing uses it.
 pub(super) fn bills_using(books: &Books, advance: &Voucher) -> Vec<String> {
@@ -1149,7 +1150,14 @@ pub(super) fn bills_using(books: &Books, advance: &Voucher) -> Vec<String> {
                 })
             })
         })
-        .map(voucher_name)
+        .map(|v| {
+            let kind = if kind_of(books, v) == Some(BaseVoucherKind::Receipt) {
+                "receipt"
+            } else {
+                "bill"
+            };
+            format!("{kind} {}", voucher_name(v))
+        })
         .collect()
 }
 
@@ -1176,15 +1184,11 @@ fn same_advance(stored: &Voucher, altered: &Voucher) -> bool {
 /// `users` are set against it.
 pub(super) fn advance_in_use_reason(advance: &Voucher, users: &[String]) -> String {
     format!(
-        "advance {} is set against by {}; the tax on that part of the bill was worked with the \
-         advance, so the bill would be left untaxed or taxed twice. Alter or cancel the bill \
-         first",
+        "advance {} is set against by {}; the tax on that part was worked with the advance, so \
+         a bill would be left untaxed or taxed twice, and a receipt would return nothing. Alter \
+         or cancel what is set against it first",
         voucher_name(advance),
-        users
-            .iter()
-            .map(|n| format!("bill {n}"))
-            .collect::<Vec<_>>()
-            .join(", ")
+        users.join(", ")
     )
 }
 
