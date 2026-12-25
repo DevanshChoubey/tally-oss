@@ -16,9 +16,12 @@
 mod s25_tds_fixture;
 
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::voucher::stored_tds_working;
-use ledgerly_core::{Outcome, SignedAmount};
-use ledgerly_model::BaseVoucherKind;
+use ledgerly_api::tds::masters::TdsLedgerRole;
+use ledgerly_api::tds::rules::TdsNature;
+use ledgerly_api::tds::voucher::{ADVANCE_TDS_KEY, AdvanceTds, stored_tds_working};
+use ledgerly_api::{Api, Command};
+use ledgerly_core::{Date, LedgerId, Outcome, Paise, SignedAmount};
+use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Voucher};
 use s25_tds_fixture::*;
 use time::macros::date;
 
@@ -129,4 +132,143 @@ fn scrap_is_two_per_cent_from_april_2026() {
             Some(SignedAmount::dr(rs(1_18_000 + tax)))
         );
     }
+}
+
+// ---- Second pass: an advance, then the bill set against it ----
+
+/// The file with bill-wise tracking on the party and, for `goods`, the professional fees ledger
+/// made one for goods, the company being a buyer in 2026-27.
+fn advance_file(goods: bool) -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = tds_file();
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!()
+    };
+    let mut party = books.masters.ledgers.get(&BUILDER).unwrap().clone();
+    party.bill_wise = Some(BillWiseConfig {
+        default_credit_days: None,
+    });
+    let r = api.execute(Command::AlterLedger(party)).unwrap();
+    assert!(matches!(r, Outcome::Value(_)), "{r:?}");
+    if goods {
+        let mut details = deductor();
+        details.buyer_years.insert(2026, true);
+        let role = TdsLedgerRole::Expense {
+            nature: TdsNature::PurchaseOfGoods,
+        };
+        let set = api.set_deductor_details(TaxKind::Tds, Some(&details));
+        assert_eq!(set.unwrap(), Outcome::Value(()));
+        let set = api.set_tds_ledger_role(PROFESSIONAL, Some(&role));
+        assert_eq!(set.unwrap(), Outcome::Value(()));
+    }
+    (dir, api)
+}
+
+fn with_refs(mut v: Voucher, refs: &[(BillRefKind, &str, SignedAmount)]) -> Voucher {
+    for l in &mut v.ledger_lines {
+        if l.ledger == BUILDER {
+            l.bills = refs
+                .iter()
+                .map(|(kind, name, amount)| BillAllocation {
+                    kind: *kind,
+                    name: (*name).to_owned(),
+                    due_date: None,
+                    credit_days: None,
+                    amount: *amount,
+                })
+                .collect();
+        }
+    }
+    v
+}
+
+/// The tax on an advance of `advance` on 1 May 2026, then on a bill of `bill` on 1 June set
+/// against it; `None` where the engine refuses.
+fn advance_then_bill(
+    nature: TdsNature,
+    expense: LedgerId,
+    (advance, bill): (i64, i64),
+    includes_gst: bool,
+) -> (Option<Paise>, Option<Paise>) {
+    let (_dir, mut api) = advance_file(nature == TdsNature::PurchaseOfGoods);
+    let on: Date = date!(2026 - 05 - 01);
+    let paid = SignedAmount::dr(rs(advance));
+    let mut first = voucher(
+        1,
+        BaseVoucherKind::Payment,
+        on,
+        vec![
+            line(BUILDER, paid),
+            line(BANK, SignedAmount::cr(rs(advance))),
+        ],
+    );
+    first = with_refs(first, &[(BillRefKind::Advance, "A1", paid)]);
+    let details = AdvanceTds {
+        nature,
+        includes_gst,
+    };
+    first
+        .rare
+        .extra
+        .insert(ADVANCE_TDS_KEY.to_owned(), details.to_text().unwrap());
+    let tax = |v: &Voucher| stored_tds_working(v).unwrap().unwrap().total_tax;
+    let on_advance = match api.apply_tax_at_source(first).unwrap() {
+        Outcome::Value(v) => v,
+        Outcome::Unsupported(_) => return (None, None),
+    };
+    let first_tax = tax(&on_advance);
+    post(&mut api, on_advance);
+    let rest = SignedAmount::cr(rs(bill - advance));
+    let second = with_refs(
+        journal(2, date!(2026 - 06 - 01), expense, BUILDER, bill),
+        &[
+            (BillRefKind::Against, "A1", SignedAmount::cr(rs(advance))),
+            (BillRefKind::New, "B1", rest),
+        ],
+    );
+    match api.apply_tax_at_source(second).unwrap() {
+        Outcome::Value(v) => (Some(first_tax), Some(tax(&v))),
+        Outcome::Unsupported(_) => (Some(first_tax), None),
+    }
+}
+
+#[test]
+fn an_advance_then_its_bill_are_taxed_once() {
+    // Income-tax Act 2025 s.393(1)(c): at credit or payment, "whichever is earlier".
+    // Contractor, a firm, 2%: 40,000 -> 800; a bill of 60,000 -> the other 20,000: 400.
+    let c = advance_then_bill(TdsNature::Contractor, CONTRACT, (40_000, 60_000), false);
+    assert_eq!(c, (Some(rs(800)), Some(rs(400))));
+    // Professional, 10%: 60,000 -> 6,000; a bill of 1,00,000 -> 4,000.
+    let p = advance_then_bill(
+        TdsNature::ProfessionalFees,
+        PROFESSIONAL,
+        (60_000, 1_00_000),
+        false,
+    );
+    assert_eq!(p, (Some(rs(6_000)), Some(rs(4_000))));
+}
+
+#[test]
+fn an_advance_for_goods_counts_towards_fifty_lakh() {
+    // [TDS26] on Sl. 8(ii), answer 5: the deduction applies to an advance. 50,00,000 is not over
+    // the limit: nil; the bill of 60,00,000 set against it is 10,00,000 over: 0.1% = 1,000.
+    let g = |sums| advance_then_bill(TdsNature::PurchaseOfGoods, PROFESSIONAL, sums, false);
+    assert_eq!(
+        g((50_00_000, 60_00_000)),
+        (Some(Paise::ZERO), Some(rs(1_000)))
+    );
+    // An advance of 60,00,000: 1,000 by hand. The engine refuses an advance taxed in part and
+    // says to enter the bill first: no figure.
+    assert_eq!(g((60_00_000, 70_00_000)), (None, None));
+}
+
+#[test]
+fn an_advance_with_gst_in_it_gets_no_figure() {
+    // [TDS26] on Sl. 8(ii), the table after CBDT Circular 13/2021: on payment before credit, the
+    // "whole amount", the tax in it not being identifiable: 59,00,000 -> 900 by hand. For a
+    // contractor's 59,000 no text read says what is left out. The engine refuses both.
+    let goods = TdsNature::PurchaseOfGoods;
+    let g = advance_then_bill(goods, PROFESSIONAL, (59_00_000, 60_00_000), true);
+    assert_eq!(g, (None, None));
+    let c = advance_then_bill(TdsNature::Contractor, CONTRACT, (59_000, 60_000), true);
+    assert_eq!(c, (None, None));
 }

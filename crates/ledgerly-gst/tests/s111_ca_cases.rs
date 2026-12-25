@@ -21,10 +21,12 @@
 
 use ledgerly_core::{
     CompanyId, Date, Decimal, FinancialYear, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period,
-    Rate, SignedAmount, StateCode, VoucherId, VoucherTypeId, gstin_check_character,
+    Qty, Rate, SignedAmount, StateCode, StockItemId, UnitId, VoucherId, VoucherTypeId,
+    gstin_check_character,
 };
 use ledgerly_gst::classify::{EXPORT_SERVICE_PLACE_KEY, SUPPLY_OPTION_KEY};
-use ledgerly_gst::gstr1::build_gstr1;
+use ledgerly_gst::compute::{GstBreakup, compute_voucher_tax};
+use ledgerly_gst::gstr1::{Bucket, build_gstr1};
 use ledgerly_gst::gstr3b::{Gstr3bTaxAmounts, Gstr3bWorking, build_gstr3b};
 use ledgerly_gst::gstr9::{Gstr9Amounts, Table4Row, Table5Row, build_gstr9};
 use ledgerly_gst::itc_conditions::{
@@ -42,9 +44,10 @@ use ledgerly_gst::setoff::set_off;
 use ledgerly_gst::time_of_supply::{GoodsOrServices, RateSide, SupplyDates, rate_change_rule};
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EcommerceSection, EcommerceSupply, EntityKind,
-    Features, Group, GstClassification, GstRegistration, Ledger, LedgerLine, Masters,
-    NegativeStockPolicy, NumberingConfig, NumberingMethod, PartyDetails, RegistrationType,
-    RestartPeriod, Taxability, Voucher, VoucherMode, VoucherStatus, VoucherType,
+    Features, Group, GstClassification, GstHistory, GstRegistration, InventoryLine, Ledger,
+    LedgerLine, Masters, NegativeStockPolicy, NumberingConfig, NumberingMethod, PartyDetails,
+    RegistrationType, RestartPeriod, StockItem, Taxability, Unit, UnitKind, ValuationMethod,
+    Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
 use time::macros::date;
 
@@ -763,4 +766,134 @@ fn sales_an_operator_pays_the_tax_on_are_in_the_turnover_of_rule_42() {
         (rs(1_00_000), rs(4_00_000))
     );
     assert_eq!(m.steps.d1, tax(0, 9_000, 9_000));
+}
+
+// ---- Second pass: item rates by date, rounding, and a period before August 2024 ----
+
+/// An item with the given (first day, rate) entries.
+fn item(rates: &[(Date, i64)]) -> StockItem {
+    StockItem {
+        ineligible_itc: None,
+        id: StockItemId(1),
+        name: "Cooler".to_owned(),
+        aliases: vec![],
+        group: None,
+        unit: UnitId(1),
+        alt_unit: None,
+        hsn: Some(Hsn::parse("8415").unwrap()),
+        gst_history: rates
+            .iter()
+            .map(|(from, percent)| GstHistory {
+                effective_from: *from,
+                taxability: Taxability::Taxable,
+                rate_percent: Some(Rate(Decimal::new(*percent, 0))),
+            })
+            .collect(),
+        valuation: ValuationMethod::AverageCost,
+        batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
+        reverse_charge: false,
+        opening: vec![],
+        standard_costs: vec![],
+        tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
+    }
+}
+
+/// The tax on one item of `paise` sold on `on`, in the State or outside it.
+fn item_tax(rates: &[(Date, i64)], on: Date, pos: u8, paise: i64) -> Outcome<GstBreakup> {
+    let mut m = masters();
+    m.units.insert(
+        UnitId(1),
+        Unit {
+            id: UnitId(1),
+            symbol: "nos".to_owned(),
+            formal_name: "Numbers".to_owned(),
+            decimals: 0,
+            kind: UnitKind::Simple,
+            uqc: Some("NOS".to_owned()),
+            tally: None,
+        },
+    );
+    m.stock_items.insert(StockItemId(1), item(rates));
+    let mut v = voucher(1, SALES, on, CONSUMER_HOME, Some(pos), &[]);
+    v.mode = VoucherMode::ItemInvoice;
+    v.inventory_lines = vec![InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
+        item: StockItemId(1),
+        qty: Qty(Decimal::ONE),
+        unit: UnitId(1),
+        rate: Rate(Decimal::new(paise, 2)),
+        discount_percent: None,
+        amount: Paise::new(paise),
+        ledger: Some(GOODS),
+        godowns: vec![],
+    }]
+    .into();
+    let rules = value(pack().for_time_of_supply(on));
+    compute_voucher_tax(&v, &m, &rules, &company()).unwrap()
+}
+
+#[test]
+fn an_items_rate_changes_on_22_september_2025() {
+    // From memory of 9/2025-Central Tax (Rate), in force 22-9-2025: goods of 28% to 18%. By hand,
+    // Rs 10,000 in the State: 1,400 + 1,400 on 21 September and 900 + 900 on the 22nd.
+    // The old slabs are in the rule pack without a notification read, so the engine gives no
+    // figure for the 21st.
+    let rates = [(date!(2017 - 07 - 01), 28), (date!(2025 - 09 - 22), 18)];
+    let last = item_tax(&rates, date!(2025 - 09 - 21), HOME, 10_000_00);
+    assert!(last.is_unsupported());
+    let first = value(item_tax(&rates, date!(2025 - 09 - 22), HOME, 10_000_00));
+    assert_eq!((first.totals.cgst, first.totals.sgst), (rs(900), rs(900)));
+    // An item left at 28% has no such slab from the 22nd: refused, not charged at 28%.
+    let stale = item_tax(&rates[..1], date!(2025 - 09 - 22), HOME, 10_000_00);
+    assert!(stale.is_unsupported());
+}
+
+#[test]
+fn tax_to_the_paisa_and_the_invoice_to_the_rupee() {
+    // 100.55 at 5%: in the State 2.51375 each, 2.51; 105.57, and 0.43 makes 106. Outside it
+    // 5.0275, 5.03; 105.58, and 0.42 makes 106. (To the paisa and the rupee is the product's
+    // policy; the Act rounds the tax payable, s.170.)
+    let rates = [(date!(2025 - 09 - 22), 5)];
+    let on = date!(2026 - 11 - 05);
+    let near = value(item_tax(&rates, on, HOME, 100_55));
+    let p = Paise::new;
+    assert_eq!((near.totals.cgst, near.totals.sgst), (p(2_51), p(2_51)));
+    assert_eq!(
+        (near.total_before_round_off, near.round_off),
+        (p(105_57), p(43))
+    );
+    let far = value(item_tax(&rates, on, FAR, 100_55));
+    assert_eq!((far.totals.igst, far.round_off), (p(5_03), p(42)));
+}
+
+#[test]
+fn gstr_1_for_july_2024_places_no_consumer_invoice() {
+    // The limit was Rs 2,50,000 to 31-7-2024 (from memory; not in the rule pack). An inter-State
+    // consumer invoice of July 2024 must not be placed by the later limit. With the shipped pack
+    // it is refused for its rate already (no slab before 22-9-2025); with a slab of 18% added for
+    // the test it is refused for the limit.
+    let on = date!(2024 - 07 - 31);
+    let july = Period::new(date!(2024 - 07 - 01), on).unwrap();
+    let slab = "version = \"fixture\"\n[[entry]]\nid = \"slab.eighteen\"\n\
+        effective_from = \"2017-07-01\"\nlegal_ref = \"TEST FIXTURE\"\n[entry.params]\n\
+        igst_percent = \"18\"\ncgst_percent = \"9\"\nsgst_percent = \"9\"\n";
+    let rules = load_pack(include_str!("../packs/gstr-rules.toml")).unwrap();
+    let with_slab = load_pack(slab).unwrap().merge(&rules).unwrap();
+    for (rules, why) in [(pack(), "no verified rate slab"), (with_slab, "b2cl")] {
+        for paise in [2_00_000_00, 3_00_000_00] {
+            let v = voucher(1, SALES, on, CONSUMER_FAR, Some(FAR), &[(GOODS, paise)]);
+            let built = build_gstr1(&books(vec![v]), &own(), july, &rules).unwrap();
+            let (r, buckets) = value(built);
+            assert_eq!((r.b2cl.len(), r.b2cs.len()), (0, 0));
+            let b = buckets.first().unwrap();
+            assert_eq!(b.bucket, Bucket::NeedsCorrection);
+            let reason = b.reason.clone().unwrap_or_default();
+            assert!(reason.contains(why), "{reason}");
+        }
+    }
 }

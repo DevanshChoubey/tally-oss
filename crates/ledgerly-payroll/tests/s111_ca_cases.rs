@@ -14,8 +14,13 @@
 //!   <https://resource.cdn.icai.org/93394bos-aps5909-ch1.pdf>; `[IT25]` the same for A.Y. 2026-27,
 //!   <https://resource.cdn.icai.org/88211bos-aps2299-m1-ch1.pdf>; `[TDS26]` ICAI chapter 13,
 //!   <https://resource.cdn.icai.org/94601bos-aps5939-ch13.pdf>.
-//! * September 2026's split of the ceiling and every professional tax slab: SECONDARY sources only
-//!   (search extracts of payroll guides); the official pages could not be opened in this round.
+//! * Maharashtra professional tax: Maharashtra Act XIX of 2023 s.3 (from 1-4-2023), the Gazette
+//!   text at the end of
+//!   <https://prsindia.org/files/bills_acts/acts_states/maharashtra/1975/1975Maharashtra16.pdf>.
+//! * Karnataka professional tax: L.A. Bill 8 of 2025 as introduced, the Bill and not the Act,
+//!   <https://prsindia.org/files/bills_acts/bills_states/karnataka/2025/Bill8of2025KA.pdf>.
+//! * September 2026's split of the ceiling, the Rs 176 a day and the other States' slabs:
+//!   SECONDARY sources only (search extracts of guides); no official page could be opened.
 
 #![allow(
     clippy::unwrap_used,
@@ -171,7 +176,7 @@ fn pt(state: u8, wages: i64, from: Date, gender: Gender) -> Outcome<Paise> {
 
 #[test]
 fn professional_tax_at_the_edges_of_the_slabs() {
-    // SECONDARY: payroll guides of 2026, by search extract.
+    // Maharashtra (27) and Karnataka (29) as cited above; the other States SECONDARY.
     use Gender::{Female, Male};
     let (jan, feb) = (date!(2027 - 01 - 01), date!(2027 - 02 - 01));
     for (state, wages, month, gender, tax) in [
@@ -320,4 +325,89 @@ fn the_regular_regimes_rebate_has_no_relief() {
     // rounded 13,000.
     assert_eq!(old(5_00_000, YOUNG), Paise::ZERO);
     assert_eq!(old(5_00_010, YOUNG), rs(13_000));
+}
+
+// ---- Second pass: the monthly deduction for tax year 2026-27 ----
+
+/// One month under the default regime: pay to date, this month's, all the months left, the tax
+/// deducted, and salary and tax of an earlier employer. Rupees.
+fn deduction(month: Date, pay: [i64; 3], deducted: i64, earlier: (i64, i64)) -> TaxWorking {
+    value(
+        monthly_tds(&TaxInput {
+            regime: TaxRegime::Section202,
+            resident: true,
+            pan_furnished: true,
+            date_of_birth: Some(YOUNG),
+            month,
+            salary_to_date: rs(pay[0]),
+            salary_this_month: rs(pay[1]),
+            projected: rs(pay[2]),
+            leaving: None,
+            previous_salary: rs(earlier.0),
+            professional_tax: Paise::ZERO,
+            tax_to_date: rs(deducted),
+            previous_tax: rs(earlier.1),
+            nps: NpsInput::default(),
+        })
+        .unwrap(),
+    )
+}
+
+#[test]
+fn a_raise_in_october_is_spread_over_the_months_left() {
+    // Income-tax Act 2025 s.392(1) and (5): the average rate on the year's estimated salary, with
+    // an earlier shortfall made good in later deductions.
+    // 1,00,000 a month from April: 12,00,000 - 75,000 = 11,25,000: nil.
+    let april = deduction(date!(2026 - 04 - 01), [0, 1_00_000, 11_00_000], 0, (0, 0));
+    assert_eq!(april.monthly, Decimal::ZERO);
+    // 1,50,000 from October: 6,00,000 + 9,00,000 - 75,000 = 14,25,000: 60,000 + 15% of 2,25,000
+    // = 93,750; cess 3,750; 97,500 over six months = 16,250.
+    let october = deduction(
+        date!(2026 - 10 - 01),
+        [6_00_000, 1_50_000, 7_50_000],
+        0,
+        (0, 0),
+    );
+    assert_eq!(october.annual, rs(97_500));
+    assert_eq!(october.monthly, Decimal::from(16_250));
+    // March takes what is left: 97,500 - 81,250 = 16,250; 17,500 when only 80,000 was deducted;
+    // nothing when 98,000 was.
+    for (before, march) in [(81_250, 16_250), (80_000, 17_500), (98_000, 0)] {
+        let w = deduction(
+            date!(2027 - 03 - 01),
+            [13_50_000, 1_50_000, 0],
+            before,
+            (0, 0),
+        );
+        assert_eq!(w.monthly, Decimal::from(march), "{before}");
+    }
+}
+
+#[test]
+fn joining_in_october_with_and_without_an_earlier_salary() {
+    // s.392(4): the earlier employer's 6,00,000 and its tax of 10,000 count: (97,500 - 10,000)
+    // / 6 = 14,583.33. Without them 9,00,000 - 75,000 = 8,25,000: nil.
+    let october = date!(2026 - 10 - 01);
+    let pay = [0, 1_50_000, 7_50_000];
+    let with = deduction(october, pay, 0, (6_00_000, 10_000));
+    assert_eq!(with.annual, rs(97_500));
+    assert_eq!(with.monthly.round_dp(2), Decimal::new(14_583_33, 2));
+    assert_eq!(deduction(october, pay, 0, (0, 0)).monthly, Decimal::ZERO);
+}
+
+#[test]
+fn a_bonus_in_march_takes_the_years_balance() {
+    // 1,10,000 a month: 13,20,000 - 75,000 = 12,45,000: 66,750 held to 45,000, cess 1,800:
+    // 46,800, or 3,900 a month. A bonus of 2,00,000 in March: 14,45,000: 60,000 + 36,750 =
+    // 96,750, cess 3,870: 1,00,620, less 11 x 3,900 = 42,900: 57,720.
+    let april = deduction(date!(2026 - 04 - 01), [0, 1_10_000, 12_10_000], 0, (0, 0));
+    assert_eq!(april.monthly, Decimal::from(3_900));
+    let march = deduction(
+        date!(2027 - 03 - 01),
+        [12_10_000, 3_10_000, 0],
+        42_900,
+        (0, 0),
+    );
+    assert_eq!(march.annual, rs(1_00_620));
+    assert_eq!(march.monthly, Decimal::from(57_720));
 }
