@@ -220,10 +220,10 @@ fn esi_above_the_ceiling_is_nil_for_an_employee_not_covered() {
         Outcome::Unsupported(u) => panic!("{u:?}"),
     }
     // Registered above the ceiling with nothing recorded earlier in the contribution period, low
-    // wages of an unknown daily rate, and a month before December 2025 are refused.
+    // wages of an unknown daily rate, and a month before June 2026 are refused.
     assert!(esi(rs(22_000), date!(2026 - 11 - 01), true).is_unsupported());
     assert!(esi(rs(5_000), date!(2026 - 11 - 01), true).is_unsupported());
-    assert!(esi(rs(18_000), date!(2025 - 11 - 01), true).is_unsupported());
+    assert!(esi(rs(18_000), date!(2026 - 05 - 01), true).is_unsupported());
 }
 
 fn pt(
@@ -411,7 +411,9 @@ fn professional_tax_without_a_primary_source_is_refused() {
     // No official text settles these states (the reasons are in `pt::not_built`); Goa (30) has
     // no reason of its own. Assam (18) is refused from the unread revision of April 2025.
     let nov = date!(2026 - 11 - 01);
-    for state in [1, 3, 10, 11, 14, 15, 17, 18, 20, 23, 30, 32, 33, 34] {
+    for state in [
+        1, 3, 8, 10, 11, 14, 15, 16, 17, 18, 20, 22, 23, 30, 32, 33, 34,
+    ] {
         match pt(state, 30_000, nov, Some(Gender::Male), true) {
             Outcome::Unsupported(u) => assert!(
                 u.reason.ends_with("work it by hand"),

@@ -1,5 +1,5 @@
 //! Round s111, payroll law: the PF cases of September 2026 and of the ages 58 and 60, which stay
-//! refused, admin charges before September 2026, PF and ESI from December 2025, and professional tax for Tripura, the States that ended the
+//! refused, admin charges before September 2026, PF from December 2025, and professional tax for Tripura, the States that ended the
 //! tax, and a Gujarat joiner.
 //!
 //! Provenance: `derived` from the texts cited in `pf.rs`, `esi.rs` and `pt.rs` (read 2026-12-25);
@@ -19,7 +19,6 @@ use std::collections::BTreeMap;
 
 use common::*;
 use ledgerly_core::{Date, LedgerId, Outcome, Paise, StateCode};
-use ledgerly_payroll::esi::{EsiInput, EsiPay, EsiShares, esi_shares};
 use ledgerly_payroll::masters::{
     Calculation, ComputeOn, Employee, Gender, PayHead, PayHeadType, SalaryDetails, SalaryLine,
     SalaryOwner, StatutoryType,
@@ -157,39 +156,6 @@ fn admin_charges_before_september_2026_and_pf_from_december_2025() {
     assert!(pf_refusal(&member(rs(20_000), date!(2025 - 11 - 01))).contains("December 2025"));
 }
 
-fn esi(wages: Paise, from: Date) -> Outcome<EsiShares> {
-    esi_shares(&EsiInput {
-        wages,
-        full_wages: wages,
-        from,
-        days: from.month().length(from.year()),
-        disabled: false,
-        registered: true,
-        pay: EsiPay::Monthly,
-        rates_since: date!(2025 - 04 - 01),
-        covered_earlier: None,
-    })
-    .unwrap()
-}
-
-#[test]
-fn esi_from_december_2025_rounds_each_share_up() {
-    // Rule 51 of the 1950 Rules, as rule 19 of 2026: 15,555 x 0.75% = 116.66, so 117; x 3.25% =
-    // 505.54, so 506. 4,576 / 26 = 176 a day: the employee's share is exempt; 4,576 x 3.25% =
-    // 148.72, so 149.
-    for from in [
-        date!(2025 - 12 - 01),
-        date!(2026 - 04 - 01),
-        date!(2026 - 05 - 01),
-    ] {
-        let s = value(esi(rs(15_555), from));
-        assert_eq!((s.employee, s.employer), (rs(117), rs(506)), "{from}");
-        let s = value(esi(rs(4_576), from));
-        assert_eq!((s.employee, s.employer), (Paise::ZERO, rs(149)), "{from}");
-    }
-    assert!(esi(rs(15_555), date!(2025 - 11 - 01)).is_unsupported());
-}
-
 fn pt(state: u8, wages: Paise, from: Date, to_the_end: bool) -> Outcome<Paise> {
     professional_tax(&PtInput {
         state: StateCode::new(state).ok(),
@@ -235,14 +201,11 @@ fn tripura_professional_tax_from_november_2018_to_december_2023() {
 
 #[test]
 fn a_state_that_ended_the_tax_gives_nil_from_that_day() {
-    // Himachal Pradesh repealed it from 1-11-2005, Haryana by Act 12 of 1977, Odisha from 1-4-2026;
-    // Rajasthan rescinded its rates from 1-4-2004; Chhattisgarh exempted employees from 1-4-2008.
+    // Himachal Pradesh repealed it from 1-11-2005, Haryana by Act 12 of 1977, Odisha from 1-4-2026.
     for (state, first, before) in [
         (2, date!(2005 - 11 - 01), date!(2005 - 10 - 01)),
         (6, date!(1978 - 01 - 01), date!(1977 - 12 - 01)),
-        (8, date!(2004 - 04 - 01), date!(2004 - 03 - 01)),
         (21, date!(2026 - 04 - 01), date!(2026 - 03 - 01)),
-        (22, date!(2008 - 04 - 01), date!(2008 - 03 - 01)),
     ] {
         for from in [first, date!(2026 - 12 - 01)] {
             assert_eq!(

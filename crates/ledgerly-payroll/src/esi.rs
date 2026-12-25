@@ -34,22 +34,15 @@
 //! The Rs 176 of the exemption is ESIC's own page above; the notification under s.2(31) was not
 //! opened (esic.gov.in refused the connection on 2026-12-21).
 //!
-//! Read 2026-12-25, for the wage months before the 2026 Rules:
-//! * Employees' State Insurance (Central) Rules 1950
-//!   (<https://indiacode.gov.in/handle/123456789/550565>), kept in force by Code s.164(2)(b) until
-//!   the 2026 Rules superseded them: rule 51, each share "a sum (rounded to the next higher rupee)"
-//!   of the wages; rule 50, an employee whose wages pass the ceiling after the contribution period
-//!   began stays one to its end; rule 2(1-B), the average daily wage, as rule 2(h) of 2026. This copy
-//!   prints the rates and the exemption limit from before 2019.
-//! * Ministry of Labour, Annual Report 2025-26, para 6.6
-//!   (<https://www.labour.gov.in/static/uploads/2026/06/4b7ec0e8206aa4860576d6f75b432e97.pdf>): the
-//!   employer's share is 3.25% and the employee's 0.75%, the rates of ESIC's page above.
-//! * "Additional FAQs on Four Labour Codes & Central Rules"
-//!   (<https://www.labour.gov.in/static/uploads/2026/12/c04cb2d8b2c5c0cf867ffa37f23f7f43.pdf>), FAQ 3:
-//!   S.O. 2351(E) of 8-5-2026 keeps cover to the end of the contribution period, as rule 50 did.
+//! Read 2026-12-25: S.O. 2351(E) of 8-5-2026
+//! (<https://www.labour.gov.in/static/uploads/2026/05/e10c5bf2f9ba640316b5190a6e7d9300.pdf>), an
+//! employee whose wages pass the ceiling after, and not before, the contribution period began stays
+//! one for the remainder of it.
 //!
-//! Not built (Unsupported): wage months before December 2025 (the first whole month under the
-//! Code, whose definition of wages the ESI wages follow); low wages whose average daily
+//! Not built (Unsupported): wage months before June 2026 (the first whole month under the 2026
+//! rules. The 1950 Rules on India Code, <https://indiacode.gov.in/handle/123456789/550565>, round
+//! each share to the next higher rupee, but that copy is older than the amendments of 2019, whose
+//! words were not read); low wages whose average daily
 //! wage cannot be told (piece rates, daily rates, variable pay); wages above the ceiling when
 //! nothing shows whether they were within it at the start of the contribution period.
 
@@ -60,7 +53,7 @@ use time::macros::date;
 use crate::error::PayrollError;
 
 /// First wage month Ledgerly works ESI for.
-pub const ESI_FROM: Date = date!(2025 - 12 - 01);
+pub const ESI_FROM: Date = date!(2026 - 06 - 01);
 
 /// The ESI wage ceiling a month, higher for a person with disability.
 pub fn esi_ceiling(disabled: bool) -> Paise {
@@ -223,7 +216,7 @@ pub fn esi_shares(input: &EsiInput) -> Result<Outcome<EsiShares>, PayrollError> 
     if input.from < ESI_FROM {
         return Ok(Outcome::unsupported(
             what,
-            "Ledgerly works ESI from the December 2025 wage month, the first whole month under the Code on Social Security 2020 (in force 21-11-2025)",
+            "Ledgerly works ESI from the June 2026 wage month (Social Security (Central) Rules 2026, in force 8-5-2026)",
         ));
     }
     if input.wages.get() < 0 {
