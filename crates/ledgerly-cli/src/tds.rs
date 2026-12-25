@@ -28,7 +28,7 @@ use ledgerly_api::tds::rules::{
     TcsStatus, TdsNature,
 };
 use ledgerly_api::tds::statement::{ChallanSplit, StatementOptions};
-use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_workings};
+use ledgerly_api::tds::voucher::{shown_name, stored_tcs_working, stored_tds_workings};
 use ledgerly_api::{Api, Books, Command};
 use ledgerly_core::{
     Clock, Date, Decimal, FinancialYear, LedgerId, Outcome, Paise, Rate, StateCode, VoucherId,
@@ -1820,7 +1820,7 @@ fn print_tcs_role(name: &str, role: TcsLedgerRole) {
 }
 
 /// One TDS working; a voucher of several natures of payment prints one after another.
-fn print_tds_working(w: &ledgerly_api::tds::rules::TdsWorking) {
+fn print_tds_working(books: &Books, w: &ledgerly_api::tds::rules::TdsWorking) {
     println!("act\t{}", w.regime.label());
     println!("nature\t{}", w.nature.code());
     println!("section\t{}", w.section);
@@ -1839,11 +1839,13 @@ fn print_tds_working(w: &ledgerly_api::tds::rules::TdsWorking) {
     println!("tax on bill\t{}", rupees(w.tax_on_bill));
     for c in &w.catch_up {
         println!(
-            "catch-up\t{}\t{}\t{}\t{}",
+            "catch-up\t{}\t{}\t{}\t{}\t{}",
             c.id,
             c.date,
             rupees(c.amount),
-            rupees(c.tax)
+            rupees(c.tax),
+            c.id.parse()
+                .map_or_else(|_| c.id.clone(), |id| shown_name(books, VoucherId(id)))
         );
     }
     if let Some(nr) = &w.non_resident {
@@ -1874,7 +1876,7 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
         TaxFlag::Tds => match stored_tds_workings(v) {
             None => println!("no TDS working is stored on voucher {}", a.voucher),
             Some(Err(text)) => return Ok(refuse("TDS working", &text)),
-            Some(Ok(all)) => all.iter().for_each(print_tds_working),
+            Some(Ok(all)) => all.iter().for_each(|w| print_tds_working(&books, w)),
         },
         TaxFlag::Tcs => match stored_tcs_working(v) {
             None => println!("no TCS working is stored on voucher {}", a.voucher),
@@ -2007,14 +2009,17 @@ fn challan(a: &ChallanArgs) -> anyhow::Result<ExitCode> {
 fn challans(a: &ChallansArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
     let payments = take!(api.stat_payments(a.tax.kind())?);
-    println!("payment\tdate\tamount\tBSR code\tchallan\tchallan date\tcheque/DD\tcheque/DD date");
+    let books = take!(books(&api)?);
+    println!(
+        "payment\tdate\tamount\tBSR code\tchallan\tchallan date\tcheque/DD\tcheque/DD date\tname"
+    );
     for p in payments
         .iter()
         .filter(|p| a.all || !p.challan.is_complete())
     {
         let c = &p.challan;
         println!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             p.payment.0,
             p.date,
             rupees(p.amount),
@@ -2023,15 +2028,16 @@ fn challans(a: &ChallansArgs) -> anyhow::Result<ExitCode> {
             opt_date(c.challan_date),
             opt_text(c.cheque_number.as_deref()),
             opt_date(c.cheque_date),
+            shown_name(&books, p.payment),
         );
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn print_outstandings(o: &Outstandings) {
+fn print_outstandings(books: &Books, o: &Outstandings) {
     println!("tax\t{}", o.tax.label());
     println!("as on\t{}", o.as_of);
-    println!("date\tvoucher\tparty\tsection\tdeducted\tpending\tdue\tdays overdue");
+    println!("date\tvoucher\tparty\tsection\tdeducted\tpending\tdue\tdays overdue\tname");
     for r in &o.rows {
         let d = &r.deduction;
         let due = match &d.due {
@@ -2042,13 +2048,14 @@ fn print_outstandings(o: &Outstandings) {
             .overdue_days
             .map_or_else(|| "-".to_owned(), |n| n.to_string());
         println!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{due}\t{days}",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{due}\t{days}\t{}",
             d.date,
             d.voucher.0,
             d.party_name,
             d.section.as_deref().unwrap_or("-"),
             rupees(d.deducted),
             rupees(d.pending),
+            shown_name(books, d.voucher),
         );
     }
     for (section, amount) in &o.by_section {
@@ -2073,7 +2080,7 @@ fn outstandings(a: &OutstandingsArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
     api.allow_report(ReportFacility::TdsReports, Action::Print)?;
     let o = take!(api.tds_outstandings(a.tax.kind(), on)?);
-    print_outstandings(&o);
+    print_outstandings(&take!(books(&api)?), &o);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -2085,7 +2092,7 @@ fn opt_date(d: Option<Date>) -> String {
     d.map_or_else(|| "-".to_owned(), |d| d.to_string())
 }
 
-fn print_return(r: &ReturnData) {
+fn print_return(books: &Books, r: &ReturnData) {
     println!("form\t{}", r.form);
     println!("act\t{}", r.regime.label());
     println!("quarter\t{}\t{}", r.from, r.to);
@@ -2096,7 +2103,7 @@ fn print_return(r: &ReturnData) {
             .and_then(|c| c.challan_number.as_deref())
             .unwrap_or("-");
         println!(
-            "deductee\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{challan}",
+            "deductee\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{challan}\t{}",
             d.date,
             d.voucher.0,
             d.party_name,
@@ -2107,6 +2114,7 @@ fn print_return(r: &ReturnData) {
             opt_text(d.certificate.as_deref()),
             rupees(d.amount),
             rupees(d.tax),
+            shown_name(books, d.voucher),
         );
         if let Some(x) = &d.abroad {
             println!(
@@ -2126,14 +2134,15 @@ fn print_return(r: &ReturnData) {
     }
     for c in &r.challans {
         println!(
-            "challan\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "challan\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             c.payment.0,
             c.date,
             opt_text(c.bsr_code.as_deref()),
             opt_text(c.challan_number.as_deref()),
             opt_date(c.challan_date),
             rupees(c.amount),
-            c.deductions
+            c.deductions,
+            shown_name(books, c.payment)
         );
     }
     for u in &r.uncertain {
@@ -2154,7 +2163,7 @@ fn quarterly_return(a: &ReturnArgs) -> anyhow::Result<ExitCode> {
             return Ok(refuse("--non-resident", "is for TDS (Form 27Q or 144)"));
         }
     };
-    print_return(&r);
+    print_return(&take!(books(&api)?), &r);
     Ok(ExitCode::SUCCESS)
 }
 

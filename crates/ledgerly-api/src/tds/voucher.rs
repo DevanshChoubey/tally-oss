@@ -502,6 +502,21 @@ fn earlier_credits(
     Ok(out)
 }
 
+/// The voucher `id` as the Day Book lists it: its type and number (`Journal J/1`), its date when it
+/// has no number, and the id alone when the books do not hold it.
+#[must_use]
+pub fn shown_name(books: &Books, id: VoucherId) -> String {
+    let Some(v) = books.vouchers.get(&id) else {
+        return voucher_ref(id);
+    };
+    let kind = books.masters.voucher_types.get(&v.type_id);
+    let kind = kind.map_or("", |t| t.name.as_str());
+    match v.number.as_deref() {
+        Some(number) => format!("{kind} {number}"),
+        None => format!("{kind} of {}", v.date),
+    }
+}
+
 /// Which voucher a working's catch-up line is of: its id in the file, which no screen shows
 /// ([`Api::tds_workings_to_show`] names the bills).
 #[must_use]
@@ -722,14 +737,8 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         for c in all.iter_mut().flat_map(|w| &mut w.catch_up) {
-            let bill = books.vouchers.values().find(|v| voucher_ref(v.id) == c.id);
-            if let Some(v) = bill {
-                let kind = books.masters.voucher_types.get(&v.type_id);
-                let kind = kind.map_or("", |t| t.name.as_str());
-                c.id = match v.number.as_deref() {
-                    Some(number) => format!("{kind} {number}"),
-                    None => format!("{kind} of {}", v.date),
-                };
+            if let Some(v) = books.vouchers.values().find(|v| voucher_ref(v.id) == c.id) {
+                c.id = shown_name(&books, v.id);
             }
         }
         Ok(Outcome::Value(all))

@@ -23,7 +23,9 @@ use serde::Serialize;
 use super::TaxKind;
 use super::payment::{PendingDeduction, deductions, due_date, duty_map, stored_challan};
 use super::untaxed::{UntaxedSum, untaxed_sums};
-use super::voucher::{Residence, counts, readable_workings, residence, stored_tcs_working};
+use super::voucher::{
+    Residence, counts, readable_workings, residence, shown_name, stored_tcs_working,
+};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -557,8 +559,8 @@ impl Api {
             }
             if !c.is_complete() {
                 uncertain.push(format!(
-                    "Payment {}: enter the BSR code, challan number and challan date.",
-                    id.0
+                    "{}: enter the BSR code, challan number and challan date.",
+                    shown_name(&books, *id)
                 ));
             }
             challans.push(ChallanRow {

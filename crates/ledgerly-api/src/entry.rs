@@ -112,7 +112,8 @@ Ledgers and groups are found by their exact name; an entry may use one made abov
 Party registrations: regular, composition, unregistered, consumer.
 Tax kinds: cgst, sgst, utgst, igst, cess, tds, tcs, other.
 Bank types: Cheque, NEFT, RTGS, IMPS, UPI, Card, Other; "favouring" names a cheque's payee.
-Bill types: New Ref, Agst Ref, Advance, On Account (no name); "due_date" or "credit_days" too.
+Bill types: New Ref, Agst Ref, Advance, On Account (no name); "due_date" or "credit_days" too
+(a New Ref with neither takes the ledger's credit_days).
 Taxability: Taxable (with a rate), Exempt, Nil Rated, Non-GST; "reverse_charge": true or false.
 "#;
 
@@ -902,7 +903,7 @@ impl LineEntry {
             bills: self
                 .bills
                 .iter()
-                .map(|bill| bill.build(self.side))
+                .map(|bill| bill.build(self.side, ledger.bill_wise.as_ref()))
                 .collect::<Result<Vec<_>, _>>()?
                 .into(),
             cost: Vec::new().into(),
@@ -911,7 +912,8 @@ impl LineEntry {
 }
 
 impl BillEntry {
-    fn build(&self, side: Side) -> Result<BillAllocation, String> {
+    /// A New Ref with neither a due date nor credit days takes the ledger's, as an invoice's does.
+    fn build(&self, side: Side, ledger: Option<&BillWiseConfig>) -> Result<BillAllocation, String> {
         let kind = parse_bill_type(&self.kind)?;
         let name = self.name.trim();
         if name.is_empty() != (kind == BillRefKind::OnAccount) {
@@ -922,11 +924,14 @@ impl BillEntry {
         if self.due_date.is_some() && self.credit_days.is_some() {
             return Err("give a bill's due_date or its credit_days, not both".to_owned());
         }
+        let usual = ledger
+            .and_then(|l| l.default_credit_days)
+            .filter(|_| kind == BillRefKind::New && self.due_date.is_none());
         Ok(BillAllocation {
             kind,
             name: name.to_owned(),
             due_date: self.due_date.as_deref().map(date).transpose()?,
-            credit_days: self.credit_days,
+            credit_days: self.credit_days.or(usual),
             amount: side.of(amount(&self.amount)?),
         })
     }

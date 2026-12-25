@@ -26,7 +26,7 @@ use super::payment::Challan;
 use super::TaxKind;
 use super::reports::{AbroadDetail, DeducteeRow, ReturnData, RowNature};
 use super::untaxed::{UntaxedReason, UntaxedSum};
-use super::voucher::{Residence, residence};
+use super::voucher::{Residence, residence, shown_name};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -289,8 +289,8 @@ impl Api {
         for ch in &data.challans {
             let Some(paid) = payments.iter().find(|p| p.payment == ch.payment) else {
                 return Ok(refused(format!(
-                    "payment {} is not a TDS or TCS payment",
-                    ch.payment.0
+                    "{} is not a TDS or TCS payment",
+                    shown_name(&books, ch.payment)
                 )));
             };
             let (Some(bsr), Some(number), Some(challan_date)) =
@@ -301,10 +301,13 @@ impl Api {
                 } else {
                     "the BSR code, challan number and challan date"
                 };
-                return Ok(refused(format!("payment {}: enter {what}", ch.payment.0)));
+                return Ok(refused(format!(
+                    "{}: enter {what}",
+                    shown_name(&books, ch.payment)
+                )));
             };
             let late = self.late_deposit_of(&books, &paid.challan, challan_date)?;
-            let label = ch.payment.0.to_string();
+            let label = shown_name(&books, ch.payment);
             if let Some(why) = statement_problem(&label, &paid.challan, late.as_ref())? {
                 return Ok(refused(why));
             }
@@ -312,7 +315,7 @@ impl Api {
             let charged = !deposit.interest.is_zero() || !deposit.fee.is_zero();
             if charged && !all_in_file(&paid.challan, &data.deductees) {
                 return Ok(refused(format!(
-                    "payment {label} holds interest or a fee and pays deductions that are not all \
+                    "{label} holds interest or a fee and pays deductions that are not all \
                      in this file (of another quarter, or to parties in and outside India), so \
                      each file would claim the whole of it; pay each file's deductions by a \
                      payment of its own"
@@ -357,17 +360,17 @@ impl Api {
                         .map(|c| (p.payment, c.amount))
                 })
                 .collect();
-            let label = r.voucher.0;
+            let label = shown_name(&books, r.voucher);
             let [(payment, covered)] = covering.as_slice() else {
                 return Ok(refused(format!(
-                    "the tax on voucher {label} is paid by {} payments; the file gives a row one \
+                    "the tax on {label} is paid by {} payments; the file gives a row one \
                      challan",
                     covering.len()
                 )));
             };
             if *covered != r.tax {
                 return Ok(refused(format!(
-                    "voucher {label}: the payment covers {} of tax {}",
+                    "{label}: the payment covers {} of tax {}",
                     covered.to_rupees(),
                     r.tax.to_rupees()
                 )));
@@ -411,7 +414,7 @@ impl Api {
             };
             let Some((_, ch)) = challans.iter_mut().find(|(id, _)| id == payment) else {
                 return Ok(refused(format!(
-                    "voucher {label}: its payment is not among the quarter's challans"
+                    "{label}: its payment is not among the quarter's challans"
                 )));
             };
             ch.rows.push(row);
@@ -658,9 +661,9 @@ fn collectee_abroad(tax: TaxKind, r: &DeducteeRow, books: &Books) -> Result<bool
         TaxKind::Tcs => {
             let Some(party) = r.party else {
                 return Err(format!(
-                    "voucher {}: the TCS line names no buyer, so whether the collectee is \
+                    "{}: the TCS line names no buyer, so whether the collectee is \
                      resident (field 31) cannot be told",
-                    r.voucher.0
+                    shown_name(books, r.voucher)
                 ));
             };
             match residence(books, party) {

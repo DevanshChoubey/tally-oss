@@ -16,11 +16,12 @@ mod s25_tds_fixture;
 use std::collections::BTreeMap;
 
 use ledgerly_api::Api;
+use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{NatureCertificate, TdsLedgerRole};
 use ledgerly_api::tds::rules::{
     DeducteeType, LowerCertificate, NonResidentAnswers, PayeeAge, TdsNature,
 };
-use ledgerly_core::{Date, Decimal, Outcome, Rate};
+use ledgerly_core::{Date, Decimal, Outcome, Rate, VoucherId};
 use ledgerly_model::Voucher;
 use s25_tds_fixture::*;
 use time::macros::date;
@@ -101,4 +102,29 @@ fn a_refused_catch_up_does_not_show_an_id() {
     let words = format!("{}: {}", u.what, u.reason);
     assert!(words.contains("2025-05-01"), "{words}");
     assert!(!words.contains("501"), "{words}");
+}
+
+/// derived: a bill of Rs 40,000 at 2% is 800. The bill is stored under id 501, its payment under
+/// id 777 and numbered P/3. The return and the statement file ask for the challan of "Payment P/3".
+#[test]
+fn a_payment_without_its_challan_is_named_by_its_number() {
+    let (_dir, mut api) = tds_file();
+    let day = date!(2025 - 05 - 01);
+    let v = applied(&api, journal(501, day, CONTRACT, BUILDER, 40_000));
+    post(&mut api, v);
+    let paid = date!(2025 - 06 - 05);
+    let draft = api
+        .stat_payment_draft(TaxKind::Tds, day, day, &by_neft(BANK), paid, VoucherId(777))
+        .unwrap();
+    let Outcome::Value(mut payment) = draft else {
+        panic!("a payment");
+    };
+    payment.number = Some("P/3".into());
+    post(&mut api, payment);
+    let Outcome::Value(data) = api.quarterly_return(TaxKind::Tds, 2025, 1).unwrap() else {
+        panic!("a return");
+    };
+    let words = data.uncertain.join(" ");
+    assert!(words.contains("Payment P/3: enter the BSR code"), "{words}");
+    assert!(!words.contains("777"), "{words}");
 }
