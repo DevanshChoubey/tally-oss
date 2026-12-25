@@ -100,6 +100,7 @@ mod review;
 mod rule42;
 mod save_feedback;
 mod search;
+mod schedule3;
 pub mod security;
 pub mod shared;
 mod sheet_import;
@@ -310,6 +311,7 @@ pub use ledgerly_reports::budget_columns::UNSHOWN as BUDGET_UNSHOWN;
 pub use ledgerly_reports::ledger::{BalanceExtreme, BalanceExtremes, highest_and_lowest};
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::params::{day_periods, month_periods, quarter_periods};
+pub use ledgerly_reports::schedule3 as schedule3_form;
 pub use ledgerly_reports::stock_summary::UNSHOWN as STOCK_UNSHOWN;
 pub use ledgerly_reports::valuation_columns::{
     CURRENT_LABEL as VALUATION_CURRENT_LABEL, METHODS as VALUATION_METHODS,

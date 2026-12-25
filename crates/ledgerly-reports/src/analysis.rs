@@ -46,6 +46,10 @@ pub enum AnalysisKind {
     MsmeYearEnd,
     /// The parties past their credit limit or with overdue bills ([`crate::credit_limits`]).
     CreditLimits,
+    /// The Balance Sheet in the form of Schedule III, Division I ([`crate::schedule3`]).
+    Schedule3BalanceSheet,
+    /// The Statement of Profit and Loss in that form ([`crate::schedule3`]).
+    Schedule3ProfitAndLoss,
 }
 
 impl AnalysisKind {
@@ -64,6 +68,8 @@ impl AnalysisKind {
             AnalysisKind::MsmeDues => crate::msme::dues::TITLE,
             AnalysisKind::MsmeYearEnd => crate::msme::year_end::TITLE,
             AnalysisKind::CreditLimits => crate::credit_limits::TITLE,
+            AnalysisKind::Schedule3BalanceSheet => crate::schedule3::SHEET_TITLE,
+            AnalysisKind::Schedule3ProfitAndLoss => crate::schedule3::PROFIT_TITLE,
         }
     }
 }

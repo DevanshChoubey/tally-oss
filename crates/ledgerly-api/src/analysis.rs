@@ -49,6 +49,8 @@ pub(crate) fn run(
         }
         AnalysisKind::MsmeDues => Ok(msme_dues(books, p, &api.msme_suppliers()?)?),
         AnalysisKind::MsmeYearEnd => crate::msme::year_end(api, books, p),
+        AnalysisKind::Schedule3BalanceSheet => crate::schedule3::balance_sheet(api, books, p),
+        AnalysisKind::Schedule3ProfitAndLoss => crate::schedule3::profit_and_loss(api, books, p),
     }
 }
 
@@ -117,7 +119,7 @@ fn variance(
 
 /// The parameters of a statement an analysis report reads: the same period, date and scenario,
 /// one column, unfiltered.
-fn statement(p: &ReportParams, kind: ReportKind, detail: Detail) -> ReportParams {
+pub(crate) fn statement(p: &ReportParams, kind: ReportKind, detail: Detail) -> ReportParams {
     ReportParams {
         kind,
         detail,
