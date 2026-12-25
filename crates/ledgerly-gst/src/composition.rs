@@ -64,6 +64,7 @@
 //!   tax still refuses a composition company's sale, which has no shape in the tax breakup.
 
 use crate::GstError;
+use crate::composition_option::Cancellations;
 use crate::compute::bill_of_supply_value;
 use crate::own_transfers::books_for_return;
 use crate::pack::RulePack;
@@ -521,6 +522,23 @@ pub fn build_cmp08(
     category: CompositionCategory,
     pack: &RulePack,
 ) -> Result<Outcome<Cmp08Working>, GstError> {
+    let none = Cancellations::new();
+    build_cmp08_with_cancellations(books, gstin, quarter_start, category, pack, &none)
+}
+
+/// As [`build_cmp08`], with the recorded cancellations of the company's registrations: a GSTIN on
+/// the same PAN stops the statement only on the days it is in force ([`crate::composition_option`]).
+///
+/// # Errors
+/// As [`build_cmp08`].
+pub fn build_cmp08_with_cancellations(
+    books: &Books,
+    gstin: &Gstin,
+    quarter_start: Date,
+    category: CompositionCategory,
+    pack: &RulePack,
+    cancelled: &Cancellations,
+) -> Result<Outcome<Cmp08Working>, GstError> {
     let quarter = quarter_of(quarter_start)?;
     let company = &books.company;
     let registration = company
@@ -551,7 +569,9 @@ pub fn build_cmp08(
             ),
         ));
     }
-    if let Some(reason) = crate::composition_option::not_all_opted(company, gstin, covers) {
+    if let Some(reason) =
+        crate::composition_option::not_all_opted(company, gstin, covers, cancelled)
+    {
         return Ok(Outcome::unsupported(what, reason));
     }
     // The turnover "in State" is that of this registration only (CGST Act s.10(1) and s.25(4)).

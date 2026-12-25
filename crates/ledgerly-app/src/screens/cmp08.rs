@@ -10,7 +10,7 @@
 
 use egui::{Frame, Margin, Rect, RichText, Sense, Ui, UiBuilder, vec2};
 use ledgerly_api::{Api, Cmp08Amounts, Cmp08Layout, Cmp08Working, CompositionCategory};
-use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, StateCode};
+use ledgerly_core::{Date, Gstin, Outcome, Paise, StateCode};
 use ledgerly_model::Books;
 use time::Month;
 
@@ -1063,8 +1063,9 @@ impl Screen for Cmp08Screen {
 /// composition on `today`, so the regular GST screen opens instead.
 ///
 /// # Errors
-/// [`NavError::Unsupported`] when another registration on the same PAN is not on composition (CGST
-/// Act s.10(2), proviso), or the quarter cannot be dated.
+/// [`NavError::Unsupported`] when the quarter cannot be dated. Another registration on the same PAN
+/// that is not on composition (CGST Act s.10(2), proviso) is named by the statement itself
+/// (`Api::cmp08`), which knows the cancellations the company file records and `books` does not.
 pub fn cmp08_screen(books: &Books, today: Date) -> Result<Option<Cmp08Screen>, NavError> {
     let unsupported = |what: &str, reason: String| NavError::Unsupported {
         what: what.to_owned(),
@@ -1078,10 +1079,6 @@ pub fn cmp08_screen(books: &Books, today: Date) -> Result<Option<Cmp08Screen>, N
     let Some(first) = on_composition.next() else {
         return Ok(None);
     };
-    let day = Period::new(today, today).map_err(|e| unsupported("CMP-08", e.to_string()))?;
-    if let Some(reason) = ledgerly_api::not_all_opted(company, &first.gstin, day) {
-        return Err(unsupported("GST returns", reason));
-    }
     let latest = last_ended_quarter(today).map_err(|reason| unsupported("CMP-08", reason))?;
     let screen = Cmp08Screen::new(first.gstin.clone(), first.state, latest);
     Ok(Some(screen.with_registrations(company)))

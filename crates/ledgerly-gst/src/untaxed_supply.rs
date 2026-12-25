@@ -12,6 +12,13 @@
 //! tax was charged and returned then, and a supply is taxed once, so the reason names the party's
 //! opening bills for it beside saving a new sale with its tax.
 //!
+//! A credit note has a message of its own, as it may be right without tax: a "financial / commercial
+//! credit note", issued "as a commercial transaction between the two contracting parties", leaves
+//! the discount in the value of supply (CBIC Circular 92/11/2019-GST para 2(D)(iii) to (v),
+//! <https://cbic-gst.gov.in/pdf/circular-cgst-92.pdf>, read 2026-12-25), so it is not the note of
+//! CGST Act s.34 that the returns take. Entered as a journal with no tax line it is in no return
+//! (the `stray_outward` module names a journal only when it posts GST).
+//!
 //! Only a voucher that is posted whole is judged: one whose debits equal its credits. The store
 //! saves no other; a draft asked about before its tax lines are made has nothing to compare.
 
@@ -118,17 +125,19 @@ pub fn untaxed_supply(
     if due.is_empty() {
         return Ok(None);
     }
-    let sale = masters
-        .voucher_types
-        .get(&v.type_id)
-        .is_some_and(|t| t.base == BaseVoucherKind::Sales);
-    let way_out = if sale {
-        SALE_WAY_OUT
+    let due = due.join(" and ");
+    let base = masters.voucher_types.get(&v.type_id).map(|t| t.base);
+    let credit_note = base == Some(BaseVoucherKind::CreditNote);
+    Ok(Some(if credit_note {
+        format!(
+            "the credit note posts no GST but the masters give {due}. If it reduces the tax of an invoice (CGST Act s.34), open it and save it with its tax. If it is a financial or commercial credit note, which leaves the tax as it was (CBIC Circular 92/11/2019-GST), enter it as a journal instead, debiting a discount ledger and crediting the customer with no tax line, and delete this credit note; no return reads such a journal"
+        )
     } else {
-        "open the voucher and save it with its tax, or correct the rate or taxability of its item or ledger"
-    };
-    Ok(Some(format!(
-        "the voucher posts no GST but the masters give {}; {way_out}",
-        due.join(" and ")
-    )))
+        let way_out = if base == Some(BaseVoucherKind::Sales) {
+            SALE_WAY_OUT
+        } else {
+            "open the voucher and save it with its tax, or correct the rate or taxability of its item or ledger"
+        };
+        format!("the voucher posts no GST but the masters give {due}; {way_out}")
+    }))
 }
