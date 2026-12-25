@@ -14,7 +14,8 @@
 //! - a bill-wise ledger takes the whole amount On Account, as voucher entry does when no bill is
 //!   typed;
 //! - tax at source is worked out as on any payment or receipt, and a voucher it would change is
-//!   refused: the amount is the bank's (round s110);
+//!   refused: the amount is the bank's (round s110). For a payment made with TDS taken off,
+//!   `bank_voucher_tds` asks the amount before tax (round s111);
 //! - the chosen ledger may not be a cash or bank ledger: a transfer between accounts is a contra.
 //!
 //! Round s104: [`Api::vouchers_from_bank_lines`] makes several at once, each exactly as one line is
@@ -388,10 +389,42 @@ impl Api {
         Ok(Outcome::Value(all))
     }
 
-    /// The voucher a statement line makes, and how it is matched, checked against the statement
-    /// and the books but not posted. `Unsupported` as for [`Api::voucher_from_bank_line`]; a line
-    /// that is or may be in the books already is refused unless `another`.
+    /// [`Api::draft_bank_voucher`] with nothing left to ask: no GSTIN to choose and no line that
+    /// tax at source would change.
     fn prepare_bank_voucher(
+        &self,
+        statement: BankStatementId,
+        entry: &BankLineVoucher,
+        another: bool,
+    ) -> Result<Outcome<Prepared>, ApiError> {
+        let made = match self.draft_bank_voucher(statement, entry, another)? {
+            Outcome::Value(made) => made,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let Prepared {
+            row,
+            date,
+            bank,
+            voucher,
+            kind,
+        } = made;
+        Ok(self.asks_nothing(books, voucher)?.map(|voucher| Prepared {
+            row,
+            date,
+            bank,
+            voucher,
+            kind,
+        }))
+    }
+
+    /// The voucher a statement line makes, and how it is matched, checked against the statement
+    /// and the books but not posted; tax at source is still to be worked out on it. `Unsupported` as for [`Api::voucher_from_bank_line`]; a line
+    /// that is or may be in the books already is refused unless `another`.
+    pub(crate) fn draft_bank_voucher(
         &self,
         statement: BankStatementId,
         entry: &BankLineVoucher,
@@ -466,10 +499,6 @@ impl Api {
                 (entry.ledger, bill_wise),
             ),
         );
-        let voucher = match self.asks_nothing(books, voucher)? {
-            Outcome::Value(v) => v,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-        };
         Ok(Outcome::Value(Prepared {
             row: entry.row,
             date: line.date,
@@ -500,17 +529,17 @@ fn active_type(books: &Books, kind: BaseVoucherKind) -> Option<VoucherTypeId> {
 }
 
 /// A voucher made from a statement line, with what its match needs.
-struct Prepared {
+pub(crate) struct Prepared {
     /// The statement line, by its row.
-    row: u32,
+    pub(crate) row: u32,
     /// The line's date: the voucher's date and the bank date.
-    date: Date,
+    pub(crate) date: Date,
     /// The bank ledger of the statement.
-    bank: LedgerId,
+    pub(crate) bank: LedgerId,
     /// The voucher, with no id or number yet.
-    voucher: Voucher,
+    pub(crate) voucher: Voucher,
     /// How its match is recorded.
-    kind: MatchKind,
+    pub(crate) kind: MatchKind,
 }
 
 /// `u` with the statement line it is about in front of its reason.
@@ -625,7 +654,7 @@ fn regular_voucher(
 
 /// The extra event for the commit that posts `made`: its match to its statement line (manual, or a
 /// rule match when a saved rule suggested the ledger), with the line's date as the bank date.
-fn match_with(
+pub(crate) fn match_with(
     statement: BankStatementId,
     made: &Prepared,
 ) -> impl Fn(&[Event]) -> Vec<Event> + use<> {

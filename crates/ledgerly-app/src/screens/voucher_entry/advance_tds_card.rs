@@ -24,7 +24,7 @@ use crate::ui::{bold_font, para, para_text, tokens};
 use crate::worker::ApiWorker;
 
 /// The natures an advance is worked for.
-const NATURES: [TdsNature; 6] = [
+pub(crate) const NATURES: [TdsNature; 6] = [
     TdsNature::Contractor,
     TdsNature::Commission,
     TdsNature::ProfessionalFees,
