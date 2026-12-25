@@ -995,10 +995,10 @@
   },
   {
    "id": "payment.advance-tds-gst",
-   "kind": "validation-error",
+   "kind": "happy",
    "hash": "screen=payment&state=advance-tds-gst",
    "title": "Payment, advance with GST in it",
-   "description": "With GST in it is chosen: the card says the tax on such an advance is not worked out, and the payment is refused naming itself. Pay the advance without the GST, or deduct by hand."
+   "description": "With GST in it is chosen and the GST that the agreement shows separately is typed: of 59,000.00, 9,000.00 is GST, so 2% is on 50,000.00 = 1,000.00 and the account pays 58,000.00. With no GST typed, the card asks for it and the payment is refused."
   },
   {
    "id": "receipt.advance-details",

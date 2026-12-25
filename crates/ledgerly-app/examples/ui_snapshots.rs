@@ -27,6 +27,7 @@
     reason = "developer tool, not product code: it stops on any setup failure"
 )]
 
+mod s111;
 mod s30;
 
 use std::collections::VecDeque;
@@ -811,6 +812,15 @@ enum Fixture {
     Tds,
     /// The TDS sample's masters with no TDS details recorded: the mock's `tds.not-enabled`.
     TdsNotEnabled,
+    /// The TDS sample with Deccan Civil Contractors kept bill by bill, so a payment to them can
+    /// take an Advance reference: the mock's `payment.advance-tds*` (round s111).
+    TdsAdvance,
+    /// The TDS sample with two September journals saved without a TDS working, as an import saves
+    /// them: the button of `tds.return-imported` (round s111).
+    TdsImported,
+    /// [`Fixture::PayrollFiled`] with the deductor a Government office that deposits by book
+    /// entry: the Form 24G labels of `payroll.salary-challan-book-entry` (round s111).
+    PayrollBookEntry,
     /// The TDS sample registered for GST with TCS enabled
     /// ([`ledgerly_sample::tds::create_tds_with_tcs`]): the mock's `sales-invoice.tcs`.
     TdsTcs,
@@ -1060,6 +1070,9 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
+            Fixture::TdsAdvance => Some(s111::tds_bill_wise_file(dir)),
+            Fixture::TdsImported => Some(s111::tds_imported_file(dir)),
+            Fixture::PayrollBookEntry => Some(s111::payroll_book_entry_file(dir)),
             Fixture::TdsAbroad => {
                 let path = dir.join("snapshot-tds-abroad.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -1319,6 +1332,9 @@ impl Fixture {
                     | Fixture::CompositionNoCategory
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
+                    | Fixture::TdsAdvance
+                    | Fixture::TdsImported
+                    | Fixture::PayrollBookEntry
                     | Fixture::TdsTcs
                     | Fixture::TdsTcsAbroad
                     | Fixture::TaxLedgers
@@ -1499,6 +1515,9 @@ impl Fixture {
             | Fixture::CompositionNoCategory
             | Fixture::Tds
             | Fixture::TdsNotEnabled
+            | Fixture::TdsAdvance
+            | Fixture::TdsImported
+            | Fixture::PayrollBookEntry
             | Fixture::TdsTcs
             | Fixture::TdsTcsAbroad
             | Fixture::TaxLedgers
@@ -5930,6 +5949,69 @@ fn window_size(state: &str) -> [f32; 2] {
     asked.unwrap_or(own)
 }
 
+/// `CAPTURE_LANG=<code>` and `CAPTURE_THEME=<light|dark|hc>` take every shot in another language or
+/// theme, as `CAPTURE_SIZE` does at another size: to check a screen that has no mock state in
+/// them. The widgets a flow clicks and the rows it seeks by their English words are looked for by
+/// that language's words.
+fn as_asked(mut shot: Shot) -> Shot {
+    if let Ok(theme) = std::env::var("CAPTURE_THEME") {
+        shot = shot.themed(match theme.as_str() {
+            "light" => Theme::Light,
+            "dark" => Theme::Dark,
+            "hc" => Theme::Hc,
+            other => panic!("no theme {other:?}"),
+        });
+    }
+    let Ok(code) = std::env::var("CAPTURE_LANG") else {
+        return shot;
+    };
+    let tr = ledgerly_app::i18n::Catalog::builtin().unwrap().tr(&code);
+    shot.lang = Box::leak(code.into_boxed_str());
+    let said = |name: &mut &'static str| {
+        // "2. Tax deducted" is a row's number and the field's words.
+        let (row, words) = match name.split_once(". ") {
+            Some((n, words)) if n.parse::<u8>().is_ok() => (format!("{n}. "), words),
+            _ => (String::new(), *name),
+        };
+        *name = Box::leak(format!("{row}{}", tr.lit(words)).into_boxed_str());
+    };
+    for step in &mut shot.after {
+        match step {
+            Inject::ClickNamed(a)
+            | Inject::ClickNamedStart(a)
+            | Inject::WheelToTop(a)
+            | Inject::Seek(a)
+            | Inject::SeekBy(_, _, a) => said(a),
+            Inject::ClickNamedScrolling(a, b) | Inject::ScrollUntilShown(a, _, b) => {
+                said(a);
+                said(b);
+            }
+            Inject::ClickNamedInScrolling(a, b, c) => {
+                said(a);
+                said(b);
+                said(c);
+            }
+            Inject::Expect(expect) => {
+                if let Some(cursor) = &mut expect.cursor {
+                    said(cursor);
+                }
+            }
+            Inject::Key(..)
+            | Inject::Text(_)
+            | Inject::Wait(_)
+            | Inject::ScriptFile(_)
+            | Inject::ScriptSave(_)
+            | Inject::HoldWorker
+            | Inject::HoldFiles
+            | Inject::DropBooks
+            | Inject::OpenUnnamed
+            | Inject::App(_)
+            | Inject::PushScreen(_) => {}
+        }
+    }
+    shot
+}
+
 /// The words a file-import flow clicks and checks, in one language (the app's `import.file.*`
 /// strings of `en.toml` or `hi.toml`), so the English and Hindi shots run the same flow.
 struct FileImportWords {
@@ -6084,6 +6166,7 @@ fn shots() -> Vec<Shot> {
     let mut light = light_shots();
     light.extend(s13_shots());
     light.extend(s30::shots());
+    light.extend(s111::shots());
     light.extend(hindi_shots(&light));
     light.extend(small_shots(&light));
     light.extend(wide_shots(&light));
@@ -12317,6 +12400,7 @@ fn main() -> eframe::Result<()> {
             only.as_deref()
                 .is_none_or(|needles| needles.split('|').any(|needle| s.label().contains(needle)))
         })
+        .map(as_asked)
         .collect();
     assert!(!entries.is_empty(), "no entry matches --only {only:?}");
     std::fs::create_dir_all(&out).unwrap();

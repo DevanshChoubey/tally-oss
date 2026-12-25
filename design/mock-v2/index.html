@@ -550,7 +550,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"receipt.default","kind":"happy","hash":"screen=receipt&state=default","title":"Receipt","description":"F6 receipt against an open sales bill."},
  {"id":"payment.advance-tds","kind":"happy","hash":"screen=payment&state=advance-tds","title":"Payment, TDS on an advance","description":"Alt+J on a payment with an Advance reference (ADV-1, 50,000.00 to Deccan Civil Contractors): the card asks the nature of payment and whether the amount has GST in it. Payments to contractors, without GST: 50,000.00 is above Rs 30,000, so 2% = 1,000.00 is deducted now; the account pays 49,000.00 and TDS on contracts is credited 1,000.00."},
  {"id":"payment.advance-tds-below","kind":"happy","hash":"screen=payment&state=advance-tds-below","title":"Payment, advance below the limits","description":"An advance of 20,000.00 is not above Rs 30,000 and the year's sums are not above Rs 1,00,000, so no tax is deducted. The advance still counts in the year's total, once."},
- {"id":"payment.advance-tds-gst","kind":"validation-error","hash":"screen=payment&state=advance-tds-gst","title":"Payment, advance with GST in it","description":"With GST in it is chosen: the card says the tax on such an advance is not worked out, and the payment is refused naming itself. Pay the advance without the GST, or deduct by hand."},
+ {"id":"payment.advance-tds-gst","kind":"happy","hash":"screen=payment&state=advance-tds-gst","title":"Payment, advance with GST in it","description":"With GST in it is chosen and the GST that the agreement shows separately is typed: of 59,000.00, 9,000.00 is GST, so 2% is on 50,000.00 = 1,000.00 and the account pays 58,000.00. With no GST typed, the card asks for it and the payment is refused."},
  {"id":"receipt.advance-details","kind":"happy","hash":"screen=receipt&state=advance-details","title":"Receipt, GST on an advance","description":"Alt+J on a receipt with an Advance reference (ADV-1, 11,800.00 from Mehta Agro Industries): the card asks goods or services, the tax and the place of supply. Services at 18%, place Karnataka: the advance includes tax of 1,800.00 (11,800.00 x 18 / 118), integrated tax because the place is not the company's own state."},
  {"id":"receipt.advance-goods","kind":"happy","hash":"screen=receipt&state=advance-goods","title":"Receipt, advance for goods","description":"The advance is for goods: the card says no tax is due on it, and asks nothing more. The tax is on the invoice."},
  {"id":"receipt.advance-rate-unknown","kind":"happy","hash":"screen=receipt&state=advance-rate-unknown","title":"Receipt, advance with the rate not known","description":"Rate not known is picked: the card says the tax is worked out at 18%. The place of supply is still asked."},
@@ -2779,11 +2779,14 @@ function advanceReceipt(st){
    so the advance is where the tax on that sum falls. The product's help shows the advance voucher with the party in
    Particulars and the TDS tax ledger calculated (help.tallysolutions.com/tally/tds-on-advance-payments/, read 2026-12-20).
    Hand check: 50,000.00 > 30,000.00 (single sum), a firm, 2% = 1,000.00; the party stays debited 50,000.00, the account
-   pays 50,000.00 - 1,000.00 = 49,000.00. 20,000.00 is within 30,000.00 and the year's 20,000.00 within 1,00,000.00: no tax. */
+   pays 50,000.00 - 1,000.00 = 49,000.00. 20,000.00 is within 30,000.00 and the year's 20,000.00 within 1,00,000.00: no tax.
+   With GST in it (round s111): the GST the agreement shows separately is typed and is left out of the sum. Hand check:
+   59,000.00 - 9,000.00 = 50,000.00, 2% = 1,000.00; the account pays 59,000.00 - 1,000.00 = 58,000.00. */
 function advanceTdsPayment(st){
   const below=st==='advance-tds-below', gst=st==='advance-tds-gst';
-  const amt=R(below?20000:50000), tax=R(below||gst?0:1000);
+  const amt=R(below?20000:gst?59000:50000), base=gst?R(50000):amt, tax=R(below?0:1000);
   const radio=(label,on)=>`<label class="radio"><input type="radio" name="atds-${esc(label)}" ${on?'checked':''}> ${label}</label>`;
+  const wrap='style="display:flex;flex-wrap:wrap;gap:0 16px"';
   return `${phead([['Home',hashFor('home')],['Payment']],`Payment <span class="t2" style="font-weight:500">PY/0003</span>`,'F5 · the account pays, the particulars are what it pays for',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
    <div class="card vsheet"><div class="vhead">
@@ -2795,13 +2798,14 @@ function advanceTdsPayment(st){
     <tr><td class="n">2</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Advance for the shed repairs"></div>
     <div class="card pad" style="margin:0"><h2>TDS on this advance ${prov('eng','engine')}</h2>
-     <div class="fld"><label>Nature of payment</label><div>${radio('Payments to contractors',true)} ${radio('Commission or brokerage',false)} ${radio('Fees for professional services',false)} ${radio('Fees for technical services',false)} ${radio('Remuneration to a director',false)}</div></div>
-     <div class="fld"><label>The amount paid</label><div>${radio('Without GST',!gst)} ${radio('With GST in it',gst)}</div></div>
-     ${gst?`<div class="note warn" role="alert">${ic('alert')}<span>Tax on an advance with GST in it is not worked out. Pay the advance without the GST, or deduct by hand.</span></div>`
-      :`<table class="t"><tbody><tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr><tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>
-      <tr><td class="t2">This bill</td><td class="num">${inr(amt)}</td></tr><tr><td class="t2">Year to date</td><td class="num">${inr(amt)}</td></tr>
+     <div class="fld"><label>Nature of payment</label><div ${wrap}>${radio('Payments to contractors',true)} ${radio('Commission or brokerage',false)} ${radio('Fees for professional services',false)} ${radio('Fees for technical services',false)} ${radio('Remuneration to a director',false)} ${radio('Purchase of goods',false)}</div></div>
+     <div class="fld"><label>The amount paid</label><div ${wrap}>${radio('Without GST',!gst)} ${radio('With GST in it',gst)}</div></div>
+     ${gst?`<div class="fld"><label for="p-atds-gst">GST in it, as the agreement shows separately</label><input id="p-atds-gst" class="num" style="width:120px" value="9000"></div>
+     <p class="meta" style="margin:0 0 8px">Tax is deducted on the amount without this GST. That is allowed only when the agreement with the party, or the proforma, shows the GST separately. If it does not, or the advance is for goods, enter the party's bill first and pay against it.</p>`:''}
+     <table class="t"><tbody><tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr><tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>
+      <tr><td class="t2">This bill</td><td class="num">${inr(base)}</td></tr><tr><td class="t2">Year to date</td><td class="num">${inr(base)}</td></tr>
       <tr class="total"><td>Tax</td><td class="num">${inr(tax)}</td></tr></tbody></table>
-      <p class="meta" style="margin:8px 0 0">${below?'Below the threshold: no tax is deducted yet. It counts in the year\'s total.':'Saving posts TDS on contracts Cr '+inr(tax)+' and Bhima Co-op Bank A/c Cr '+inr(amt-tax)+'.'}</p>`}
+      <p class="meta" style="margin:8px 0 0">${below?'Below the threshold: no tax is deducted yet. It counts in the year\'s total.':'Saving posts TDS on contracts Cr '+inr(tax)+' and Bhima Co-op Bank A/c Cr '+inr(amt-tax)+'.'}</p>
      <p class="meta" style="margin:8px 0 0">Tax is deducted when the advance is paid. The bill that uses it is taxed only on the part the advance did not cover.</p></div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Paid out</span><span class="num">${inr(amt-tax)}</span></div></div></div></div>
   </div>`;
@@ -3373,7 +3377,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='details'||st==='details-government'||st==='tcs-details'){const tcs=st==='tcs-details',gov=st==='details-government';
    return head+`<div class="grid g-main">${rolesTable(0)}
     <div class="card pad"><h2>Company ${tx} details</h2><div style="display:grid;gap:10px;margin-top:8px">
-     <div class="fld"><label>TAN</label><input aria-label="TAN" value="${TDSCO.tan}"><span class="hint">Ten capital letters and digits</span></div>
+     <div class="fld"><label>TAN</label><input aria-label="TAN" value="${TDSCO.tan}"><span class="hint">Four letters, five digits and a letter</span></div>
      <div class="fld"><label>TAN registration number</label><input aria-label="TAN registration number" value=""></div>
      <div class="fld"><label>Income tax circle/ward</label><input aria-label="Income tax circle/ward" value=""></div>
      ${plist('Deductor type',['Company, firm or other (not individual/HUF)','Individual/HUF, turnover above the limit','Individual/HUF, turnover within the limit'],'Company, firm or other (not individual/HUF)')}
