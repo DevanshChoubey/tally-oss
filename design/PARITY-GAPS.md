@@ -456,10 +456,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   that disagrees with the ledger is Unsupported (`ledgerly-gst/tests/g6_classify.rs`,
   `ledgerly-app/tests/s23_export_invoice_screen.rs`, mock `masters.export-sales-ledger` and
   `sales-invoice.export`).
-- **NOT BUILT** the natures "Exports Exempt" and "Sales to SEZ – Exempt" (exempt or nil-rated
-  supplies to an overseas or SEZ recipient stay Unsupported), the other natures the product lists
-  for purchases and domestic sales, and the per-voucher override of the nature on the GST Rate and
-  Related Details screen (help.tallysolutions.com/generate-e-invoices-for-export-transactions/).
+- **BUILT** (round s111) exempt or nil-rated goods or services exported, or supplied to an SEZ, are
+  zero-rated without payment, whatever the ledger's nature says: IGST Act s.16(1) and (2), CBIC
+  Circular 125/44/2019-GST para 49 (no LUT or bond), Tables 6A and 6B "with or without IGST"
+  (Notification 26/2022-CT), all read 2026-12-25. An invoice with taxable lines on payment of IGST
+  and exempt lines is refused in GSTR-1. The e-invoice of such a supply is refused (a bill of
+  supply). **NOT BUILT** the two natures as names of their own (the import leaves them out with a
+  note).
+- **NOT BUILT** the other natures the product lists for purchases and domestic sales, and the
+  per-voucher override of the nature on the GST Rate and Related Details screen
+  (help.tallysolutions.com/generate-e-invoices-for-export-transactions/).
 - **FIXED** (round s48) the accounting product's XML import and live pull read a ledger's nature
   of transaction (above); a nature the books do not hold, or dated natures that differ, is left
   out with a note, so a sale through the ledger asks the choice (s.16(3)).
@@ -954,8 +960,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   notes on their invoices; tutorial.gst.gov.in GSTR-3B help, FAQ 6, and the GSTR-1 help, Table 9B
   sections 6.4, 7.4 and 7.9, read 2026-12-20). A note with no reference, a reference that names no
   sale of the party, or a nature that differs from its invoice's stays refused with a reason that
-  says what to enter; a 3.1(b) figure that notes would take below zero is refused (the portal shows
-  zero, and how the rest is carried is not decided). The JSON codes `SEWP`, `SEWOP`, `EXPWP` and
+  says what to enter; a 3.1(b) figure that notes take below zero is refused before September 2024
+  and shown with its minus sign from then (round s111, the entry on notes below zero). The JSON codes `SEWP`, `SEWOP`, `EXPWP` and
   `EXPWOP` are not checked against an official sample (the offline tool's download was not taken).
   Deemed-export notes were already CDNR notes of type `DE`; they reduce GSTR-3B 3.1(a) since round
   s83.
@@ -967,8 +973,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   help, FAQ 6, read 2026-12-20). A note counts only where the GSTR-1 builder places it, so the two
   returns agree; otherwise the working is refused, naming the note and GSTR-1's reason. GSTR-1's
   taxable-value comparison with 3.1(a) is now net of the notes. GSTR-9 and the set-off no longer
-  refuse a month because of such a note. A 3.1(a) or 3.2 figure that notes take below zero stays
-  refused (the help says the portal shows zero; no source read says how the rest is carried).
+  refuse a month because of such a note. A 3.2 figure that notes take below zero stays
+  refused, and a 3.1(a) figure before September 2024 (round s111, the entry on notes below zero).
 - **BUILT** (round s84) the CGST Act s.34(2) time limit for a credit note to reduce tax. Text read
   2026-12-20: the CBIC copy of the Act (cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf, p.63)
   has the details declared "in the return for the month during which such credit note has been
@@ -1009,31 +1015,19 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   an accepted credit above the net claimable credit is refused. GSTR-9 here has Part II tables 4
   and 5 and table 17 only, so tables 6 and 7 (credit) are not built; Rules 42 and 43 take their
   totals as inputs (nothing reads the working yet), so no total counts a note twice.
-- **NOT BUILT, SOURCES READ** (round s85) credit notes and debit notes with an exempt, nil-rated or
-  non-GST line, and months where notes take a figure below zero. Pages read 2026-12-20:
-  tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm (the
-  whole page): Table 9B and 9C tiles are "net of" notes, Table 14A and 15A values "can be positive
-  or negative"; the Table 8 tile says nothing about notes or negatives.
-  tutorial.gst.gov.in/userguide/ returns/GSTR3B.htm: 3.1(c) is fed by GSTR-1 table 8 columns 2 and
-  3 and 3.1(e) by column 4; the "negative values may arise due to credit notes" passage lists
-  tables 4A to 11 (not 8) and says the portal then "will provide the value as zero"; 4A(5) is "on
-  net basis (values can be positive or negative)"; table 5 is declared separately for intra-State
-  and inter-State, with no word on notes.
-  tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm: negative values in 3.1 and
-  3.1.1 allowed from September 2024; a negative net tax payable goes to the Negative Liability
-  Statement and is used first against later tax payable.
-  tutorial.gst.gov.in/userguide/ledgers/Manual_negativeliabilitystatement.htm: the same, credited
-  from "Net tax payable", used in later periods, lost on a move from composition to regular. The
-  official GSTR-1 instructions PDF and gst.gov.in advisories could not be read (the instruction PDF
-  read was a third party copy that does not decode, and the news page did not load), and the pages
-  were read through a summarising tool, so quotes above are not checked word for word. Result: no
-  page says Table 8 or table 5 is net of a note, so these stay refused by name (GSTR-3B 3.1(c),
-  3.1(e) and table 5 with them), and the messages now say what to enter in the portal. A negative
-  4(A)(5) is allowed by the help but how 4(C) works from it is not stated; a negative 3.1 figure
-  would reach the Negative Liability Statement only after set-off against figures (ITC used,
-  interest) that depend on the user's entries, so below-zero months stay refused; no carried amount
-  is shown. Nothing was built for Table 12 and 13: Table 12 already nets notes (rule pack `net`)
-  over every line.
+- **BUILT, PARTLY REFUSED** (round s111) credit notes with an exempt, nil-rated or non-GST line come
+  off GSTR-1 Table 8 and GSTR-3B 3.1(c) and 3.1(e). No page says it in one sentence; the reading and
+  its sources (read 2026-12-25) are in `ledgerly-gst/src/gstr1/nil_notes.rs`: the heading of Table 9
+  (notes on Tables 4, 5 and 6 only), the GSTN advisory on GSTR-3B's figures ("Net positive values"
+  for 3.1(c) and 3.1(e), filled from Table 8 alone) and the product's page ("net values of nil
+  rated, exempt, and non-GST"). Against it: FORM GSTR-9 row 5H gives Table 9B for such notes, so
+  GSTR-9 is refused for a year that has one. A Table 7 row below zero is given (FORM GSTR-1
+  instruction 12(ii), Notification 26/2022-CT), and so is a 3.1(a) or 3.1(b) figure from September
+  2024 (portal manual "Create and Submit GSTR-3B"). Still refused, each by name: a Table 8 cell or a
+  Table 3.2 row below zero, the JSON file and the payment of tax of a month with a figure below zero
+  (Negative Liability Statement not in the books), a 3.1 figure below zero because of advances
+  adjusted, a below-zero 4(A)(5), a debit note on a customer with an exempt line, table 5 net of
+  notes, a non-GST line beside zero-rated ones.
 - **FIXED** (round s84) deemed exports: the portal's help puts them (GSTR-1 table 6C) and the notes
   on them in 3.1(a), as `gstr3b.rs` does; `gstr1_sections.rs` wrongly said they "belong to 3.1(b)"
   and refused the GSTR-1 against 3.1(a) comparison. Both now say 3.1(a); SEZ (6B) is 3.1(b).
@@ -1066,7 +1060,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to
   its invoice, a credit note to an unregistered recipient that cannot be tied to one B2CL or B2CS
   invoice of its party (no reference, no match, several matches without a reference date, another
-  place of supply) or that takes a Table 7 row below zero (no source says the portal takes one),
+  place of supply),
   a screen for the amendments (Tables 9A, 9C, 10 and 11(II) are worked out since round s110, from what was recorded as filed: `ledgerly gstr1-filed record`, `ledgerly export
   gstr1-amendments`; what is refused is listed below),
   e-commerce Table 15 and 14A/15A, and the JSON file of a month that has Table 11A, 11B or 14 (the
@@ -1097,29 +1091,38 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
-- **NOT BUILT, REFUSED by name** (round s110) in the GSTR-1 amendments: another recipient (the
-  portal's own pages disagree), a document deleted, cancelled or moved to another table after
-  filing, an advance row with nothing left, a change in Table 8 or 14 (Table 14A), a second
-  amendment of a period's Table 7, and a further amendment of a renumbered document. Not built: the
-  amendment tables' keys in the JSON file, and their difference in tax in GSTR-3B, which a note
-  says. A change of HSN code alone after filing is not noticed, because the filed copy does not
-  keep Table 12.
+- **NOT BUILT, REFUSED by name** (rounds s110, s111) in the GSTR-1 amendments: a document deleted,
+  cancelled or moved to another table after filing, an advance row with nothing left, a change in
+  Table 8 or 14 (Table 14A), a second amendment of a period's Table 7, and a further amendment of a
+  renumbered document. Built in s111: another recipient (FORM GSTR-1 Table 9 has a revised GSTIN; to
+  be entered on the portal, as the offline tool keeps the field fixed) and the change in tax in
+  GSTR-3B 3.1(a) and 3.1(b) (FORM GSTR-3B instruction 3); Table 3.2 is refused when an inter-State
+  change may belong in it. Not built: the amendment tables' keys in the JSON file, a screen for the
+  tables, interest under s.50 on tax reported late, and GSTR-9 and Rule 42 do not read the change. A
+  change of HSN code alone after filing is not noticed, because the filed copy does not keep Table
+  12.
 - **DELIBERATE** (round s110) an invoice recorded as filed cannot be moved to another period or
   another GSTIN: the later return would report it a second time.
 - **HELD BACK** (round s110) a cash sale whose source voucher gives the buyer's GSTIN: GSTR-1 and
   GSTR-9 wait for it to be put on the buyer's ledger, and so does Table 3.2 of GSTR-3B. A voucher
   whose own GSTIN is not one its ledger has is warned about, and the figures follow the ledger.
   **OPEN** GSTR-3B 3.2 and GSTR-9 do not repeat all of GSTR-1's GSTIN checks.
-- **NOT BUILT** (round s110) GSTR-1A for an invoice left out of GSTR-1; a late invoice of a filed
-  month reported in a later GSTR-1 and GSTR-3B; exempt or nil-rated goods exported or sent to an
-  SEZ.
+- **BUILT** (round s111) GSTR-1A from what was recorded as filed (`ledgerly export gstr1a`; Rule
+  59(1) proviso and Notification 12/2024-CT, read 2026-12-25), from the August 2024 period and until
+  GSTR-3B is recorded as filed; and a late invoice of a filed month in a later GSTR-1 and GSTR-3B
+  (`ledgerly export gstr1-amendments` lists it, 3.1 of GSTR-3B has its tax). Both need the filed
+  return to be recorded (`ledgerly gstr1-filed record`). The GSTR-1 tables, Tables 12 and 13 and the
+  JSON of the later period do not hold the late invoice; a note on the screen says so.
 - **DELIBERATE** (round s110) GSTR-3B refuses a voucher whose saved tax differs from what its
   masters now give, naming it. A head's tax shared over several rates goes by the largest fraction,
   and a note is taxed at the rates of its original document's date; no source read settles the
   first.
-- **OPEN** (round s110) a sale at a taxable rate with no tax line is reported with the tax worked
-  out, not listed as a mismatch, and the date of a reverse-charge supply under s.14 is not checked
-  at a change of rate.
+- **FIXED** (round s111) a sale, credit note or customer debit note on a taxable item saved with no
+  tax line is a GSTR-1 mismatch and refuses GSTR-3B by name (`untaxed_supply.rs`). The sample
+  company's four opening sales bills (SI/0350, SI/0372, SI/0381, SI/0390, August to October 2026)
+  are such sales, so its returns of those months now name them. **OPEN** a purchase with no tax line
+  is not checked the same way, and the date of a reverse-charge supply under s.14 is not checked at
+  a change of rate.
 - **DELIBERATE** GSTR-9 is worked out for tables 4, 5 and 17 only, in the engine
   (`ledgerly_gst::gstr9`), the API (`Api::gstr9`) and the CLI (`ledgerly export gstr9`), with no
   screen. Sources, all read 2026-11-29 from cbic-gst.gov.in: FORM GSTR-9 in Notification
@@ -6379,15 +6382,51 @@ What fits no section above.
 
 - **BUILT, PARTLY** each GST voucher records its GSTIN, and tax, numbers, GSTR-1, GSTR-3B, GSTR-9,
   the 2B match and credit are kept per GSTIN (CGST Act s.25(4), read 2026-12-21).
-- **NOT BUILT** the address of a second GSTIN is not kept, so its invoice print, delivery challan,
-  e-invoice and e-way bill are refused (Rule 46(a) needs the address).
-- **REFUSED** for a company with several: CMP-08, the Rule 42 working, the drafted credit
-  adjustment journal, reverse-charge journals, payments and documents, supplies between its own
-  GSTINs (Schedule I para 2), and the GST screen when one GSTIN is under composition.
-- **NOT BUILT** a godown has no State, so a stock journal between two States is not taxed; the
-  returns name the month's stock journals as not checked.
-- **NOT BUILT** a payment or receipt on a GST ledger from a bank line, for such a company: it is
-  entered on the voucher screen. The TDS statement leaves the optional GSTIN field blank.
+- **BUILT** (round s111) each GSTIN after the first keeps its own address and PIN code, and the invoice print,
+  delivery challan, e-invoice and e-way bill use those of the GSTIN on the voucher (CGST Rules 46(a)
+  and 55(1)(ii); FORM GST INV-01 items 4.3 to 4.8; FORM GST EWB-01 note 5, read 2026-12-25). A
+  missing or incomplete address is refused, naming the GSTIN and the screen it is entered on.
+- **NOT BUILT** a trade name for each GSTIN (optional in FORM GST INV-01, item 4.2), and a dated
+  change of address: a document printed again shows the address kept now, as for the first GSTIN.
+- **NOT VERIFIED** the product's own fields for the address of a further GSTIN: the help page read
+  (<https://help.tallysolutions.com/set-up-gst-details-in-company/>, 2026-12-25) names none. Alt+S
+  and Alt+D there are Ledgerly's own.
+- **BUILT** reverse-charge journals, payments and documents, the Rule 42 working and its marks, the
+  input credit journal, and CMP-08 with its category, each for the GSTIN on the voucher (s111).
+- **BUILT, PARTLY** an invoice between two own GSTINs (Schedule I para 2). The value is the user's,
+  and the invoice records which part of rule 28 it rests on; nothing is valued here. The 180-day
+  rule treats a purchase from the same PAN as paid (rule 37(1), first proviso).
+- **REFUSED** between own GSTINs: an invoice that does not say what its value rests on, a delivery
+  note, a receipt or payment with GST, and a supply under reverse charge.
+- **REFUSED** a composition GSTIN beside a regular one on the same PAN (s.10(2), proviso), and
+  GSTINs whose categories are under different sub-sections, s.10(1) and s.10(2A).
+- **DELIBERATE** Rule 42 marks and the composition category kept before a second GSTIN was added
+  stay the first GSTIN's; another GSTIN is asked for its own.
+- **NOT BUILT** the CMP-08 screen lists the GSTINs only while all are on composition today; a
+  quarter before a withdrawal is read from the command line.
+- **NOT VERIFIED** rule 28 was read in the CBIC copy of 1 June 2021; its later amendment on
+  corporate guarantees was not read.
+- **OPEN** the profit and loss account shows an invoice between own GSTINs as a sale and a purchase,
+  as it is entered; it is not taken out of the company's turnover.
+- **OPEN** no mock state shows the GSTIN list of the bank dialogs and of CMP-08, or the rule 28 row.
+- **BUILT, PARTLY** (round s111) a godown records the GSTIN its stock is under, or a State where the
+  company has none, or a third party's place. A stock journal within one GSTIN is no supply.
+- **REFUSED** a stock journal between two GSTINs, or between a GSTIN and a State without one (CGST
+  Act s.25(4) and (5), Schedule I para 2, read 2026-12-25): when it is saved, and, for one saved
+  earlier, in GSTR-1, GSTR-3B, GSTR-9 and CMP-08 of the GSTIN the goods left. It is not taxed, since the
+  journal holds the cost and not the value of Rule 28, and is no tax invoice.
+- **DELIBERATE** the returns name as not checked a journal with a godown that says nothing (in a
+  company with several GSTINs), one dated before the GSTIN took effect, one whose goods go one way
+  only, and one to or from a third party's place (s.143: the one and three year limits are not
+  watched).
+- **NOT BUILT** a sale or purchase that
+  records one GSTIN and uses a godown of another is not noticed; the XML import and export have no
+  tag for the godown's GSTIN (none on
+  <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-25).
+- **OPEN** no mock state or capture shows the new row of the godown form.
+- **DELIBERATE** a payment or receipt on a GST ledger from a bank line asks for the GSTIN (round s111).
+- **NOT BUILT** the TDS statement leaves the optional GSTIN field blank. When several bank lines are
+  made into vouchers at once, one GSTIN is chosen for all of those that need one.
 - **DELIBERATE** one GST voucher that records no GSTIN holds back the returns of every period until
   it is recorded.
 - **NOT VERIFIED** the tag `CMPGSTIN`, from the help's list of tags
