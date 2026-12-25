@@ -1134,8 +1134,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reason, never a figure: 4G1, and 4H which adds it, until the company records whether it pays tax
   as an e-commerce operator (`ledgerly gst-facts operator`, round s110; nil when it does not,
   refused when it does, as Table 15 is not worked out); 5C1 when the months' Table 14(b) cannot be
-  placed, naming the voucher; 4G when GSTR-3B cannot work out 3.1(d)
-  of a month; 4K, 4L, 5J and 5K, the amendments made in returns filed, since GSTR-9 does not read
+  placed, naming the voucher; 4G when a voucher holds back 3.1(d) of a
+  month (since round s111 a month whose notes take 3.1(a) or 4(A)(5) below zero does not); 4K, 4L, 5J and 5K, the amendments made in returns filed, since GSTR-9 does not read
   the record of a filed GSTR-1 that round s110 added (4B-5F
   hold the books' figures as amended); and 4M, 4N, 5L, 5M and 5N, which add
   them. Tables 6 to 16 are figures of returns already filed or of the next year, and 18 is optional
@@ -1174,8 +1174,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   read 2026-11-25).
 - **DIFFERENT** (round s110) an item's dated GST entries are rows in the item form, not a History
   screen, and a saved entry changes only with "Correct a past entry" on.
-- **NOT BUILT** (round s110) credit periods in weeks, months or years on opening bills: only days
-  or a date are taken. A bill name with a comma cannot be typed there.
+- **FIXED (round s111; was NOT BUILT)** credit periods on opening bills in weeks, months or years
+  (`2 w`, `3 m`, `1 y`; help.tallysolutions.com/set-up-receivables-and-payables-tracking-in-tallyprime/,
+  read 2026-12-25), and bill names with a comma, typed in double quotes. **DELIBERATE** when the
+  later month has no such day, the due date is asked for: no page gives the rule.
 
 ## Bank reconciliation (`bank.*`)
 
@@ -1548,7 +1550,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Values beside valued stock items (the sample company's shape) are refused too, because the stock
   would count twice; so the sample company's months after the first stay refused.
 - **NOT BUILT** dated closing values from the live pull and the file import (no source read gives
-  their tags; a pull again keeps the ones typed here). The app capture of the mock's
+  their tags, looked for again 2026-12-25: the stock valuation FAQ describes only the entry; a pull
+  again keeps the ones typed here). The app capture of the mock's
   `profit-and-loss.monthly` waits for a capture fixture that enters values.
 - **FIXED (round s41)** Auto Column on the trial balance (mock `trial-balance.auto-column`,
   `.monthly`): Alt+N lists None, Monthly and Quarterly (Daily added in round s43), as on the profit and loss. Sources, read
@@ -2580,7 +2583,7 @@ Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-back
 - **DELIBERATE** a scheduled backup while the app is closed: Ledgerly runs no background service.
   `ledgerly backup <file> --if-due` is the answer for a system scheduler (cron, Task Scheduler),
   under Advanced on the screen.
-- **NOT BUILT** the Once frequency: help.tallysolutions.com/local-backup/ (re-read 2026-12-06)
+- **NOT BUILT** the Once frequency: help.tallysolutions.com/local-backup/ (re-read 2026-12-25)
   lists Once beside Daily, Weekly and Monthly but does not say what it does (one backup at a set
   time, or one at the next opening); building it would be a guess.
 - **FIXED (round s32)** Weekly or Monthly on chosen days or dates: "For Weekly or Monthly
@@ -3521,13 +3524,16 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   opening bills here, or with bills in a foreign currency, is listed by name as not compared and
   the other parties are compared; when every party is such, the section is not compared. An opening
   balance on an income or expense ledger leaves the net profit not compared and names the ledger.
-- **NOT BUILT** the check does not compare the closing stock value, bills one by one, or GSTR-1,
-  and says so on screen and on the printout. A stock item's `ClosingBalance` is a quantity in the
-  TDL reference appendix (read 2026-11-28), which has no value method for it and no bill object
-  with a closing balance (only a ledger's opening bill details); no public source documents the
-  layout of the Stock Summary or Bills Receivable and Bills Payable exports. GSTR-1: pulled
-  ledgers and vouchers carry no tax classification, and the other program exports GSTR-1 as the
-  portal's JSON. The net profit with stock needs the closing stock value, so it is not compared
+- **FIXED (round s111; was NOT BUILT)** the check compares each stock item's closing value, fetched
+  as `ClosingValue` (help.tallysolutions.com/line-definition-attributes/, read 2026-12-25). An
+  answer without it is said to be not compared. **NOT VERIFIED** the tag `CLOSINGVALUE` and its
+  sign.
+- **NOT BUILT** bills one by one and GSTR-1 in the check, said on screen and on the printout. The
+  help gives a bill's name and date (help.tallysolutions.com/symbols-and-prefixes-in-tdl/, read
+  2026-12-25) but no closing balance, and no public source documents the layout of the Bills
+  Receivable and Bills Payable exports. GSTR-1: pulled ledgers and vouchers carry no tax
+  classification, and the other program exports GSTR-1 as the portal's JSON. The net profit with
+  stock needs the opening stock value, which no source says how to fetch, so it is not compared
   either. The closing-balance field's name, its meaning for a period other than the current one,
   whether a collection honours `SVTODATE`, and its sign (debit negative, read as the pull reads a
   master's `OPENINGBALANCE`) are pending observation.
@@ -3541,15 +3547,23 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **DELIBERATE** the file check takes the date from the user, and says so: neither the help nor the
   file states the date of the exported closing balances.
 - **NOT BUILT** the file check does not compare income and expense ledgers, Profit & Loss A/c or
-  stock (they are listed as not compared): the help does not say what the option writes for them.
-  The import screen has the same check since round s110, cancelled with Esc; its result has no
+  stock (they are listed as not compared): the help does not say what the option writes for them
+  (looked for again 2026-12-25). The import screen has the same check since round s110, cancelled with Esc; its result has no
   printout (**NOT BUILT**). An exported Trial Balance
   report file is not used: its layout as a file is not documented.
 - **FIXED (round s46)** the import screen's step-by-step wizard: choose a company and the check as
   its reconcile step are connected (see the import screen's lines above). Its map step is built too
   (round s46, under Setup).
-- **NOT BUILT** (round s110) a debit note with stock lines in the XML import and the live pull. A
-  voucher tag the import does not know still makes the voucher read-only. An item whose dated GST
+- **FIXED (round s111; was NOT BUILT)** a debit note with stock lines in the XML import and the live
+  pull. **NOT BUILT** goods on a sales ledger of a debit note, and a line with no quantity: refused,
+  naming the voucher and item.
+- **FIXED (round s111)** tracking numbers in the import: a note and the invoice billed against it
+  move the goods once (`ledgerly-api/tests/s111_import_tracking.rs`). Tracked credit and debit notes
+  are refused. **NOT VERIFIED** the tag `TRACKINGNUMBER`, which no page shows: a note and an invoice
+  of one party and item that both lack it are refused, because the goods may have moved once or
+  twice.
+- **NOT BUILT** (round s110) a voucher
+  tag the import does not know still makes the voucher read-only. An item whose dated GST
   rates include an entry that is not taxable has its rates taken only up to that entry.
 - **DELIBERATE** (round s110) two ledgers whose names differ only in capitals are both kept and
   named.
@@ -3636,10 +3650,15 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   when the file changed since it was opened here, and after a failed save every later change is
   refused until the company is opened again. A plain file keeps SQLite's own locking. **NOT
   VERIFIED** the lock over a network folder.
-- **OPEN** (round s110) the desktop app does not open a company in a folder it cannot write to; the
-  command line verifies it, reports on it and backs it up.
-- **NOT BUILT** (round s110) a repair when a company's stored tables disagree with its log: the
-  check names the fault and a backup is refused.
+- **FIXED (round s111)** the desktop app opens a company it cannot write for reading only, with a
+  banner in English and Hindi; changes are refused with the reason
+  (`ledgerly-app/tests/s111_read_only_company.rs`). **NOT VERIFIED** on Windows or a read-only disk.
+- **FIXED (round s111)** `ledgerly repair` builds the stored tables again from the log after a
+  checked copy (`ledgerly-api/tests/s111_repair.rs`). **DELIBERATE** a damaged log, damaged pages,
+  or tables holding entries the log never had are refused.
+- **FIXED (round s111)** creating a company and posting ledger-line vouchers from the command line
+  (`ledgerly-cli/tests/s111_entry_cli.rs`). **NOT BUILT** stock lines, foreign currency, cost
+  centres, payroll and reverse charge in that form: refused.
 - **FIXED (round s32)** the CLI opens an encrypted file: `--vault-password-stdin` reads the vault
   password as one line of standard input (the first line when `--password-stdin` is given too), and
   `verify` and every company command open the vault with it (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
