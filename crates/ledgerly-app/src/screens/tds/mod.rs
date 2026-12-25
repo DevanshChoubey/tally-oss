@@ -18,8 +18,8 @@ use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{
     DeductorDetails, DeductorIncomeTax, GovernmentDetails, ReceiptCollection, TcsSurchargeAnswer,
 };
-use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
+use ledgerly_api::tds::payment::{bsr_problem, challan_field_problem, challan_number_problem};
 use ledgerly_api::tds::rules::statement::GovernmentCategory;
 use ledgerly_api::tds::rules::{
     DeducteeType, NonResidentAnswers, PayeeAge, SurchargeBand, TcsNature, TdsNature,
@@ -1562,12 +1562,6 @@ impl TdsScreen {
             self.refuse(self.tr.t(need));
             return;
         }
-        for (what, text) in [("tds.bsr", bsr), ("tds.challan_no", number)] {
-            if let Some(problem) = challan_field_problem(text) {
-                self.refuse(format!("{}: {problem}", self.tr.t(what)));
-                return;
-            }
-        }
         let Some(challan_date) = self.date(&f.date) else {
             self.refuse(self.tr.t("tds.chl.bad_date"));
             return;
@@ -1643,8 +1637,12 @@ impl TdsScreen {
         let challan = match typed {
             0 => None,
             3 => {
-                for (what, text) in [("BSR code", &f.bsr), ("Challan No.", &f.number)] {
-                    if let Some(problem) = challan_field_problem(text.trim()) {
+                for (what, problem) in [
+                    ("tds.bsr", bsr_problem(f.bsr.trim())),
+                    ("tds.challan_no", challan_number_problem(f.number.trim())),
+                ] {
+                    let what = self.tr.t(what);
+                    if let Some(problem) = problem {
                         self.refuse(format!("{what}: {problem}"));
                         return;
                     }

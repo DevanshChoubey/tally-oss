@@ -188,17 +188,9 @@ pub fn stored_challan(voucher: &Voucher) -> Option<Result<Challan, String>> {
         .map(|s| serde_json::from_str(s).map_err(|_| s.clone()))
 }
 
-/// Why a BSR code or challan number is refused: they are digits only.
-#[must_use]
-pub fn challan_field_problem(text: &str) -> Option<&'static str> {
-    if text.is_empty() {
-        Some("enter it, or leave it for later")
-    } else if !text.chars().all(|c| c.is_ascii_digit()) {
-        Some("use digits only")
-    } else {
-        None
-    }
-}
+pub use super::patterns::{
+    bsr_problem, challan_number_problem, digits_problem as challan_field_problem,
+};
 
 /// Roles reduced to what payments need: which ledgers are duty ledgers and parties.
 pub(crate) struct DutyMap {
@@ -578,8 +570,11 @@ impl Api {
         challan_number: &str,
         challan_date: Date,
     ) -> Result<Outcome<()>, ApiError> {
-        for (what, text) in [("BSR code", bsr_code), ("Challan No.", challan_number)] {
-            if let Some(problem) = challan_field_problem(text) {
+        for (what, problem) in [
+            ("BSR code", bsr_problem(bsr_code)),
+            ("Challan No.", challan_number_problem(challan_number)),
+        ] {
+            if let Some(problem) = problem {
                 return Ok(Outcome::unsupported(what, problem));
             }
         }
@@ -679,18 +674,6 @@ impl Api {
         payment: VoucherId,
         details: &ChallanDetails,
     ) -> Result<Outcome<()>, ApiError> {
-        let mut fields = vec![
-            ("BSR code", details.bsr_code.as_str()),
-            ("Challan No.", details.challan_number.as_str()),
-        ];
-        if let Some(c) = &details.cheque {
-            fields.push(("Cheque/DD No.", c.number.as_str()));
-        }
-        for (what, text) in fields {
-            if let Some(problem) = challan_field_problem(text) {
-                return Ok(Outcome::unsupported(what, problem));
-            }
-        }
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -716,6 +699,30 @@ impl Api {
                 ));
             }
         };
+        // What the challan already holds is kept as it is (files saved before the lengths were
+        // checked); only what is changed is checked.
+        let cheque = details.cheque.as_ref().map(|c| c.number.as_str());
+        for (what, held, new, problem) in [
+            (
+                "BSR code",
+                challan.bsr_code.as_deref(),
+                Some(details.bsr_code.as_str()),
+                bsr_problem as fn(&str) -> Option<&'static str>,
+            ),
+            (
+                "Challan No.",
+                challan.challan_number.as_deref(),
+                Some(details.challan_number.as_str()),
+                challan_number_problem,
+            ),
+            ("Cheque/DD No.", None, cheque, challan_field_problem),
+        ] {
+            if held != new
+                && let Some(problem) = new.and_then(problem)
+            {
+                return Ok(Outcome::unsupported(what, problem));
+            }
+        }
         challan.bsr_code = Some(details.bsr_code.clone());
         challan.challan_number = Some(details.challan_number.clone());
         challan.challan_date = Some(details.challan_date);

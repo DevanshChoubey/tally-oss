@@ -312,20 +312,7 @@ pub enum TcsRoleChoice {
     Duty(Option<TcsNature>),
 }
 
-/// Why a TAN is refused, or `None` when it has the shape of one: ten letters and digits.
-#[must_use]
-pub fn tan_problem(tan: &str) -> Option<&'static str> {
-    if tan.len() != 10 {
-        return Some("a TAN has ten characters");
-    }
-    if !tan
-        .chars()
-        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-    {
-        return Some("a TAN has only capital letters and digits");
-    }
-    None
-}
+pub use super::patterns::tan_problem;
 
 fn deductor_key(kind: TaxKind) -> &'static str {
     match kind {
@@ -364,8 +351,8 @@ impl Api {
         }
     }
 
-    /// Enables the tax with `details`, or (with `None`) disables it. A TAN that is not ten
-    /// capital letters and digits, an empty person responsible, or a responsible person's PAN
+    /// Enables the tax with `details`, or (with `None`) disables it. A new TAN that does
+    /// not have the shape of one ([`tan_problem`]), an empty person responsible, or a responsible person's PAN
     /// (when given) that is not shaped like a PAN, is refused.
     ///
     /// # Errors
@@ -379,7 +366,11 @@ impl Api {
         let value = match details {
             None => String::new(),
             Some(d) => {
-                if let Some(problem) = tan_problem(&d.tan) {
+                // A TAN stored before its shape was checked is kept until it is changed.
+                let kept = self.deductor_details(kind).ok().flatten().map(|b| b.tan);
+                if kept.as_deref() != Some(d.tan.as_str())
+                    && let Some(problem) = tan_problem(&d.tan)
+                {
                     return Ok(Outcome::unsupported("TAN", problem));
                 }
                 if d.responsible_name.trim().is_empty() {
