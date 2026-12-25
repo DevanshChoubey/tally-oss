@@ -17,6 +17,7 @@ pub mod gstr9;
 pub mod itc;
 pub mod itc_adjustment;
 pub mod itc_conditions;
+pub mod own_supply;
 pub mod own_transfers;
 pub mod pack;
 pub mod pos;

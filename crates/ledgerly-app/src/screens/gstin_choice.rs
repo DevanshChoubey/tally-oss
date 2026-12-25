@@ -85,6 +85,12 @@ impl GstinChoice {
         self.is_offered() && self.chosen.is_none()
     }
 
+    /// Whether `gstin` is one of the several the company holds.
+    #[must_use]
+    pub fn holds(&self, gstin: &Gstin) -> bool {
+        self.held.contains(gstin)
+    }
+
     /// The GSTIN chosen, if any.
     #[must_use]
     pub fn chosen(&self) -> Option<&Gstin> {

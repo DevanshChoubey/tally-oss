@@ -73,6 +73,7 @@ mod export;
 pub(crate) mod extras;
 mod forex;
 mod keys;
+mod own_supply;
 pub(crate) use keys::consume_exact;
 mod nav;
 mod order;

@@ -9,9 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{Date, Gstin, Outcome, Unsupported, VoucherId};
 use ledgerly_engine::registration::record_registration;
 use ledgerly_gst::GstError;
+use ledgerly_gst::own_supply::own_supply_refusal;
 use ledgerly_gst::pack::RulePack;
 use ledgerly_gst::posted_tax::{posted_tax_difference, stored_tax_difference};
-use ledgerly_gst::registration::{needs_registration, own_registration_party, own_supply_reason};
+use ledgerly_gst::registration::needs_registration;
 use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{
     Books, Company, GstRegistration, Voucher, VoucherStatus, registration_for, registrations_for,
@@ -49,8 +50,8 @@ pub(crate) fn document_registration<'a>(
     let Some(own) = own.filter(|_| company.registrations.len() > 1) else {
         return Ok(own);
     };
-    if let Some(party) = own_registration_party(v, &books.masters, company) {
-        return Err(own_supply_reason(v, party));
+    if let Some(reason) = own_supply_refusal(v, &books.masters, company) {
+        return Err(reason);
     }
     if company.registrations.first() != Some(own) {
         return Err(format!(
@@ -63,7 +64,7 @@ pub(crate) fn document_registration<'a>(
 }
 
 /// What stops a voucher a user enters in a company with several GSTINs, or `None`: a supply
-/// between two of its registrations, or a registration not in force on the date while another is
+/// between two of its registrations that is not settled ([`ledgerly_gst::own_supply`]), or a registration not in force on the date while another is
 /// ([`is_too_early`]). One that records
 /// none is let through, as the returns name it; the screens ask with [`registration_question`].
 ///
@@ -77,8 +78,8 @@ pub(crate) fn entry_refusal(v: &Voucher, books: &Books) -> Result<Option<String>
     {
         return Ok(None);
     }
-    if let Some(own) = own_registration_party(v, &books.masters, company) {
-        return Ok(Some(own_supply_reason(v, own)));
+    if let Some(reason) = own_supply_refusal(v, &books.masters, company) {
+        return Ok(Some(reason));
     }
     let Ok(own) = registration_for(company, v) else {
         return Ok(None);

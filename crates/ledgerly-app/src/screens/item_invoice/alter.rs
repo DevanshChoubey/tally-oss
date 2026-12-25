@@ -36,8 +36,10 @@ use crate::screens::source_tags::is_harmless;
 use crate::screens::voucher_entry::format_entry_date;
 use crate::worker::Ticket;
 
-/// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34).
-const EXPORT_KEYS: [&str; 4] = [
+/// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34), and what
+/// the value of a sale to another GSTIN of the company rests on (round s111).
+const EXPORT_KEYS: [&str; 5] = [
+    ledgerly_api::RULE_28_KEY,
     ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY,
     ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY,
     ledgerly_api::EXPORT_PORT_CODE_KEY,
@@ -602,6 +604,11 @@ fn export_of(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
         .extra
         .get(ledgerly_api::EXPORT_SERVICE_PLACE_KEY)
         .map_or_else(String::new, |s| super::ExportDraft::service_place_shown(s));
+    if let Some(mark) = v.rare.extra.get(ledgerly_api::RULE_28_KEY) {
+        let value = ledgerly_api::Rule28Value::from_mark(mark)
+            .ok_or_else(|| format!("what its value rests on, '{mark}', is not known here"))?;
+        draft.own_supply = Some(value);
+    }
     if let Some(iso) = v
         .rare
         .extra

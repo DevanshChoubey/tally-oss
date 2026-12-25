@@ -11,8 +11,8 @@
 //! - a voucher that carries GST and records no registration ([`needs_registration`]), whatever its
 //!   date, as the 180-day rule, notes and annual figures read other periods;
 //! - a bill used by the GST vouchers of two registrations: a payment of it belongs to neither;
-//! - a supply between two of the company's own registrations (Schedule I para 2), which is not
-//!   worked out.
+//! - a supply between two of the company's own registrations (Schedule I para 2) that is not
+//!   settled: see [`crate::own_supply`], which also says which are worked out.
 //!
 //! A stock journal or godown transfer between two States is also such a supply, but a godown does
 //! not say which registration it is under, so it is not recognised here.
@@ -29,6 +29,7 @@ use ledgerly_model::{
 
 use crate::GstError;
 use crate::itc_adjustment::ITC_ADJUSTMENT_KEY;
+use crate::own_supply::own_supply_refusal;
 
 const WHAT: &str = "GST figures of one registration of a company with several GSTINs";
 
@@ -114,12 +115,14 @@ pub fn own_registration_party<'a>(
     })
 }
 
-/// The refusal of a supply between two of the company's registrations: `v` is with `own`.
+/// The refusal of a voucher between two of the company's registrations that no invoice settles: `v`
+/// is with `own`.
 #[must_use]
 pub fn own_supply_reason(v: &Voucher, own: &Gstin) -> String {
     format!(
         "{} is with {own}, another registration of the company; a supply between a company's own \
-         registrations (CGST Act Schedule I para 2) is not worked out",
+         registrations (CGST Act Schedule I para 2) is worked out from a tax invoice, not from this \
+         voucher",
         voucher_name(v)
     )
 }
@@ -151,8 +154,8 @@ pub fn registration_books<'a>(
             Ok(r) => &r.gstin,
             Err(e) => return Ok(Outcome::unsupported(WHAT, e.to_string())),
         };
-        if let Some(party) = own_registration_party(v, &books.masters, company) {
-            return Ok(Outcome::unsupported(WHAT, own_supply_reason(v, party)));
+        if let Some(reason) = own_supply_refusal(v, &books.masters, company) {
+            return Ok(Outcome::unsupported(WHAT, reason));
         }
         if let Some(reason) = shared_bill(v, own, &mut bills) {
             return Ok(Outcome::unsupported(WHAT, reason));

@@ -217,6 +217,7 @@ pub use ledgerly_gst::itc_conditions::{
     AnnualCommonCredit, CommonCredit, CommonCreditInputs, ReavailedCredit, ReturnCycle,
     Rule37Reavail, UnpaidReversal,
 };
+pub use ledgerly_gst::own_supply::{RULE_28_KEY, Rule28Value};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
