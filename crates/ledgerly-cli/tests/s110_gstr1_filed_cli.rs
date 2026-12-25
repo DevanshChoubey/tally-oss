@@ -135,3 +135,47 @@ fn the_json_export_names_a_voucher_to_check_on_standard_error() {
     let json = String::from_utf8(out.stdout).unwrap();
     assert!(!json.contains(given.as_str()), "{json}");
 }
+
+#[test]
+fn a_gstr_1a_and_the_gstr_3b_line_come_from_the_recorded_return() {
+    // derived (round s111; CGST Rule 59(1) proviso, Notification 12/2024-Central Tax): S/1 filed at
+    // 10,000.00 is now 12,000.00, so October's GSTR-1A amends it in Table 9A, the change 2,000.00
+    // and IGST 360.00; and November's GSTR-3B, with no sale of its own, has that change in 3.1(a).
+    let (dir, mut api) = s23_fixture::company_file();
+    let file = dir.path().join("company.ledgerly");
+    let v = sale(&api, 1_000_000);
+    ok(api.execute(Command::PostVoucher(v)));
+    drop(api);
+    let october = ["--from", "2026-10-01", "--to", "2026-10-31"];
+    let none = run(&["export", "gstr1a"], &file, &october);
+    assert_eq!(none.status.code(), Some(2));
+    let mut record = october.to_vec();
+    record.extend(["--on", "2026-11-10"]);
+    let recorded = run(&["gstr1-filed", "record"], &file, &record);
+    assert!(recorded.status.success(), "{recorded:?}");
+    let mut api = Api::open(&file).unwrap();
+    let changed = sale(&api, 1_200_000);
+    ok(api.execute(Command::AlterVoucher(changed)));
+    drop(api);
+
+    let out = run(&["export", "gstr1a"], &file, &october);
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("9A\t2026-10-01 to 2026-10-31\tamended\t"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\t2000.00\t360.00\t0.00\t0.00\t0.00\n"),
+        "{text}"
+    );
+    let november = ["--from", "2026-11-01", "--to", "2026-11-30"];
+    let three_b = run(&["export", "gstr3b"], &file, &november);
+    let text = String::from_utf8(three_b.stdout).unwrap();
+    assert!(text.contains("3.1(a)\ttaxable value\t2000.00\n"), "{text}");
+    assert!(text.contains("3.1(a)\tintegrated tax\t360.00\n"), "{text}");
+    assert!(
+        text.contains("# table 3.1 has the change from 1 corrections"),
+        "{text}"
+    );
+}

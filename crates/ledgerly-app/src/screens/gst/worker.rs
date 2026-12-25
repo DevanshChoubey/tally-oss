@@ -566,19 +566,7 @@ impl GstScreen {
     fn apply_answer(&mut self, answer: GstAnswer) {
         self.run.error = None;
         self.apply_filing(&answer);
-        self.agreement = match (&answer.gstr1, &answer.gstr3b) {
-            (Ok(Outcome::Value(ret)), Ok(Outcome::Value(working))) => {
-                let earlier = answer.earlier.clone().unwrap_or_default();
-                Some(match ret.taxable_vs_gstr3b_of_period(working, &earlier) {
-                    Ok(Outcome::Value(a)) => super::look::agreement_text(&a),
-                    Ok(Outcome::Unsupported(u)) => {
-                        crate::i18n::tf("gst.agreement.unsupported", &[("reason", &u.reason)])
-                    }
-                    Err(e) => crate::i18n::tf("gst.agreement.error", &[("error", &e.to_string())]),
-                })
-            }
-            _ => None,
-        };
+        self.agreement = agreement_line(&answer);
         let (added_to_1, added_to_3b) = earlier_lines(&answer.earlier);
         match answer.gstr1 {
             Ok(Outcome::Value(ret)) => {
@@ -803,6 +791,23 @@ fn held_back(buckets: &[BucketedVoucher]) -> Vec<VoucherId> {
         })
         .map(|b| b.voucher)
         .collect()
+}
+
+/// The line that compares GSTR-1 with GSTR-3B 3.1(a), when both were worked out.
+fn agreement_line(answer: &GstAnswer) -> Option<String> {
+    match (&answer.gstr1, &answer.gstr3b) {
+        (Ok(Outcome::Value(ret)), Ok(Outcome::Value(working))) => {
+            let earlier = answer.earlier.clone().unwrap_or_default();
+            Some(match ret.taxable_vs_gstr3b_of_period(working, &earlier) {
+                Ok(Outcome::Value(a)) => super::look::agreement_text(&a),
+                Ok(Outcome::Unsupported(u)) => {
+                    crate::i18n::tf("gst.agreement.unsupported", &[("reason", &u.reason)])
+                }
+                Err(e) => crate::i18n::tf("gst.agreement.error", &[("error", &e.to_string())]),
+            })
+        }
+        _ => None,
+    }
 }
 
 /// The lines on what earlier returns add, for GSTR-1 and for GSTR-3B (round s111). None when there

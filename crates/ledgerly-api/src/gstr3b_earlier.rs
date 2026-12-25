@@ -17,7 +17,8 @@ impl Api {
     /// The amendments and late documents of earlier returns that the GSTR-1 of `gstin` for `period`
     /// carries, as [`Api::gstr3b`] adds them to table 3.1. When that GSTR-1 is itself recorded as
     /// filed they are the ones filed in it, else what the books now differ by. Empty for a company
-    /// that records no filed return.
+    /// that records no filed return. The time limit of CGST Act s.37(3) is tested on the first day
+    /// after `period`; [`Api::gstr1_amendments`] tests it on the day the return is filed.
     ///
     /// # Errors
     /// As [`Api::gstr1_amendments`].
@@ -44,7 +45,9 @@ impl Api {
         let ask = AmendmentRequest {
             gstin,
             period,
-            on: self.clock_date(),
+            // The time limit is tested on the first day after the period, when its return can first be
+            // filed; the clock says nothing of the day an old period's return was filed.
+            on: period.to(),
             filed: &filed,
             annual: &annual,
         };
