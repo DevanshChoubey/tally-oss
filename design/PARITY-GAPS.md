@@ -4902,6 +4902,10 @@ rate.
   in the pack. Its 2023-24 text was amended back to 1-7-2023 by Act No. 8 of 2024 (the rates
   between 1-7-2023 and 30-9-2023 are those of 1-4-2023, proviso 82c), so building it needs the
   dated versions.
+  Rechecked 2026-12-25: from 1-4-2026 a tour package takes 2% with no limit (ICAI's chapter 13; the
+  amending text was not read), but Form 143 still has two codes, 1088 up to and 1089 above a
+  "threshold limit", and does not say which a flat-rate sale takes. Remittances need the remitter's
+  undertaking of sums sent through other dealers, which the books do not hold.
 - **FIXED (round s61)** TDS on a sum to a non-resident in 2023-24 and its Form 27Q return. The
   Finance Act 2023 First Schedule Part II (wm.incometaxindia.gov.in/w/first-schedule-102, "Finance
   Acts, Year 2023", read 2026-12-08) gives every line built the 2024-25 rate (other income 30%;
@@ -5240,19 +5244,22 @@ rate.
 - **DELIBERATE** (round s110) tax under 194Q found late goes on the original bill and the next bill
   waits; one challan is for one financial year; and a bill whose tax a later bill caught up is
   cancelled only after that later bill.
-- **NOT BUILT** (round s110) rows in the statement for sums within the limit (flag Y), and rows
-  with no tax in Forms 27EQ and 143. **NOT VERIFIED** that the file validation utility accepts the
-  nil challan that certificate and transporter rows stand under; the transporter provision was read
-  in ICAI's text, not in the Act.
+- **Built (s111)** rows with no tax: Y (optional) in Forms 26Q and 140, A and B in 27EQ and 143;
+  layouts found valid by the official File Validation Utility 9.5 and 1.2 on hand-written files,
+  2026-12-25. Y is not taken for section codes 94Q, 1008, 1009 and 1028. **DELIBERATE** Y is off by
+  default: a later catch-up row repeats the amount. **NOT VERIFIED** taxed rows under a bank challan
+  (they need the department's `.csi` file), and Form 27Q in the utility; the transporter provision
+  was read in ICAI's text. **NOT BUILT** a warning when fewer than 85% of a statement's rows have a
+  valid PAN, which the utility rejects (T-FV-4276).
 - **NOT VERIFIED** (round s110) a party's PAN is taken from its GSTIN when none is typed: no source
   read says that counts as furnished under s.206AA.
 - **DELIBERATE** (round s110) a deposit is rounded up to the whole rupee and the difference goes to
   a ledger the user names (s.516 does not settle it). Interest under s.398(3)(a)(ii) is shown by
   two counts of months and never entered by itself; it is not shown for tax deducted before 1 April
   2026 or deducted late.
-- **NOT BUILT** (round s110) TDS on a voucher drafted from a bank line, and on imported vouchers: a
-  bank draft that tax would change is refused and is entered on its own screen; an import does not
-  work tax out.
+- **Built (s111)** TDS on a payment made from a bank line (the user gives the amount before TDS) and,
+  when asked for, the working of imported vouchers where the tax agrees; the others are named and
+  unchanged. **NOT BUILT** tax on several bank lines at once and on AI drafts.
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
@@ -5329,6 +5336,8 @@ rate.
   The product's help does not say how a limit is entered or applied; checked 2026-11-30:
   help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, /create-tds-masters/,
   /tally-prime/india-tds/tds-masters-tally/ and /docs/te9rel66/Tax_India/tds/tds-at-lower-rate.htm.
+  Rechecked 2026-12-25: the 2025 Act s.395(1)(c), in ICAI's copy, speaks of rate and validity only,
+  and the rules could not be read (incometaxindia.gov.in, 403).
 - TCS collected under the 1961 Act is due within one week from the last day of the month, March
   included (Income-tax Rules 1962 r.37CA(2), incometaxindia.gov.in/income-tax-rules, read
   2026-11-30).
@@ -5461,7 +5470,8 @@ rate.
   missing source; it waits for a round.
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet
   (version 7.8) lists no section code for 194J(1)(ba), so the row is refused (`Unsupported`), not
-  given another section's code. Form 140 has one (1028) and writes it.
+  given another section's code. Form 140 has one (1028) and writes it. Rechecked 2026-12-25: version
+  7.8 still lists none.
 - **DELIBERATE** a company buyer is collectee code 01 in Form 27EQ. The 27EQ sheet (version 6.9,
   Annexure 6) labels code 01 "Company, other than domestic company" while its validation column
   says "4th character of PAN is C"; the file validation utility checks the validation column, so
@@ -5476,15 +5486,10 @@ rate.
   year's purchases.
 - **DELIBERATE** tax is rounded half up to the paisa on each bill; no rounding to ten rupees
   (s.288B speaks of the amount payable, not each deduction).
-- **NOT BUILT** a TAN's letter and digit pattern, and the length of a BSR code and a challan
-  number when they are entered: a TAN is checked for ten capital letters and digits, a BSR code
-  and a challan number for digits only (a salary tax challan's for 7 and 5 digits since round
-  s110). The statement file's sheets give the field sizes (TAN
-  10 characters, BSR code 7 and challan serial 5 digits, read 2026-11-30) and the file is refused
-  when a value is longer; the sheets do not say whether a shorter one is padded, so entry is not
-  checked against them. incometaxindia.gov.in refused the tools for the patterns (403,
-  2026-11-30), and the challan help (help.tallysolutions.com/tds-outstanding-challan/, read
-  2026-11-30) names the fields without their lengths.
+- **Built (s111)** the shape of a TAN (observed in the File Validation Utility 9.5), a BSR code of
+  seven digits and a challan number of one to five (Protean's instructions to deductors), checked on
+  entry; a stored value is kept until it is changed. **NOT BUILT** the TAN's check letter: how it is
+  worked out is unpublished.
 - **DELIBERATE** the deductor details and the ledger roles are stored as company settings, so the
   XML export does not carry them. Risk if built without a source for the importing program's TDS
   tags: a company read back could deduct on a ledger under a wrong nature or deductee type, at a

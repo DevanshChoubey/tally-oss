@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Check after upgrading
+
+- **TDS and TCS statement files** (round s111): the Form 26Q and 27EQ files carried a deductee code,
+  a reference number and a residence value that the official validation utility rejects. Write the
+  file again if the utility refused one.
+
+### Added
+
+- **TDS on advances** (round s111): an advance for services with GST in it (type the GST the agreement
+  shows separately, and tax is worked without it), an advance for goods above Rs 50 lakh in the year
+  and the bill set against it, and bills that part-use two taxed advances with one reference. An
+  advance the party pays back can be entered as a receipt against it; the tax already deducted stays.
+- **TDS on rent from 1 April 2025** (round s111; section 194-I), with its Form 26Q codes.
+- **TDS from the bank statement** (round s111): a payment that tax was taken off can be made from its
+  bank statement line.
+- **TDS and TCS on imported vouchers** (round s111): the tax can be worked out and stored where it
+  agrees with the file; the others are named and left as they are.
+- **Statement rows with no tax** (round s111): sums within the limit can be given in Forms 26Q and
+  140; goods under a buyer's declaration and nil certificates are given in Forms 27EQ and 143.
+- **Form 138 (24Q) for Government offices** (round s111): quarters 1 to 3, for Central and State
+  Government offices, by challan or book entry.
+- **Salary tax** (round s111): the employee form takes previous employers' salary and tax and, for the
+  regular tax regime, the rent paid and the year's deductions and house property loss. The monthly
+  tax and Form 16 count them within the Act's limits. A pay head can be house rent allowance, or
+  travel and conveyance spent on duty (not taxed), and tax on a bonus can be deducted in the month it
+  is paid.
+- **Payroll process tab** (round s111): a voucher date and a narration.
+- **Professional tax** (round s111): Tripura from November 2018; nil in Odisha from April 2026, and in
+  Himachal Pradesh, Haryana, Rajasthan and Chhattisgarh; an employee who joins inside a month in
+  Gujarat.
+- **PF and ESI** (round s111) from the December 2025 wage month, with PF admin charges for every
+  month; PF for an employee who enters the fund or the pension scheme on 17 September 2026.
+
+### Changed
+
+- **PF past 58** (round s111): once EPS membership is taken off the employee, the employer's whole
+  share goes to EPF.
+- **Employer's NPS contribution** (round s111): in the regular regime the limit on its deduction
+  follows the kind of employer.
+- **TAN, BSR code and challan number** (round s111) are checked for their shape when entered; what a
+  company file already holds is kept until it is changed.
+- **An advance is refused** (round s111) while it is not clear which of the party's other advances with
+  one reference a bill used; such an advance was counted twice towards the year's limit.
+
 ## [1.1.0] - 2026-12-22
 
 ### Check after upgrading
