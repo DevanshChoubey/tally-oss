@@ -106,10 +106,10 @@ fn the_cmp08_screen_offers_each_gstin_when_all_are_on_composition() {
     let mut books = books_of(&api);
     let today = date!(2026 - 11 - 21);
     books.company.registrations[0].composition = true;
-    let Err(e) = cmp08_screen(&books, today) else {
-        panic!("a composition GSTIN beside a regular one opened a screen");
-    };
-    assert!(e.to_string().contains("s.10(2)"), "{e}");
+    // Beside a regular GSTIN the screen opens and its statement is refused by `Api::cmp08`, which
+    // reads whether that GSTIN's registration is cancelled (s23_api_cmp08.rs has both answers); the
+    // opening refused both alike before.
+    assert!(cmp08_screen(&books, today).unwrap().is_some());
 
     books.company.registrations[1].composition = true;
     let mut screen = cmp08_screen(&books, today).unwrap().unwrap();
