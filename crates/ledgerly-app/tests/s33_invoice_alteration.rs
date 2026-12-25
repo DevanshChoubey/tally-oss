@@ -258,12 +258,13 @@ fn every_sample_invoice_saves_back_unchanged_or_is_refused_with_a_reason() {
 
 #[test]
 fn an_invoice_whose_stored_lines_are_not_the_engine_s_is_refused_before_saving() {
-    // SI/0372 is an opening bill carried into the sample with no GST on it (assets/godavari.toml,
-    // section "history"): the engine would tax its sales line, so saving it through the invoice
-    // screen would change figures the user did not touch.
+    // PB/0118 is an opening bill carried into the sample with no GST on it (assets/godavari.toml,
+    // section "history"): the engine would tax its purchase line, so saving it through the invoice
+    // screen would change figures the user did not touch. (Until round s111 SI/0372 was such a
+    // bill too; it now states its tax.)
     let (_dir, mut app) = sample();
     let books = app.books.clone().unwrap();
-    let id = id_of(&books, "SI/0372");
+    let id = id_of(&books, "PB/0118");
     let result = open(&app, id).and_then(|mut s| save_now(&mut s, &mut app));
     let why = result.unwrap_err();
     assert!(why.starts_with("refused: "), "{why}");

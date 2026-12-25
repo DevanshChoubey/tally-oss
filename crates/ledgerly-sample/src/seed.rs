@@ -194,7 +194,8 @@ pub(crate) enum ModeSeed {
     Items,
     /// An accounting invoice whose particulars are typed; the engine adds the tax and the party.
     Taxed,
-    /// An accounting invoice with no tax lines (an opening bill carried from before).
+    /// An accounting invoice whose every line is typed, tax included (an opening bill carried from
+    /// before). A purchase bill of this kind states no tax.
     Invoice,
 }
 

@@ -352,17 +352,14 @@ fn a_year_that_has_ended_shows_the_advice() {
 
 #[test]
 fn a_year_with_a_month_that_cannot_be_worked_out_names_the_voucher() {
-    // SI/0350 of 28 August 2026, an opening bill, is a taxable sale posted with no tax line, which
-    // refuses its month since round s111 (Rule 46(l) and (m): a tax invoice states the tax). It is
-    // before PB/0118 of 28 September, which has no HSN/SAC and was the first one until then. August
-    // is refused, so the year is too.
+    // PB/0118 of 28 September 2026 has no HSN/SAC: September is refused, so the year is too.
     let (_dir, mut ctx) = app();
     let mut s = screen();
     settle(&mut s, &mut ctx);
     frame(&mut s, &mut ctx, vec![press(Key::Y)]);
     let painted = settle(&mut s, &mut ctx);
     assert!(matches!(s.feed(), Rule42Feed::Unsupported(_)));
-    assert!(has(&painted, "SI/0350"), "{painted:?}");
+    assert!(has(&painted, "PB/0118"), "{painted:?}");
 }
 
 fn text(t: &str) -> Event {

@@ -476,6 +476,15 @@ narration = "Sales receipts for the month, summary (10/2026)"
 dr = [{ ledger = "saptagiri", amount = "1466779.50", cleared_days = 2 }]
 cr = [{ ledger = "sales", amount = "1466779.50" }]
 
+# The four bills still open on 1 Nov (mock index.html, OPEN_BILLS) are tax invoices, so each states its
+# tax (CGST Rules, rule 46(l) and (m)). The mock gives the bill's total; at the Sales ledger's 18% the
+# value is the total / 1.18, and value and tax add up to the total to the paisa, by hand:
+#   SI/0372  1,01,694.92 + CGST 9,152.54 + SGST 9,152.54 = 1,20,000.00  (Nashik, within the State)
+#   SI/0381    81,567.80 + IGST 14,682.20                =   96,250.00  (Coimbatore)
+#   SI/0350    74,932.20 + CGST 6,743.90 + SGST 6,743.90 =   88,420.00  (Satara, within the State)
+#   SI/0390  1,24,902.12 + IGST 22,482.38                = 1,47,384.50  (Indore)
+# Together: value 3,83,097.04, CGST and SGST 15,896.44 each, IGST 37,164.58, tax 68,957.46. JV/0030
+# below sets that tax off, so the sales and tax ledgers stand on 1 Nov where the mock has them.
 [[voucher]]
 section = "history"
 kind = "sales"
@@ -485,7 +494,7 @@ number = "SI/0372"
 party = "sgt"
 narration = "Opening bill, invoice carried from before November"
 dr = [{ ledger = "sgt", amount = "120000.00", new_bill = "SI/0372" }]
-cr = [{ ledger = "sales", amount = "120000.00" }]
+cr = [{ ledger = "sales", amount = "101694.92" }, { ledger = "cgst", amount = "9152.54" }, { ledger = "sgst", amount = "9152.54" }]
 
 [[voucher]]
 section = "history"
@@ -496,7 +505,7 @@ number = "SI/0381"
 party = "lfs"
 narration = "Opening bill, invoice carried from before November"
 dr = [{ ledger = "lfs", amount = "96250.00", new_bill = "SI/0381" }]
-cr = [{ ledger = "sales", amount = "96250.00" }]
+cr = [{ ledger = "sales", amount = "81567.80" }, { ledger = "igst", amount = "14682.20" }]
 
 [[voucher]]
 section = "history"
@@ -507,7 +516,7 @@ number = "SI/0350"
 party = "phs"
 narration = "Opening bill, invoice carried from before November"
 dr = [{ ledger = "phs", amount = "88420.00", new_bill = "SI/0350" }]
-cr = [{ ledger = "sales", amount = "88420.00" }]
+cr = [{ ledger = "sales", amount = "74932.20" }, { ledger = "cgst", amount = "6743.90" }, { ledger = "sgst", amount = "6743.90" }]
 
 [[voucher]]
 section = "history"
@@ -518,7 +527,7 @@ number = "SI/0390"
 party = "ksk"
 narration = "Opening bill, invoice carried from before November"
 dr = [{ ledger = "ksk", amount = "147384.50", new_bill = "SI/0390" }]
-cr = [{ ledger = "sales", amount = "147384.50" }]
+cr = [{ ledger = "sales", amount = "124902.12" }, { ledger = "igst", amount = "22482.38" }]
 
 [[voucher]]
 section = "history"
@@ -665,14 +674,18 @@ narration = "Depreciation, April to October"
 dr = [{ ledger = "dep", amount = "107331.00" }]
 cr = [{ ledger = "plant", amount = "107331.00" }]
 
+# IGST credit on RP/5398 is 2,74,164.36. It is used first against IGST (CGST Act, s.49(5)(a)): 37,164.58 on
+# SI/0381 and SI/0390 is already in the IGST ledger, and 2,05,206.90 was in the summary receipts, whose
+# Sales is debited 2,05,206.54 (0.36 to Round off). The rest, 31,792.88, pays the CGST and the SGST of
+# SI/0372 and SI/0350, 15,896.44 each: 37,164.58 + 2,05,206.90 + 31,792.88 = 2,74,164.36.
 [[voucher]]
 section = "history"
 kind = "journal"
 date = "2026-10-31"
 number = "JV/0030"
-narration = "IGST collected in October's receipts (summary), set off against the credit on RP/5398 (invented history)"
-dr = [{ ledger = "sales", amount = "274164.00" }, { ledger = "roundoff", amount = "0.36" }]
-cr = [{ ledger = "igst", amount = "274164.36" }]
+narration = "Credit on RP/5398 set off against the IGST in October's receipts (summary) and the CGST and SGST of SI/0350 and SI/0372 (invented history)"
+dr = [{ ledger = "sales", amount = "205206.54" }, { ledger = "roundoff", amount = "0.36" }, { ledger = "cgst", amount = "15896.44" }, { ledger = "sgst", amount = "15896.44" }]
+cr = [{ ledger = "igst", amount = "236999.78" }]
 
 [[voucher]]
 section = "november"
