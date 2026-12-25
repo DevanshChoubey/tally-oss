@@ -72,11 +72,9 @@ fn september_2026_needs_the_date_of_joining_eps() {
     // provenance: observed, EPFO FAQ Q7 scenario C (a member of EPS all month): EPS 1,443.87, to
     // the rupee 1,444.
     assert_eq!(pf(&i).eps, rs(1_444));
-    // provenance: derived: brought into EPS on the 17th (G.S.R. 847(E)), the pension share is due
-    // on 17 to 30 September alone: 20,000 x 14/30 = 9,333.33; x 8.33% = 777.47, so 777.
+    // Brought into EPS on the 17th, or the date not recorded: no figure.
     i.eps_joined = Some(date!(2026 - 09 - 17));
-    assert_eq!(pf(&i).eps, rs(777));
-    // The date not recorded: no figure.
+    assert!(refused(&i));
     i.eps_joined = None;
     assert!(refused(&i));
     // From October the member is in EPS all month: 20,000 x 8.33% = 1,666 (FAQ Q13).

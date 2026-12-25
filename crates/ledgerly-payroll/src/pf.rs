@@ -24,40 +24,37 @@
 //! * EPF Scheme 1952 para 29 (<https://epfo.gov.in/employees-provident-funds-scheme/>):
 //!   contributions are rounded to the nearest rupee, 50 paise counting as the next rupee.
 //!
-//!
-//! Read 2026-12-25, the Gazette itself:
+//! Read 2026-12-25:
 //! * S.O. 2011(E) of 21-5-2018 (<https://indiacode.gov.in/handle/123456789/505402>): admin charges
 //!   0.50% of pay from 1-6-2018, at least Rs 500 a month, Rs 75 for an establishment with no
 //!   contributing member. Kept in force by Code s.164(2)(a); the FAQ gives the same in September 2026.
-//! * Code s.164(2)(b): the schemes of 1952, 1976 and 1995 stay in force for a year from 21-11-2025,
-//!   so a month from December 2025 is worked as one of April 2026 is.
-//! * Employees' Provident Funds Scheme 2026, G.S.R. 525(E) of 29-6-2026
-//!   (<https://egazette.gov.in/WriteReadData/2026/273957.pdf>): para 9(3), an excluded employee
-//!   becomes a member on ceasing to be one; para 18(2) to (5), 12% or 10% each, limited to the
-//!   ceiling, to the nearest rupee with 50 paise up.
-//! * Employees' Pension Scheme 2026, G.S.R. 527(E) of 29-6-2026
-//!   (<https://egazette.gov.in/WriteReadData/2026/273951.pdf>): para 4(1), 8.33% of wages up to the
-//!   notified ceiling out of the employer's share; para 4(3), to the nearest rupee; para 7,
-//!   membership ends on reaching the age of superannuation, 58 by Code s.2(82); para 12(9)(b)(ii),
-//!   a member who defers the pension may opt to go on contributing, but not beyond 60.
-//! * G.S.R. 847(E) of 25-9-2026 (<https://egazette.gov.in/WriteReadData/2026/276595.pdf>): from
-//!   17-9-2026 the scheme also applies to a member of the fund outside it whose wages on the date
-//!   of notification of the new ceiling are up to that ceiling (para 7(1)(iii)).
-//! * G.S.R. 890(E) of 15-10-2026 (<https://egazette.gov.in/WriteReadData/2026/277193.pdf>), from
-//!   17-9-2026: Rs 15,000 is the limit of the Central Government's 1.16% alone. The employer's 8.33%
-//!   stays on wages up to the notified ceiling, Rs 25,000.
-//!
-//! September 2026 for one who enters the fund, or the pension scheme, on the 17th: the FAQ's split
-//! gives the days from the 17th 14/30 of the month's wages, up to 14/30 of Rs 25,000, and the
-//! contributions of that membership are worked on that part alone.
+//! * S.O. 5109(E) and S.O. 2702(E) of 29-5-2026 (Rs 15,000), on the Ministry of Labour's site:
+//!   <https://www.labour.gov.in/static/uploads/2026/09/2b0f1dbbd3769fc388416186ec145328.pdf>,
+//!   <https://www.labour.gov.in/static/uploads/2026/06/1dbfa6f5ef9510c30fa6c32008d1f816.pdf>. Its
+//!   press release of 16-9-2026
+//!   (<https://www.labour.gov.in/static/uploads/2026/09/4f607a88c5342aeb980c6b999997caab.pdf>) says
+//!   the ceiling "had remained unchanged since September 2014".
+//! * Code s.164(2)(b)
+//!   (<https://www.labour.gov.in/static/uploads/2025/07/b0620548445580767b5c0d18c95c26f7.pdf>): the
+//!   schemes of 1952, 1976 and 1995 stay in force for a year from the Code's commencement on
+//!   21-11-2025, so a month from December 2025 is worked as one of April 2026 is.
+//! * G.S.R. 440(E) of 25-4-2016 (<https://indiacode.gov.in/handle/123456789/505408>), EPS 1995 para
+//!   12(7B): a member past 58 who defers the pension may opt to go on contributing, up to 60.
 //!
 //! Not built (Unsupported): wage months before December 2025 (the first whole month under the
-//! Code); contributions on wages above the ceiling; the month in which a member reaches 58 or 60,
-//! and contributions on a deferred pension between them; in September 2026, a joiner or leaver whose
-//! wages may reach the ceiling; any other month in which membership of the fund or of the pension
-//! scheme starts or ends while the employment runs on. A September 2026 month needs the member's
-//! date of joining EPS, and a member recorded as outside EPS on wages up to the new ceiling is
-//! refused until that is confirmed on the employee.
+//! Code); a member of EPS who has reached 58, and the month in which anyone not shown to be
+//! outside EPS reaches 58 or 60 (no text that says what ends the pension contribution was read on
+//! a site whose certificate verifies); contributions on wages above the ceiling; in September 2026,
+//! an existing employee who joins the fund or the pension scheme on the 17th and a joiner or
+//! leaver whose wages may reach the ceiling (EPFO FAQ Q7 scenarios A and B); a month in which
+//! membership of the fund or of the pension scheme starts or ends while the employment runs on.
+//!
+//! The pension scheme from 17-09-2026: G.S.R. 847(E) of 25-09-2026 is reported (search summaries
+//! only; no official copy could be read on a site whose certificate verifies) to bring into
+//! EPS, from 17-09-2026, members of the fund outside it whose wages are up to Rs 25,000. No figure
+//! is worked from that report. A September 2026 month needs the member's date of joining EPS, and
+//! a member recorded as outside EPS on wages up to the new ceiling is refused until that is
+//! confirmed on the employee.
 
 use ledgerly_core::{Date, Decimal, Outcome, Paise, Rate, RoundingRule, round_rupees_to_paise};
 use serde::{Deserialize, Serialize};
@@ -72,8 +69,6 @@ pub const PF_FROM: Date = date!(2025 - 12 - 01);
 pub const NEW_CEILING_FROM: Date = date!(2026 - 09 - 17);
 /// First wage month of the 0.50% admin charges (S.O. 2011(E) of 21-5-2018).
 pub const ADMIN_FROM: Date = date!(2018 - 06 - 01);
-/// First whole wage month under the Employees' Pension Scheme 2026 (in force 29-6-2026).
-const EPS_2026_FROM: Date = date!(2026 - 07 - 01);
 
 fn rs(r: i64) -> Decimal {
     Decimal::from(r)
@@ -97,10 +92,6 @@ pub fn wage_ceiling(on: Date) -> Paise {
 pub struct PfShares {
     /// The wages contributions are worked on, after the ceiling (to the paisa).
     pub wages: Paise,
-    /// The wages the EPS share was worked on, when one is due (part of `wages` for a member
-    /// brought into the pension scheme inside the month).
-    #[serde(default)]
-    pub eps_wages: Option<Paise>,
     /// The employee's share.
     pub employee: Paise,
     /// The employer's EPS share.
@@ -149,19 +140,6 @@ enum Span {
     Whole,
     /// Employed for part of the month and in the fund throughout: first and last day.
     Service(Date, Date),
-    /// Employed all September 2026 and in the fund from the 17th, the day the ceiling rose.
-    FromNewCeiling,
-}
-
-/// The wages a pension contribution is due on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Pension {
-    /// No contribution.
-    Nil,
-    /// The wages the fund's contributions are worked on.
-    OnFundWages,
-    /// The wages of 17 to 30 September 2026, for a member brought into the scheme on the 17th.
-    FromNewCeiling,
 }
 
 fn is_september_2026(from: Date) -> bool {
@@ -177,10 +155,6 @@ fn span(input: &PfInput, to: Date) -> Result<Span, &'static str> {
         return Err("the employment begins after this month");
     }
     let joined = input.joined.filter(|d| *d > started && *d <= to);
-    let whole = started == from && ended == to;
-    if joined == Some(NEW_CEILING_FROM) && whole && input.relieved.is_none_or(|r| r >= to) {
-        return Ok(Span::FromNewCeiling);
-    }
     if joined.is_some() {
         return Err(
             "the member joined the fund after the employment began, inside this month; the wages from the PF date of joining cannot be told from the month's wages",
@@ -191,16 +165,11 @@ fn span(input: &PfInput, to: Date) -> Result<Span, &'static str> {
             "the member left the fund inside this month and the employment runs on; enter the date of resignation, or work this member's PF by hand",
         );
     }
-    if whole {
+    if started == from && ended == to {
         Ok(Span::Whole)
     } else {
         Ok(Span::Service(started, ended))
     }
-}
-
-/// The wages of 17 to 30 September 2026 within the new ceiling: 14/30 of the month's (FAQ Q7).
-fn wages_from_the_17th(wages: Decimal) -> Result<Decimal, PayrollError> {
-    thirtieths(wages.min(rs(25_000)), 14)
 }
 
 /// The capped wages for September 2026, in rupees, and a description; or why they are not worked.
@@ -208,19 +177,13 @@ fn september_wages(
     wages: Decimal,
     span: Span,
 ) -> Result<Result<(Decimal, String), &'static str>, PayrollError> {
-    let old = rs(15_000);
+    let (old, new) = (rs(15_000), rs(25_000));
     match span {
-        Span::FromNewCeiling => Ok(Ok((
-            wages_from_the_17th(wages)?,
-            format!(
-                "September 2026: in the fund from the 17th, wages {wages} × 14/30 capped at 25,000 × 14/30"
-            ),
-        ))),
         Span::Whole => {
             // FAQ Q7: 1-16 September at Rs 15,000 and 17-30 September at Rs 25,000, each as a
             // share of 30 days.
             let first = thirtieths(wages.min(old), 16)?;
-            let second = wages_from_the_17th(wages)?;
+            let second = thirtieths(wages.min(new), 14)?;
             let total = first.checked_add(second).ok_or_else(overflow)?;
             Ok(Ok((
                 total,
@@ -285,8 +248,8 @@ fn birthday(born: Date, age: i32) -> Option<Date> {
     Date::from_calendar_date(year, born.month(), day).ok()
 }
 
-/// The pension contribution due, or why that cannot be said.
-fn pension(input: &PfInput, span: Span, to: Date) -> Result<Pension, &'static str> {
+/// Whether a pension contribution is due, or why that cannot be said.
+fn pension(input: &PfInput, to: Date) -> Result<bool, &'static str> {
     let reached = |age: i32| input.date_of_birth.and_then(|b| birthday(b, age));
     // A member who joins the scheme after this month is outside it now.
     let member = input.eps_member && input.eps_joined.is_none_or(|j| j <= to);
@@ -306,53 +269,30 @@ fn pension(input: &PfInput, span: Span, to: Date) -> Result<Pension, &'static st
                 "the employee reaches 60 inside this month, up to which day a member may go on contributing to EPS, and nothing recorded shows whether this one did; work this member's PF by hand",
             );
         }
-        // Para 7 of the 2026 Scheme: no member from the age of 58.
-        if input.from >= EPS_2026_FROM && reached(58).is_some_and(|d| d <= input.from) {
-            return Ok(Pension::Nil);
-        }
         if to >= NEW_CEILING_FROM && input.wages <= wage_ceiling(to) && !input.outside_eps_confirmed
         {
             return Err(
-                "the member is recorded as outside EPS on wages up to Rs 25,000; G.S.R. 847(E) brings such members into EPS from 17-09-2026; record the EPS membership, or confirm on the employee that the member stays outside EPS",
+                "the member is recorded as outside EPS on wages up to Rs 25,000; such members are reported to be in EPS from 17-09-2026 (G.S.R. 847(E)); record the EPS membership, or confirm on the employee that the member stays outside EPS",
             );
         }
-        return Ok(Pension::Nil);
+        return Ok(false);
     }
     if input.date_of_birth.is_none() {
         return Err("enter the date of birth: EPS needs to know whether the member has reached 58");
     }
     if reached(58).is_some_and(|d| d <= to) {
-        // Para 12(9)(b)(ii): no contribution beyond 60, whatever was opted.
-        if input.from >= EPS_2026_FROM && reached(60).is_some_and(|d| d <= input.from) {
-            return Ok(Pension::Nil);
-        }
         return Err(
-            "membership of EPS ends at 58: from the month after, take the EPS membership off the employee and the employer's whole share goes to EPF; the month of the birthday, and contributions on a pension the member chose to defer, are not built and are to be worked by hand",
+            "the pension scheme rule for a member who has reached 58 was not read; work this member's PF by hand",
         );
     }
-    let begins = input.employed_from.max(input.from);
-    match (input.eps_joined, span) {
-        (None, _) if is_september_2026(input.from) => Err(
+    match input.eps_joined {
+        None if is_september_2026(input.from) => Err(
             "enter the date of joining EPS: September 2026 differs for a member brought into EPS on 17-09-2026",
         ),
-        (Some(j), Span::FromNewCeiling) if j < NEW_CEILING_FROM => Err(
-            "the member's date of joining EPS is before the date of joining the fund; correct one of them",
-        ),
-        (Some(j), Span::FromNewCeiling | Span::Whole)
-            if j == NEW_CEILING_FROM && is_september_2026(input.from) =>
-        {
-            if input.wages > wage_ceiling(to) {
-                Err(
-                    "the member is recorded as joining EPS on 17-09-2026 on wages above Rs 25,000, which G.S.R. 847(E) does not bring into EPS; correct the EPS details",
-                )
-            } else {
-                Ok(Pension::FromNewCeiling)
-            }
-        }
-        (Some(j), _) if j > begins => Err(
+        Some(j) if j > input.employed_from.max(input.from) => Err(
             "the member's date of joining EPS is after this month's service began; the pension contribution for part of the wages is not built",
         ),
-        (None | Some(_), _) => Ok(Pension::OnFundWages),
+        None | Some(_) => Ok(true),
     }
 }
 
@@ -382,7 +322,7 @@ pub fn pf_shares(input: &PfInput) -> Result<Outcome<PfShares>, PayrollError> {
         Ok(s) => s,
         Err(reason) => return Ok(Outcome::unsupported(what, reason)),
     };
-    let pension = match pension(input, span, to) {
+    let in_eps = match pension(input, to) {
         Ok(p) => p,
         Err(reason) => return Ok(Outcome::unsupported(what, reason)),
     };
@@ -399,45 +339,38 @@ pub fn pf_shares(input: &PfInput) -> Result<Outcome<PfShares>, PayrollError> {
             format!("wages {whole} capped at {ceiling}"),
         )
     };
-    let eps_wages = match pension {
-        Pension::Nil => None,
-        Pension::OnFundWages => Some(wages),
-        Pension::FromNewCeiling => Some(wages_from_the_17th(whole)?),
-    };
-    shares(input, wages, eps_wages, &how).map(Outcome::Value)
+    shares(input, wages, in_eps, &how).map(Outcome::Value)
 }
 
 /// The shares on the wages settled.
 fn shares(
     input: &PfInput,
     wages: Decimal,
-    eps_wages: Option<Decimal>,
+    in_eps: bool,
     how: &str,
 ) -> Result<PfShares, PayrollError> {
     let rate = input.rate.0;
     let each = to_rupee(pct(wages, rate)?)?;
-    let eps = match eps_wages {
-        Some(w) => to_rupee(pct(w, d(833, 2))?)?,
-        None => Paise::ZERO,
-    };
-    let eps_wages = eps_wages.map(to_paisa).transpose()?;
-    let fund_wages = to_paisa(wages)?;
-    let eps_how = match eps_wages {
-        None => "nil (not a member)".to_owned(),
-        Some(w) if w == fund_wages => "8.33%".to_owned(),
-        Some(w) => format!("8.33% of {} (from 17 September)", w.to_rupees()),
+    let eps = if in_eps {
+        to_rupee(pct(wages, d(833, 2))?)?
+    } else {
+        Paise::ZERO
     };
     let half_percent = to_paisa(pct(wages, d(5, 1))?)?;
     Ok(PfShares {
-        wages: fund_wages,
-        eps_wages,
+        wages: to_paisa(wages)?,
         employee: each,
         eps,
         employer_epf: each.checked_sub(eps)?,
         edli: half_percent,
         admin: (input.from >= ADMIN_FROM).then_some(half_percent),
         working: format!(
-            "{how}; employee {rate}%; EPS {eps_how}; employer EPF = employer {rate}% less EPS"
+            "{how}; employee {rate}%; EPS {}; employer EPF = employer {rate}% less EPS",
+            if in_eps {
+                "8.33%"
+            } else {
+                "nil (not a member)"
+            },
         ),
     })
 }

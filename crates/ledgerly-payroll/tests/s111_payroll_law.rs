@@ -1,10 +1,10 @@
-//! Round s111, payroll law: EPS from 17 September 2026 and past 58, admin charges before September
-//! 2026, PF and ESI from December 2025, and professional tax for Tripura, the States that ended the
+//! Round s111, payroll law: the PF cases of September 2026 and of the ages 58 and 60, which stay
+//! refused, admin charges before September 2026, PF and ESI from December 2025, and professional tax for Tripura, the States that ended the
 //! tax, and a Gujarat joiner.
 //!
 //! Provenance: `derived` from the texts cited in `pf.rs`, `esi.rs` and `pt.rs` (read 2026-12-25);
-//! each value writes its working. Not run when written (the owner runs the round's tests together).
-//! Against the code before the round every value below is a refusal, except where a test says so.
+//! each value writes its working. Against the code before the round every value below is a refusal,
+//! except where a test says so.
 
 #![allow(
     clippy::unwrap_used,
@@ -75,99 +75,36 @@ fn whole(s: &PfShares) -> (Paise, Paise, Paise) {
 }
 
 #[test]
-fn a_member_brought_into_eps_on_17_september_2026() {
-    // The fund's wages are split as for any member (FAQ Q7); the pension share is due on 14/30 of
-    // the month alone.
-    // 20,000: fund 15,000 x 16/30 + 20,000 x 14/30 = 8,000 + 9,333.33 = 17,333.33, 12% = 2,080;
-    // EPS 9,333.33 x 8.33% = 777.47, so 777; EPF 2,080 - 777 = 1,303.
-    // 25,000: 8,000 + 11,666.67 = 19,666.67, 12% = 2,360; EPS 11,666.67 x 8.33% = 971.83, so
-    // 972; EPF 1,388.
-    // 14,000: under both ceilings, 14,000 x 12% = 1,680; EPS 6,533.33 x 8.33% = 544.23, so 544;
-    // EPF 1,136.
-    for (wages, eps_wages, shares) in [
-        (20_000, 9_333_33, (rs(2_080), rs(777), rs(1_303))),
-        (25_000, 11_666_67, (rs(2_360), rs(972), rs(1_388))),
-        (14_000, 6_533_33, (rs(1_680), rs(544), rs(1_136))),
-    ] {
+fn joining_eps_or_the_fund_on_17_september_2026_is_refused() {
+    // The texts that settle these were read only on a site whose certificate could not be
+    // verified, so no figure is given, on any wages.
+    for wages in [14_000, 20_000, 25_000, 30_000] {
         let mut i = member(rs(wages), SEP);
         i.eps_joined = THE_17TH;
-        let s = pf(&i);
-        assert_eq!(whole(&s), shares, "{wages}");
-        assert_eq!(s.eps_wages, Some(Paise::new(eps_wages)), "{wages}");
+        pf_refusal(&i);
+        i.joined = THE_17TH;
+        pf_refusal(&i);
+        i.eps_member = false;
+        i.eps_joined = None;
+        i.outside_eps_confirmed = true;
+        pf_refusal(&i);
     }
-    // A member of EPS all month is worked on the whole split wages, as before: 17,333.33 x
-    // 8.33% = 1,443.87, so 1,444.
-    let s = pf(&member(rs(20_000), SEP));
-    assert_eq!((s.eps, s.eps_wages), (rs(1_444), Some(s.wages)));
+    // provenance: observed, EPFO FAQ Q7 scenario C: a member of both all month, on 20,000, is
+    // worked: EPS 1,443.87, to the rupee 1,444.
+    assert_eq!(pf(&member(rs(20_000), SEP)).eps, rs(1_444));
 }
 
 #[test]
-fn an_eps_joining_of_september_2026_that_the_rule_does_not_make_is_refused() {
-    // Wages above 25,000 are not brought in by G.S.R. 847(E).
-    let mut i = member(rs(25_001), SEP);
-    i.eps_joined = THE_17TH;
-    assert!(pf_refusal(&i).contains("847(E)"));
-    // Nothing makes another day of the month a day of joining for one already employed.
-    i.wages = rs(20_000);
-    i.eps_joined = Some(date!(2026 - 09 - 20));
-    pf_refusal(&i);
-}
-
-#[test]
-fn an_employee_who_enters_the_fund_on_17_september_2026() {
-    // Employed all month, excluded from the fund on 20,000 until the ceiling rose (EPF Scheme 2026
-    // para 9(3)): 20,000 x 14/30 = 9,333.33. 12% = 1,120; EPS 777; EPF 343; EDLI and admin 0.5% =
-    // 46.67.
-    let mut i = member(rs(20_000), SEP);
-    i.joined = THE_17TH;
-    i.eps_joined = THE_17TH;
-    let s = pf(&i);
-    assert_eq!(s.wages, Paise::new(9_333_33));
-    assert_eq!(whole(&s), (rs(1_120), rs(777), rs(343)));
-    assert_eq!(
-        (s.edli, s.admin),
-        (Paise::new(46_67), Some(Paise::new(46_67)))
-    );
-    // On 30,000, by choice and outside EPS: 25,000 x 14/30 = 11,666.67; 12% = 1,400, all EPF.
-    i.wages = rs(30_000);
-    i.eps_member = false;
-    i.eps_joined = None;
-    assert_eq!(whole(&pf(&i)), (rs(1_400), Paise::ZERO, rs(1_400)));
-    // Any other day, or one who leaves inside the month, is not in the FAQ's split.
-    i.joined = Some(date!(2026 - 09 - 18));
-    pf_refusal(&i);
-    i.joined = THE_17TH;
-    i.employed_to = Some(date!(2026 - 09 - 25));
-    pf_refusal(&i);
-    // A date of joining EPS before the fund's is a slip in the record.
-    let mut slip = member(rs(20_000), SEP);
-    slip.joined = THE_17TH;
-    assert!(pf_refusal(&slip).contains("before the date of joining the fund"));
-}
-
-#[test]
-fn past_58_the_employers_whole_share_is_epf() {
-    // Born 20-8-1968: 58 on 20-8-2026. From September no pension share is due (EPS 2026 para 7,
-    // Code s.2(82)), and no confirmation is asked. October, 20,000: 12% = 2,400, all EPF.
+fn a_member_of_eps_past_58_or_60_is_refused() {
     let mut i = member(rs(20_000), date!(2026 - 10 - 01));
-    i.date_of_birth = Some(date!(1968 - 08 - 20));
-    i.eps_member = false;
-    assert_eq!(whole(&pf(&i)), (rs(2_400), Paise::ZERO, rs(2_400)));
-    // The month of the birthday has a part before 58.
-    i.from = date!(2026 - 08 - 01);
-    assert!(pf_refusal(&i).contains("reaches 58 inside this month"));
-    // Still marked a member of EPS at 58: the mark may be old or a deferred pension, so it is asked.
-    i.from = date!(2026 - 10 - 01);
-    i.eps_member = true;
-    assert!(pf_refusal(&i).contains("take the EPS membership off"));
-    // Born 1-10-1968: past 58 for the whole of October.
-    i.eps_member = false;
-    i.date_of_birth = Some(date!(1968 - 10 - 01));
-    assert_eq!(pf(&i).eps, Paise::ZERO);
-    // Past 60 no contribution is allowed, whatever the mark (para 12(9)(b)(ii)): born 20-8-1966.
-    i.eps_member = true;
-    i.date_of_birth = Some(date!(1966 - 08 - 20));
-    assert_eq!(whole(&pf(&i)), (rs(2_400), Paise::ZERO, rs(2_400)));
+    for born in [
+        date!(1968 - 08 - 20),
+        date!(1968 - 10 - 01),
+        date!(1966 - 08 - 20),
+    ] {
+        i.date_of_birth = Some(born);
+        assert!(pf_refusal(&i).contains("reached 58"), "{born}");
+    }
 }
 
 #[test]
