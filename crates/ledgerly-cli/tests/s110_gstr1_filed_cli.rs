@@ -17,8 +17,10 @@ use std::path::Path;
 use std::process::Output;
 
 use ledgerly_api::{Api, Command};
+use ledgerly_core::Period;
 use ledgerly_model::{BaseVoucherKind, Voucher, VoucherMode};
 use s23_fixture::{COMPANY, MH_BUYER, SALES, gstin_of, invoice, items, ok};
+use time::macros::date;
 
 /// S/1 of `amount` paise to the Maharashtra buyer on 5 October 2026, with its GST block.
 fn sale(api: &Api, amount: i64) -> Voucher {
@@ -141,6 +143,8 @@ fn a_gstr_1a_and_the_gstr_3b_line_come_from_the_recorded_return() {
     // derived (round s111; CGST Rule 59(1) proviso, Notification 12/2024-Central Tax): S/1 filed at
     // 10,000.00 is now 12,000.00, so October's GSTR-1A amends it in Table 9A, the change 2,000.00
     // and IGST 360.00; and November's GSTR-3B, with no sale of its own, has that change in 3.1(a).
+    // October's GSTR-3B was filed on 20 November with 10,000.00, so the 2,000.00 are a short payment
+    // of October (CGST Act s.37(3)).
     let (dir, mut api) = s23_fixture::company_file();
     let file = dir.path().join("company.ledgerly");
     let v = sale(&api, 1_000_000);
@@ -169,6 +173,10 @@ fn a_gstr_1a_and_the_gstr_3b_line_come_from_the_recorded_return() {
         text.contains("\t2000.00\t360.00\t0.00\t0.00\t0.00\n"),
         "{text}"
     );
+    let mut api = Api::open(&file).unwrap();
+    let own = Period::new(date!(2026 - 10 - 01), date!(2026 - 10 - 31)).unwrap();
+    ok(api.mark_gstr3b_filed(&gstin_of(COMPANY), own, date!(2026 - 11 - 20)));
+    drop(api);
     let november = ["--from", "2026-11-01", "--to", "2026-11-30"];
     let three_b = run(&["export", "gstr3b"], &file, &november);
     let text = String::from_utf8(three_b.stdout).unwrap();

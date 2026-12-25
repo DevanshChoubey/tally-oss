@@ -461,6 +461,22 @@ impl Api {
         period: Period,
         pack: &RulePack,
     ) -> Result<Outcome<Gstr3bWorking>, ApiError> {
+        let working = match self.gstr3b_by_date(gstin, period, pack)? {
+            Outcome::Value(w) => w,
+            other @ Outcome::Unsupported(_) => return Ok(other),
+        };
+        // Corrections of earlier returns that GSTR-1 of this period carries (round s111).
+        Ok(add_earlier(working, &self.earlier_returns(gstin, period)?)?)
+    }
+
+    /// The working from the vouchers of `period` alone, without the corrections of earlier
+    /// returns, which change its outward supplies only.
+    pub(crate) fn gstr3b_by_date(
+        &self,
+        gstin: &Gstin,
+        period: Period,
+        pack: &RulePack,
+    ) -> Result<Outcome<Gstr3bWorking>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -476,11 +492,8 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         let facts = self.return_facts(gstin)?;
-        let working = match build_gstr3b_with_facts(books, gstin, period, pack, None, &facts)? {
-            Outcome::Value(w) => w,
-            other @ Outcome::Unsupported(_) => return Ok(other),
-        };
-        // Corrections of earlier returns that GSTR-1 of this period carries (round s111).
-        Ok(add_earlier(working, &self.earlier_returns(gstin, period)?)?)
+        Ok(build_gstr3b_with_facts(
+            books, gstin, period, pack, None, &facts,
+        )?)
     }
 }
