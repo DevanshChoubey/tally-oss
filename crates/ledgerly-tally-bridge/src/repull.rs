@@ -18,7 +18,7 @@
 //!   settings; a unit's UQC; a stock item's date tracking, HSN and GST history when the export has
 //!   none; its alternate unit, price lists, standard costs and standard selling prices, and a
 //!   party's price level, where it has them here (the export's are added where it has none, and one
-//!   that differs is named, round s111, [`crate::prices`]); its
+//!   that differs is named, round s111, the `prices` module); its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
 //!   voucher's GSTIN of the company ([`crate::own_gstin`]), its place of supply, reverse charge, reference and reference date when set here (a
 //!   missing one is taken from the export, round s79), its stored GST while what that was worked
