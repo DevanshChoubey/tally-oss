@@ -22,7 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the print card or with `print-voucher --advance-voucher`. A missing particular is named; enter it
   with Alt+J on the receipt.
 - **Address of delivery** (round s111): a sale can record one in More details and it prints on the
-  invoice. No e-way bill JSON is written for such a sale.
+  invoice. With the name, place, PIN code and GSTIN (or URP) entered, the e-invoice JSON carries it as
+  the ship-to details, also with Part B; without them the e-invoice is refused and the missing one
+  named. The separate e-way bill JSON is refused for such a sale or delivery note.
+- **Imported consignee and dispatch details** (round s111): an e-invoice or e-way bill JSON is refused,
+  naming the detail, when an imported voucher gives another place than the buyer's or the company's.
 - **Rule 46(s) declaration** (round s111): printed on tax invoices that e-invoicing does not cover
   once its date is set, or on every tax invoice that is not an e-invoice if the company chooses.
 - **More vouchers print** (round s111): receipt notes, rejections in and out, stock and manufacturing

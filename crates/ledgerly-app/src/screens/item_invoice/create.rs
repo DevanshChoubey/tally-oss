@@ -61,6 +61,7 @@ impl CreateFor {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Qty(_)
             | Field::Rate(_)
             | Field::Discount(_)

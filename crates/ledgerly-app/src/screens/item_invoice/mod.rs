@@ -112,7 +112,7 @@ pub use self::allocation::{
     asks_godowns, planned_batches, search_batches, search_godowns,
 };
 pub use self::cost::{CostBox, CostPanel, CostPart};
-pub use self::delivery::DeliveryDraft;
+pub use self::delivery::{DeliveryDraft, DeliveryPart};
 pub use self::draft::{
     BillRow, InvoiceDraft, InvoiceRow, ItcChoice, ListedFill, OrderPick, ParticularRow, PriceKey,
 };
@@ -616,6 +616,8 @@ pub enum Field {
     DeliveryAddress,
     /// The State of the address of delivery.
     DeliveryState,
+    /// Another particular of the address of delivery, which an e-invoice asks for.
+    Delivery(DeliveryPart),
     /// Item of a line.
     Item(usize),
     /// Quantity of a line.
@@ -1835,6 +1837,7 @@ impl ItemInvoiceScreen {
                 | Field::Accepted
                 | Field::DeliveryAddress
                 | Field::DeliveryState
+                | Field::Delivery(_)
         ) {
             self.move_to(Field::Narration);
         }
@@ -1893,6 +1896,7 @@ impl ItemInvoiceScreen {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)

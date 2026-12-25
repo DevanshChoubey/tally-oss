@@ -15,7 +15,7 @@ use super::extras::BalanceShown;
 use super::keys::{Prompt, read_keys};
 use super::with_engine_lines;
 use super::{
-    EInvoiceState, Field, GstBlock, GstResult, GstStatus, InvoiceKind, InvoiceMode,
+    DeliveryPart, EInvoiceState, Field, GstBlock, GstResult, GstStatus, InvoiceKind, InvoiceMode,
     ItemInvoiceScreen, Notice, UiEvent, place_label,
 };
 use crate::i18n::Tr;
@@ -253,6 +253,7 @@ fn row_of(field: Field) -> Option<usize> {
         | Field::Accepted
         | Field::DeliveryAddress
         | Field::DeliveryState
+        | Field::Delivery(_)
         | Field::Ledger(_)
         | Field::LedgerAmount(_)
         | Field::BillKind(_)
@@ -896,6 +897,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         | Field::Accepted
         | Field::DeliveryAddress
         | Field::DeliveryState
+        | Field::Delivery(_)
         | Field::Qty(_)
         | Field::Rate(_)
         | Field::Discount(_)
@@ -2009,6 +2011,7 @@ impl ItemInvoiceScreen {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2118,6 +2121,7 @@ impl ItemInvoiceScreen {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2717,6 +2721,7 @@ impl ItemInvoiceScreen {
             }
             if self.draft.takes_delivery() {
                 sheet::head_row(ui, |ui| self.draw_delivery(ui, base, total, cx));
+                sheet::head_row(ui, |ui| self.draw_delivery_parts(ui, base, total, cx));
             }
         });
     }
@@ -2776,6 +2781,34 @@ impl ItemInvoiceScreen {
                 text_field(ui, cx, &state, &mut self.draft.delivery.state_text, BOXED);
             },
         );
+    }
+
+    /// The particulars of the address of delivery that an e-invoice asks for besides, in More details
+    /// (round s111, `delivery`).
+    fn draw_delivery_parts(&mut self, ui: &mut Ui, base: Id, total: f32, cx: &mut Cx<'_>) {
+        let tr = crate::i18n::current();
+        for part in DeliveryPart::ALL {
+            let (name, hint) = part.words();
+            let spec = FieldSpec {
+                id: base.with(("delivery", part)),
+                field: Field::Delivery(part),
+                name,
+                hint,
+            };
+            sheet::fld(
+                ui,
+                total,
+                1,
+                |ui| sheet::caption(ui, &tr.lit(name), None),
+                |ui| {
+                    let text = self.draft.delivery.part_mut(part);
+                    text_field(ui, cx, &spec, text, BOXED);
+                    if part == DeliveryPart::Name {
+                        sheet::hint(ui, &tr.t("invoice.delivery.einvoice_hint"));
+                    }
+                },
+            );
+        }
     }
 
     /// Reads this frame's keys and runs them. Returns whether any key came in, and whether one

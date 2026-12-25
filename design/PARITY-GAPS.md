@@ -3295,11 +3295,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   recipient" and is signed "Authorised signatory".
 - **FIXED (round s111)** the declaration of rule 46(s), an address of delivery that differs from
   the buyer's, and receipt and refund vouchers (rules 50 and 51). **NOT BUILT** an e-way bill JSON
-  with a ship-to place (refused), the ship-to details of an e-invoice JSON (optional in FORM GST
-  INV-1; left out), a refund voucher for an advance partly invoiced, an advance whose place of
-  supply is not known, a delivery challan to a place outside India, with cess or with other
-  charges, and an order with ledger lines. The CGST Rules were read as amended to 1 January 2022,
-  with Notification 14/2022-Central Tax; not every later amendment was checked.
+  of its own with a ship-to place (refused by name, for an invoice and a delivery note: whether the
+  `to` address is the buyer's or the consignee's, and the field for the ship-to GSTIN, are not
+  recorded here, and docs.ewaybillgst.gov.in could not be opened on 2026-12-25), a despatch address
+  (none is recorded; an imported one that differs refuses the export), the ship-to trade name
+  (optional), a refund voucher for an advance partly invoiced, an advance whose place of supply is
+  not known, a delivery challan to a place outside India, with cess or with other charges, and an
+  order with ledger lines. The CGST Rules were read as amended to 1 January 2022, with Notification
+  14/2022-Central Tax; not every later amendment was checked.
+- **FIXED (round s111)** the ship-to details of an e-invoice JSON (`ShipDtls`), also with Part B:
+  fields from FORM GST INV-1, A 1.0, tags from <https://help.tallysolutions.com/e-invoice-faq/>
+  (not an official page), both read 2026-12-25. The GSTIN or URP is always asked for (GSTN Advisory
+  661 as the help pages quote it; the advisory was not read).
 
 ## Accessibility, themes, keys
 

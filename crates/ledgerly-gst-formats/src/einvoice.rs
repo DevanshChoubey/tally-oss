@@ -31,8 +31,18 @@
 //! `ExpDtls` and `EwbDtls`, each checked against the JSON schema on the same page (read
 //! 2026-11-27, raw HTML).
 //!
+//! `ShipDtls` (round s111). FORM GST INV-1, annexure A 1.0 "Ship To Details"
+//! (<https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf>, read 2026-12-25): the
+//! block is optional (7.1, 0..1); in it the legal name (100 characters), address 1 (100), place (100),
+//! PIN code (a number of 6 digits) and State code are mandatory, the trade name, GSTIN and address 2
+//! optional. The form names no JSON keys. The accounting product's table of the tags it sends gives
+//! them: `ShipDtls` with `Gstin`, `LglNm` (3 to 100 characters), `Addr1` (1 to 100), `Addr2` (3 to 100),
+//! `Loc` (3 to 100), `Pin` (six digits) and `Stcd`, after `BuyerDtls` and `DispDtls`
+//! (<https://help.tallysolutions.com/e-invoice-faq/>, "What are the validations implemented in e-Invoice
+//! and e-Way Bill?", read 2026-12-25).
+//!
 //! Not modelled (a document needing them cannot be expressed, rather than being written wrongly):
-//! the foreign-currency total (`ValDtls.TotInvValFc`), `DispDtls`, `ShipDtls`, `PayDtls`,
+//! the foreign-currency total (`ValDtls.TotInvValFc`), `DispDtls`, `PayDtls`,
 //! `RefDtls.DocPerdDtls` and `ContrDtls`, `AddlDocDtls`, `ItemList.OrgCntry` (so an RCM import
 //! cannot pass validation 49 yet), item batch and attribute details, item-level other charges,
 //! non-ad-valorem cess, and `PreTaxVal`. Not checked (pending, no
@@ -172,11 +182,12 @@ impl DocType {
     }
 }
 
-/// A supplier or recipient block (`SellerDtls` or `BuyerDtls`).
+/// A supplier, recipient or ship-to block (`SellerDtls`, `BuyerDtls` or `ShipDtls`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EInvParty {
     /// `Gstin`; `None` is written as `URP` (an unregistered person: the recipient of a direct
-    /// export, or the supplier of a reverse-charge self invoice).
+    /// export, the supplier of a reverse-charge self invoice, or an unregistered person the goods
+    /// are shipped to).
     pub gstin: Option<Gstin>,
     /// `LglNm`, 3 to 100 characters.
     pub legal_name: String,
@@ -285,6 +296,9 @@ pub struct EInvoice {
     pub buyer: EInvParty,
     /// `BuyerDtls.Pos`: place of supply.
     pub place_of_supply: EInvState,
+    /// `ShipDtls`: who and where the supply is delivered to, when not the buyer at its address
+    /// (round s111). `None` writes none; a `gstin` of `None` is written as `URP`.
+    pub ship_to: Option<EInvParty>,
     /// `ItemList`: 1 to 1000 items.
     pub items: Vec<EInvItem>,
     /// `ValDtls`.
@@ -435,7 +449,8 @@ fn validate_doc(e: &EInvoice, errs: &mut Vec<FormatError>) {
     }
 }
 
-fn validate_party(section: &str, loc_max: usize, p: &EInvParty, errs: &mut Vec<FormatError>) {
+/// The lengths and shapes of one party block.
+fn validate_block(section: &str, loc_max: usize, p: &EInvParty, errs: &mut Vec<FormatError>) {
     let name = |f: &str| format!("{section}.{f}");
     check_len(errs, &name("LglNm"), &p.legal_name, 3, 100);
     check_opt_len(errs, &name("TrdNm"), p.trade_name.as_deref(), 3, 100);
@@ -460,6 +475,13 @@ fn validate_party(section: &str, loc_max: usize, p: &EInvParty, errs: &mut Vec<F
             errs.push(field_err(&name("Em"), "must contain '@'"));
         }
     }
+}
+
+/// A supplier or recipient block: [`validate_block`], and the State of its GSTIN. No source read asks
+/// the latter of `ShipDtls`.
+fn validate_party(section: &str, loc_max: usize, p: &EInvParty, errs: &mut Vec<FormatError>) {
+    validate_block(section, loc_max, p, errs);
+    let name = |f: &str| format!("{section}.{f}");
     if let Some(gstin) = &p.gstin
         && p.state.code() != gstin.as_str().get(0..2).unwrap_or_default()
     {
@@ -1050,6 +1072,9 @@ pub fn validate_einvoice(e: &EInvoice) -> Result<(), Vec<FormatError>> {
     validate_doc(e, &mut errs);
     validate_party("SellerDtls", 50, &e.seller, &mut errs);
     validate_party("BuyerDtls", 100, &e.buyer, &mut errs);
+    if let Some(ship_to) = &e.ship_to {
+        validate_block("ShipDtls", 100, ship_to, &mut errs);
+    }
     if e.items.is_empty() || e.items.len() > 1000 {
         errs.push(field_err(
             "ItemList",
@@ -1303,6 +1328,9 @@ pub fn einvoice_to_json(e: &EInvoice) -> Result<String, FormatError> {
     root.raw("DocDtls", doc.render());
     root.raw("SellerDtls", party_json(&e.seller, None));
     root.raw("BuyerDtls", party_json(&e.buyer, Some(e.place_of_supply)));
+    if let Some(ship_to) = &e.ship_to {
+        root.raw("ShipDtls", party_json(ship_to, None));
+    }
     root.raw("ItemList", format!("[{}]", items.join(",")));
     root.raw("ValDtls", totals_json(&e.totals));
     if !e.preceding.is_empty() {

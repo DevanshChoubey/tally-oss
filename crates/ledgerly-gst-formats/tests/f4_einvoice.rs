@@ -104,6 +104,7 @@ fn intra_sample() -> EInvoice {
         seller: party("27AAAAA0000A1Z", "Test Seller Pvt Ltd", 27),
         buyer: party("27BBBBB1111B1Z", "Test Buyer Pvt Ltd", 27),
         place_of_supply: EInvState::State(StateCode::new(27).unwrap()),
+        ship_to: None,
         items: vec![item1, item2],
         totals: EInvTotals {
             assessable: p(150_000),

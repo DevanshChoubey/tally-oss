@@ -333,6 +333,7 @@ fn document(
         seller,
         buyer,
         place_of_supply,
+        ship_to: None,
         items,
         totals,
         preceding: Vec::new(),
@@ -425,6 +426,13 @@ impl Api {
                         .to_owned(),
                 );
             }
+        }
+        if crate::delivery_address::is_recorded(v) {
+            return no(
+                "the purchase records an address of delivery, and no source read says how the \
+                 recipient's own e-invoice gives one; report it on the portal"
+                    .to_owned(),
+            );
         }
         let status = self.rcm_self_invoice_status(id)?;
         let Some(issued) = status.issued else {

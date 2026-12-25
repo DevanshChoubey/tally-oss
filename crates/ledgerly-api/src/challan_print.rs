@@ -176,6 +176,12 @@ impl Api {
         setup: &PrintSetup,
     ) -> Result<Result<PrintedDocument, PrintError>, ApiError> {
         let refuse = |reason| Ok(Err(PrintError::Unsupported { reason }));
+        if crate::delivery_address::is_recorded(v) {
+            return refuse(
+                "the voucher records an address of delivery, which this print has no place for"
+                    .to_owned(),
+            );
+        }
         let own = match self.letterhead(books, false)? {
             Ok(own) => own,
             Err(reason) => return refuse(reason),

@@ -158,6 +158,7 @@ impl ItemInvoiceScreen {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -202,6 +203,7 @@ impl ItemInvoiceScreen {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -261,6 +263,7 @@ impl ItemInvoiceScreen {
             Field::SupplyDate => self.submit_supply_date(),
             Field::Accepted => self.submit_accepted(),
             Field::DeliveryState => self.submit_delivery_state(),
+            Field::Delivery(part) => self.submit_delivery_part(part),
             Field::ReceivedIn => self.submit_received(masters),
             Field::Party => self.submit_party(masters),
             Field::Account => self.submit_account(masters),
@@ -356,6 +359,7 @@ impl ItemInvoiceScreen {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -658,6 +662,7 @@ impl ItemInvoiceScreen {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Discount(_)
             | Field::Amount(_)

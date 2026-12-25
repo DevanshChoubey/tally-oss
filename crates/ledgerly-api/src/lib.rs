@@ -278,7 +278,10 @@ pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use company_vault::{open_vault, verify_vault_file};
 pub use copy_choice::copy_choices;
 pub use day_book_meta::EntryOrigin;
-pub use delivery_address::{DELIVERY_ADDRESS_KEY, DELIVERY_STATE_KEY};
+pub use delivery_address::{
+    DELIVERY_ADDRESS_KEY, DELIVERY_GSTIN_KEY, DELIVERY_NAME_KEY, DELIVERY_PIN_KEY,
+    DELIVERY_PLACE_KEY, DELIVERY_STATE_KEY, URP, delivery_gstin, delivery_pin,
+};
 pub use error::ApiError;
 pub use facade::Api;
 pub use gst::{

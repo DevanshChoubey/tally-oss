@@ -224,6 +224,7 @@ fn alt_c_on_an_item_field_opens_the_stock_item_form() {
             | Field::Accepted
             | Field::DeliveryAddress
             | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)

@@ -397,6 +397,9 @@ fn note_json(
         }
         VoucherStatus::Regular | VoucherStatus::PostDated => {}
     }
+    if let Some(why) = crate::delivery_address::no_eway_json(books, v) {
+        return Err(format!("{who}: {why}"));
+    }
     let desc = description_of(movement, &who)?;
     let (seller, buyer) = note_parties(books, v, &who)?;
     let same_state = seller.state == buyer.state;
@@ -417,6 +420,7 @@ fn note_json(
         doc_no: number.to_owned(),
         doc_date: v.date,
         place_of_supply: buyer.state,
+        ship_to: None,
         seller,
         buyer,
         items,

@@ -38,13 +38,17 @@ use crate::worker::Ticket;
 
 /// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34) and its
 /// address of delivery (round s111).
-const EXPORT_KEYS: [&str; 6] = [
+const EXPORT_KEYS: [&str; 10] = [
     ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY,
     ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY,
     ledgerly_api::EXPORT_PORT_CODE_KEY,
     ledgerly_api::EXPORT_SERVICE_PLACE_KEY,
     ledgerly_api::DELIVERY_ADDRESS_KEY,
     ledgerly_api::DELIVERY_STATE_KEY,
+    ledgerly_api::DELIVERY_NAME_KEY,
+    ledgerly_api::DELIVERY_PLACE_KEY,
+    ledgerly_api::DELIVERY_PIN_KEY,
+    ledgerly_api::DELIVERY_GSTIN_KEY,
 ];
 
 /// What the refusals of [`draft_of`] are for.
