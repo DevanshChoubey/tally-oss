@@ -83,7 +83,9 @@ use ledgerly_store::{Event, StoreError};
 use crate::customer_note::{self, NoteSide};
 use crate::stock::{self, Fields};
 use ledgerly_tally_xml::masters::{ImportMasterKind, MasterRecord, RawElement, TallyMaster};
-use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
+use ledgerly_tally_xml::vouchers::{
+    RawNode, TBillAllocation, TLedgerEntry, TVoucher, change_asked,
+};
 use thiserror::Error;
 
 /// The name Tally gives the reserved profit and loss ledger (research R1, "Reserved ledgers").
@@ -622,6 +624,12 @@ impl State {
         self.map_ledgers(masters)?;
         self.map_voucher_types(masters)?;
         for voucher in vouchers {
+            if let Some(reason) = change_asked(&voucher.attrs, &voucher.extra) {
+                return Err(MapError::Unsupported {
+                    what: voucher_label(voucher),
+                    reason,
+                });
+            }
             self.map_voucher(voucher)?;
         }
         Ok(())
