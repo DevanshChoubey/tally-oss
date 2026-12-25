@@ -203,6 +203,7 @@ fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
         ColumnSpec::Comparative(_) => Some("profit and loss: comparative columns"),
         ColumnSpec::Monthly => Some("profit and loss: monthly columns"),
         ColumnSpec::ValuationMethods => Some("profit and loss: stock valuation method columns"),
+        ColumnSpec::Layout(_) => Some("profit and loss: the layout of another report"),
     };
     if let Some(what) = what {
         return Some(Outcome::unsupported(

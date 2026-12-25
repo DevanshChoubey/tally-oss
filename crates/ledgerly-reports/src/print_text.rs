@@ -172,14 +172,18 @@ fn column_side(heading: &str) -> Option<DrCr> {
 /// The report as the engine laid it out, one printed column per engine column: a "Debit" or
 /// "Credit" column prints its figures bare on its own side.
 fn generic(report: &Report) -> Result<PrintText, ReportError> {
+    generic_with(report, column_side)
+}
+
+/// [`generic`], where `side` gives the usual side of a column from its heading.
+fn generic_with(
+    report: &Report,
+    side: impl Fn(&str) -> Option<DrCr>,
+) -> Result<PrintText, ReportError> {
     let width = report.columns.len();
     let mut headings = vec!["Particulars".to_owned()];
     headings.extend(report.columns.iter().map(|c| c.label.clone()));
-    let sides: Vec<Option<DrCr>> = report
-        .columns
-        .iter()
-        .map(|c| column_side(&c.label))
-        .collect();
+    let sides: Vec<Option<DrCr>> = report.columns.iter().map(|c| side(&c.label)).collect();
     let line = |label: String, cells: &[Cell], style| -> Result<PrintRow, ReportError> {
         if cells.len() > width {
             return Err(ReportError::Invalid {
@@ -454,23 +458,14 @@ fn balance_sheet(report: &Report) -> Option<PrintText> {
     })
 }
 
-/// The day book as printed: the screen's table without the audit columns ("Entered by" and
-/// "Origin" say who typed a voucher and how, which a printed day book does not carry), and
-/// without "Status" and "Narration" on a page where no voucher has any. Cells move whole; no
-/// figure is touched.
-fn day_book(text: PrintText) -> PrintText {
+/// `text` without the columns `keep` turns down, given a column's place and heading. Cells move
+/// whole; no figure is touched.
+fn kept_columns(text: PrintText, keep: impl Fn(usize, &str) -> bool) -> PrintText {
     let keep: Vec<bool> = text
         .headings
         .iter()
         .enumerate()
-        .map(|(n, heading)| match heading.as_str() {
-            "Entered by" | "Origin" => false,
-            "Status" | "Narration" => text
-                .rows
-                .iter()
-                .any(|r| r.cells.get(n).is_some_and(|c| !c.is_empty())),
-            _ => true,
-        })
+        .map(|(n, heading)| keep(n, heading))
         .collect();
     let pick = |cells: &[String]| -> Vec<String> {
         cells
@@ -501,6 +496,53 @@ fn day_book(text: PrintText) -> PrintText {
     }
 }
 
+/// Whether any row has something in column `n`.
+fn is_filled(rows: &[PrintRow], n: usize) -> bool {
+    rows.iter()
+        .any(|r| r.cells.get(n).is_some_and(|c| !c.is_empty()))
+}
+
+/// The day book as printed: the screen's table without the audit columns ("Entered by" and
+/// "Origin" say who typed a voucher and how, which a printed day book does not carry), and
+/// without "Status" and "Narration" on a page where no voucher has any.
+fn day_book(text: PrintText) -> PrintText {
+    let rows = text.rows.clone();
+    kept_columns(text, |n, heading| match heading {
+        "Entered by" | "Origin" => false,
+        "Status" | "Narration" => is_filled(&rows, n),
+        _ => true,
+    })
+}
+
+/// A register as printed (round s111): the screen's table, a voucher's amount without a side word
+/// as the screen writes it, and without a column nothing is in ("Status" when every voucher is
+/// regular, a detail no voucher has) and without "Voucher type" when every voucher is
+/// of one type, so that the page has room for the figures. No amount is left out by this: an
+/// empty column has none.
+fn register(report: &Report) -> Result<PrintText, ReportError> {
+    let first_ledger = report.columns.iter().position(|c| c.label == "Amount");
+    let text = generic_with(report, |heading| match heading {
+        "Amount" => Some(DrCr::Dr),
+        other => column_side(other),
+    })?;
+    let rows = text.rows.clone();
+    let mut types = report.rows.iter().filter_map(|r| r.cells.get(1));
+    let first = types.next();
+    let one_type = types.all(|t| Some(t) == first);
+    // The label is the first printed column, so the engine's column n is printed at n + 1.
+    let amount_at = first_ledger.map_or(usize::MAX, |at| at.saturating_add(1));
+    Ok(kept_columns(text, |n, heading| {
+        if n >= amount_at && heading != "Status" {
+            return true;
+        }
+        match heading {
+            "Particulars" | "Date" | "Voucher no." => true,
+            "Voucher type" => !one_type,
+            _ => is_filled(&rows, n),
+        }
+    }))
+}
+
 /// The text of `report` as printed.
 ///
 /// The profit and loss and the balance sheet take their two-sided and vertical forms when the
@@ -514,6 +556,9 @@ pub fn print_text(report: &Report) -> Result<PrintText, ReportError> {
         ReportKind::ProfitAndLoss => profit_loss(report),
         ReportKind::BalanceSheet => balance_sheet(report),
         ReportKind::DayBook => return generic(report).map(day_book),
+        ReportKind::Register(_) if report.columns.iter().any(|c| c.label == "Voucher no.") => {
+            return register(report);
+        }
         ReportKind::TrialBalance
         | ReportKind::GroupSummary(_)
         | ReportKind::GroupLedgers(_)

@@ -43,6 +43,9 @@ pub(crate) fn run(
         AnalysisKind::FundsFlow => funds(books, p, false),
         AnalysisKind::FundsFlowSummary => funds(books, p, true),
         AnalysisKind::CreditLimits => Ok(credit_limits(books, p)?),
+        AnalysisKind::CashBankBook => {
+            Ok(ledgerly_reports::cash_bank_book::cash_bank_book(books, p)?)
+        }
         AnalysisKind::BudgetVariance(name) => variance(api, books, p, name),
         AnalysisKind::TrialBalanceBudget(name) | AnalysisKind::GroupSummaryBudget(_, name) => {
             with_budget_columns(api, books, p, name)

@@ -302,7 +302,10 @@ fn selected(
 fn refused_layout(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
+        ColumnSpec::Comparative(_)
+        | ColumnSpec::Monthly
+        | ColumnSpec::ValuationMethods
+        | ColumnSpec::Layout(_) => {
             return Some(Outcome::unsupported(
                 "budget variance: comparative or monthly columns",
                 "no page says how a budget is spread over columns; run one report per period",

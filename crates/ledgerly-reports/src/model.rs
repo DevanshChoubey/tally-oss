@@ -134,6 +134,8 @@ pub enum ColumnSpec {
     /// at its own method) and once for each method of `crate::valuation_columns::METHODS`, every
     /// item valued by that method (Auto Column, Stock Valuation Methods).
     ValuationMethods,
+    /// A layout that one kind of report has (round s111); every other report refuses it.
+    Layout(crate::layouts::ReportLayout),
 }
 
 /// Filters.

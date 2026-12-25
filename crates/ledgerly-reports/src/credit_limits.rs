@@ -83,7 +83,10 @@ pub fn credit_limits(books: &Books, params: &ReportParams) -> Result<Outcome<Rep
 fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
+        ColumnSpec::Comparative(_)
+        | ColumnSpec::Monthly
+        | ColumnSpec::ValuationMethods
+        | ColumnSpec::Layout(_) => {
             return Some(Outcome::unsupported(
                 "credit limits: comparative or monthly columns",
                 "a limit is held as it is now, not as it was in each period; run the report once \

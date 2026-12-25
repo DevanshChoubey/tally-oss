@@ -46,6 +46,9 @@ pub enum AnalysisKind {
     MsmeYearEnd,
     /// The parties past their credit limit or with overdue bills ([`crate::credit_limits`]).
     CreditLimits,
+    /// The Cash/Bank Book: the cash and bank ledgers with their balances
+    /// ([`crate::cash_bank_book`]).
+    CashBankBook,
 }
 
 impl AnalysisKind {
@@ -64,6 +67,7 @@ impl AnalysisKind {
             AnalysisKind::MsmeDues => crate::msme::dues::TITLE,
             AnalysisKind::MsmeYearEnd => crate::msme::year_end::TITLE,
             AnalysisKind::CreditLimits => crate::credit_limits::TITLE,
+            AnalysisKind::CashBankBook => crate::cash_bank_book::TITLE,
         }
     }
 }

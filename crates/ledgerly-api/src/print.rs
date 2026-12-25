@@ -2,7 +2,7 @@
 //!
 //! The PDF bytes come from `ledgerly-print` only; no figure is drawn or computed here. A voucher
 //! the print crate cannot print is `Outcome::Unsupported` with its reason, never a blank page.
-//! Reports have no print layout yet (no crate renders them), so [`Api::print_report`] says so.
+//! A report without a print layout is refused by [`Api::print_report`] too.
 
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Decimal, Rate, RoundingRule, round_rupees_to_paise};
@@ -18,9 +18,11 @@ use ledgerly_print::TAX_INVOICE_A4;
 use ledgerly_print::pdf::{
     ColumnAlign, EDocPrint, GroupTax, InvoiceExtras, PrintedDocument, ReportPage, RowStyle,
     TaxGroup, UpiPayee, ZeroRated, render_invoice_pages_extras, render_report_pages_with,
+    render_wide_report_pages_with,
 };
 use ledgerly_print::setup::PrintSetup;
 use ledgerly_print::template::{PrintError, load_template};
+use ledgerly_reports::analysis::AnalysisKind;
 use ledgerly_reports::print_text::{PrintAlign, PrintRowStyle, print_text};
 use ledgerly_reports::{Report, ReportKind, ReportParams};
 
@@ -136,7 +138,7 @@ impl Api {
     /// with the heading repeated on each page and page numbers at the foot.
     ///
     /// The reports with a print layout are the trial balance, balance sheet, profit and loss,
-    /// day book and ledger vouchers. Any other report is `Unsupported` with the reason and the
+    /// day book, ledger vouchers, registers and cash and bank book. Any other report is `Unsupported` with the reason and the
     /// export the user can use instead.
     ///
     /// # Errors
@@ -225,7 +227,12 @@ impl Api {
                 })
                 .collect(),
         };
-        match render_report_pages_with(&page, setup) {
+        let rendered = if any_number_of_columns(&p.kind) {
+            render_wide_report_pages_with(&page, setup)
+        } else {
+            render_report_pages_with(&page, setup)
+        };
+        match rendered {
             Ok(doc) => Ok(Outcome::Value(doc)),
             Err(PrintError::Unsupported { reason }) => Ok(Outcome::unsupported(
                 format!("print {}", report.title),
@@ -722,6 +729,15 @@ fn print_time(at: time::OffsetDateTime) -> String {
     )
 }
 
+/// Whether a report of `kind` can have more columns than a page is wide, so that its widths are
+/// checked before it prints (the registers and the cash and bank book, round s111).
+fn any_number_of_columns(kind: &ReportKind) -> bool {
+    matches!(
+        kind,
+        ReportKind::Register(_) | ReportKind::Analysis(AnalysisKind::CashBankBook)
+    )
+}
+
 /// Why a report of `kind` cannot be printed, or exported as PDF, when it has no print layout;
 /// `None` for the kinds that have one.
 pub(crate) fn without_print_layout(kind: &ReportKind) -> Option<ledgerly_core::Unsupported> {
@@ -730,10 +746,11 @@ pub(crate) fn without_print_layout(kind: &ReportKind) -> Option<ledgerly_core::U
         | ReportKind::BalanceSheet
         | ReportKind::ProfitAndLoss
         | ReportKind::DayBook
-        | ReportKind::LedgerVouchers(_) => true,
+        | ReportKind::LedgerVouchers(_)
+        | ReportKind::Register(_)
+        | ReportKind::Analysis(AnalysisKind::CashBankBook) => true,
         ReportKind::GroupSummary(_)
         | ReportKind::GroupLedgers(_)
-        | ReportKind::Register(_)
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
@@ -742,7 +759,19 @@ pub(crate) fn without_print_layout(kind: &ReportKind) -> Option<ledgerly_core::U
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
-        | ReportKind::Analysis(_)
+        | ReportKind::Analysis(
+            AnalysisKind::RatioAnalysis
+            | AnalysisKind::CashFlow
+            | AnalysisKind::CashFlowSummary
+            | AnalysisKind::FundsFlow
+            | AnalysisKind::FundsFlowSummary
+            | AnalysisKind::BudgetVariance(_)
+            | AnalysisKind::TrialBalanceBudget(_)
+            | AnalysisKind::GroupSummaryBudget(..)
+            | AnalysisKind::MsmeDues
+            | AnalysisKind::MsmeYearEnd
+            | AnalysisKind::CreditLimits,
+        )
         | ReportKind::Forex(_)
         | ReportKind::Audit(_) => false,
     };

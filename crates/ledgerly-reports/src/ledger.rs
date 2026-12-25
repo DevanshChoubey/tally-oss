@@ -85,20 +85,20 @@ const GROUP_NAME: &str = "group summary";
 const NO_OTHER_LEDGER: &str = "(no other ledger)";
 
 /// One posting that counts under the scenario, with its debit-positive value.
-struct Included<'a> {
+pub(crate) struct Included<'a> {
     posting: &'a Posting,
     signed: Paise,
 }
 
 /// Result of selecting postings.
-enum Collected<'a> {
+pub(crate) enum Collected<'a> {
     Postings(Vec<Included<'a>>),
     Unsupported(&'static str),
 }
 
 /// Postings selected by `keep`, dated on or before `cut`, that count under `scenario` and are not
 /// of a year closed to the Profit & Loss A/c.
-fn collect<'a>(
+pub(crate) fn collect<'a>(
     books: &'a Books,
     scenario: &Scenario,
     year: &YearStart<'_>,
@@ -166,7 +166,10 @@ fn wrong_kind(engine: &str) -> ReportError {
 fn unsupported_params<T>(params: &ReportParams, report: &str) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
+        ColumnSpec::Comparative(_)
+        | ColumnSpec::Monthly
+        | ColumnSpec::ValuationMethods
+        | ColumnSpec::Layout(_) => {
             return Some(Outcome::unsupported(
                 format!("{report}: comparative or monthly columns"),
                 "only the single-column layout is computed; run one report per period",
@@ -957,7 +960,7 @@ fn summary(
 }
 
 /// The ledgers in `group` or in a group below it.
-fn members_of(books: &Books, group: GroupId) -> Vec<&Ledger> {
+pub(crate) fn members_of(books: &Books, group: GroupId) -> Vec<&Ledger> {
     let subtree = descendants(books, group);
     books
         .masters
@@ -968,7 +971,7 @@ fn members_of(books: &Books, group: GroupId) -> Vec<&Ledger> {
 }
 
 /// The balance each of `members` starts the year with.
-fn openings(
+pub(crate) fn openings(
     members: &[&Ledger],
     year: &YearStart<'_>,
 ) -> Result<Outcome<BTreeMap<LedgerId, Paise>>, ReportError> {
@@ -983,7 +986,7 @@ fn openings(
 }
 
 /// The group and every group below it. Cycles in a corrupt tree are visited once.
-fn descendants(books: &Books, root: GroupId) -> BTreeSet<GroupId> {
+pub(crate) fn descendants(books: &Books, root: GroupId) -> BTreeSet<GroupId> {
     let mut seen = BTreeSet::new();
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
@@ -1114,15 +1117,15 @@ fn summary_row(
 
 /// One line of the group ledgers report: a ledger or a rolled-up sub-group.
 #[derive(Default, Clone, Copy)]
-struct Movement {
-    opening: Paise,
-    debit: Paise,
-    credit: Paise,
-    closing: Paise,
+pub(crate) struct Movement {
+    pub(crate) opening: Paise,
+    pub(crate) debit: Paise,
+    pub(crate) credit: Paise,
+    pub(crate) closing: Paise,
 }
 
 impl Movement {
-    fn add(&mut self, other: Movement) -> Result<(), ReportError> {
+    pub(crate) fn add(&mut self, other: Movement) -> Result<(), ReportError> {
         self.opening = self.opening.checked_add(other.opening)?;
         self.debit = self.debit.checked_add(other.debit)?;
         self.credit = self.credit.checked_add(other.credit)?;
@@ -1132,12 +1135,12 @@ impl Movement {
 }
 
 /// A side-tagged amount cell for a debit-positive balance; nil reads as a debit of nil.
-fn side_cell(balance: Paise) -> Result<Cell, ReportError> {
+pub(crate) fn side_cell(balance: Paise) -> Result<Cell, ReportError> {
     Ok(Cell::Amount(SignedAmount::from_signed(balance)?))
 }
 
 /// An amount cell for a total of one side; empty when nil.
-fn flow_cell(amount: Paise, side: DrCr) -> Cell {
+pub(crate) fn flow_cell(amount: Paise, side: DrCr) -> Cell {
     if amount.is_zero() {
         Cell::Empty
     } else {
@@ -1157,7 +1160,7 @@ fn movement_cells(gstin: Cell, m: Movement) -> Result<Vec<Cell>, ReportError> {
 
 /// Each member ledger's opening (`openings`, moved by every posting before `from`), debits and
 /// credits posted from `from`, and closing balance over `included`.
-fn movements(
+pub(crate) fn movements(
     openings: &BTreeMap<LedgerId, Paise>,
     included: &[Included<'_>],
     from: Date,
