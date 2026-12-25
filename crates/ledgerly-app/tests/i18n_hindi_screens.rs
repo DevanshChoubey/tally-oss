@@ -254,22 +254,43 @@ fn sample(name: &str) -> Api {
 
 /// The words of `s` that are Latin letters only and at least two long.
 fn latin_words(s: &str) -> Vec<String> {
-    // A voucher type's name and its number can be drawn as one text ("PurchasePB/0145"): split
-    // where a lower-case letter meets a capital.
-    let mut spaced = String::new();
+    s.split(|c: char| !c.is_alphanumeric())
+        .flat_map(|word| {
+            // A word of the list is one word, capitals inside it or not ("PgUp").
+            if KEPT_LATIN.contains(&word) {
+                vec![word.to_owned()]
+            } else {
+                split_at_capitals(word)
+            }
+        })
+        .filter(|w| w.chars().count() >= 2 && w.chars().all(|c| c.is_ascii_alphabetic()))
+        .collect()
+}
+
+/// A voucher type's name and its number can be drawn as one text ("PurchasePB/0145"): split where
+/// a lower-case letter meets a capital.
+fn split_at_capitals(word: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
     let mut last: Option<char> = None;
-    for c in s.chars() {
+    for c in word.chars() {
         if last.is_some_and(|l| l.is_ascii_lowercase()) && c.is_ascii_uppercase() {
-            spaced.push(' ');
+            parts.push(String::new());
         }
-        spaced.push(c);
+        if let Some(part) = parts.last_mut() {
+            part.push(c);
+        }
         last = Some(c);
     }
-    spaced
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 2 && w.chars().all(|c| c.is_ascii_alphabetic()))
-        .map(str::to_owned)
-        .collect::<Vec<_>>()
+    parts
+}
+
+#[test]
+fn a_kept_word_is_whole_and_any_other_english_is_still_found() {
+    assert_eq!(latin_words("Alt+PgDn"), ["Alt", "PgDn"]);
+    assert_eq!(latin_words("PurchasePB/0145"), ["Purchase", "PB"]);
+    // The long name of the key, and a word joined to a kept one, are English still.
+    assert_eq!(latin_words("Alt+PageDown"), ["Alt", "Page", "Down"]);
+    assert_eq!(latin_words("PgDnNext"), ["Pg", "Dn", "Next"]);
 }
 
 /// Every word the company's own data spells in Latin letters: the sample books' names.
