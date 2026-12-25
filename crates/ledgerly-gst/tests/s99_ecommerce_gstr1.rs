@@ -883,19 +883,26 @@ fn an_exempt_line_of_a_section_52_sale_is_in_the_net_value_of_14a_without_tax() 
 
 #[test]
 fn a_section_52_sale_of_exempt_lines_only_is_in_14a_net_of_a_note_with_such_a_line() {
-    // derived (round s111 replaced "held back"): S/1 is grain of 300,000 only and CN/1 on it has a
-    // grain line of 100,000. Table 8 is net of the note (`ledgerly_gst::gstr1::nil_notes`, with its
-    // sources, read 2026-12-25): 200,000. Table 14(a) is "net value of supplies" of tables 4 to 10
-    // (Notification 26/2022-CT): one row of 200,000 and no tax.
+    // derived (round s111; the row was 300,000 with the note left out): S/1 is grain of 300,000 only
+    // and CN/1 on it has a grain line of 100,000. Whether the line is in Table 8 or in Table 9B is not
+    // settled (`gstr1::nil_notes`, with the texts), so GSTR-1 lists the note and Table 8 stays at
+    // 300,000. Table 14(a) does not turn on that: it is the "net value of supplies" of "any table
+    // from 4 to 10" (Notification 26/2022-CT), "net of credit / debit note" (GSTN advisory on Tables
+    // 14 and 15, module `ecommerce`): 300,000 - 100,000 = 200,000 and no tax.
     let mut cn = note(2, "CN/1", date!(2026 - 01 - 20), KARNATAKA, 100_000, "S/1");
     cn.inventory_lines = vec![line(EXEMPT_ITEM, 100_000)].into();
     let b = books(vec![mixed_sale(1, "S/1", 0, 300_000), cn]);
     let t = tables(&b, january());
     assert_eq!(t.collects_52, vec![row(OPERATOR_A_GSTIN, 200_000, 0, 0, 0)]);
     let (r, buckets) = gstr1(&b, january());
-    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready);
+    let held = bucket_of(&buckets, 2);
+    assert_eq!(held.bucket, Bucket::NeedsCorrection);
+    assert_eq!(
+        held.untaxed_note.as_ref().map(|n| n.value),
+        Some(paise(100_000))
+    );
     assert_eq!(r.nil.len(), 1);
-    assert_eq!(r.nil[0].exempt, paise(200_000));
+    assert_eq!(r.nil[0].exempt, paise(300_000));
 }
 
 #[test]

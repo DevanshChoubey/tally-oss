@@ -24,8 +24,9 @@
 //! tax alone. Held back, each with a reason that names the note:
 //!
 //! * a note with an e-commerce operator on it or on its invoice;
-//! * a note with an exempt, nil-rated or non-GST line, or one on a deemed export, a supply to an
-//!   SEZ or an export (no source read places them);
+//! * a note with an exempt, nil-rated or non-GST line (the official texts disagree on its table, see
+//!   the `nil_notes` module), or one on a deemed export, a supply to an SEZ or an export (no source
+//!   read places them);
 //! * a note to a party outside India (one to a UIN holder is a CDNR note under the UIN, round s111;
 //!   the source is in the `gstr1` module docs);
 //! * a note whose invoice cannot be found through its reference, whose invoice is not placed in
@@ -201,9 +202,14 @@ fn gate(c: &Ctx<'_>, classes: &[LineClass], recipient: &Recipient) -> Result<(),
             "unsupported: {name}: a debit note on a sale through an e-commerce operator is not worked out; adjust it in the portal by hand"
         )));
     }
+    if classes.iter().any(|k| matches!(k, LineClass::Nil(_))) {
+        return Err(needs(format!(
+            "unsupported: {name}: a debit note with an exempt, nil-rated or non-GST line: the official texts disagree on Table 8 or Table 9B of GSTR-1 for it (FORM GSTR-9 row 5I looks for it in Table 9B, while Table 9 is headed for the supplies of Tables 4, 5 and 6). Enter this note on the portal by hand: its taxable lines in Table 9B, or in Table 7 for a small sale to an unregistered person, and its other lines in Table 8 or in Table 9B"
+        )));
+    }
     if classes.iter().any(|k| !matches!(k, LineClass::Taxable)) {
         return Err(needs(format!(
-            "unsupported: {name}: a debit note with an exempt, nil-rated, non-GST, deemed-export, SEZ or export line: no source read places it; adjust the return for it in the portal by hand"
+            "unsupported: {name}: a debit note with a deemed-export, SEZ or export line: no source read places it; adjust the return for it in the portal by hand"
         )));
     }
     if c.v.rare.supply_date.is_some_and(|d| d != c.v.date) {
@@ -289,6 +295,7 @@ pub(super) fn build(
     Ok(placement.map(|placement| Part {
         placement,
         nil: Vec::new(),
+        unsettled: None,
         hsn,
         hsn_gap,
         registered: recipient.registered(),

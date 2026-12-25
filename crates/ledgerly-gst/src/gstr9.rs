@@ -31,7 +31,11 @@
 //!   14A(b) of FORM GSTR-1 may be referred"). Those notes are in no other row (round s110; both
 //!   instructions are in para 39(B) of notification 12/2024, read again 2026-12-21,
 //!   <https://gstcouncil.gov.in/sites/default/files/2024-09/central-tax-12-2024-11072024.pdf>).
-//! * 4I and 4J: table 9B credit and debit notes on 4B to 4E. 5H and 5I: those on 5A to 5C.
+//! * 4I and 4J: table 9B credit and debit notes on 4B to 4E. 5H and 5I: those on 5A to 5C, and in
+//!   5H the credit notes on 5D to 5F too: "Aggregate value of credit notes issued in respect of
+//!   supplies declared in 5A, 5B, 5C, 5D, 5E and 5F shall be declared here" (instruction to 5H, CGST
+//!   Rules Part B, <https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf>, read 2026-12-25).
+//!   So 5D to 5F are before those notes, which GSTR-1 leaves open (`gstr1::nil_notes`).
 //! * 5A: exports without payment. 5B: SEZ invoices without payment. 5C: table 4 invoices under
 //!   reverse charge. 5D, 5E and 5F: table 8 exempt, nil-rated and non-GST values.
 //! * Table 17: the table 12 rows of the months, added up by HSN, unit and rate (its instruction:
@@ -65,7 +69,9 @@ use time::Month;
 
 use crate::GstError;
 use crate::advance_book::advance_tables;
-use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tables, exempt_note};
+use crate::gstr1::{
+    Bucket, BucketedVoucher, EcoTables, build_gstr1_with_documents, ecommerce_tables,
+};
 use crate::gstr3b::{Gstr3bWorking, build_gstr3b_with_facts};
 use crate::own_transfers::books_for_return;
 use crate::pack::RulePack;
@@ -435,8 +441,13 @@ pub fn build_gstr9_with_facts(
                         ),
                     ));
                 }
-                if buckets.iter().any(|b| b.bucket == Bucket::NeedsCorrection) {
+                if buckets.iter().any(BucketedVoucher::table_12_short) {
                     sums.hsn_short = true;
+                }
+                // Row 5H takes the credit notes on 5D, 5E and 5F, whatever GSTR-1's table for them
+                // is; 5D to 5F are Table 8 before them (module `gstr1::nil_notes`).
+                for note in buckets.iter().filter_map(|b| b.untaxed_note.as_ref()) {
+                    sums.add5(Table5Row::H, note.value)?;
                 }
                 gstr1
             }
@@ -460,10 +471,7 @@ pub fn build_gstr9_with_facts(
 }
 
 /// Why a month holds something the rows here cannot take, which refuses the year: advances
-/// received, or a credit note on exempt, nil-rated or non-GST supplies. For the note, FORM
-/// GSTR-9 instruction, row 5H: the credit notes on 5D, 5E and 5F go in a row of their own (CGST
-/// Rules Part B, <https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf>, read 2026-12-25),
-/// while Table 8 of GSTR-1 is net of them (`gstr1::nil_notes`).
+/// received.
 fn not_in_the_rows(
     books: &Books,
     gstin: &Gstin,
@@ -471,22 +479,16 @@ fn not_in_the_rows(
     pack: &RulePack,
     year: FinancialYear,
 ) -> Result<Option<Unsupported>, GstError> {
-    if !advance_tables(books, gstin, period, pack)?.is_empty() {
-        let from = period.from();
-        return Ok(Some(Unsupported {
-            what: format!("GSTR-9 for {}", year.label()),
-            reason: format!(
-                "{} {} has advances received (GSTR-1 Tables 11A and 11B), and the advances of a year are not worked out here",
-                from.month(),
-                from.year()
-            ),
-        }));
+    if advance_tables(books, gstin, period, pack)?.is_empty() {
+        return Ok(None);
     }
-    Ok(exempt_note(books, gstin, period, pack)?.map(|note| Unsupported {
+    let from = period.from();
+    Ok(Some(Unsupported {
         what: format!("GSTR-9 for {}", year.label()),
         reason: format!(
-            "{} is a credit note on exempt, nil-rated or non-GST supplies: row 5H asks for it apart from rows 5D to 5F, and GSTR-1 Table 8 holds only the net; work these rows out by hand",
-            voucher_name(books, note)
+            "{} {} has advances received (GSTR-1 Tables 11A and 11B), and the advances of a year are not worked out here",
+            from.month(),
+            from.year()
         ),
     }))
 }

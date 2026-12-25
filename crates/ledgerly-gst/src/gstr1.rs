@@ -91,8 +91,10 @@
 //!     tables of GSTR-1 with "Net negative values" taken as zero there (GSTN advisory,
 //!     <https://tutorial.gst.gov.in/downloads/news/auto_population_of_details_in_gstr3b_5122020.pdf>);
 //!     all read 2026-12-25.
-//!   * The exempt, nil-rated and non-GST lines of a credit note come off Table 8 (round s111, the
-//!     `nil_notes` module); its taxable lines go where the rules above send them.
+//!   * The exempt, nil-rated and non-GST lines of a credit note are put in no table, because the
+//!     official texts disagree on Table 8 or Table 9B (round s111, the `nil_notes` module): the note
+//!     is `NeedsCorrection` (`unsupported:`) and [`BucketedVoucher::untaxed_note`] has their value.
+//!     Its taxable lines go where the rules above send them.
 //! * A note to a UIN holder is a CDNR note under the UIN (round s111): the page "Credit / Debit
 //!   Notes (Registered) - Add Note" has the field "Receiver GSTIN/UIN" and says what happens "On
 //!   entering UIN number in Recipient GSTIN/UIN field" (the same manual, sections 6.3 and 6.8,
@@ -210,10 +212,34 @@ pub struct BucketedVoucher {
     /// Why, for every bucket except `Ready`.
     pub reason: Option<String>,
     /// Whether the voucher's invoice is in Tables 4, 5, 7, 8, 9B and 13 although it is not
-    /// `Ready`. It is when only Table 12 is incomplete (a missing HSN or unit quantity code),
+    /// `Ready`. It is when only [`BucketedVoucher::untaxed_note`] has no table, and when only
+    /// Table 12 is incomplete (a missing HSN or unit quantity code),
     /// because GSTN's HSN field exists in Table 12 only (GSTR-1 user guide, read 2026-11-25,
     /// <https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm>).
     pub in_tables: bool,
+    /// The exempt, nil-rated and non-GST lines of a credit note, which are in neither Table 8 nor
+    /// Table 9B; its other lines are in their tables.
+    pub untaxed_note: Option<UntaxedNote>,
+}
+
+impl BucketedVoucher {
+    /// Whether the voucher is in its tables and Table 12 is short of it (a missing HSN or unit
+    /// quantity code). `false` when all that is open is its [`BucketedVoucher::untaxed_note`].
+    #[must_use]
+    pub fn table_12_short(&self) -> bool {
+        self.in_tables
+            && self.bucket == Bucket::NeedsCorrection
+            && self.reason.as_deref() != self.untaxed_note.as_ref().map(|n| n.reason.as_str())
+    }
+}
+
+/// The part of a credit note no table of GSTR-1 is settled for (the `nil_notes` module).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UntaxedNote {
+    /// The value of its exempt, nil-rated and non-GST lines.
+    pub value: Paise,
+    /// Why they have no table, and what to enter on the portal.
+    pub reason: String,
 }
 
 /// Builds GSTR-1 for `gstin` and `period` from the books, with every in-period voucher bucketed.
@@ -296,6 +322,11 @@ pub fn build_gstr1_with_documents(
             bucket: e.bucket,
             reason: e.reason.clone(),
             in_tables: e.in_tables,
+            untaxed_note: e
+                .part
+                .as_ref()
+                .and_then(|p| p.unsettled.as_ref())
+                .map(|u| u.note.clone()),
         })
         .collect();
     Ok(Outcome::Value((gstr1, buckets)))
@@ -350,7 +381,6 @@ fn evaluate_period(
         evals.push(evaluate(books, v, pack, &advances)?);
     }
     flag_duplicates(&mut evals);
-    nil_notes::flag_table_8_below_zero(&mut evals)?;
     Ok(Outcome::Value(evals))
 }
 
@@ -484,7 +514,6 @@ pub use self::debit::customer_debit_invoice;
 use self::ecommerce::EcoShare;
 pub use self::ecommerce::{EcoIssue, EcoRow, EcoTables, ecommerce_tables};
 pub(crate) use self::ecommerce::{operator_gstin, supply_of};
-pub(crate) use self::nil_notes::exempt_note;
 
 fn stop(bucket: Bucket, reason: impl Into<String>) -> Stop {
     Stop {
@@ -759,6 +788,8 @@ enum Placement {
 struct Part {
     placement: Placement,
     nil: Vec<(NilKey, NilClass, Paise)>,
+    /// The lines of a credit note that have no settled table.
+    unsettled: Option<nil_notes::Unsettled>,
     hsn: Vec<(HsnKey, HsnAmounts)>,
     /// Why Table 12 cannot take this voucher (a missing HSN or unit quantity code). The invoice
     /// still belongs in its other tables: GSTN's HSN field exists in Table 12 only.
@@ -928,18 +959,25 @@ fn evaluate(
         | BaseVoucherKind::PurchaseOrder => judge_other(books, v, base)?,
     };
     Ok(match judged {
-        Ok(part) => Eval {
-            id: v.id,
-            bucket: if part.hsn_gap.is_some() {
-                Bucket::NeedsCorrection
-            } else {
-                Bucket::Ready
-            },
-            reason: part.hsn_gap.clone(),
-            in_tables: true,
-            doc,
-            part: Some(part),
-        },
+        Ok(part) => {
+            let open = part.unsettled.as_ref().map(|u| u.note.reason.clone());
+            let reason = match (part.hsn_gap.clone(), open) {
+                (Some(gap), Some(open)) => Some(format!("{gap}; {open}")),
+                (gap, open) => gap.or(open),
+            };
+            Eval {
+                id: v.id,
+                bucket: if reason.is_some() {
+                    Bucket::NeedsCorrection
+                } else {
+                    Bucket::Ready
+                },
+                reason,
+                in_tables: true,
+                doc,
+                part: Some(part),
+            }
+        }
         Err(s) => Eval {
             id: v.id,
             bucket: s.bucket,
@@ -1136,6 +1174,7 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
         return Ok(Ok(Part {
             placement: Placement::OperatorPays,
             nil: Vec::new(),
+            unsettled: None,
             hsn: Vec::new(),
             hsn_gap: None,
             registered: recipient.registered(),
@@ -1143,7 +1182,12 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
         }));
     }
     let (hsn, hsn_gap) = hsn_parts(c, is_note)?;
-    let nil = nil_parts(c, &classes, recipient, is_note)?;
+    let (nil, unsettled) = if is_note {
+        let key = NilKey::of(is_inter(c.breakup.heads), recipient.registered());
+        (Vec::new(), nil_notes::unsettled(c, &classes, key)?)
+    } else {
+        (nil_parts(c, &classes, recipient), None)
+    };
     let value = c
         .breakup
         .total_before_round_off
@@ -1174,6 +1218,7 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
     Ok(Ok(Part {
         placement,
         nil,
+        unsettled,
         hsn,
         hsn_gap,
         registered: recipient.registered(),
@@ -1961,28 +2006,20 @@ fn rupee_param(rules: &RuleSet, id: &str, key: &str) -> Step<Paise> {
 // ---------------------------------------------------------------------------------------------
 // Tables 8 and 12
 
-/// The Table 8 amounts of the voucher's exempt, nil-rated and non-GST lines, below zero for a
-/// credit note (see the `nil_notes` module).
 fn nil_parts(
     c: &Ctx<'_>,
     classes: &[LineClass],
     recipient: &Recipient,
-    credit: bool,
-) -> Result<Vec<(NilKey, NilClass, Paise)>, GstError> {
+) -> Vec<(NilKey, NilClass, Paise)> {
     let registered = recipient.registered();
     let key = NilKey::of(is_inter(c.breakup.heads), registered);
     let mut out = Vec::new();
     for (line, class) in c.breakup.lines.iter().zip(classes) {
         if let LineClass::Nil(n) = class {
-            let value = if credit {
-                Paise::ZERO.checked_sub(line.taxable)?
-            } else {
-                line.taxable
-            };
-            out.push((key, *n, value));
+            out.push((key, *n, line.taxable));
         }
     }
-    Ok(out)
+    out
 }
 
 fn credit_note_hsn(rules: &RuleSet) -> Step<HsnNotes> {
@@ -2117,7 +2154,7 @@ fn flag_duplicates(evals: &mut [Eval]) {
     for e in &mut *evals {
         let Some(d) = &e.doc else { continue };
         let count = uses.get(&(d.kind, d.number.clone())).copied().unwrap_or(0);
-        // A document already marked for its Table 12 gap is still in the tables (`part`), so it is
+        // A document already marked (its Table 12 gap, an untaxed note) is still in the tables (`part`), so it is
         // held back here too and keeps both reasons.
         if count > 1 && e.part.is_some() {
             let repeated = format!(

@@ -12,8 +12,8 @@
 //!   summarises it by operator GSTIN. The form's Table 4A and 5A say "including supplies made
 //!   through e-commerce operator" and Table 7 is one consolidated table, so nothing is split out
 //!   of them. Table 8 is one of "tables 4 to 10", so a nil-rated, exempt or non-GST line of the sale
-//!   is in the row's net value, with no tax; the notes of Table 8 are not placed (see the
-//!   gstr1 module docs), so a credit note with such a line is held back and the row is not reduced.
+//!   is in the row's net value, with no tax. So is such a line of a credit note, taken off: whether
+//!   it is in Table 8 or in 9B is not settled (the `nil_notes` module), but both are of 4 to 10.
 //! * Row (b), operator liable to pay tax under section 9(5): "Tax on such supplies shall be paid
 //!   by the ECO and not by the supplier"; the advisory says the row is "net of credit / debit
 //!   note" and flows to GSTR-3B 3.1.1(ii). The instructions of Tables 4A, 4B and 8 say supplies

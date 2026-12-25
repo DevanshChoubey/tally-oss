@@ -212,8 +212,10 @@
 //!   row the notes take below zero, a duplicate number), else the working is `Unsupported`, naming
 //!   the note and the reason. The note's period is that of its time of supply (its supply date,
 //!   else its date). The exempt, nil-rated and non-GST lines of a note come
-//!   off 3.1(c) and 3.1(e), as they come off GSTR-1 Table 8 (round s111, module
-//!   `gstr1::nil_notes`). A 3.1(a) figure below zero is given as it is
+//!   off 3.1(c) and 3.1(e) (round s111): the same FAQ 6 has "Negative values may arise in these
+//!   tables due to credit notes" beside 3.1(a), 3.1(b), 3.1(c), 3.1(e) and 3.2 (read 2026-12-25).
+//!   Their table in GSTR-1 is not settled, which changes nothing here (module `gstr1::nil_notes`).
+//!   A figure of 3.1(a), 3.1(c) or 3.1(e) below zero is given as it is
 //!   from September 2024 ([`NEGATIVE_3_1_FROM`]); before, and in table 3.2, it is `Unsupported`:
 //!   the help says the "system will provide the value as zero", and no source read says how the
 //!   rest of a table 3.2 row is carried. CGST Act s.34(2) limits when a note may
@@ -553,6 +555,13 @@ impl Gstr3bWorking {
             || self.zero_rated_value.is_negative()
             || has_negative(self.outward_tax)
             || has_negative(self.zero_rated_tax)
+    }
+
+    /// Whether the credit notes of the period take table 3.1(c) or 3.1(e) below zero. The portal
+    /// fills zero there too, but no tax hangs on it, so the payment of tax is not affected.
+    #[must_use]
+    pub fn untaxed_below_zero(&self) -> bool {
+        self.outward_nil_exempt_value.is_negative() || self.outward_non_gst_value.is_negative()
     }
 
     /// The comparison rows whose books and portal figures differ. Empty when no portal values
@@ -935,7 +944,7 @@ pub fn build_gstr3b_with_facts(
     supported!(net_debit_notes(&mut totals)?);
     supported!(net_zero_rated_notes(period, &mut totals)?);
     supported!(net_ordinary_notes(period, &mut totals)?);
-    supported!(net_untaxed_notes(&mut totals)?);
+    supported!(net_untaxed_notes(period, &mut totals)?);
     supported!(add_advances(&scope, gstin, &mut totals)?);
     let mut working = Gstr3bWorking {
         gstin: gstin.clone(),
@@ -1552,9 +1561,9 @@ enum NoteLine {
     Ordinary,
     /// A line on a supply to an SEZ or an export: table 3.1(b), of this nature.
     ZeroRated(ZeroRatedNote),
-    /// An exempt or nil-rated line: table 3.1(c), which GSTR-1 Table 8 fills net of notes.
+    /// An exempt or nil-rated line: it comes off table 3.1(c) (module `gstr1::nil_notes`).
     NilExempt,
-    /// A non-GST line: table 3.1(e), likewise.
+    /// A non-GST line: it comes off table 3.1(e), likewise.
     NonGst,
     /// An advance line: GSTR-1 places no note like it.
     Unplaced,
@@ -2014,16 +2023,18 @@ fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
     Ok(())
 }
 
-/// Takes the exempt, nil-rated and non-GST lines of credit notes off 3.1(c) and 3.1(e), as GSTR-1
-/// takes them off Table 8, which fills both rows (module `gstr1::nil_notes`, with the sources).
-fn net_untaxed_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+/// Takes the exempt, nil-rated and non-GST lines of credit notes off 3.1(c) and 3.1(e) (module
+/// `gstr1::nil_notes`, with the sources). A net below zero is given as it is from September 2024
+/// (see [`NEGATIVE_3_1_FROM`], which is of the whole of table 3.1) and is `Unsupported` before.
+fn net_untaxed_notes(period: Period, totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     let nil_exempt = totals
         .outward_nil_exempt_value
         .checked_sub(totals.nil_exempt_notes)?;
     let non_gst = totals
         .outward_non_gst_value
         .checked_sub(totals.non_gst_notes)?;
-    if nil_exempt.is_negative() || non_gst.is_negative() {
+    let below_zero = nil_exempt.is_negative() || non_gst.is_negative();
+    if below_zero && period.from() < NEGATIVE_3_1_FROM {
         return unsupported(
             "GSTR-3B tables 3.1(c) and 3.1(e) net of credit notes",
             "the credit notes on exempt, nil-rated or non-GST supplies of this period are more than those supplies, so the figure would be below zero; enter it in the portal by hand",
