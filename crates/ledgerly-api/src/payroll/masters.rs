@@ -621,12 +621,12 @@ impl Api {
     }
 
     /// Refuses changing what a pay head is while posted payroll vouchers hold it: the reports, the
-    /// year's tax and the certificates read a posted amount by its type, its statutory pay type
-    /// and its effect on net salary.
+    /// year's tax and the certificates read a posted amount by its type, its statutory pay type,
+    /// its effect on net salary and, for an earning, whether it is taxed (round s111).
     fn posted_meaning(&self, m: &PayrollMasters, head: &PayHead) -> Result<Outcome<()>, ApiError> {
         if m.pay_heads.get(&head.ledger).is_none_or(|old| {
-            (old.kind, old.statutory, old.affects_net)
-                == (head.kind, head.statutory, head.affects_net)
+            (old.kind, old.statutory, old.affects_net, old.taxed())
+                == (head.kind, head.statutory, head.affects_net, head.taxed())
         }) {
             return Ok(Outcome::Value(()));
         }
@@ -648,7 +648,7 @@ impl Api {
         refuse(
             "Pay head",
             format!(
-                "its type, statutory pay type and effect on net salary cannot change while posted payroll vouchers hold it ({}); create another pay head",
+                "its type, statutory pay type, effect on net salary and whether it is taxed cannot change while posted payroll vouchers hold it ({}); create another pay head",
                 used.join(", ")
             ),
         )

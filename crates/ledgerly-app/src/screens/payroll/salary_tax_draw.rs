@@ -385,6 +385,14 @@ fn side_body(
                 &tr.t("payroll.f138.token_hint"),
             );
             ui.add_space(10.0);
+            pick_field(
+                ui,
+                "on-duty",
+                &tr.t("payroll.f138.on_duty"),
+                &mut f.on_duty_counted,
+                &options,
+            );
+            ui.add_space(10.0);
             para(
                 ui,
                 &tr.t("payroll.f138.from_books"),
