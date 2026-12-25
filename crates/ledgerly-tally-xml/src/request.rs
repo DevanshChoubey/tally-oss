@@ -53,17 +53,24 @@ const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
 /// <https://cdn.cdata.com/help/HTK/jp/tableau/pg_table-ledger.htm> (read 2026-12-20); pending an
 /// observed capture. `LedGSTRegDetails` and `LedMailingDetails` (round s110) are the dated party
 /// details of <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21.
+/// `PriceLevel` (round s111) is the party's price level; the name is the one a voucher and a price
+/// list carry, pending an observed ledger that has one.
 const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
 LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
 LedGSTRegDetails.*, LedMailingDetails.*, \
-IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable";
+IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable, PriceLevel";
 /// Stock item fields the importer reads (S23), named as the tags of an exported stock item
 /// ("Export Data from Tally Prime Using XML",
 /// <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,
-/// read 2026-11-27).
+/// read 2026-11-27), and (round s111) the alternate unit with its two numbers, the closing balance
+/// (whose text gives the quantity in both units, which settles what the numbers mean), the batch
+/// settings, the price lists and the standard costs and selling prices, named as in the capture
+/// `master-feature-data/stock-items-every-field` (TallyPrime 7.2, 2026-12-16,
+/// github.com/ComplyEaze/bridge at `3b34a8dd`, read 2026-12-25).
 const STOCK_ITEM_FETCH: &str = "GUID, AlterID, Name, Parent, BaseUnits, OpeningBalance, \
 OpeningValue, OpeningRate, BatchAllocations.*, GSTDetails.*, HSNDetails.*, CostingMethod, \
-LanguageName.*";
+LanguageName.*, AdditionalUnits, Denominator, Conversion, ClosingBalance, IsBatchWiseOn, \
+HasMfgDate, IsPerishableOn, FullPriceList.*, StandardPriceList.*, StandardCostList.*";
 /// Unit fields the importer reads (S23), named as the tags of the help's sample unit
 /// (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-27), and its GST unit code (round
 /// s110), "Reporting UQC Details" of

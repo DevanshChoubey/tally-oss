@@ -492,7 +492,7 @@ impl Emitter {
         let unit = quantity.unit.as_str();
         if unit.contains('=') {
             self.inconsistent(format!(
-                "<{tag}> unit '{unit}' contains '=', which the reader takes for a compound quantity"
+                "<{tag}> unit '{unit}' contains '=', which the reader takes for a second quantity"
             ));
         }
         if unit.trim() != unit {

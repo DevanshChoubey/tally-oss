@@ -48,8 +48,12 @@
 //!   2026-11-28). An opening quantity needs a rate and goes to the Godown column's godown, or to
 //!   Main Location when the column is blank or not mapped.
 //! - **Inventory vouchers**: Receipt Note, Delivery Note, Rejection In and Rejection Out, whose
-//!   stock moves in one direction. A Stock Journal or Physical Stock voucher is an exception: the
-//!   books cannot record a stock journal's source and destination sides yet. Each row is one item
+//!   stock moves in one direction, and (round s111) Stock Journal, when the Side column is mapped:
+//!   each row says Consumption or Production, the words of the "Consumption/Production (Stock
+//!   Journal)" column in the product's sample workbook of stock journals
+//!   (<https://help.tallysolutions.com/download-sample-excel-files-with-data-for-import/>, read
+//!   2026-12-25), or Source or Destination, the names of the two sides on the stock journal page. A
+//!   Physical Stock voucher is an exception. Each row is one item
 //!   line; its amount is quantity times rate when that is a whole number of paise, and a mapped
 //!   Amount cell must equal it. Nothing is rounded.
 //! - **Worksheets**: any worksheet of a workbook, by name ([`sheet_names`] lists them; "Select
@@ -110,9 +114,9 @@ use ledgerly_core::{
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
     BankAllocation, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books,
-    GodownAllocation, Group, GstClassification, GstHistory, InstrumentKind, InventoryLine, Ledger,
-    LedgerLine, NatureOfTransaction, OpeningStock, StockItem, Taxability, Unit, ValuationMethod,
-    Voucher, VoucherMode, VoucherStatus,
+    GodownAllocation, Group, GstClassification, GstHistory, InstrumentKind, InventoryLine,
+    JournalSide, Ledger, LedgerLine, LineRefs, NatureOfTransaction, OpeningStock, StockItem,
+    Taxability, Unit, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
 };
 use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::file_import::{look_alike_note, no_bank_details_note};
@@ -333,7 +337,7 @@ impl StockItemColumns {
 }
 
 /// The columns of an inventory vouchers sheet (Receipt Note, Delivery Note, Rejection In and
-/// Out).
+/// Out, Stock Journal).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InventoryColumns {
     /// The voucher date; a row with a date starts a voucher.
@@ -356,6 +360,10 @@ pub struct InventoryColumns {
     pub godown: Option<SheetColumn>,
     /// The narration.
     pub narration: Option<SheetColumn>,
+    /// The side of a stock journal's line: Consumption (Source) or Production (Destination). Added
+    /// in round s111; templates saved before have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<SheetColumn>,
 }
 
 /// What a template maps.
@@ -482,6 +490,9 @@ impl SheetMapping {
                 "Reverse charge",
             ],
             SheetMapping::StockItems(_) => &["Name", "Group", "Unit", "Qty", "Rate"],
+            SheetMapping::Inventory(c) if c.side.is_some() => {
+                &["Date", "Type", "Stock item", "Qty", "Rate", "Side"]
+            }
             SheetMapping::Inventory(_) => &["Date", "Type", "Stock item", "Qty", "Rate"],
         }
     }
@@ -510,13 +521,19 @@ impl SheetMapping {
                 c.opening_qty.as_ref(),
                 c.opening_rate.as_ref(),
             ],
-            SheetMapping::Inventory(c) => vec![
-                Some(&c.date),
-                Some(&c.voucher_type),
-                Some(&c.item),
-                Some(&c.quantity),
-                Some(&c.rate),
-            ],
+            SheetMapping::Inventory(c) => {
+                let mut out = vec![
+                    Some(&c.date),
+                    Some(&c.voucher_type),
+                    Some(&c.item),
+                    Some(&c.quantity),
+                    Some(&c.rate),
+                ];
+                if c.side.is_some() {
+                    out.push(c.side.as_ref());
+                }
+                out
+            }
         }
     }
 }
@@ -1953,18 +1970,34 @@ struct InventoryCols {
     rate: usize,
     amount: Option<usize>,
     godown: Option<usize>,
+    side: Option<usize>,
 }
 
-/// Whether vouchers of `base` can come from an inventory sheet, or why not.
-fn inventory_kind(base: BaseVoucherKind, name: &str) -> Result<(), String> {
+/// The side a row of a stock journal is on.
+fn journal_side(text: &str) -> Result<JournalSide, String> {
+    match text.trim().to_lowercase().as_str() {
+        "consumption" | "source" => Ok(JournalSide::Source),
+        "production" | "destination" => Ok(JournalSide::Destination),
+        "" => Err("the Side is blank; say Consumption or Production".to_owned()),
+        _ => Err(format!(
+            "the Side '{}' is not Consumption or Production",
+            text.trim()
+        )),
+    }
+}
+
+/// Whether vouchers of `base` can come from an inventory sheet, or why not; `sided` when it has a
+/// Side column.
+fn inventory_kind(base: BaseVoucherKind, name: &str, sided: bool) -> Result<(), String> {
     match base {
         BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::DeliveryNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::RejectionOut => Ok(()),
+        BaseVoucherKind::StockJournal if sided => Ok(()),
         BaseVoucherKind::StockJournal => Err(format!(
-            "'{name}' is a Stock Journal voucher, and a sheet row does not say which line is the \
-             Source side and which the Destination side"
+            "'{name}' is a Stock Journal voucher, and no column says which line is the Source side \
+             (Consumption) and which the Destination side (Production); map the Side column"
         )),
         BaseVoucherKind::PhysicalStock => Err(format!(
             "'{name}' is a Physical Stock voucher, which the books cannot record yet"
@@ -1982,15 +2015,34 @@ fn inventory_kind(base: BaseVoucherKind, name: &str) -> Result<(), String> {
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Err(format!(
             "'{name}' is not an inventory voucher type (Receipt Note, Delivery Note, Rejection \
-             In or Out); use a transactions template for it"
+             In or Out, Stock Journal); use a transactions template for it"
         )),
     }
+}
+
+/// The side of a row, for a voucher that is a stock journal (`journal`) or is not.
+fn row_side(
+    row: &[Cell],
+    cols: &InventoryCols,
+    journal: bool,
+) -> Result<Option<JournalSide>, String> {
+    let text = opt_cell(row, cols.side);
+    if journal {
+        return journal_side(&text).map(Some);
+    }
+    if text.is_empty() {
+        return Ok(None);
+    }
+    Err(format!(
+        "the Side '{text}' is for a Stock Journal line only; leave it blank"
+    ))
 }
 
 fn inventory_line(
     row: &[Cell],
     cols: &InventoryCols,
     books: &Books,
+    journal: bool,
 ) -> Result<InventoryLine, String> {
     let name = cell(row, cols.item);
     let item = books
@@ -1999,6 +2051,13 @@ fn inventory_line(
         .values()
         .find(|i| i.name == name)
         .ok_or_else(|| format!("there is no stock item '{name}'; import or create it first"))?;
+    let side = row_side(row, cols, journal)?;
+    if journal && item.batches_enabled {
+        return Err(format!(
+            "'{name}' is kept in batches, and the sheet has no column for the batch; enter the \
+             stock journal here"
+        ));
+    }
     let unit = books
         .masters
         .units
@@ -2018,7 +2077,10 @@ fn inventory_line(
     }
     let godown = godown_of(books, &opt_cell(row, cols.godown))?;
     Ok(InventoryLine {
-        refs: ledgerly_model::LineRefs::default(),
+        refs: LineRefs {
+            side,
+            ..LineRefs::default()
+        },
         item: item.id,
         qty,
         unit: unit.id,
@@ -2033,6 +2095,12 @@ fn inventory_line(
             amount,
         }],
     })
+}
+
+/// The kind and the name of a voucher's type.
+fn kind_of<'a>(books: &'a Books, v: &Voucher) -> Option<(BaseVoucherKind, &'a str)> {
+    let vt = books.masters.voucher_types.get(&v.type_id)?;
+    Some((vt.base, vt.name.as_str()))
 }
 
 fn plan_inventory(
@@ -2069,6 +2137,7 @@ fn plan_inventory(
         rate: resolve(path, header, &c.rate)?,
         amount: resolve_opt(path, header, c.amount.as_ref())?,
         godown: resolve_opt(path, header, c.godown.as_ref())?,
+        side: resolve_opt(path, header, c.side.as_ref())?,
     };
     let mut plan = SheetPlan::default();
     let mut current: Option<(u32, Result<Voucher, String>)> = None;
@@ -2085,12 +2154,9 @@ fn plan_inventory(
         if starts_voucher(row, &cols.head) {
             finish(&mut plan, current.take());
             let head = head_of(row, &cols.head, books).and_then(|v| {
-                let vt = books
-                    .masters
-                    .voucher_types
-                    .get(&v.type_id)
+                let (base, name) = kind_of(books, &v)
                     .ok_or_else(|| "the voucher type is missing from the books".to_owned())?;
-                inventory_kind(vt.base, &vt.name)?;
+                inventory_kind(base, name, cols.side.is_some())?;
                 Ok(v)
             });
             current = Some((at, head));
@@ -2105,7 +2171,9 @@ fn plan_inventory(
             continue;
         };
         if let Ok(v) = state {
-            match inventory_line(row, &cols, books) {
+            let journal =
+                kind_of(books, v).is_some_and(|(b, _)| b == BaseVoucherKind::StockJournal);
+            match inventory_line(row, &cols, books, journal) {
                 Ok(line) => v.inventory_lines.push(line),
                 Err(reason) => {
                     let reason = if at == *first {

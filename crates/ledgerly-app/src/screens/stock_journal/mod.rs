@@ -647,7 +647,7 @@ impl StockJournalScreen {
                 self.after_batch(masters, field)
             }
             JournalField::BatchMfg(..) => self.after_batch(masters, field),
-            JournalField::BatchExpiry(side, i) => JournalField::Qty(side, i),
+            JournalField::BatchExpiry(side, i) => self.after_expiry(side, i),
             JournalField::Qty(side, i)
                 if self.draft.worked_out && side == JournalSide::Destination =>
             {
@@ -815,6 +815,15 @@ impl StockJournalScreen {
             &row.batch_text,
             side == JournalSide::Destination,
         )
+    }
+
+    /// Enter on a new batch's expiry: a period becomes the date it comes to (round s111), and the
+    /// keyboard goes on to the quantity.
+    fn after_expiry(&mut self, side: JournalSide, i: usize) -> JournalField {
+        if let Some(row) = self.draft.rows_mut(side).get_mut(i) {
+            crate::screens::batch_expiry::settle(&row.mfg_text, &mut row.expiry_text);
+        }
+        JournalField::Qty(side, i)
     }
 
     /// Picks the highlighted batch for row `i` of `side`, or keeps the one already picked.

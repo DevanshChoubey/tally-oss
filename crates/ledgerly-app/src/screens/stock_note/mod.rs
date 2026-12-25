@@ -643,7 +643,8 @@ impl StockNoteScreen {
                     NoteField::Tracking(i)
                 }
             }
-            NoteField::Due(i) | NoteField::Expiry(i) => NoteField::Qty(i),
+            NoteField::Due(i) => NoteField::Qty(i),
+            NoteField::Expiry(i) => self.after_expiry(i),
             NoteField::Tracking(i) => {
                 self.pick_tracking(masters, i);
                 if crate::screens::stock_journal::asks_godown(masters) {
@@ -758,6 +759,15 @@ impl StockNoteScreen {
             &row.batch_text,
             self.draft.kind.takes_new_batches(),
         )
+    }
+
+    /// Enter on a new batch's expiry: a period becomes the date it comes to (round s111), and the
+    /// keyboard goes on to the quantity.
+    fn after_expiry(&mut self, i: usize) -> NoteField {
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            crate::screens::batch_expiry::settle(&row.mfg_text, &mut row.expiry_text);
+        }
+        NoteField::Qty(i)
     }
 
     /// Picks the highlighted batch for row `i`, or keeps the one already picked. `false` (with

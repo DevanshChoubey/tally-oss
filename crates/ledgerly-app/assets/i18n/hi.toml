@@ -5145,3 +5145,8 @@ name = "हिन्दी"
 "s111.order_value" = "{order} · {qty} बाकी, दर {rate}{discount} · मूल्य {value}"  # s111: unsourced
 "s111.order_discount" = ", छूट {percent}%"  # s111: unsourced
 "s111.order_no_value" = "{order} · मूल्य नहीं दिखाया गया: {reason}"  # s111: unsourced
+# s111
+"s111.batch.past_expiry" = "{item} का बैच {batch}: दर्ज समाप्ति तिथि {date} है, जो इस वाउचर की तारीख से पहले है।"  # unsourced
+"s111.batch.no_mfg" = "3 months जैसी अवधि निर्माण तिथि से गिनी जाती है; पहले वह लिखें, या समाप्ति की तारीख लिखें"  # unsourced
+"lit.side_stock_journal" = "पक्ष (स्टॉक जर्नल)"  # unsourced
+"lit.side" = "पक्ष"  # s18: see glossary

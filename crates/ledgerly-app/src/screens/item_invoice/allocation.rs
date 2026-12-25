@@ -55,7 +55,8 @@ pub struct AllocRow {
     pub batch_text: String,
     /// The manufacturing date of a new batch, `DD-MM-YYYY`; empty for none.
     pub mfg_text: String,
-    /// The expiry date of a new batch, `DD-MM-YYYY`; empty for none.
+    /// The expiry date of a new batch, `DD-MM-YYYY`, or a period after its manufacturing date
+    /// (`3 months`); empty for none.
     pub expiry_text: String,
 }
 
@@ -313,7 +314,8 @@ pub fn planned_batches(masters: &Masters, rows: &[InvoiceRow]) -> Result<Vec<Bat
                 None
             };
             let expiry = if item.use_expiry_dates {
-                parse_full_date(&alloc.expiry_text).map_err(|e| bad(format!("Expiry date: {e}")))?
+                crate::screens::batch_expiry::expiry_date(&alloc.mfg_text, &alloc.expiry_text)
+                    .map_err(|e| bad(format!("Expiry date: {e}")))?
             } else {
                 None
             };

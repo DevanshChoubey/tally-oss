@@ -321,6 +321,7 @@ fn inventory_vouchers_come_in_line_by_line_and_a_stock_journal_is_an_exception()
             amount: Some(header("Amount")),
             godown: None,
             narration: None,
+            side: None,
         }),
     );
     let plan = ok(api.preview_sheet_import(&t, &file));

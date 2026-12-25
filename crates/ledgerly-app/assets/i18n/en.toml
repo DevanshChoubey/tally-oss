@@ -5112,3 +5112,8 @@ name = "English"
 "s111.order_value" = "{order} · {qty} pending at {rate}{discount} · value {value}"
 "s111.order_discount" = " less {percent}%"
 "s111.order_no_value" = "{order} · no value shown: {reason}"
+# s111: batches past their expiry, a shelf life, the side column of a workbook
+"s111.batch.past_expiry" = "Batch {batch} of {item}: the recorded expiry date is {date}, before the date of this voucher."
+"s111.batch.no_mfg" = "a period such as 3 months counts from the Mfg date; type that first, or type the expiry as a date"
+"lit.side_stock_journal" = "Side (stock journal)"
+"lit.side" = "Side"

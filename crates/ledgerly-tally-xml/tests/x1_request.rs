@@ -68,7 +68,7 @@ const LEDGERS_ACME: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyLedgers">
             <TYPE>Ledger</TYPE>
-            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, LedGSTRegDetails.*, LedMailingDetails.*, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable</FETCH>
+            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, LedGSTRegDetails.*, LedMailingDetails.*, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable, PriceLevel</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -94,7 +94,7 @@ const STOCK_ITEMS_ACME: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyStockItems">
             <TYPE>Stock Item</TYPE>
-            <FETCH>GUID, AlterID, Name, Parent, BaseUnits, OpeningBalance, OpeningValue, OpeningRate, BatchAllocations.*, GSTDetails.*, HSNDetails.*, CostingMethod, LanguageName.*</FETCH>
+            <FETCH>GUID, AlterID, Name, Parent, BaseUnits, OpeningBalance, OpeningValue, OpeningRate, BatchAllocations.*, GSTDetails.*, HSNDetails.*, CostingMethod, LanguageName.*, AdditionalUnits, Denominator, Conversion, ClosingBalance, IsBatchWiseOn, HasMfgDate, IsPerishableOn, FullPriceList.*, StandardPriceList.*, StandardCostList.*</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>

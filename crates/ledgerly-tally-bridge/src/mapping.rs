@@ -883,7 +883,10 @@ impl State {
             });
         let cost_centres_applicable =
             element_flag(&object, &rec.extra, "ISCOSTCENTRESON")?.unwrap_or(false);
-        let (party, party_notes) = crate::party_history::party_details(&object, &rec.extra)?;
+        let (mut party, mut party_notes) =
+            crate::party_history::party_details(&object, &rec.extra)?;
+        let level = crate::prices::party_level(&rec.extra);
+        party_notes.extend(crate::prices::set_level(level, &mut party));
         // The mapping knows no company State: an `SGST/UTGST` ledger is settled by the caller
         // once it is known (`crate::import::settle_state_heads`).
         let tax_read = stock::ledger_tax(&rec.extra, None);
@@ -923,6 +926,7 @@ impl State {
                 stock::TAX_FIELDS[2],
                 stock::TAX_FIELDS[3],
                 stock::TAX_FIELDS[4],
+                crate::prices::LEVEL_TAG,
             ],
         );
         for note in party_notes
@@ -1908,7 +1912,13 @@ pub(crate) fn voucher_extra(v: &TVoucher) -> BTreeMap<String, String> {
     for (key, value) in &v.attrs {
         insert_unique(&mut out, &format!("@{key}"), value.clone());
     }
-    for node in &v.extra {
+    // A stock journal's lines are given a second time in the lists of its two sides (round s111):
+    // they are its stock ([`crate::journal`]), not a detail to keep as text.
+    for node in v
+        .extra
+        .iter()
+        .filter(|n| !crate::journal::is_side_list(&n.name))
+    {
         insert_unique(&mut out, &node.name, node_value(node));
     }
     out
