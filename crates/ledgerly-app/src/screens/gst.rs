@@ -531,6 +531,10 @@ pub struct GstScreen {
     state: Option<StateCode>,
     /// The company's GSTINs, when it has several (round s110): the screen shows one at a time.
     registrations: Vec<Gstin>,
+    /// Those of them on composition now: their statement is on the CMP-08 screen (round s111).
+    composition: Vec<Gstin>,
+    /// The one of those just chosen: that screen takes this one's place.
+    leave_for: Option<Gstin>,
     tab: GstTab,
     gstr1: Feed<Vec<ExceptionItem>>,
     gstr3b: Feed<Vec<ExceptionItem>>,
@@ -654,6 +658,8 @@ impl GstScreen {
             own_gstin,
             state: None,
             registrations: Vec::new(),
+            composition: Vec::new(),
+            leave_for: None,
             tab: GstTab::Reconciliation,
             gstr1: Feed::NotLoaded,
             gstr3b: Feed::NotLoaded,
@@ -727,6 +733,13 @@ impl GstScreen {
                 .iter()
                 .map(|r| r.gstin.clone())
                 .collect();
+            let today = crate::shell::navigate::today();
+            self.composition = company
+                .registrations
+                .iter()
+                .filter(|r| r.composition_on(today))
+                .map(|r| r.gstin.clone())
+                .collect();
         }
         self
     }
@@ -739,7 +752,8 @@ impl GstScreen {
 
     /// Shows the returns of the registration at `at` of the list, for the month on show. The
     /// screen starts again, so nothing of the other registration stays on it; while a change is
-    /// being saved for that one it does not move.
+    /// being saved for that one it does not move. For one on composition the CMP-08 screen opens
+    /// instead.
     pub fn choose_registration(&mut self, at: usize) {
         let (Some(gstin), Some((_, shown))) =
             (self.registrations.get(at).cloned(), self.run_scope())
@@ -751,6 +765,10 @@ impl GstScreen {
         }
         if self.has_pending_changes() {
             self.notice = Some(self.tr.t("gst.gstin.busy"));
+            return;
+        }
+        if self.composition.contains(&gstin) {
+            self.leave_for = Some(gstin);
             return;
         }
         // The filing frequency is each registration's own: the month asked for is the last of the
@@ -767,6 +785,7 @@ impl GstScreen {
         );
         next.state = gstin.state();
         next.registrations = std::mem::take(&mut self.registrations);
+        next.composition = std::mem::take(&mut self.composition);
         next.tr = self.tr.clone();
         next.year = self.year;
         next.due = self.due.take();
@@ -1875,6 +1894,12 @@ impl Screen for GstScreen {
         }
         self.answers_keys(ui);
         let action = self.draw(ui);
+        if let (Some(gstin), Some(books)) = (self.leave_for.take(), &ctx.books) {
+            match crate::shell::navigate::returns_screen_of(books, &gstin) {
+                Ok(screen) => return ScreenAction::Replace(screen),
+                Err(e) => self.notice = Some(e.to_string()),
+            }
+        }
         // Enter or a double click asked for a voucher: open it on top, as the day book does.
         match (action, self.take_drill_request()) {
             (ScreenAction::Stay, Some(id)) => ScreenAction::Push(Box::new(

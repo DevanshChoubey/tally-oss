@@ -115,6 +115,7 @@ impl FurtherGstin {
                 .iter()
                 .position(|r| r.gstin == own.gstin)
         });
+        let mut picked = false;
         field(ui, span(col, 2), &name, |ui, w| {
             let options: Vec<PickOption<usize>> = company
                 .registrations
@@ -123,7 +124,7 @@ impl FurtherGstin {
                 .skip(1)
                 .map(|(place, r)| PickOption::new(place, gstin_label(&r.gstin)))
                 .collect();
-            crate::ui::pick::pick(
+            picked = crate::ui::pick::pick(
                 ui,
                 company_form(),
                 egui::Id::unique("gst-registrations-address-of"),
@@ -132,9 +133,16 @@ impl FurtherGstin {
                 &mut chosen,
                 &options,
                 &crate::i18n::t("gstin_choice.choose"),
-            );
+            )
+            .chosen;
         });
         self.chosen = chosen;
+        if picked {
+            // The list moves on to the next field it knew, that of a GSTIN to add: the address
+            // of the one just chosen comes first.
+            let address = address_id("gst-registrations-address");
+            ui.memory_mut(|m| m.request_focus(address));
+        }
         self.fill(company);
         let own = self.of(company)?;
         ui.add_space(FIELD_GAP_Y);
@@ -158,6 +166,11 @@ impl FurtherGstin {
     }
 }
 
+/// The address field of the card `salt`.
+fn address_id(salt: &str) -> egui::Id {
+    egui::Id::unique(salt).with("lines")
+}
+
 /// The address and PIN code fields; `salt` tells those of one card from another's.
 pub(super) fn address_fields(ui: &mut egui::Ui, salt: &str, col: f32, text: &mut AddressText) {
     ui.horizontal_top(|ui| {
@@ -167,7 +180,7 @@ pub(super) fn address_fields(ui: &mut egui::Ui, salt: &str, col: f32, text: &mut
             // Enter starts a new line here; Tab moves on.
             let r = ui.add(
                 egui::TextEdit::multiline(&mut text.lines)
-                    .id_salt(salt)
+                    .id(address_id(salt))
                     .margin(egui::Margin::symmetric(10, 7))
                     .font(egui::FontId::proportional(TEXT_INPUT))
                     .desired_rows(2)

@@ -484,6 +484,9 @@ pub const PAYROLL_ATTENDANCE_KEY: &str = "payroll-create-attendance";
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the currencies screen (S26).
 pub const CURRENCIES_KEY: &str = "currencies";
+/// The palette key of the opening bills of a party (round s111): the currencies screen with that
+/// form open, which a company that keeps only rupees would not look for there.
+pub const OPENING_BILLS_KEY: &str = "opening-bills";
 /// The palette key of the MSME suppliers screen (s110).
 pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 /// The palette key of the Credit limits screen (round s110), reached from the palette.
@@ -597,7 +600,7 @@ fn report_icon(key: &str) -> Icon {
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
         TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY | GSTINS_KEY => Icon::File,
-        BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
+        BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY | OPENING_BILLS_KEY => Icon::Bank,
         MASTERS_KEY
         | CREDIT_LIMITS_KEY
         | SECURITY_KEY
@@ -650,6 +653,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_ATTENDANCE_KEY, "Create attendance voucher"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
+        screen(OPENING_BILLS_KEY, "Opening bills of a party"),
         screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
@@ -992,8 +996,8 @@ pub fn gst_quarter(date: Date) -> Option<Period> {
 /// period of [`gst_return_period`] (monthly), opening on the GSTR-1 tab as the mock does.
 ///
 /// # Errors
-/// [`NavError::Unsupported`] when the company has no GST registration, or several with a
-/// composition one among them; [`NavError::Period`] for an invalid financial year.
+/// [`NavError::Unsupported`] when the company has no GST registration, or several that are all on
+/// composition; [`NavError::Period`] for an invalid financial year.
 pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
     let period = gst_return_period(books, today())?;
     let (gstin, state) = match books.company.registrations.as_slice() {
@@ -1004,27 +1008,17 @@ pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
                 reason: "the company has no GST registration".to_owned(),
             });
         }
-        // Each registration has its own returns (round s110): the first is shown, and the screen
-        // lists the rest. A composition one files CMP-08, which is not chosen here.
-        many => match many.first() {
-            Some(first)
-                if !many
-                    .iter()
-                    .any(|r| r.type_over(period) == ledgerly_model::TypeOver::Composition) =>
-            {
-                (first.gstin.clone(), first.state)
-            }
-            Some(_) | None => {
-                return Err(NavError::Unsupported {
-                    what: "GST returns".to_owned(),
-                    reason: format!(
-                        "the company has {} GST registrations, one of them composition, and the \
-                         screen cannot choose between the two kinds of return yet",
-                        many.len()
-                    ),
-                });
-            }
-        },
+        // Each registration has its own returns (round s110): the first that is not on
+        // composition is shown, and the screen lists the rest. Choosing a composition one there
+        // opens CMP-08 ([`returns_screen_of`]).
+        many => many
+            .iter()
+            .find(|r| r.type_over(period) != ledgerly_model::TypeOver::Composition)
+            .map(|r| (r.gstin.clone(), r.state))
+            .ok_or_else(|| NavError::Unsupported {
+                what: "GST returns".to_owned(),
+                reason: "every GSTIN of the company is on composition and files CMP-08".to_owned(),
+            })?,
     };
     let year = FinancialYear {
         start: books.company.fy_start,
@@ -1040,6 +1034,38 @@ pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
     screen.switch_tab(GstTab::Gstr1);
     screen.request_load(gstin, period);
     Ok(screen)
+}
+
+/// The screen of the returns `gstin` files, on that GSTIN: CMP-08 while it is on composition,
+/// GSTR-1 and GSTR-3B otherwise (round s111). A company can hold both kinds, one of them cancelled.
+///
+/// # Errors
+/// As [`gst_screen`] and [`crate::screens::cmp08::cmp08_screen`];
+/// [`NavError::Unsupported`] for a GSTIN the company does not hold.
+pub fn returns_screen_of(
+    books: &Books,
+    gstin: &ledgerly_core::Gstin,
+) -> Result<Box<dyn Screen>, NavError> {
+    let mut held = books.company.registrations.iter();
+    let Some(at) = held.position(|r| r.gstin == *gstin) else {
+        return Err(NavError::Unsupported {
+            what: "GST returns".to_owned(),
+            reason: format!("{gstin} is not a registration of the company"),
+        });
+    };
+    let on_composition = books
+        .company
+        .registrations
+        .get(at)
+        .is_some_and(|r| r.composition_on(today()));
+    if on_composition && let Some(mut screen) = crate::screens::cmp08::cmp08_screen(books, today())?
+    {
+        screen.choose_registration(at);
+        return Ok(Box::new(screen));
+    }
+    let mut screen = gst_screen(books)?;
+    screen.choose_registration(at);
+    Ok(Box::new(screen))
 }
 
 /// The bank reconciliation of `ledger`, as of the end of [`default_period`].
@@ -1319,6 +1345,10 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
+        }),
+        OPENING_BILLS_KEY => company_open(ctx, "Opening bills of a party").map(|()| {
+            Box::new(crate::screens::currencies::CurrenciesScreen::at_opening_bills())
+                as Box<dyn Screen>
         }),
         IMPORT_KEY => ImportScreen::new(today())
             .map(|s| Box::new(s) as Box<dyn Screen>)

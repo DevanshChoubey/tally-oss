@@ -445,6 +445,8 @@ impl GstRegistrationsScreen {
                     // The question's keys must not be typed into a field.
                     ui.memory_mut(egui::Memory::stop_text_input);
                     self.ask_removal(&gstin);
+                } else {
+                    self.notice = Some((NoteKind::Bad, crate::i18n::t("gstin_choice.choose")));
                 }
             }
             Ask::Count => self.count(ctx),

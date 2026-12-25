@@ -99,10 +99,7 @@ fn places(held: &[GstRegistration], now: Option<&GodownPlace>) -> Vec<GodownPlac
 
 fn place_text(place: &GodownPlace) -> String {
     match place {
-        GodownPlace::Registration(gstin) => match gstin.state() {
-            Some(state) => format!("{gstin} {}", state.name()),
-            None => gstin.to_string(),
-        },
+        GodownPlace::Registration(gstin) => crate::screens::gstin_choice::gstin_label(gstin),
         GodownPlace::Unregistered(state) => {
             t("masters.godown.state_without_gstin").replace("{state}", state.name())
         }
