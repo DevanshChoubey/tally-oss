@@ -277,6 +277,7 @@ use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
+use crate::registration::registration_books;
 use crate::return_facts::{CreditTiming, ReturnFacts, credit_note_timing, credit_timing};
 use crate::rule37_period::rule37_in_period_with_facts;
 use crate::stray_outward::{is_money_ledger, stray_outward};
@@ -981,6 +982,39 @@ pub fn build_gstr3b_with_facts(
         working.comparison = Some(compare(&working, portal)?);
     }
     Ok(Outcome::Value(working))
+}
+
+/// Table 3.1(d) of `period` alone, for GSTR-9 row 4G. A month whose credit notes are more than its
+/// sales, or whose debit notes are more than its purchases, has no figure for 3.1(a) or 4(A)(5) and
+/// [`build_gstr3b_with_facts`] refuses it, but the reverse charge of that month does not depend on
+/// either.
+///
+/// # Errors
+/// As [`build_gstr3b`].
+pub(crate) fn reverse_charge_of_period(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    facts: &ReturnFacts,
+) -> Result<Outcome<InwardReverseCharge>, GstError> {
+    let view = supported!(registration_books(books, gstin)?);
+    let books = view.as_ref();
+    supported!(check_registration(books, gstin, period)?);
+    let scope = Scope {
+        books,
+        period,
+        pack,
+        facts,
+    };
+    let mut totals = Totals::default();
+    for voucher in books.vouchers.values() {
+        supported!(add_voucher(&scope, voucher, &mut totals)?);
+    }
+    Ok(match totals.rc_unsupported {
+        Some(u) => Outcome::Unsupported(u),
+        None => Outcome::Value(totals.inward_rc),
+    })
 }
 
 /// Table 3.2 from the sums by recipient kind and place of supply, or why it cannot be read.

@@ -20,6 +20,7 @@ mod cheques;
 mod cmp08;
 mod cost_centres;
 mod cost_class;
+mod create_company;
 mod edoc;
 mod forex;
 mod godowns;
@@ -32,8 +33,10 @@ mod msme;
 mod paid_from;
 mod party_docs;
 mod payroll;
+mod post;
 mod printing;
 mod rcm;
+mod repair;
 mod rule42;
 mod schedule3;
 mod statements;
@@ -211,6 +214,17 @@ enum Cmd {
         /// The company file.
         file: PathBuf,
     },
+    /// Repair a company whose stored tables (masters, vouchers, postings) or company record do not
+    /// agree with its event log: they are built again from the log, after a checked copy of the
+    /// file as it is. A sound file is left alone. A file whose log is damaged, cut or altered is
+    /// refused and not changed. Exit 0 when sound or repaired, 1 when refused, 2 when the command
+    /// could not run.
+    Repair(repair::RepairArgs),
+    /// Create a new company file, as the setup screen does.
+    CreateCompany(create_company::CreateCompanyArgs),
+    /// Create ledgers and groups and post vouchers written as JSON, all of them or none. The
+    /// saved number of each voucher is printed. `ledgerly post --format` prints the input's form.
+    Post(post::PostArgs),
     /// Run the golden conformance cases and check the pass-list ratchet (rule A6).
     Conformance(ConformanceArgs),
     /// E-invoice and e-way bill files and records (offline: upload on the portals, then record
@@ -663,6 +677,9 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         }),
         Cmd::Export { what } => in_span("export", || export(what)),
         Cmd::RebuildCheck { file } => in_span("rebuild-check", || rebuild_check(file)),
+        Cmd::Repair(args) => in_span("repair", || repair::run(args)),
+        Cmd::CreateCompany(args) => in_span("create-company", || create_company::run(args)),
+        Cmd::Post(args) => in_span("post", || post::run(args)),
         Cmd::Conformance(args) => in_span("conformance", || conformance(args)),
         Cmd::Edoc { what } => in_span("edoc", || edoc::run(what)),
         Cmd::GstFacts { what } => in_span("gst-facts", || gst_facts::run(what)),
@@ -769,6 +786,8 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
 fn open_company_for_changes(file: &Path) -> anyhow::Result<Api> {
     ensure_company_file(file)?;
     let mut api = open_company(file)?;
+    api.may_save()
+        .with_context(|| format!("cannot change the company file {}", file.display()))?;
     let upgrade = match api.upgrade() {
         // The command goes on: whether this user may do what it does is asked of its own change.
         Err(ledgerly_api::ApiError::AccessDenied(why)) => {
