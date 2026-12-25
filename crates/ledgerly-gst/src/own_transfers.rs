@@ -123,7 +123,7 @@ pub fn untaxed_transfers(
 ///
 /// # Errors
 /// As [`stock_journals_to_name`].
-pub(crate) fn books_for_return<'a>(
+pub fn books_for_return<'a>(
     books: &'a Books,
     gstin: &Gstin,
     period: Period,

@@ -29,7 +29,7 @@ use ledgerly_gst::gstr1::{
 use ledgerly_gst::gstr3b::build_gstr3b_with_facts;
 use ledgerly_gst::gstr3b_amend::add_earlier;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
-use ledgerly_gst::registration::registration_books;
+use ledgerly_gst::own_transfers::books_for_return;
 use ledgerly_model::cash_buyer::customer_gstin_note;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
@@ -246,8 +246,9 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        // One registration's vouchers (round s110): the parts below read the same ones.
-        let view = match registration_books(books, gstin)? {
+        // One registration's vouchers (round s110): the parts below read the same ones. The other
+        // GSTINs' godowns are not among them, so a transfer to one is looked for here.
+        let view = match books_for_return(books, gstin, period, "GSTR-1")? {
             Outcome::Value(view) => view,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -464,8 +465,9 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        // One registration's vouchers (round s110): the parts below read the same ones.
-        let view = match registration_books(books, gstin)? {
+        // One registration's vouchers (round s110): the parts below read the same ones. The other
+        // GSTINs' godowns are not among them, so a transfer to one is looked for here.
+        let view = match books_for_return(books, gstin, period, "GSTR-3B")? {
             Outcome::Value(view) => view,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };

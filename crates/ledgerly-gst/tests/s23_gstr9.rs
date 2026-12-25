@@ -459,17 +459,17 @@ fn table_4_adds_up_the_months_and_keeps_credit_notes_in_4i() {
         Table4Row::D,
         Table4Row::E,
         Table4Row::F,
-        Table4Row::G,
         Table4Row::J,
     ] {
         assert_eq!(four(w, row), Gstr9Amounts::default(), "{}", row.code());
     }
-    // 4G is GSTR-3B table 3.1(d), nil in every month (no purchase). February 2026 has CN-1 alone,
-    // on a sale of October, so its 3.1(a) is below zero; since round s111 that is a figure (GST
-    // portal manual "Create and Submit GSTR-3B", read 2026-12-25: negative values in table 3.1 from
-    // September 2024), so the month is worked out and 4G with it. 4G1 needs the e-commerce
-    // operator, 4K and 4L what was filed; the sub-totals that add them up are not worked out either.
+    // 4G is GSTR-3B table 3.1(d), and GSTR-3B is not worked out for February 2026, the month of
+    // CN-1: the note names no original invoice, so whether CGST Act s.34(2) still lets it reduce
+    // tax is not known (its 3.1(a), below zero, no longer refuses the month since round s111). So
+    // 4G is not worked out either. 4G1 needs the e-commerce operator, 4K and 4L what was filed; the
+    // sub-totals that add them up are not worked out either.
     for row in [
+        Table4Row::G,
         Table4Row::G1,
         Table4Row::H,
         Table4Row::K,

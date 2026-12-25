@@ -418,6 +418,9 @@ fn a_purchase_under_the_second_gstin_alone_is_refused() {
     let mut f = Fixture::standard();
     f.company = company(2, address());
     f.company.registrations[0].effective_from = date!(2027 - 01 - 01);
+    // A GSTIN of its own (round s111): the address is looked up by GSTIN, and no company holds one
+    // GSTIN twice.
+    f.company.registrations[1].gstin = Gstin::parse("29ABCDE1234F2ZV").unwrap();
     let reason = refusal(self_invoice(&f.inputs("RC-1", ISSUED, RECEIPT)));
     assert!(reason.contains("several GSTINs"), "{reason}");
 }
