@@ -991,6 +991,7 @@ fn a_composition_company_takes_no_credit_even_on_a_regular_suppliers_invoice() {
         effective_from: date!(2025 - 04 - 01),
         composition: true,
         type_changes: Vec::new(),
+        address: None,
     }];
     let e = match itc_eligibility(
         &purchase(PARTY, OFFICE),

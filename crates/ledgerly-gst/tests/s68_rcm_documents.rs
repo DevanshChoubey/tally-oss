@@ -125,6 +125,7 @@ fn company(registrations: usize, address: Address) -> Company {
         effective_from: date!(2017 - 07 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     };
     Company {
         ineligible_itc_default: None,

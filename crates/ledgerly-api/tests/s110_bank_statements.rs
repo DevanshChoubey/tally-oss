@@ -714,6 +714,7 @@ fn a_payment_of_gst_is_not_booked_from_a_bank_line_for_two_gstins() {
                 effective_from: date!(2026 - 04 - 01),
                 composition: false,
                 type_changes: Vec::new(),
+                address: None,
             });
         }
         own.registrations.truncate(if several { 2 } else { 1 });

@@ -15,6 +15,7 @@ use ledgerly_api::{
 };
 use ledgerly_core::{Outcome, VoucherId};
 
+use crate::gstins::parse_gstin;
 use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date, write_atomic};
 
 /// The `edoc` subcommands.
@@ -72,6 +73,9 @@ pub(crate) struct Target {
     /// The invoice the company issued for a reverse-charge purchase, by that invoice's number.
     #[arg(long, conflicts_with_all = ["credit_note", "debit_note", "delivery_note"])]
     self_invoice: bool,
+    /// The company's GSTIN the document is of, when several of its GSTINs have the number.
+    #[arg(long, conflicts_with = "self_invoice")]
+    gstin: Option<String>,
 }
 
 /// Part B of an e-way bill.
@@ -389,9 +393,10 @@ fn document_kind(t: &Target) -> &'static str {
 }
 
 fn voucher(api: &Api, t: &Target) -> anyhow::Result<Outcome<VoucherId>> {
+    let own = t.gstin.as_deref().map(parse_gstin).transpose()?;
     if t.delivery_note {
         return api
-            .delivery_note_voucher(&t.number)
+            .delivery_note_voucher_of(&t.number, own.as_ref())
             .context("cannot read the vouchers");
     }
     if t.self_invoice {
@@ -400,7 +405,7 @@ fn voucher(api: &Api, t: &Target) -> anyhow::Result<Outcome<VoucherId>> {
             .context("cannot read the vouchers");
     }
     let kind = document_kind(t);
-    api.einvoice_voucher(kind, &t.number)
+    api.einvoice_voucher_of(kind, &t.number, own.as_ref())
         .context("cannot read the vouchers")
 }
 

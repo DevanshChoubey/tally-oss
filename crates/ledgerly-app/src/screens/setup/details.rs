@@ -128,6 +128,7 @@ impl Draft {
                     effective_from: new.books_begin,
                     composition: false,
                     type_changes: Vec::new(),
+                    address: None,
                 });
             }
         }
@@ -224,13 +225,19 @@ impl CompanyDetailsScreen {
         }
     }
 
-    /// Takes in a GSTIN added to `company` since the fields were filled, so that saving them does
-    /// not take it off.
+    /// Takes in what changed on the further GSTINs of `company` since the fields were filled, one
+    /// added, removed or given an address, so that saving the fields does not undo it.
     fn keep_added_gstins(&mut self, company: &Company) {
-        if let Some(d) = self.draft.as_mut()
-            && d.company.registrations.len() < company.registrations.len()
-        {
-            d.company.registrations.clone_from(&company.registrations);
+        let Some(d) = self.draft.as_mut() else {
+            return;
+        };
+        let held = &mut d.company.registrations;
+        let further = company.registrations.get(1..).unwrap_or_default();
+        if held.len() < company.registrations.len() {
+            held.clone_from(&company.registrations);
+        } else if held.get(1..).unwrap_or_default() != further {
+            held.truncate(1);
+            held.extend_from_slice(further);
         }
     }
 

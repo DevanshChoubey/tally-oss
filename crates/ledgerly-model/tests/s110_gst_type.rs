@@ -24,6 +24,7 @@ fn registration(composition: bool, changes: &[(Date, bool)]) -> GstRegistration 
                 composition: *composition,
             })
             .collect(),
+        address: None,
     }
 }
 
