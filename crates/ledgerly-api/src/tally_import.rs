@@ -345,6 +345,7 @@ impl Api {
         }
         let actor = import_actor(self.actor(), today);
         let before = self.without_gstin()?;
+        let unmet = self.invoices_without_note()?;
         self.commit_as(&imported.events, &actor)?;
         let mut out = summary(&company, period, imported);
         out.backup = backup;
@@ -354,6 +355,9 @@ impl Api {
         // past a party's credit terms, or below zero in stock, is said.
         out.warnings.extend(self.credit_standing_notes()?);
         out.warnings.extend(self.stock_standing_notes()?);
+        let unmet = self.note_without_note(&unmet)?;
+        out.warnings
+            .extend(unmet.into_iter().map(|(v, note)| format!("{v}: {note}")));
         out.warnings.extend(self.note_without_gstin(before)?);
         Ok(Outcome::Value(out))
     }

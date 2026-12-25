@@ -116,6 +116,7 @@ mod tally_import;
 mod tally_xml_export;
 mod tax_pick;
 pub mod tds;
+mod tracking_notes;
 mod unpaid_bills;
 pub mod update_check;
 mod upgrade;

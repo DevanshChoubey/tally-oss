@@ -62,6 +62,7 @@
 
 use std::str::FromStr;
 
+use crate::tracking_tag::TRACKING_TAG;
 use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Date, Decimal, DrCr, GodownId, Gstin, Hsn, LedgerId,
     Paise, Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, Uin, UnitId,
@@ -1589,7 +1590,7 @@ pub(crate) fn voucher_stock(
         for node in entry
             .extra
             .iter()
-            .filter(|n| n.name != "ACCOUNTINGALLOCATIONS.LIST")
+            .filter(|n| n.name != "ACCOUNTINGALLOCATIONS.LIST" && n.name != TRACKING_TAG)
         {
             out.dropped.push(format!(
                 "<{}> on stock item '{}' is not imported",
@@ -1598,6 +1599,7 @@ pub(crate) fn voucher_stock(
         }
         let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
         check_debit_note(label, kind, m, entry, &line)?;
+        line.refs.tracking = read_tracking(label, kind, v, entry)?;
         // The item keeps its own cost centres: its ledger line may hold those of other items too.
         line.refs.cost = item_cost.into();
         out.inventory.push(line);
@@ -1605,13 +1607,13 @@ pub(crate) fn voucher_stock(
     for (ledger_entry, node) in voucher_mode {
         let entry = inventory_entry_of(node).map_err(|e| read(label, &e))?;
         let ledger = ledger_of(&ledger_entry.ledger_name)?;
-        for extra in &entry.extra {
+        for extra in entry.extra.iter().filter(|n| n.name != TRACKING_TAG) {
             out.dropped.push(format!(
                 "<{}> on stock item '{}' is not imported",
                 extra.name, entry.stock_item
             ));
         }
-        let line = inventory_line(
+        let mut line = inventory_line(
             label,
             &entry,
             way,
@@ -1621,9 +1623,26 @@ pub(crate) fn voucher_stock(
             &mut next_batch,
         )?;
         check_debit_note(label, kind, m, &entry, &line)?;
+        line.refs.tracking = read_tracking(label, kind, v, &entry)?;
         out.inventory.push(line);
     }
     Ok(out)
+}
+
+/// The tracking number of a stock line, or why the line is refused
+/// ([`crate::tracking_tag::read`]).
+fn read_tracking(
+    label: &str,
+    kind: BaseVoucherKind,
+    v: &TVoucher,
+    entry: &TInventoryEntry,
+) -> Result<Option<String>, MapError> {
+    crate::tracking_tag::read(kind, v, entry).map_err(|reason| {
+        unsupported(
+            format!("{label}: stock item '{}'", entry.stock_item),
+            &reason,
+        )
+    })
 }
 
 /// Refuses a stock line of a debit note that is not read ([`crate::debit_note::refusal`]).
@@ -1637,7 +1656,7 @@ fn check_debit_note(
     if kind != BaseVoucherKind::DebitNote {
         return Ok(());
     }
-    match crate::debit_note::refusal(m, entry, line) {
+    match crate::debit_note::refusal(m, line) {
         None => Ok(()),
         Some(reason) => Err(unsupported(
             format!("{label}: stock item '{}'", entry.stock_item),
@@ -1870,7 +1889,7 @@ fn allocation(
     for node in &b.extra {
         let same_destination =
             node.name == "DESTINATIONGODOWNNAME" && same(&node.text, &godown_name);
-        if !same_destination {
+        if !same_destination && node.name != TRACKING_TAG {
             out.dropped.push(format!(
                 "<{}> on the godown allocation of {what} is not imported",
                 node.name

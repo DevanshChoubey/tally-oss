@@ -34,12 +34,13 @@
 //!   quantity (notes less rejections) less the billed quantity. A positive figure is goods not
 //!   yet billed; a negative one is billed goods not yet received or delivered.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, Decimal, FinancialYear, LedgerId, Qty, StockItemId, VoucherId};
+use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
-    BaseVoucherKind, Books, InventoryLine, Masters, RestartPeriod, ValuationMethod, Voucher,
-    VoucherStatus,
+    BaseVoucherKind, Books, InventoryLine, Masters, NumberingMethod, RestartPeriod,
+    ValuationMethod, Voucher, VoucherStatus,
 };
 
 use crate::StockError;
@@ -115,6 +116,13 @@ fn invalid(field: &str, reason: String) -> StockError {
         field: field.to_owned(),
         reason,
     }
+}
+
+fn no_tracking_on_kind() -> StockError {
+    invalid(
+        "inventory_lines",
+        "only delivery and receipt notes, rejections and sales and purchase invoices carry a tracking number".to_owned(),
+    )
 }
 
 fn kind_of(masters: &Masters, v: &Voucher) -> Result<BaseVoucherKind, StockError> {
@@ -229,12 +237,21 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
     }
     let kind = kind_of(&books.masters, v)?;
     let Some((side, role)) = role_of(kind) else {
-        return Err(invalid(
-            "inventory_lines",
-            "only delivery and receipt notes, rejections and sales and purchase invoices carry a tracking number".to_owned(),
-        ));
+        return Err(no_tracking_on_kind());
     };
     let others = tracked(books, None, Some(v.id))?;
+    let others: Vec<&Tracked<'_>> = others.iter().collect();
+    check_lines(v, &books.masters, (side, role), &others)
+}
+
+/// Checks the tracked lines of `v`, whose side and role are given, against `others`, the tracked
+/// lines already recorded ([`check_voucher`]).
+fn check_lines(
+    v: &Voucher,
+    masters: &Masters,
+    (side, role): (TrackingSide, Role),
+    others: &[&Tracked<'_>],
+) -> Result<(), StockError> {
     for (index, line) in v.inventory_lines.iter().enumerate() {
         let Some(number) = &line.refs.tracking else {
             continue;
@@ -243,8 +260,12 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
         if number.trim().is_empty() {
             return Err(invalid(&field, "the tracking number is empty".to_owned()));
         }
-        check_unit(&books.masters, line, &field)?;
-        let under: Vec<&Tracked<'_>> = others.iter().filter(|o| o.number == *number).collect();
+        check_unit(masters, line, &field)?;
+        let under: Vec<&Tracked<'_>> = others
+            .iter()
+            .copied()
+            .filter(|o| o.number == *number)
+            .collect();
         let own = under
             .iter()
             .any(|o| o.side == side && o.voucher.party == v.party);
@@ -266,7 +287,10 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
             }
             if other.voucher.party != v.party {
                 let another_number = match role {
-                    Role::Note => restarts_between(&books.masters, v, other.voucher),
+                    Role::Note => {
+                        restarts_between(masters, v, other.voucher)
+                            || by_hand_in_another_year(masters, v, other.voucher)
+                    }
                     Role::Rejection | Role::Bill => own,
                 };
                 if another_number {
@@ -288,11 +312,110 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                 && other.line.item == line.item
                 && !same_rate(line, other.line)?
             {
-                check_rate_difference(books, v, line, role, other, number, &field)?;
+                check_rate_difference(masters, v, line, role, other, number, &field)?;
             }
         }
     }
     Ok(())
+}
+
+/// Whether `v`'s type is numbered by hand and `other` is of another financial year. A type that
+/// numbers by hand has no counter to restart, so its numbering says nothing of a number used again
+/// in a later year, as numbers that start again at 1 are (round s111: every type an import brings
+/// in is numbered by hand here).
+fn by_hand_in_another_year(masters: &Masters, v: &Voucher, other: &Voucher) -> bool {
+    let by_hand = masters
+        .voucher_types
+        .get(&v.type_id)
+        .is_some_and(|t| t.numbering.method == NumberingMethod::Manual);
+    by_hand
+        && match (
+            FinancialYear::containing(v.date),
+            FinancialYear::containing(other.date),
+        ) {
+            (Ok(a), Ok(b)) => a != b,
+            (Ok(_) | Err(_), Ok(_) | Err(_)) => false,
+        }
+}
+
+/// Checks the tracking numbers of all `vouchers` together, for vouchers that come in as one change
+/// and are not posted one by one (round s111): each against the ones before it, notes first, then
+/// rejections, then invoices, each by date. Returns the first voucher [`check_voucher`] would
+/// refuse in that order, with the reason.
+///
+/// # Errors
+/// The voucher and [`StockError::Invalid`] with the reason.
+pub fn check_all(
+    masters: &Masters,
+    vouchers: &SharedMap<VoucherId, Voucher>,
+) -> Result<(), (VoucherId, StockError)> {
+    let mut all = Vec::new();
+    for v in vouchers.values() {
+        if !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some()) {
+            continue;
+        }
+        let kind = kind_of(masters, v).map_err(|e| (v.id, e))?;
+        let Some((side, role)) = role_of(kind) else {
+            return Err((v.id, no_tracking_on_kind()));
+        };
+        let turn = match role {
+            Role::Note => 0_u8,
+            Role::Rejection => 1,
+            Role::Bill => 2,
+        };
+        all.push((turn, v.date, v, side, role));
+    }
+    all.sort_by_key(|(turn, date, v, ..)| (*turn, *date, v.id));
+    let mut recorded: BTreeMap<&str, Vec<Tracked<'_>>> = BTreeMap::new();
+    for (_, _, v, side, role) in all {
+        let numbers: BTreeSet<&str> = v
+            .inventory_lines
+            .iter()
+            .filter_map(|l| l.refs.tracking.as_deref())
+            .collect();
+        let others: Vec<&Tracked<'_>> = numbers
+            .iter()
+            .filter_map(|n| recorded.get(n))
+            .flatten()
+            .collect();
+        check_lines(v, masters, (side, role), &others).map_err(|e| (v.id, e))?;
+        if !is_live(v) {
+            continue;
+        }
+        for line in &v.inventory_lines {
+            if let Some(number) = line.refs.tracking.as_deref() {
+                recorded.entry(number).or_default().push(Tracked {
+                    voucher: v,
+                    side,
+                    role,
+                    number,
+                    line,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The invoices that name a tracking number no delivery or receipt note of their party has in the
+/// books, with that number, in voucher order. That is the product's "Bills Recd. but Goods not
+/// Recd.": the invoice moves no stock, and its goods move with a note still to come (round s111).
+///
+/// # Errors
+/// [`StockError::Invalid`] for a voucher whose type does not exist.
+pub fn bills_without_note(books: &Books) -> Result<BTreeSet<(VoucherId, String)>, StockError> {
+    let all = tracked(books, None, None)?;
+    let noted: BTreeSet<_> = all
+        .iter()
+        .filter(|t| t.role == Role::Note)
+        .map(|t| (t.side, t.number, t.voucher.party))
+        .collect();
+    Ok(all
+        .iter()
+        .filter(|t| t.role == Role::Bill)
+        .filter(|t| !noted.contains(&(t.side, t.number, t.voucher.party)))
+        .map(|t| (t.voucher.id, t.number.to_owned()))
+        .collect())
 }
 
 /// A receipt note or purchase line of tracking number `number` at another rate than `other`'s
@@ -300,7 +423,7 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
 /// purchase dated on or after the receipt note, and a difference in whole paise (two bills at
 /// different rates are both measured against the note). Everything else is refused.
 fn check_rate_difference(
-    books: &Books,
+    masters: &Masters,
     v: &Voucher,
     line: &InventoryLine,
     role: Role,
@@ -308,8 +431,7 @@ fn check_rate_difference(
     number: &str,
     field: &str,
 ) -> Result<(), StockError> {
-    let average = books
-        .masters
+    let average = masters
         .stock_items
         .get(&line.item)
         .is_some_and(|i| i.valuation == ValuationMethod::AverageCost);

@@ -9,31 +9,21 @@
 //! line is: the flag `No` and the amount positive, on the purchase ledger of its accounting
 //! allocation. A line written the other way is refused, as on every other voucher.
 //!
-//! Two lines are not read:
+//! One line is not read here, and one in [`crate::tracking_tag`]:
 //!
 //! * goods on a sales ledger: the voucher is then a customer's debit note
 //!   ([`crate::customer_note`]), and no page says that one moves stock out. A line there with no
 //!   quantity only changes the price and is read;
-//! * a line against a tracking number: its goods left with the Rejections Out it names, and the
-//!   import does not keep tracking numbers, so they would be counted twice. No page read shows
-//!   the tag; `TRACKINGNUMBER` is assumed, which can only refuse a voucher, never change one.
+//! * a line against a tracking number: its goods left with the Rejections Out it names, and a
+//!   debit note's line always moves stock here, so they would leave twice.
 
 use ledgerly_model::{InventoryLine, Masters, ReservedGroup};
-use ledgerly_tally_xml::vouchers::TInventoryEntry;
 
 use crate::customer_note::under;
-use crate::stock::clean;
 
-/// The value a line without a tracking number carries.
-const NO_TRACKING: &str = "Not Applicable";
-
-/// Why the stock line `line`, read from `entry` of a debit note, is not imported; `None` when it
+/// Why the stock line `line` of a debit note is not imported; `None` when it
 /// is.
-pub(crate) fn refusal(
-    m: &Masters,
-    entry: &TInventoryEntry,
-    line: &InventoryLine,
-) -> Option<&'static str> {
+pub(crate) fn refusal(m: &Masters, line: &InventoryLine) -> Option<&'static str> {
     let on_sales = line
         .ledger
         .and_then(|id| m.ledgers.get(&id))
@@ -44,16 +34,5 @@ pub(crate) fn refusal(
              raised on a customer moves stock",
         );
     }
-    let tracked = entry
-        .batches
-        .iter()
-        .flat_map(|b| b.extra.iter())
-        .chain(entry.extra.iter())
-        .filter(|n| n.name == "TRACKINGNUMBER")
-        .map(|n| clean(&n.text))
-        .any(|t| !t.is_empty() && !t.eq_ignore_ascii_case(NO_TRACKING));
-    tracked.then_some(
-        "its goods are tracked with a Rejections Out, and tracking numbers are not imported, so \
-         they would leave the stock twice",
-    )
+    None
 }

@@ -596,7 +596,16 @@ impl Api {
         let before = self.without_gstin()?;
         self.import_begins(vouchers.len());
         let mut gstins = OwnGstins::default();
-        for v in vouchers {
+        let unmet = self.invoices_without_note()?;
+        let untold = self.cached_books()?.value().map_or_default(|b| {
+            ledgerly_tally_bridge::file_import::untold_movements(vouchers, &b.masters)
+        });
+        for (at, v) in vouchers.iter().enumerate() {
+            if let Some(why) = untold.get(&at) {
+                summary.exception(voucher_object(v), why.clone());
+                self.import_steps();
+                continue;
+            }
             self.import_voucher(v, behaviour, &own, (&mut repeats, &mut gstins), summary)?;
             self.import_steps();
         }
@@ -604,6 +613,10 @@ impl Api {
         summary
             .warnings
             .extend(notes.map(|w| ImportNote::new(w.place, w.message)));
+        let unmet = self.note_without_note(&unmet)?.into_iter();
+        summary
+            .warnings
+            .extend(unmet.map(|(v, note)| ImportNote::new(v, note)));
         let unsaid = self.note_without_gstin(before)?;
         let unsaid = unsaid.map(|note| ImportNote::new("GSTIN".to_owned(), note));
         summary.warnings.extend(unsaid);

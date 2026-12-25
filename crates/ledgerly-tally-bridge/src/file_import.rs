@@ -51,6 +51,7 @@
 //! (`ledgerly-api` gives a sales invoice and a credit or debit note the file's number back, since
 //! the law makes it a particular of the document.)
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use ledgerly_core::format::format_inr;
@@ -1315,6 +1316,19 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         enable_batches: stock.enable_batches,
         dropped,
     })
+}
+
+/// The invoices among a file's `vouchers`, by position, that may bill goods a delivery or receipt
+/// note of the file has moved already, and nothing in the file says whether they do, with the
+/// reason each is refused (round s111, `crate::tracking_tag`).
+#[must_use]
+pub fn untold_movements(vouchers: &[TVoucher], masters: &Masters) -> BTreeMap<usize, String> {
+    let kinds: BTreeMap<&str, ledgerly_model::BaseVoucherKind> = masters
+        .voucher_types
+        .values()
+        .map(|t| (t.name.as_str(), t.base))
+        .collect();
+    crate::tracking_tag::untold(vouchers, &|name| kinds.get(name).copied())
 }
 
 /// Gives `after`, the file's voucher that overwrites `before`, what `before` holds here and no
