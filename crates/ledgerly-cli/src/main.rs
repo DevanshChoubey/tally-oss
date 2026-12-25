@@ -19,6 +19,7 @@ mod cancellation;
 mod cheques;
 mod cmp08;
 mod cost_centres;
+mod cost_class;
 mod edoc;
 mod forex;
 mod gst_facts;
@@ -293,6 +294,12 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: msme::MsmeCmd,
+    },
+    /// The cost centre classes: named percentages that give a voucher line to cost centres.
+    CostClass {
+        /// What to do.
+        #[command(subcommand)]
+        what: cost_class::CostClassCmd,
     },
     /// The Schedule III (Companies Act, 2013) head of each group, ledger and stock group, read by
     /// `export schedule3-balance-sheet` and `export schedule3-profit-and-loss`.
@@ -661,6 +668,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
         Cmd::Gstin { what } => in_span("gstin", || gstins::run(what)),
         Cmd::Msme { what } => in_span("msme", || msme::run(what)),
+        Cmd::CostClass { what } => in_span("cost-class", || cost_class::run(what)),
         Cmd::Schedule3 { what } => in_span("schedule3", || schedule3::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }

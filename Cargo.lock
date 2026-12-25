@@ -2533,6 +2533,7 @@ dependencies = [
  "ledgerly-store",
  "proptest",
  "rust_decimal",
+ "serde",
  "thiserror 2.0.21",
  "time",
  "tracing",

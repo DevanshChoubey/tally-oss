@@ -498,6 +498,8 @@ pub const SCHEDULE3_SHEET_KEY: &str = "schedule3-balance-sheet";
 pub const SCHEDULE3_PROFIT_KEY: &str = "schedule3-profit-and-loss";
 /// The palette key of the Schedule III heads screen (round s111).
 pub const SCHEDULE3_HEADS_KEY: &str = "schedule3-heads";
+/// The palette key of the Cost centre classes screen (round s111).
+pub const COST_CLASSES_KEY: &str = "cost-classes";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -668,6 +670,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
             "Schedule III statement of profit and loss",
         ),
         screen(SCHEDULE3_HEADS_KEY, "Schedule III heads"),
+        screen(COST_CLASSES_KEY, "Cost centre classes"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -1272,6 +1275,14 @@ fn schedule3_heads_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The Cost centre classes screen (round s111).
+fn cost_classes_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Cost centre classes")?;
+    Ok(Box::new(
+        crate::screens::cost_classes::CostClassesScreen::new(),
+    ))
+}
+
 /// The Invoice printing screen of the open company.
 fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     company_open(ctx, "Invoice printing")?;
@@ -1342,6 +1353,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         SCHEDULE3_HEADS_KEY => schedule3_heads_screen(ctx),
+        COST_CLASSES_KEY => cost_classes_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),

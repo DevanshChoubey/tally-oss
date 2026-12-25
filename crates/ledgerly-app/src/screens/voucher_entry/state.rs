@@ -190,6 +190,8 @@ pub struct VoucherEntryScreen {
     pub(super) extras: Extras,
     /// The line whose bill-wise details are open, and whether they were filled in already.
     pub(super) panel: Option<BillPanel>,
+    /// The cost centre classes a line can be split by (round s111).
+    pub(super) cost_classes: super::cost_class::CostClasses,
     /// The line whose cost centres are open.
     pub(super) cost_panel: Option<usize>,
     /// The line whose bank details are open (round s32).
@@ -304,6 +306,7 @@ impl VoucherEntryScreen {
             shown: super::draw::Shown::default(),
             extras: Extras::default(),
             panel: None,
+            cost_classes: super::cost_class::CostClasses::default(),
             cost_panel: None,
             bank_panel: None,
             mode_stop: false,

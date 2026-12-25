@@ -2,6 +2,7 @@
 //! (`Result<Outcome<Vec<Event>>, EngineError>`). Nothing here touches storage.
 
 pub mod bills;
+pub mod cost_class;
 pub mod credit_limit;
 pub mod currency;
 pub mod day_order;

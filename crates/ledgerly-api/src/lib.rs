@@ -33,6 +33,7 @@ mod company_details;
 mod company_vault;
 mod composition;
 mod copy_choice;
+mod cost_class;
 mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
@@ -286,6 +287,7 @@ pub use home::{
 };
 pub use invoice_settings::{InvoiceSettings, MAX_SIGNATORY_CHARS, MAX_TERMS_CHARS, invoice_banks};
 pub use ledgerly_engine::bills::OpenBill;
+pub use ledgerly_engine::cost_class::{CostClass, CostClassPart, split as split_by_cost_class};
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;

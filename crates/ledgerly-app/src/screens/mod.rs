@@ -15,6 +15,7 @@ pub mod budgets;
 pub mod ca;
 pub mod cheques;
 pub mod cmp08;
+pub mod cost_classes;
 pub(crate) mod create_on_top;
 pub mod credit_limits;
 pub mod currencies;
