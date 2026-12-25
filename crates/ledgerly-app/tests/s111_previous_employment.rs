@@ -1,4 +1,4 @@
-//! Round s111: previous employment on the employee form.
+//! Round s111: previous employment, and the deductions and rent declared, on the employee form.
 //!
 //! provenance: derived, by hand. What an employee who joined during the year declares of an
 //! earlier employer (Income-tax Act 2025 s.392(4)) is read as typed: "4,50,000.50" is 4,50,000.50
@@ -18,7 +18,11 @@ use std::path::PathBuf;
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_api::payroll::masters::PayrollMasters;
 use ledgerly_api::payroll::rules::masters::PreviousEmployment;
-use ledgerly_app::screens::payroll::{PayMasterKind, PayrollFeed, PayrollScreen, PreviousDraft};
+use ledgerly_api::payroll::rules::tax_claims::{RentCity, RentPaid, TaxClaims, TaxDeclaration};
+use ledgerly_app::screens::payroll::{
+    ClaimsDraft, DeclarationDraft, PayMasterKind, PayrollFeed, PayrollScreen, PreviousDraft,
+    RentDraft,
+};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{Clock, Outcome, Paise};
@@ -144,4 +148,54 @@ fn a_row_that_does_not_read_is_refused_not_dropped() {
         assert!(s.masters().employee().is_some(), "the form closed");
         assert!(masters(&s).employees[&ARJUN].previous_employment.is_empty());
     }
+}
+
+#[test]
+fn the_claims_typed_on_the_form_are_stored() {
+    // provenance: derived, by hand: the amounts typed; an empty amount is none declared.
+    let (mut s, mut app) = altering_arjun("s111_claims_saved.ledgerly");
+    s.masters_mut().employee_mut().unwrap().draft.claims = ClaimsDraft {
+        years: vec![DeclarationDraft {
+            tax_year: "2026-27".to_owned(),
+            investments: "1,20,000".to_owned(),
+            health_parents: "40000".to_owned(),
+            parents_senior: true,
+            ..DeclarationDraft::default()
+        }],
+        rents: vec![RentDraft {
+            from: "01-06-2026".to_owned(),
+            monthly: "18,000".to_owned(),
+            city: Some(RentCity::Pune),
+        }],
+    };
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert_eq!(s.notice(), Some("Saved: Arjun Rao"));
+    let wanted = TaxClaims {
+        declarations: vec![TaxDeclaration {
+            tax_year: 2026,
+            investments: Paise::new(1_20_000_00),
+            health_parents: Paise::new(40_000_00),
+            parents_senior: true,
+            ..TaxDeclaration::default()
+        }],
+        rents: vec![RentPaid {
+            from: date!(2026 - 06 - 01),
+            monthly: Paise::new(18_000_00),
+            city: RentCity::Pune,
+        }],
+    };
+    assert_eq!(masters(&s).employees[&ARJUN].tax_claims, wanted);
+}
+
+#[test]
+fn a_rent_without_its_place_is_refused() {
+    let (mut s, mut app) = altering_arjun("s111_claims_refused.ledgerly");
+    s.masters_mut().employee_mut().unwrap().draft.claims.rents = vec![RentDraft {
+        from: "01-06-2026".to_owned(),
+        monthly: "18000".to_owned(),
+        city: None,
+    }];
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert!(s.masters().employee().is_some(), "the form closed");
+    assert!(masters(&s).employees[&ARJUN].tax_claims.is_empty());
 }

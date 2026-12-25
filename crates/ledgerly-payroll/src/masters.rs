@@ -17,6 +17,8 @@
 use ledgerly_core::{Date, Decimal, LedgerId, Paise, Rate, StateCode};
 use serde::{Deserialize, Serialize};
 
+use crate::tax_claims::TaxClaims;
+
 /// An employee group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -250,6 +252,9 @@ pub struct Employee {
     pub resident: bool,
     /// Earlier employers' salary and tax this year.
     pub previous_employment: Vec<PreviousEmployment>,
+    /// What the employee claims against the tax in the regular regime (round s111).
+    #[serde(default, skip_serializing_if = "TaxClaims::is_empty")]
+    pub tax_claims: TaxClaims,
     /// Date of resignation or retirement.
     pub resigned: Option<Date>,
     /// Reason for leaving.
@@ -355,6 +360,28 @@ pub enum IncomeType {
     Fixed,
     /// Variable: taken as paid.
     Variable,
+}
+
+/// The help's "Income Tax Component" of an earning, as far as the engine tells them apart: its
+/// list is not in the help's text, which names "Other Earnings/Allowances (Fully Taxable)" and
+/// "Bonus" (taxed alike) and works the exemption of house rent allowance from the rent declared
+/// (<https://help.tallysolutions.com/income-tax-declarations-tally/>, read 2026-12-25).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TaxComponent {
+    /// Fully taxable.
+    #[default]
+    FullyTaxable,
+    /// House rent allowance, exempt within limits in the regular regime
+    /// ([`crate::tax_claims::rent_exempt`]).
+    HouseRent,
+}
+
+impl TaxComponent {
+    /// Whether it is the default, which is not stored.
+    #[must_use]
+    pub fn is_fully_taxable(&self) -> bool {
+        *self == Self::FullyTaxable
+    }
 }
 
 /// The help's "Tax Calculation Basis" and "Deduct TDS Across Periods" of an earning
@@ -701,6 +728,10 @@ pub struct PayHead {
     /// saved before it was asked, which is No.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nps_salary: bool,
+    /// The help's "Income Tax Component" of an earning. Only meaningful for earnings; absent in
+    /// pay heads saved before it was asked, which is fully taxable.
+    #[serde(default, skip_serializing_if = "TaxComponent::is_fully_taxable")]
+    pub tax_component: TaxComponent,
     /// How the earning counts in the month's income tax. Only meaningful for earnings; absent in
     /// pay heads saved before it was asked, which is [`TaxBasis::ByIncomeType`].
     #[serde(default, skip_serializing_if = "TaxBasis::is_by_income_type")]

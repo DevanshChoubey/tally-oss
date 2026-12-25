@@ -25,6 +25,7 @@ mod attendance_draw;
 mod attendance_form;
 mod attendance_tab;
 mod draw;
+mod employee_claims;
 mod employee_draw;
 mod employee_form;
 mod employee_previous;
@@ -59,6 +60,7 @@ pub use attendance_form::{
     AttPick, AttendanceDraft, AttendanceForm, AttendanceLineDraft, FillDraft,
 };
 pub use attendance_tab::AttendanceTab;
+pub use employee_claims::{ClaimsDraft, DeclarationDraft, RentDraft};
 pub use employee_form::{
     BankDraft, EmpPick, EmployeeDraft, EmployeeForm, GeneralDraft, SeparationDraft, StatutoryDraft,
 };

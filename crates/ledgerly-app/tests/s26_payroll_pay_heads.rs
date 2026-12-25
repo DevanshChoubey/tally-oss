@@ -310,6 +310,7 @@ fn basic_pay_on_attendance_is_created_through_the_form_with_its_ledger() {
         taxable: true,
         nps_salary: false,
         tax_basis: TaxBasis::default(),
+        tax_component: ledgerly_api::payroll::rules::masters::TaxComponent::default(),
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -407,6 +408,7 @@ fn special_allowance() -> PayHead {
         taxable: false,
         nps_salary: false,
         tax_basis: TaxBasis::default(),
+        tax_component: ledgerly_api::payroll::rules::masters::TaxComponent::default(),
         payslip_name: "Special Allowance".to_owned(),
         registration: String::new(),
     }
@@ -448,6 +450,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         taxable: true,
         nps_salary: false,
         tax_basis: TaxBasis::default(),
+        tax_component: ledgerly_api::payroll::rules::masters::TaxComponent::default(),
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -463,6 +466,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         taxable: false,
         nps_salary: false,
         tax_basis: TaxBasis::default(),
+        tax_component: ledgerly_api::payroll::rules::masters::TaxComponent::default(),
         payslip_name: String::new(),
         registration: String::new(),
     };

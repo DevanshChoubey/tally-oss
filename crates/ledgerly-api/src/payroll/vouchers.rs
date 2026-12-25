@@ -33,6 +33,7 @@ use ledgerly_payroll::masters::{
 };
 use ledgerly_payroll::pf::establishment_total;
 use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate, employer_nps};
+use ledgerly_payroll::tax_claims::RentMonth;
 use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay};
 use ledgerly_tds::DeductorOffice;
 use ledgerly_tds::statement::GovernmentCategory;
@@ -248,6 +249,7 @@ fn tax_to_date(
             continue;
         }
         for w in r.workings.iter().filter(|w| w.employee == employee) {
+            t.rent_months.push(RentMonth::of(r.from, &w.lines, heads)?);
             for l in &w.lines {
                 let Some(h) = heads.get(&l.pay_head) else {
                     continue;

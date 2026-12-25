@@ -187,6 +187,9 @@ pub fn check_employee(employee: &Employee) -> Outcome<()> {
             "the PF date of relieving is before the PF date of joining",
         );
     }
+    if let Some(why) = employee.tax_claims.problem() {
+        return refuse(what, why);
+    }
     match &employee.pan {
         PanEntry::Pan(p) => {
             if Pan::parse(p).is_err() {

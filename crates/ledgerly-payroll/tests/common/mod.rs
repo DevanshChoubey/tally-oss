@@ -67,6 +67,7 @@ pub fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> Pa
         taxable: kind.is_earning(),
         nps_salary: false,
         tax_basis: TaxBasis::default(),
+        tax_component: ledgerly_payroll::masters::TaxComponent::default(),
         payslip_name: String::new(),
         registration: String::new(),
     }
@@ -127,6 +128,7 @@ pub fn employee(id: u64, name: &str, joined: Date) -> Employee {
         tax_regime: TaxRegime::Section202,
         resident: true,
         previous_employment: Vec::new(),
+        tax_claims: ledgerly_payroll::tax_claims::TaxClaims::default(),
         resigned: None,
         leaving_reason: String::new(),
     }

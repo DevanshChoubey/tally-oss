@@ -20,13 +20,15 @@ use crate::check::round;
 use crate::compute::{PayInput, PayLine, days_in_month};
 use crate::error::PayrollError;
 use crate::esi::{EsiInput, EsiPay, esi_shares};
-use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds, tax_year};
+use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds_with, tax_year};
 use crate::masters::{
     CalcPeriod, Calculation, ComputeOn, IncomeType, PayHead, PayHeadType, StatutoryType, TaxBasis,
+    TaxRegime,
 };
 use crate::pf::{PfInput, pf_shares};
 use crate::projection::project;
 use crate::pt::{PtInput, professional_tax};
+use crate::tax_claims::{Relief, RentMonth, rent_exempt};
 
 /// Income tax already accounted for this tax year, before the month being worked.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -55,6 +57,9 @@ pub struct TaxToDate {
     /// deduction for its NPS contribution turns on; `None` when the books do not record it.
     #[serde(default)]
     pub government_employer: Option<bool>,
+    /// The house rent allowance of earlier months, with the salary its exemption is limited by.
+    #[serde(default)]
+    pub rent_months: Vec<RentMonth>,
 }
 
 /// What the statutory pay types need beyond the employee and the month.
@@ -480,7 +485,20 @@ pub fn income_tax(
         previous_tax,
         nps,
     };
-    let w = match monthly_tds(&tax_input)? {
+    let mut relief = Relief {
+        rent_exempt: Paise::ZERO,
+        declared: e.tax_claims.declared(year).copied().unwrap_or_default(),
+    };
+    if e.tax_regime == TaxRegime::Regular {
+        let mut months = to_date.rent_months.clone();
+        months.push(RentMonth::of(input.from, lines, input.heads)?);
+        months.extend(projection.rent_months);
+        relief.rent_exempt = match rent_exempt(e, &months)? {
+            Outcome::Value(v) => v,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+    }
+    let w = match monthly_tds_with(&tax_input, &relief)? {
         Outcome::Value(w) => w,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -488,10 +506,11 @@ pub fn income_tax(
     let mut monthly = w.monthly;
     let mut working = tax_working(&w, deducted);
     if !in_month.is_zero() {
-        let without = match monthly_tds(&TaxInput {
+        let without = TaxInput {
             salary_this_month: earnings.checked_sub(in_month)?,
             ..tax_input
-        })? {
+        };
+        let without = match monthly_tds_with(&without, &relief)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -554,16 +573,19 @@ fn tax_working(w: &TaxWorking, deducted: Paise) -> String {
         }
     };
     format!(
-        "estimated salary {}{} less standard deduction {}{}{} = total income {}; tax {} less rebate {}{}{} plus cess {} = {} for the year; less {} deducted, over {} months",
+        "estimated salary {}{}{} less standard deduction {}{}{}{}{} = total income {}; tax {} less rebate {}{}{} plus cess {} = {} for the year; less {} deducted, over {} months",
         w.gross.to_rupees(),
         part(
             w.employer_nps,
             " (employer's NPS contribution ",
             " included)"
         ),
+        part(w.rent_exempt, " less house rent allowance exempt ", ""),
         w.standard_deduction.to_rupees(),
         part(w.professional_tax, " and professional tax ", ""),
+        part(w.house_property_loss, " and house property loss ", ""),
         part(w.nps_deduction, " and NPS deduction ", ""),
+        part(w.declared_deductions, " and declared deductions ", ""),
         w.total_income.to_rupees(),
         w.tax.to_rupees(),
         w.rebate.to_rupees(),

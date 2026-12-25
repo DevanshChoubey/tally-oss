@@ -229,6 +229,13 @@ fn head_fields(
         p.pick_span(
             ui,
             2,
+            HeadPick::TaxComponent,
+            &label("payroll.head.field.tax_component"),
+            clicked,
+        );
+        p.pick_span(
+            ui,
+            2,
             HeadPick::TaxBasis,
             &label("payroll.head.field.tax_basis"),
             clicked,

@@ -12,7 +12,8 @@
 //! picked on the form; none is assumed. The separation fields (date of resignation, reason for
 //! leaving, PF date of relieving) are the employee master's.
 //!
-//! Previous employment is a section of its own ([`super::employee_previous`]). Every rule is the API's (`Api::put_employee`); the form only reads typed dates.
+//! Previous employment is a section of its own ([`super::employee_previous`]), and so
+//! are the deductions and rent declared ([`super::employee_claims`]). Every rule is the API's (`Api::put_employee`); the form only reads typed dates.
 
 use ledgerly_api::Api;
 use ledgerly_api::payroll::masters::PayrollMasters;
@@ -20,8 +21,10 @@ use ledgerly_api::payroll::rules::masters::{
     Employee, EmployeeGroupId, EmployeeId, EsiDetails, Gender, PanEntry, PfDetails, SalaryBank,
     TaxRegime,
 };
+use ledgerly_api::payroll::rules::tax_claims::RentCity;
 use ledgerly_core::{Date, Outcome, StateCode};
 
+use super::employee_claims::{CITIES, ClaimsDraft};
 use super::employee_previous::{self, PreviousDraft};
 use crate::i18n::Tr;
 use crate::screens::wire::unsupported_text;
@@ -49,6 +52,31 @@ pub enum EmpPick {
     Resident,
     /// "Define salary details".
     DefineSalary,
+    /// Whether a senior citizen is in the family insured, in declaration `n`.
+    FamilySenior(usize),
+    /// Whether a parent is a senior citizen, in declaration `n`.
+    ParentsSenior(usize),
+    /// Where the home of rent `n` is.
+    RentCity(usize),
+}
+
+impl EmpPick {
+    /// The row the field is in, for a field shown once for each row.
+    pub(super) fn row(self) -> Option<usize> {
+        match self {
+            Self::FamilySenior(n) | Self::ParentsSenior(n) | Self::RentCity(n) => Some(n),
+            Self::Under
+            | Self::Gender
+            | Self::Bank
+            | Self::EpsMember
+            | Self::OutsideEps
+            | Self::EsiDisabled
+            | Self::PtState
+            | Self::TaxRegime
+            | Self::Resident
+            | Self::DefineSalary => None,
+        }
+    }
 }
 
 /// A value a line of an employee pick list stands for.
@@ -59,6 +87,7 @@ pub(super) enum EmpValue {
     Flag(Option<bool>),
     State(Option<StateCode>),
     Regime(Option<TaxRegime>),
+    City(Option<RentCity>),
 }
 
 /// General information, as typed.
@@ -166,6 +195,8 @@ pub struct EmployeeDraft {
     pub separation: SeparationDraft,
     /// Previous employers' salary and tax this year, a row each; a blank row is left out.
     pub previous: Vec<PreviousDraft>,
+    /// Deductions and rent declared for the regular tax regime.
+    pub claims: ClaimsDraft,
     /// "Define salary details": Yes opens the employee's salary details once the employee is
     /// saved (the help's employee creation screen). It is a choice of this save, not stored.
     pub define_salary: bool,
@@ -336,6 +367,7 @@ impl EmployeeDraft {
                 .iter()
                 .map(PreviousDraft::of)
                 .collect(),
+            claims: ClaimsDraft::of(&e.tax_claims),
             define_salary: false,
         }
     }
@@ -374,6 +406,7 @@ impl EmployeeDraft {
             tax_regime: chosen(s.tax_regime, "payroll.employee.field.regime", tr)?,
             resident: chosen(s.resident, "payroll.employee.field.resident", tr)?,
             previous_employment: employee_previous::read_all(&self.previous, tr)?,
+            tax_claims: self.claims.read(tr)?,
             resigned: parse_opt_date(&sep.resigned, "payroll.employee.field.resigned", tr)?,
             leaving_reason: sep.leaving_reason.clone(),
         })
@@ -435,7 +468,13 @@ pub(super) fn options(m: &PayrollMasters, field: EmpPick, tr: &Tr) -> Vec<(Strin
         | EmpPick::OutsideEps
         | EmpPick::EsiDisabled
         | EmpPick::Resident
-        | EmpPick::DefineSalary => yes_no(),
+        | EmpPick::DefineSalary
+        | EmpPick::FamilySenior(_)
+        | EmpPick::ParentsSenior(_) => yes_no(),
+        EmpPick::RentCity(_) => CITIES
+            .into_iter()
+            .map(|(c, key)| (tr.t(key), EmpValue::City(Some(c))))
+            .collect(),
         EmpPick::PtState => {
             let mut out = vec![(tr.t("payroll.employee.not_recorded"), EmpValue::State(None))];
             out.extend(StateCode::all().map(|s| (s.name().to_owned(), EmpValue::State(Some(s)))));
@@ -462,6 +501,13 @@ pub(super) fn current(d: &EmployeeDraft, field: EmpPick) -> EmpValue {
         EmpPick::TaxRegime => EmpValue::Regime(s.tax_regime),
         EmpPick::Resident => EmpValue::Flag(s.resident),
         EmpPick::DefineSalary => EmpValue::Flag(Some(d.define_salary)),
+        EmpPick::FamilySenior(n) => {
+            EmpValue::Flag(Some(d.claims.years.get(n).is_some_and(|y| y.family_senior)))
+        }
+        EmpPick::ParentsSenior(n) => EmpValue::Flag(Some(
+            d.claims.years.get(n).is_some_and(|y| y.parents_senior),
+        )),
+        EmpPick::RentCity(n) => EmpValue::City(d.claims.rents.get(n).and_then(|r| r.city)),
     }
 }
 
@@ -479,6 +525,21 @@ pub(super) fn set(d: &mut EmployeeDraft, field: EmpPick, value: EmpValue) {
         (EmpPick::TaxRegime, EmpValue::Regime(r)) => s.tax_regime = r,
         (EmpPick::Resident, EmpValue::Flag(f)) => s.resident = f,
         (EmpPick::DefineSalary, EmpValue::Flag(Some(f))) => d.define_salary = f,
+        (EmpPick::FamilySenior(n), EmpValue::Flag(Some(f))) => {
+            if let Some(y) = d.claims.years.get_mut(n) {
+                y.family_senior = f;
+            }
+        }
+        (EmpPick::ParentsSenior(n), EmpValue::Flag(Some(f))) => {
+            if let Some(y) = d.claims.years.get_mut(n) {
+                y.parents_senior = f;
+            }
+        }
+        (EmpPick::RentCity(n), EmpValue::City(c)) => {
+            if let Some(r) = d.claims.rents.get_mut(n) {
+                r.city = c;
+            }
+        }
         (_, _) => {}
     }
 }

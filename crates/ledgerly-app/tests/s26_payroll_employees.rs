@@ -275,6 +275,7 @@ fn an_employee_created_through_the_form_is_stored() {
         tax_regime: TaxRegime::Section202,
         resident: true,
         previous_employment: Vec::new(),
+        tax_claims: ledgerly_api::payroll::rules::tax_claims::TaxClaims::default(),
         resigned: None,
         leaving_reason: String::new(),
     };
@@ -356,6 +357,7 @@ fn an_untouched_alter_of_an_employee_with_every_field_keeps_every_field() {
             salary: Paise::new(12_000_000),
             tax_deducted: Paise::new(450_000),
         }],
+        tax_claims: ledgerly_api::payroll::rules::tax_claims::TaxClaims::default(),
         resigned: Some(date!(2026 - 10 - 31)),
         leaving_reason: "Moved away".to_owned(),
     };

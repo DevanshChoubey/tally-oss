@@ -10,6 +10,7 @@ use egui::Ui;
 use ledgerly_api::payroll::rules::masters::PreviousEmployment;
 use ledgerly_core::Paise;
 
+use super::employee_claims::row_label;
 use super::masters_draw::text;
 use super::salary_tax::typed_rupees;
 use super::settings_draw::heading;
@@ -27,12 +28,12 @@ pub struct PreviousDraft {
 }
 
 /// "2026-27" for the tax year that starts in 2026.
-fn year_text(year: i32) -> String {
+pub(super) fn year_text(year: i32) -> String {
     format!("{year}-{:02}", (year + 1).rem_euclid(100))
 }
 
 /// The starting year of a typed "2026-27"; `None` when it is not one.
-fn read_year(typed: &str) -> Option<i32> {
+pub(super) fn read_year(typed: &str) -> Option<i32> {
     let typed = typed.trim();
     let year: i32 = typed.get(..4)?.parse().ok()?;
     (1900..=2999)
@@ -96,13 +97,8 @@ pub(super) fn section(ui: &mut Ui, rows: &mut Vec<PreviousDraft>, tr: &Tr, focus
     }
     heading(ui, &tr.t("payroll.employee.sec.previous"));
     for (i, row) in rows.iter_mut().enumerate() {
-        let n = (i + 1).to_string();
         let mut field = |ui: &mut Ui, span: u8, key: &str, value: &mut String| {
-            let label = tr.tf(
-                "payroll.employee.previous.row",
-                &[("n", &n), ("field", &tr.t(key))],
-            );
-            text(ui, span, &label, value, focus);
+            text(ui, span, &row_label(i, key, tr), value, focus);
         };
         field(ui, 1, "payroll.employee.previous.year", &mut row.tax_year);
         field(ui, 1, "payroll.employee.previous.salary", &mut row.salary);

@@ -247,6 +247,7 @@ fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> PayHea
         taxable: kind.is_earning(),
         nps_salary: false,
         tax_basis: TaxBasis::default(),
+        tax_component: ledgerly_api::payroll::rules::masters::TaxComponent::default(),
         payslip_name: String::new(),
         registration: String::new(),
     }
@@ -382,6 +383,7 @@ fn employee(
         tax_regime: TaxRegime::Section202,
         resident: true,
         previous_employment: Vec::new(),
+        tax_claims: ledgerly_api::payroll::rules::tax_claims::TaxClaims::default(),
         resigned: None,
         leaving_reason: String::new(),
     })
