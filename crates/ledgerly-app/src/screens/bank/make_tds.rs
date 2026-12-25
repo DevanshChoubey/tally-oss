@@ -15,6 +15,7 @@ use crate::i18n::Tr;
 use crate::screens::masters::parse_rupees;
 use crate::screens::voucher_entry::ADVANCE_NATURES;
 use crate::theme::{TEXT_BODY, TEXT_META};
+use crate::ui::a11y::show_focused;
 use crate::ui::{para, para_text, tokens};
 
 /// What the dialog holds about TDS.
@@ -67,7 +68,8 @@ impl TdsPart {
     /// Draws the box to tick and, once ticked, the questions.
     pub(super) fn draw(&mut self, ui: &mut Ui, tr: &Tr) {
         let t = tokens(ui);
-        ui.checkbox(&mut self.on, tr.t("bank.voucher.tds.on"));
+        let on = ui.checkbox(&mut self.on, tr.t("bank.voucher.tds.on"));
+        show_focused(&on);
         if !self.on {
             return;
         }
@@ -90,10 +92,12 @@ impl TdsPart {
         ));
         ui.horizontal_wrapped(|ui| {
             for nature in ADVANCE_NATURES {
-                let _pick = ui.radio_value(&mut self.nature, Some(nature), nature.label());
+                let pick = ui.radio_value(&mut self.nature, Some(nature), tr.lit(nature.label()));
+                show_focused(&pick);
             }
         });
-        ui.checkbox(&mut self.includes_gst, tr.t("voucher.advtds.with_gst"));
+        let gst = ui.checkbox(&mut self.includes_gst, tr.t("voucher.advtds.with_gst"));
+        show_focused(&gst);
         if self.includes_gst {
             line(ui, "voucher.advtds.gst_shown", &mut self.gst);
         }

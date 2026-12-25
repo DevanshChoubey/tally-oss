@@ -199,6 +199,14 @@ impl BankScreen {
         }
     }
 
+    /// Ticks "With GST in it" and types the GST (round s111).
+    pub fn set_voucher_tds_gst(&mut self, gst: &str) {
+        if let Some(d) = self.voucher.as_mut() {
+            d.tds.includes_gst = true;
+            gst.clone_into(&mut d.tds.gst);
+        }
+    }
+
     /// Closes the dialog with nothing saved. A save already sent still lands.
     pub fn close_voucher_dialog(&mut self) {
         if self.voucher.as_ref().is_some_and(|d| !d.saving) {
@@ -461,6 +469,57 @@ fn fields(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoi
     };
     para(ui, &intro, TEXT_BODY, t.text_2);
     ui.add_space(10.0);
+    // The questions scroll in a small window, so that what was refused and the buttons under them
+    // stay on screen.
+    let room = questions_height(ui, d.error.as_deref());
+    egui::ScrollArea::vertical()
+        .max_height(room)
+        .show(ui, |ui| questions(ui, d, bank, tr));
+    if let Some(error) = &d.error {
+        ui.add_space(ERROR_GAP);
+        para(ui, error, TEXT_META, t.bad);
+    }
+    ui.add_space(BUTTONS_GAP);
+    if let Some(pressed) = buttons(ui, d.saving, tr) {
+        choice = pressed;
+    }
+    choice
+}
+
+/// Points above the refusal's line.
+const ERROR_GAP: f32 = 6.0;
+
+/// Points above the dialog's buttons.
+const BUTTONS_GAP: f32 = 10.0;
+
+/// Points the buttons take with the frame's margin and shadow under them.
+const BUTTONS_ROOM: f32 = 64.0;
+
+/// The height left for the questions in this window, over the refusal and the buttons.
+#[allow(clippy::float_arithmetic, reason = "layout in points")]
+fn questions_height(ui: &Ui, error: Option<&str>) -> f32 {
+    let refusal = error.map_or(0.0, |text| {
+        let font = egui::FontId::proportional(TEXT_META);
+        let galley = ui.painter().layout(
+            text.to_owned(),
+            font,
+            egui::Color32::PLACEHOLDER,
+            ui.available_width(),
+        );
+        // `para` sets its lines further apart than the font does.
+        let lines = u16::try_from(galley.rows.len()).unwrap_or(u16::MAX);
+        ERROR_GAP + f32::from(lines) * crate::ui::line_height(TEXT_META)
+    });
+    let below = refusal + BUTTONS_GAP + BUTTONS_ROOM;
+    (ui.ctx().content_rect().bottom() - ui.cursor().top() - below).max(FIELD_SHOWN)
+}
+
+/// The least height the questions are given: a field with its label.
+const FIELD_SHOWN: f32 = 60.0;
+
+/// The facts of the line, the ledger, the narration and the TDS questions.
+fn questions(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) {
+    let t = tokens(ui);
     facts(ui, d, bank, tr);
     if let Some(found) = &d.in_books {
         ui.add_space(10.0);
@@ -472,7 +531,8 @@ fn fields(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoi
         let text = tr.tf(key, &[("voucher", found.voucher.as_str())]);
         crate::ui::note::note(ui, crate::ui::note::NoteKind::Warn, &text);
         ui.add_space(4.0);
-        ui.checkbox(&mut d.another, tr.t("bank.in_books.another"));
+        let another = ui.checkbox(&mut d.another, tr.t("bank.in_books.another"));
+        crate::ui::a11y::show_focused(&another);
     }
     let out = d.flow == Flow::Out;
     ui.add_space(10.0);
@@ -512,15 +572,6 @@ fn fields(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoi
     if !d.tds.on {
         para(ui, &tr.t("bank.voucher.bills"), TEXT_META, t.text_3);
     }
-    if let Some(error) = &d.error {
-        ui.add_space(6.0);
-        para(ui, error, TEXT_META, t.bad);
-    }
-    ui.add_space(10.0);
-    if let Some(pressed) = buttons(ui, d.saving, tr) {
-        choice = pressed;
-    }
-    choice
 }
 
 /// The facts of the line and the voucher it makes, in a two-column table.

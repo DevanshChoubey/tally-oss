@@ -5954,6 +5954,9 @@ fn window_size(state: &str) -> [f32; 2] {
 /// them. The widgets a flow clicks and the rows it seeks by their English words are looked for by
 /// that language's words.
 fn as_asked(mut shot: Shot) -> Shot {
+    if let Ok(n) = std::env::var("DEBUG_STEPS") {
+        shot.after.truncate(n.parse().unwrap());
+    }
     if let Ok(theme) = std::env::var("CAPTURE_THEME") {
         shot = shot.themed(match theme.as_str() {
             "light" => Theme::Light,

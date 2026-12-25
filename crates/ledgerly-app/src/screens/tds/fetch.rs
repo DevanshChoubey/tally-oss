@@ -355,7 +355,7 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
         TdsLedgerRole::Expense { nature } => {
             pick.kind = RoleKind::Nature;
             pick.nature = place(&TdsNature::ALL, nature);
-            ("tds.role.expense", nature.label().into(), pick)
+            ("tds.role.expense", crate::i18n::lit(nature.label()), pick)
         }
         TdsLedgerRole::Duty { nature } => {
             pick.kind = RoleKind::Duty;
@@ -364,7 +364,7 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
                 "tds.role.duty",
                 nature.map_or_else(
                     || crate::i18n::current().t("tds.any_nature"),
-                    |n| n.label().into(),
+                    |n| crate::i18n::lit(n.label()),
                 ),
                 pick,
             )

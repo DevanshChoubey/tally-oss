@@ -78,8 +78,6 @@ fn advance(state: &'static str, rupees: &'static str) -> Shot {
         .on(Fixture::TdsAdvance)
         .type_text("Bhima")
         .press(&[ENTER])
-        .type_text("NEFT")
-        .press(&[ENTER; 3])
         .type_text("Deccan")
         .press(&[ENTER])
         .type_text(rupees)

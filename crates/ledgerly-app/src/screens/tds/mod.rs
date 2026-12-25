@@ -1913,11 +1913,13 @@ impl TdsScreen {
     }
 }
 
-/// The natures of the second list for `tax`, in the rule pack's words.
-fn natures(tax: TaxKind) -> Vec<&'static str> {
+/// The natures of the second list for `tax`: the rule pack's words, in the screen's language where
+/// it has them.
+fn natures(tax: TaxKind) -> Vec<String> {
+    let words = crate::i18n::lit;
     match tax {
-        TaxKind::Tds => TdsNature::ALL.iter().map(|n| n.label()).collect(),
-        TaxKind::Tcs => TcsNature::ALL.iter().map(|n| n.label()).collect(),
+        TaxKind::Tds => TdsNature::ALL.iter().map(|n| words(n.label())).collect(),
+        TaxKind::Tcs => TcsNature::ALL.iter().map(|n| words(n.label())).collect(),
     }
 }
 

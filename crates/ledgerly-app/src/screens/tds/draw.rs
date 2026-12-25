@@ -1302,6 +1302,7 @@ impl TdsScreen {
             }
             let any = tr.t("tds.any_nature");
             let all_natures = natures(self.tax);
+            let all_natures = all_natures.iter().map(String::as_str);
             let second: Option<(String, Vec<&str>, usize)> = match f.pick.kind {
                 RoleKind::None => None,
                 RoleKind::Party => Some((
@@ -1312,7 +1313,7 @@ impl TdsScreen {
                         .position(|t| *t == f.pick.party)
                         .unwrap_or(0),
                 )),
-                RoleKind::Nature => Some((tr.t(nature_list), all_natures, f.pick.nature)),
+                RoleKind::Nature => Some((tr.t(nature_list), all_natures.collect(), f.pick.nature)),
                 RoleKind::Duty => Some((
                     tr.t("tds.role.duty_nature"),
                     std::iter::once(any.as_str()).chain(all_natures).collect(),
