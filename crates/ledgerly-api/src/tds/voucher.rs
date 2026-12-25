@@ -45,7 +45,7 @@ mod made;
 mod refund;
 mod several;
 
-use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
+use advance::{ADVANCE_NATURES, advance_amount, shape_of};
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_gst, stored_advance_tds};
 pub(crate) use alter::{caught_up_guard, paid_by};
 pub(crate) use cover::advance_in_use_guard;
@@ -783,7 +783,13 @@ impl Api {
         let mut parts = Vec::new();
         for (one, mut book) in natures {
             let goods = if deductor.buyer_years.get(&year.start.year()) == Some(&true) {
-                match goods::excess_taxed(&books, one.nature, voucher.date, &book.earlier)? {
+                match goods::excess_taxed(
+                    &books,
+                    one.nature,
+                    voucher.date,
+                    &book.earlier,
+                    &book.used_up,
+                )? {
                     Outcome::Value(taxed) => taxed,
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
                 }
@@ -817,7 +823,6 @@ impl Api {
         let worked = work_parts(voucher, parts)?;
         if let Outcome::Value(workings) = &worked
             && let Some(u) = caught_up_under_certificate(workings, certificates)
-                .or_else(|| goods_advance_refusal(voucher, &shape, workings))
         {
             return Ok(Outcome::Unsupported(u));
         }

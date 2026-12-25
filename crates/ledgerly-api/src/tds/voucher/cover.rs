@@ -97,6 +97,9 @@ pub(super) struct CreditBook {
     /// The other readings the tax must agree with: without what an advance of an earlier year paid
     /// of a bill, without what the party paid back, and without both.
     pub alts: Vec<Reading>,
+    /// The year's advances for goods whose whole sum bills (this one too) have used, so they are
+    /// not in `earlier`.
+    pub used_up: Vec<String>,
 }
 
 /// The reading of a voucher with some sums left out of the year.
@@ -120,6 +123,7 @@ impl CreditBook {
             cover: Vec::new(),
             open: Vec::new(),
             alts: Vec::new(),
+            used_up: Vec::new(),
         }
     }
 }
@@ -695,7 +699,10 @@ impl Ctx<'_> {
             let part = parts.entry(u.voucher).or_insert((Paise::ZERO, Paise::ZERO));
             if drop_prior && prior {
                 part.1 = add(part.1, u.amount)?;
-            } else if self.taxed.get(&rec.voucher) == Some(&true) {
+            } else if self.shape.nature != TdsNature::PurchaseOfGoods
+                && self.taxed.get(&rec.voucher) == Some(&true)
+            {
+                // Goods are taxed on the year's excess, not by the bill, so theirs stay whole.
                 part.0 = add(part.0, u.amount)?;
             }
         }
@@ -836,6 +843,20 @@ impl Ctx<'_> {
                  bill against the part of the advances that belongs to it.",
             ));
         }
+        let mut used_up = Vec::new();
+        for a in self.advances {
+            let id = voucher_ref(a.voucher);
+            if a.nature == TdsNature::PurchaseOfGoods
+                && self.shape.nature == a.nature
+                && a.voucher != self.current.id
+                && a.date <= self.current.date
+                && same_year(a.date, self.current.date)?
+                && !earlier.iter().any(|e| e.id == id)
+                && !used_up.contains(&id)
+            {
+                used_up.push(id);
+            }
+        }
         let prior = is_bill && self.prior_uses()?;
         let refunds = self
             .uses
@@ -870,6 +891,7 @@ impl Ctx<'_> {
             cover: own.cover,
             open,
             alts,
+            used_up,
         }))
     }
 }
@@ -1008,6 +1030,11 @@ fn net_of_cover(
     }
     let net = sub(base, taxed)?;
     working.base = net;
+    if working.nature == TdsNature::PurchaseOfGoods {
+        // Its tax is on the year's excess, which counts the advance once and leaves out the part
+        // it was taxed on.
+        return Ok(working);
+    }
     working.tax_on_bill = percent_of(net, working.rate, RoundingRule::HalfUpToPaise)
         .map_err(ledgerly_tds::TdsError::from)?;
     let mut total = working.tax_on_bill;
@@ -1036,6 +1063,20 @@ pub(super) fn settle(
     let base = input.amount;
     let mut working = net_of_cover(worked, base, book.taxed_cover, book.cover)?;
     working.open_advances = book.open;
+    if working.nature == TdsNature::PurchaseOfGoods
+        && working.taxed.is_some_and(|t| t > working.base)
+        && !working.advance_cover.is_empty()
+    {
+        return Ok(Outcome::Unsupported(why(
+            format!(
+                "TDS on bill {} set against an advance for goods",
+                voucher_name(voucher)
+            ),
+            "More of the year's excess over Rs 50 lakh is untaxed than the part of this bill the \
+             advance did not pay, so some of it was due on an earlier bill or advance. Alter and \
+             save the earlier ones, oldest first, then enter this bill.",
+        )));
+    }
     if working.status == DeductionStatus::Transporter {
         // No tax, whichever year an advance set against the bill is counted in.
         return Ok(Outcome::Value(working));
