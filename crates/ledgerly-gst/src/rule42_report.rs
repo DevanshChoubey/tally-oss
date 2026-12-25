@@ -37,7 +37,12 @@
 //!   ineligible. So blocked credit is out of C1 and is not reversed twice. Credit not available
 //!   (table 4(D)(2)) is not in T; a Rule 37 reversal is of bills of earlier periods and is not
 //!   taken off T.
-//! * E: table 3.1(c), nil-rated and exempt supplies. F: tables 3.1(a), 3.1(b) and 3.1(c) together.
+//! * E: table 3.1(c), nil-rated and exempt supplies. F: tables 3.1(a), 3.1(b) and 3.1(c) together,
+//!   and 3.1.1(ii), the services on which an e-commerce operator pays the tax under s.9(5) (round
+//!   s111): they are the supplier's own taxable supplies, and s.2(112) counts "all taxable
+//!   supplies" (CBIC Circular 167/23/2021-GST, Sl. 4, has the supplier "account such services in
+//!   his aggregate turnover", "for threshold consideration or any other purpose in the Act";
+//!   <https://cbic-gst.gov.in/pdf/Circular-167-17-12-2021-GST.pdf>, read 2026-12-25).
 //!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: they are
 //!   exempt supplies (CGST Act s.2(47)) and part of E and F (s.2(112)), less the excise duty and
 //!   sales tax on them (Explanation to rule 42(1)(i)), which the books do not tell apart.
@@ -274,9 +279,14 @@ fn turnover_of(w: &Gstr3bWorking) -> Result<Outcome<(Paise, Paise)>, GstError> {
             ),
         ));
     }
+    let through_operator = match &w.ecommerce_pays {
+        Outcome::Value(pays) => pays.taxable_value,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+    };
     let exempt = w.outward_nil_exempt_value;
     let total = w
         .outward_taxable_value
+        .checked_add(through_operator)?
         .checked_add(w.zero_rated_value)?
         .checked_add(exempt)?;
     if exempt.is_negative() || total.is_negative() {
