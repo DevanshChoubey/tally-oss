@@ -51,6 +51,7 @@ fn books_with_vouchers(dates: &[time::Date]) -> Books {
             effective_from: date!(2026 - 04 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),

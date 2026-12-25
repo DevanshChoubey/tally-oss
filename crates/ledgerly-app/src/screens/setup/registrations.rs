@@ -15,6 +15,9 @@ use ledgerly_core::{Date, Gstin, Outcome};
 use ledgerly_model::{Company, GstRegistration};
 
 use super::form::{REGISTRATIONS, Registration, parse_books_begin, state_from_gstin};
+use super::registration_address::{
+    AddressText, CardAsk, FurtherGstin, address_fields, shown_address,
+};
 use super::{
     FIELD_GAP_X, FIELD_GAP_Y, company_form, field, field_column, hint, input, line, long_date,
     pick_in_form, read_only, span,
@@ -68,6 +71,8 @@ enum Answer {
     Added(Gstin, Result<(), String>),
     /// The GSTIN was removed.
     Removed(Gstin, Result<(), String>),
+    /// The address of the GSTIN was saved.
+    AddressSaved(Gstin, Result<(), String>),
     /// The vouchers of the dates typed were counted.
     Counted(Result<Counted, String>),
     /// What was recorded.
@@ -83,6 +88,8 @@ pub struct NewGstin {
     pub from: String,
     /// Regular or composition on that day.
     pub registration: Registration,
+    /// The address of its principal place of business, as typed; it can be entered later.
+    pub address: AddressText,
 }
 
 /// The dates and the GSTIN of the vouchers to record.
@@ -100,9 +107,12 @@ pub struct OldVouchers {
 #[derive(Default)]
 pub struct GstRegistrationsScreen {
     new: NewGstin,
+    further: FurtherGstin,
     old: OldVouchers,
     /// The vouchers of any date that record no GSTIN, once the engine has answered.
     left: Option<usize>,
+    /// Whether the company was last drawn with more than one GSTIN.
+    several: bool,
     counted: Option<Counted>,
     /// The GSTIN the user is asked whether to remove.
     removing: Option<Gstin>,
@@ -114,10 +124,10 @@ pub struct GstRegistrationsScreen {
 }
 
 /// What was clicked.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Ask {
     Add,
-    Remove(Gstin),
+    Further(CardAsk),
     Count,
     Record,
 }
@@ -173,6 +183,11 @@ impl GstRegistrationsScreen {
         &mut self.new
     }
 
+    /// The further GSTIN whose address is entered, to change as picking and typing do.
+    pub fn further_mut(&mut self) -> &mut FurtherGstin {
+        &mut self.further
+    }
+
     /// The dates and GSTIN of the old vouchers, to change as typing and picking do.
     pub fn old_mut(&mut self) -> &mut OldVouchers {
         &mut self.old
@@ -209,13 +224,39 @@ impl GstRegistrationsScreen {
             }
         };
         let composition = self.new.registration == Registration::Composition;
+        let address = self.new.address.read();
         self.call.start(worker, move |api| {
-            let done = plain(api.add_gst_registration(&gstin, from, composition));
+            let done = plain(api.add_gst_registration_at(&gstin, from, composition, &address));
             if done.is_ok() {
                 submit::note_changed();
             }
             Answer::Added(gstin, done)
         });
+    }
+
+    /// Saves the address typed of the further GSTIN chosen; nothing while none is.
+    pub fn save_address(&mut self, ctx: &AppCtx) {
+        let (Some(worker), false) = (&ctx.api, self.call.is_pending()) else {
+            return;
+        };
+        let Some(gstin) = self.further_of(ctx) else {
+            self.notice = Some((NoteKind::Bad, crate::i18n::t("gstin_choice.choose")));
+            return;
+        };
+        let address = self.further.text.read();
+        self.call.start(worker, move |api| {
+            let done = plain(api.set_registration_address(&gstin, &address));
+            if done.is_ok() {
+                submit::note_changed();
+            }
+            Answer::AddressSaved(gstin, done)
+        });
+    }
+
+    /// The further GSTIN chosen in its card.
+    fn further_of(&self, ctx: &AppCtx) -> Option<Gstin> {
+        let company = &ctx.books.as_ref()?.company;
+        self.further.of(company).map(|r| r.gstin.clone())
     }
 
     /// Asks whether to remove `gstin`; [`Self::answer_removal`] takes the answer.
@@ -329,8 +370,16 @@ impl GstRegistrationsScreen {
                 ));
                 // The places in the list have moved.
                 self.old.gstin = None;
+                self.further.clear();
                 self.counted = None;
                 again = true;
+            }
+            Some(Done::Ready(Answer::AddressSaved(gstin, Ok(())))) => {
+                self.notice = Some((
+                    NoteKind::Ok,
+                    crate::i18n::tf("gstins.address_saved", &[("gstin", &gstin_label(&gstin))]),
+                ));
+                self.typed.saved();
             }
             Some(Done::Ready(Answer::Counted(Ok(counted)))) => {
                 self.counted = Some(counted);
@@ -346,6 +395,7 @@ impl GstRegistrationsScreen {
                 Answer::Left(Err(why))
                 | Answer::Added(_, Err(why))
                 | Answer::Removed(_, Err(why))
+                | Answer::AddressSaved(_, Err(why))
                 | Answer::Counted(Err(why))
                 | Answer::Recorded(_, Err(why)),
             )) => self.notice = Some((NoteKind::Bad, why)),
@@ -359,10 +409,44 @@ impl GstRegistrationsScreen {
         }
     }
 
-    fn act(&mut self, ctx: &AppCtx, ask: Ask) {
+    /// What a key asks for this frame.
+    fn pressed(&self, ui: &egui::Ui) -> Option<Ask> {
+        let old = matches!(self.left, Some(1..));
+        ui.input_mut(|i| {
+            [
+                (true, Modifiers::COMMAND, Key::A, Ask::Add),
+                (
+                    self.several,
+                    Modifiers::ALT,
+                    Key::S,
+                    Ask::Further(CardAsk::Save),
+                ),
+                (
+                    self.several,
+                    Modifiers::ALT,
+                    Key::D,
+                    Ask::Further(CardAsk::Remove),
+                ),
+                (old, Modifiers::ALT, Key::N, Ask::Count),
+                (old, Modifiers::ALT, Key::R, Ask::Record),
+            ]
+            .into_iter()
+            .find(|(on, modifiers, key, _)| *on && i.consume_key(*modifiers, *key))
+            .map(|(_, _, _, ask)| ask)
+        })
+    }
+
+    fn act(&mut self, ui: &egui::Ui, ctx: &AppCtx, ask: Ask) {
         match ask {
             Ask::Add => self.add(ctx),
-            Ask::Remove(gstin) => self.ask_removal(&gstin),
+            Ask::Further(CardAsk::Save) => self.save_address(ctx),
+            Ask::Further(CardAsk::Remove) => {
+                if let Some(gstin) = self.further_of(ctx) {
+                    // The question's keys must not be typed into a field.
+                    ui.memory_mut(egui::Memory::stop_text_input);
+                    self.ask_removal(&gstin);
+                }
+            }
             Ask::Count => self.count(ctx),
             Ask::Record => self.record(ctx),
         }
@@ -406,13 +490,14 @@ fn type_text(r: &GstRegistration) -> String {
     )
 }
 
-/// The company's GSTINs, and a button to remove each but the first.
-fn draw_held(ui: &mut egui::Ui, company: &Company, busy: bool) -> Option<Ask> {
+/// The company's GSTINs, with the address the documents of each show.
+fn draw_held(ui: &mut egui::Ui, company: &Company) {
     let heads = [
         "GSTIN".to_owned(),
         crate::i18n::t("masters.field.state"),
         crate::i18n::t("gstins.from"),
         crate::i18n::t("setup.field.registration"),
+        crate::i18n::t("masters.field.address"),
     ];
     let heads: Vec<&str> = heads.iter().map(String::as_str).collect();
     let rows = company
@@ -424,29 +509,13 @@ fn draw_held(ui: &mut egui::Ui, company: &Company, busy: bool) -> Option<Ask> {
                 mock_table::text(r.state.name()),
                 mock_table::text_owned(long_date(r.effective_from)),
                 mock_table::text_owned(type_text(r)),
+                mock_table::text_owned(shown_address(company, r)),
             ]
         })
         .collect();
-    let widths = [Width::Fixed(200.0), Width::Rest, Width::Rest, Width::Rest];
+    let rest = Width::Rest;
+    let widths = [Width::Fixed(200.0), rest, rest, rest, rest];
     mock_table::table(ui, &widths, Some(&heads), rows);
-    let mut ask = None;
-    if company.registrations.len() > 1 {
-        ui.add_space(FIELD_GAP_Y);
-        ui.horizontal_wrapped(|ui| {
-            for r in company.registrations.iter().skip(1) {
-                let words = [("gstin", r.gstin.as_str())];
-                let label = crate::i18n::tf("gstins.remove_one", &words);
-                ui.add_enabled_ui(!busy, |ui| {
-                    if button(ui, &label, None, ButtonKind::Secondary).clicked() {
-                        // The question's keys must not be typed into a field.
-                        ui.memory_mut(egui::Memory::stop_text_input);
-                        ask = Some(Ask::Remove(r.gstin.clone()));
-                    }
-                });
-            }
-        });
-    }
-    ask
 }
 
 /// A one-line field of the form.
@@ -494,6 +563,8 @@ fn draw_new(ui: &mut egui::Ui, new: &mut NewGstin, busy: bool) -> Option<Ask> {
             new.registration = chosen.unwrap_or(new.registration);
         });
     });
+    ui.add_space(FIELD_GAP_Y);
+    address_fields(ui, "gst-registrations-new-address", col, &mut new.address);
     ui.add_space(FIELD_GAP_Y);
     hint(ui, &crate::i18n::t("gstins.add_hint"));
     ui.add_space(FIELD_GAP_Y);
@@ -583,6 +654,10 @@ impl Screen for GstRegistrationsScreen {
             KeyHint::new("Tab", tr.t("setup.key.next_field")),
             KeyHint::new("Ctrl+A", tr.t("gstins.add")),
         ];
+        if self.several {
+            hints.push(KeyHint::new("Alt+S", tr.t("gstins.save_address")));
+            hints.push(KeyHint::new("Alt+D", tr.t("gstins.remove")));
+        }
         if matches!(self.left, Some(1..)) {
             hints.push(KeyHint::new("Alt+N", tr.t("gstins.count")));
             hints.push(KeyHint::new("Alt+R", tr.t("gstins.record")));
@@ -599,14 +674,11 @@ impl Screen for GstRegistrationsScreen {
             self.typed.guard(ui, true);
         }
         self.draw_removal(ui, ctx);
-        let old = !asking && matches!(self.left, Some(1..));
-        let (press, count, record) = ui.input_mut(|i| {
-            (
-                !asking && i.consume_key(Modifiers::COMMAND, Key::A),
-                old && i.consume_key(Modifiers::ALT, Key::N),
-                old && i.consume_key(Modifiers::ALT, Key::R),
-            )
-        });
+        self.several = ctx
+            .books
+            .as_ref()
+            .is_some_and(|b| b.company.registrations.len() > 1);
+        let pressed = if asking { None } else { self.pressed(ui) };
         // Enter past the last field stays there: a button acts.
         let _last = crate::ui::form::keys(ui, company_form());
         page_head(
@@ -629,18 +701,21 @@ impl Screen for GstRegistrationsScreen {
         }
         let busy = self.call.is_pending();
         let counted = self.counted();
-        let mut ask = if press && !self.new.gstin.trim().is_empty() {
-            Some(Ask::Add)
-        } else if count {
-            Some(Ask::Count)
-        } else {
-            record.then_some(Ask::Record)
-        };
+        let nothing_to_add = self.new.gstin.trim().is_empty();
+        let mut ask = pressed.filter(|ask| *ask != Ask::Add || !nothing_to_add);
         egui::ScrollArea::vertical().show(ui, |ui| {
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ask = draw_held(ui, company, busy).or(ask.take());
+                draw_held(ui, company);
             });
+            if self.several {
+                ui.add_space(FIELD_GAP_Y);
+                card(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    let asked = self.further.draw(ui, company, busy);
+                    ask = asked.map(Ask::Further).or(ask.take());
+                });
+            }
             ui.add_space(FIELD_GAP_Y);
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -656,7 +731,7 @@ impl Screen for GstRegistrationsScreen {
             }
         });
         if let Some(ask) = ask {
-            self.act(ctx, ask);
+            self.act(ui, ctx, ask);
         }
         ScreenAction::Stay
     }

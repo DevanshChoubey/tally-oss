@@ -70,6 +70,12 @@ pub struct GstRegistration {
     /// kept reads none: one type throughout.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub type_changes: Vec<GstTypeChange>,
+    /// The address of the registration's principal place of business, for a GSTIN after the
+    /// company's first: the first one's is the company's own ([`Company::address`]). `None` until
+    /// it is entered, as in every company stored before it was kept. Read it with
+    /// [`crate::registration_address`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<Address>,
 }
 
 /// Legal form of the business.

@@ -87,6 +87,7 @@ fn company(kind: EntityKind) -> Company {
             effective_from: date!(2017 - 07 - 01),
             composition: false,
             type_changes: Vec::new(),
+            address: None,
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2022 - 04 - 01),

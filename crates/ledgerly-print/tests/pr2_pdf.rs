@@ -166,6 +166,7 @@ fn registration(gstin: &str, composition: bool) -> GstRegistration {
         effective_from: date(2026, Month::April, 1),
         composition,
         type_changes: Vec::new(),
+        address: None,
     }
 }
 

@@ -29,6 +29,7 @@ use ledgerly_store::commit::COMPANY_RECORD_KEY;
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::registration_address::address_refusal;
 
 impl Api {
     /// Replaces the company's own record with `company`, as one audited change. Nothing is written
@@ -146,6 +147,7 @@ fn refusal(books: &Books, new: &Company) -> Option<String> {
         );
     }
     registration_refusal(new)
+        .or_else(|| address_refusal(new))
         .or_else(|| held_registration_refusal(books, new))
         .or_else(|| feature_refusal(books, new))
 }

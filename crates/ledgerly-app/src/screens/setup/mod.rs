@@ -14,6 +14,7 @@
 pub mod details;
 pub mod form;
 pub mod printing;
+pub mod registration_address;
 pub mod registrations;
 
 #[cfg(test)]
