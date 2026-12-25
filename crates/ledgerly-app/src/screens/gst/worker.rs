@@ -824,10 +824,17 @@ fn earlier_lines(
         }
     };
     let (mut one, mut three_b) = (Vec::new(), Vec::new());
+    if e.listed > 0 {
+        let count = e.listed.to_string();
+        one.push(tf("gst.earlier.gstr1", &[("count", &count)]));
+    }
     if e.entries > 0 {
         let count = e.entries.to_string();
-        one.push(tf("gst.earlier.gstr1", &[("count", &count)]));
         three_b.push(tf("gst.earlier.gstr3b", &[("count", &count)]));
+    }
+    if e.paid_there > 0 {
+        let count = e.paid_there.to_string();
+        three_b.push(tf("gst.earlier.paid_there", &[("count", &count)]));
     }
     if e.left_out > 0 {
         let line = tf(
