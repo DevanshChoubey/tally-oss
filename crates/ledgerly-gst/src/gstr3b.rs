@@ -1853,7 +1853,11 @@ fn add_customer_debit_note(
     let mut found: Option<SupplyKind> = None;
     for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
         let kind = supported!(classify_line(v, *position, masters, &priced.rules)?);
-        if matches!(note_line(kind), NoteLine::Unplaced) {
+        // GSTR-1 Table 8 is read as net of credit notes only: no source places a debit note there.
+        if matches!(
+            note_line(kind),
+            NoteLine::NilExempt | NoteLine::NonGst | NoteLine::Unplaced
+        ) {
             return customer_debit_refused(
                 v,
                 "has an exempt, nil-rated, non-GST or advance line, and no source read places such a debit note",
@@ -1866,7 +1870,12 @@ fn add_customer_debit_note(
             );
         }
         found = Some(kind);
-        if line_tax.taxability != Taxability::Taxable {
+        // Exempt goods exported or sent to an SEZ are zero-rated (as in [`scan_note`]).
+        let fits = match note_line(kind) {
+            NoteLine::ZeroRated(_) => line_tax.taxability != Taxability::NonGst,
+            _ => line_tax.taxability == Taxability::Taxable,
+        };
+        if !fits {
             return Err(disagree(v));
         }
         taxable = taxable.checked_add(line_tax.taxable)?;
@@ -1878,7 +1887,8 @@ fn add_customer_debit_note(
     totals.counted_notes.push(v.id);
     match found.map(note_line) {
         Some(NoteLine::ZeroRated(_)) => add_zero_rated(totals, v.id, taxable, &heads)?,
-        Some(NoteLine::Ordinary | NoteLine::Unplaced) | None => {
+        Some(NoteLine::Ordinary | NoteLine::NilExempt | NoteLine::NonGst | NoteLine::Unplaced)
+        | None => {
             add_taxable(scope, v, (taxable, &heads), &priced, totals)?;
         }
     }
