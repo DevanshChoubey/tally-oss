@@ -104,6 +104,10 @@ pub struct EntryForm {
 struct Changed {
     name: String,
     deleted: bool,
+    /// The entry saved or deleted.
+    entry: (LedgerId, MsmeFact),
+    /// The form it was sent from, by its number, as it stood then.
+    sent: (u64, EntryForm),
     result: Result<(), String>,
 }
 
@@ -115,6 +119,8 @@ pub struct MsmeSuppliersScreen {
     started: bool,
     selected: usize,
     form: Option<EntryForm>,
+    /// The number of the form opened last, so a reply finds the form it belongs to.
+    form_no: u64,
     /// The entry being altered as it was when the form opened.
     opened: Option<MsmeFact>,
     form_error: Option<String>,
@@ -146,6 +152,7 @@ impl MsmeSuppliersScreen {
             started: false,
             selected: 0,
             form: None,
+            form_no: 0,
             opened: None,
             form_error: None,
             job: Latest::default(),
@@ -225,9 +232,13 @@ impl MsmeSuppliersScreen {
                 return;
             }
         };
+        // The form may have been closed since, or another entry opened.
+        let its_form = self.form.is_some() && self.form_no == changed.sent.0;
         match changed.result {
             Ok(()) => {
-                self.close_form();
+                if its_form {
+                    self.settle_form(&changed);
+                }
                 let key = if changed.deleted {
                     "msme.deleted"
                 } else {
@@ -235,12 +246,36 @@ impl MsmeSuppliersScreen {
                 };
                 self.note = Some((NoteKind::Ok, tf(key, &[("name", &changed.name)])));
             }
-            Err(why) => self.form_error = Some(tf("currencies.not_saved", &[("why", &why)])),
+            Err(why) => {
+                let why = tf("currencies.not_saved", &[("why", &why)]);
+                if its_form {
+                    self.form_error = Some(why);
+                } else {
+                    self.note = Some((NoteKind::Bad, why));
+                }
+            }
+        }
+    }
+
+    /// The entry of the open form was saved or deleted. A form typed in since stays open with what
+    /// was typed: as an alteration of the entry saved, or, when another supplier was picked in it,
+    /// as a new entry.
+    fn settle_form(&mut self, changed: &Changed) {
+        let (ledger, fact) = &changed.entry;
+        let Some(form) = self.form.as_mut() else {
+            return;
+        };
+        if changed.deleted || *form == changed.sent.1 {
+            self.close_form();
+        } else if form.supplier == Some(*ledger) {
+            form.altering = Some((*ledger, fact.from));
+            self.opened = Some(fact.clone());
         }
     }
 
     fn open(&mut self, ctx: &egui::Context, form: EntryForm) {
         self.form = Some(form);
+        self.form_no = self.form_no.wrapping_add(1);
         self.opened = None;
         self.form_error = None;
         form::focus_first(ctx, form_id());
@@ -280,10 +315,13 @@ impl MsmeSuppliersScreen {
             Ok((ledger, fact)) => {
                 let name = party_name(read, ledger);
                 let out = self.opened.clone();
+                let sent = (self.form_no, form);
                 self.form_error = None;
                 self.job.start(worker, move |api: &mut Api| Changed {
                     name,
                     deleted: false,
+                    entry: (ledger, fact.clone()),
+                    sent,
                     result: replace(api, ledger, out.as_ref(), Some(fact)),
                 });
             }
@@ -300,10 +338,13 @@ impl MsmeSuppliersScreen {
             return;
         };
         let name = party_name(read, ledger);
+        let sent = (self.form_no, form.clone());
         self.form_error = None;
         self.job.start(worker, move |api: &mut Api| Changed {
             name,
             deleted: true,
+            entry: (ledger, out.clone()),
+            sent,
             result: replace(api, ledger, Some(&out), None),
         });
     }
