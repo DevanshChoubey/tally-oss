@@ -1322,6 +1322,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
     dropped.extend(supply.notes.iter().cloned());
     let mut extra = voucher_extra(v);
     supply.consume(&mut extra);
+    crate::returned_once::keep_numbers(&mut extra, &stock.credit_tracking);
     let number = match vt.numbering.method {
         // A Manual Override type takes a typed number, so the file's number is kept (round s38).
         NumberingMethod::Manual | NumberingMethod::AutomaticManualOverride => v.number.clone(),
@@ -1367,6 +1368,8 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         NoteSide::Unsure(note) => dropped.push(note),
     }
     dropped.extend(kept_gstin_note(masters, vt.base, &voucher));
+    crate::returned_once::check_voucher(masters, &books.vouchers, &voucher)
+        .map_err(|e| from_map(&label, &e))?;
     Ok(VoucherPlan {
         voucher,
         new_batches: stock.new_batches,

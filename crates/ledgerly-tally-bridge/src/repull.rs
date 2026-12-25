@@ -98,7 +98,10 @@ pub fn rebase(
     kept.extend(rates_kept);
     let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
-    check_stock(&fin, &vouchers).map_err(|e| {
+    // The export itself, too: a voucher kept under a lock does not hold what was read now.
+    let returned = crate::returned_once::check_all(&fresh.masters, &fresh.vouchers);
+    let checked = returned.and_then(|()| check_stock(&fin, &vouchers));
+    checked.map_err(|e| {
         let (what, reason) = match e {
             MapError::Unsupported { what, reason } => (what, reason),
             other @ (MapError::UnknownParent { .. }
@@ -254,6 +257,18 @@ fn diff_vouchers(
                 if lock.is_some_and(|until| before.date <= until)
                     && read_differently_only(before, &after)
                 {
+                    if stock_differs(fin, before, &after) {
+                        kept.push(ImportWarning {
+                            place: describe_voucher(fin, before),
+                            message: "its goods are counted twice in the stock here: a tracking \
+                                      number links it to the note that moved them, and that was \
+                                      not read when it was imported. The books are locked for its \
+                                      date, so it was kept as it is. Unlock the period and pull \
+                                      again to put the stock right"
+                                .to_owned(),
+                        });
+                        continue;
+                    }
                     kept.push(ImportWarning {
                         place: describe_voucher(fin, before),
                         message: "this version reads the voucher's details more fully than when \
@@ -303,8 +318,8 @@ fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) ->
 
 /// Whether `after` differs from `before` only in what a newer reading of the same export adds:
 /// that a debit note was raised on a customer, items of one ledger on one line, an item's own cost
-/// centres, a buyer's GSTIN that its party does not have, and which of the company's GSTINs it
-/// belongs to (round s110). A lock on the period must not refuse the whole pull for that.
+/// centres, a buyer's GSTIN that its party does not have, which of the company's GSTINs it
+/// belongs to (round s110), and its tracking numbers (round s111). A lock on the period must not refuse the whole pull for that.
 fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
     let mut same = after.clone();
     same.rare.customer_debit_note = before.rare.customer_debit_note;
@@ -319,9 +334,32 @@ fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
                 .with_map(|m| m.insert(OWN_GSTIN_TAG.to_owned(), tag.clone()));
         }
     }
+    let numbers: Vec<String> = same.rare.extra.keys().cloned().collect();
+    for key in numbers
+        .iter()
+        .filter(|k| crate::returned_once::is_kept_number(k))
+    {
+        if !before.rare.extra.contains_key(key.as_str()) {
+            same.rare.extra.remove(key.as_str());
+        }
+    }
     same.rare.shrink();
+    for (line, held) in same.inventory_lines.iter_mut().zip(&before.inventory_lines) {
+        if held.refs.tracking.is_none() {
+            line.refs.tracking = None;
+        }
+    }
     keep_line_layout(before, &mut same);
     same == *before
+}
+
+/// Whether a line of `after` moves no stock where that of `before` does.
+fn stock_differs(masters: &Masters, before: &Voucher, after: &Voucher) -> bool {
+    let Some(base) = masters.voucher_types.get(&after.type_id).map(|t| t.base) else {
+        return false;
+    };
+    let mut lines = before.inventory_lines.iter().zip(&after.inventory_lines);
+    lines.any(|(b, a)| b.moves_stock(base) && !a.moves_stock(base))
 }
 
 /// Gives `v` the lines of `before` as they are laid out there, when both post the same amounts,

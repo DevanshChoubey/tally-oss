@@ -1435,6 +1435,8 @@ pub(crate) struct VoucherStock {
     pub(crate) enable_batches: Vec<StockItemId>,
     /// Fields read but not imported.
     pub(crate) dropped: Vec<String>,
+    /// The tracking numbers of a credit note's lines ([`crate::returned_once`]).
+    pub(crate) credit_tracking: Vec<String>,
 }
 
 /// Inward or outward stock.
@@ -1641,7 +1643,8 @@ const TRACKING_NUMBER: &str = "TRACKINGNUMBER";
 /// The tracking number of an item line, which its godown allocations carry. It links an invoice to
 /// the note that moved the goods, so that they move once
 /// (<https://help.tallysolutions.com/delivery-note/>, read 2026-11-29): left out, the invoice would
-/// move them again. A credit note has none here, so its number is said.
+/// move them again. A credit note's lines have none here, so its number is said and kept with the
+/// voucher ([`crate::returned_once`]).
 fn tracking(
     label: &str,
     entry: &TInventoryEntry,
@@ -1666,9 +1669,13 @@ fn tracking(
     match first {
         Some(number) if kind == BaseVoucherKind::CreditNote => {
             out.dropped.push(format!(
-                "tracking number '{number}' of stock item '{}' is not imported",
+                "tracking number '{number}' of stock item '{}' is not set on its line: the credit \
+                 note brings the goods back",
                 entry.stock_item
             ));
+            if !out.credit_tracking.contains(&number) {
+                out.credit_tracking.push(number);
+            }
             Ok(None)
         }
         found => Ok(found),

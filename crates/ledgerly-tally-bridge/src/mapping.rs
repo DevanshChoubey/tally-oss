@@ -1437,6 +1437,7 @@ impl State {
         self.warn_all(&label, supply.notes.clone());
         let mut extra = voucher_extra(v);
         supply.consume(&mut extra);
+        crate::returned_once::keep_numbers(&mut extra, &stock.credit_tracking);
         self.register_guid(guid)?;
         let id = VoucherId(Self::id_for(
             &self.reuse,
@@ -1584,6 +1585,7 @@ pub(crate) fn check_stock(
     masters: &Masters,
     vouchers: &SharedMap<VoucherId, Voucher>,
 ) -> Result<(), MapError> {
+    crate::returned_once::check_all(masters, vouchers)?;
     match ledgerly_store::stock_load::moves_from_vouchers(masters, vouchers) {
         Ok(_) => Ok(()),
         Err(StoreError::Unsupported { voucher, reason }) => Err(MapError::Unsupported {
@@ -1857,8 +1859,10 @@ pub(crate) fn base_kind(name: &str) -> Option<BaseVoucherKind> {
         "Reversing Journal" => BaseVoucherKind::ReversingJournal,
         "Receipt Note" => BaseVoucherKind::ReceiptNote,
         "Delivery Note" => BaseVoucherKind::DeliveryNote,
-        "Rejection In" => BaseVoucherKind::RejectionIn,
-        "Rejection Out" => BaseVoucherKind::RejectionOut,
+        // The type's name on <https://help.tallysolutions.com/sales-return-tally/> (read
+        // 2026-12-25) is Rejections In; the singular is this app's own.
+        "Rejection In" | "Rejections In" => BaseVoucherKind::RejectionIn,
+        "Rejection Out" | "Rejections Out" => BaseVoucherKind::RejectionOut,
         "Stock Journal" => BaseVoucherKind::StockJournal,
         "Physical Stock" => BaseVoucherKind::PhysicalStock,
         "Sales Order" => BaseVoucherKind::SalesOrder,
