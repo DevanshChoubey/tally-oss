@@ -56,10 +56,11 @@
 //! `ledgerly-gst` accepts one calendar month or one calendar quarter (`check_period`), so a monthly
 //! period is a valid input to the engine.
 
-use ledgerly_api::AnalysisKind;
+use ledgerly_api::{AnalysisKind, CurrencyStatement};
 use ledgerly_api::{AuditReportKind, ForexReport, ReportKind, ReportParams};
 use ledgerly_core::{
-    Date, FinancialYear, GroupId, LedgerId, Outcome, Period, PeriodError, VoucherId,
+    CurrencyId, Date, FinancialYear, GroupId, LedgerId, Outcome, Period, PeriodError, Rate,
+    VoucherId,
 };
 use ledgerly_model::{BaseVoucherKind, Books};
 use thiserror::Error;
@@ -158,6 +159,16 @@ fn analysis_key(kind: &AnalysisKind) -> String {
         AnalysisKind::MsmeInterest => "msme-interest",
         AnalysisKind::MsmePaidLater => "msme-paid-later",
         AnalysisKind::CreditLimits => "parties-over-limit",
+        AnalysisKind::Interest => INTEREST_REPORT_KEY,
+        AnalysisKind::LedgerInterest(id) => return format!("interest-of:{}", id.0),
+        AnalysisKind::InCurrency(statement, currency, rate) => {
+            let name = match statement {
+                CurrencyStatement::TrialBalance => "trial-balance",
+                CurrencyStatement::BalanceSheet => "balance-sheet",
+                CurrencyStatement::ProfitAndLoss => "profit-and-loss",
+            };
+            return format!("in-currency:{name}:{}:{}", currency.0, rate.0);
+        }
         AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
         AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
         AnalysisKind::GroupSummaryBudget(group, name) => {
@@ -241,6 +252,26 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
     }
 }
 
+/// The report of round s111 a key names: a statement in a foreign currency, or one ledger's
+/// interest.
+fn s111_report(key: &str) -> Option<ReportKind> {
+    if let Some(id) = key.strip_prefix("interest-of:") {
+        let id = LedgerId(id.parse().ok()?);
+        return Some(ReportKind::Analysis(AnalysisKind::LedgerInterest(id)));
+    }
+    let mut parts = key.strip_prefix("in-currency:")?.splitn(3, ':');
+    let statement = match parts.next()? {
+        "trial-balance" => CurrencyStatement::TrialBalance,
+        "balance-sheet" => CurrencyStatement::BalanceSheet,
+        "profit-and-loss" => CurrencyStatement::ProfitAndLoss,
+        _ => return None,
+    };
+    let currency = CurrencyId(parts.next()?.parse().ok()?);
+    let rate = Rate(parts.next()?.parse().ok()?);
+    let kind = AnalysisKind::InCurrency(statement, currency, rate);
+    Some(ReportKind::Analysis(kind))
+}
+
 /// The report a [`report_key`] names.
 #[must_use]
 pub fn report_from_key(key: &str) -> Option<ReportKind> {
@@ -267,6 +298,7 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
         "msme-interest" => Some(ReportKind::Analysis(AnalysisKind::MsmeInterest)),
         "msme-paid-later" => Some(ReportKind::Analysis(AnalysisKind::MsmePaidLater)),
+        INTEREST_REPORT_KEY => Some(ReportKind::Analysis(AnalysisKind::Interest)),
         "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
@@ -277,7 +309,9 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         })),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
-            if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
+            if let Some(kind) = s111_report(other) {
+                Some(kind)
+            } else if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
                 Some(ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(
                     name.to_owned(),
                 )))
@@ -494,6 +528,13 @@ pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 pub const MSME_BANK_RATES_KEY: &str = "msme-bank-rates";
 /// The palette key of the Credit limits screen (round s110), reached from the palette.
 pub const CREDIT_LIMITS_KEY: &str = "credit-limits";
+/// The palette key of the Interest calculation screen (round s111).
+pub const INTEREST_KEY: &str = "interest-calculation";
+/// The palette key of the Interest Receivable and Payable report (round s111). Its row stands
+/// beside the screen's ([`screen_entries`]).
+pub const INTEREST_REPORT_KEY: &str = "interest-receivable-payable";
+/// The palette key of the Statement in a foreign currency screen (round s111).
+pub const IN_CURRENCY_KEY: &str = "statement-in-currency";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -663,6 +704,9 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen("msme-interest", "MSME interest on late payment"),
         screen("msme-paid-later", "MSME deductions on payment"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
+        screen(IN_CURRENCY_KEY, "Statement in a foreign currency"),
+        screen(INTEREST_KEY, "Interest calculation"),
+        screen(INTEREST_REPORT_KEY, "Interest receivable and payable"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -1251,6 +1295,25 @@ fn msme_suppliers_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The screens of round s111: a statement in a foreign currency, the MSME bank rates, or the
+/// interest settings.
+fn s111_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    if key == IN_CURRENCY_KEY {
+        company_open(ctx, "Statement in a foreign currency")?;
+        return Ok(Box::new(
+            crate::screens::in_currency::InCurrencyScreen::new(),
+        ));
+    }
+    if key == MSME_BANK_RATES_KEY {
+        company_open(ctx, "MSME bank rates")?;
+        return Ok(Box::new(
+            crate::screens::msme_bank_rates::MsmeBankRatesScreen::new(),
+        ));
+    }
+    company_open(ctx, "Interest calculation")?;
+    Ok(Box::new(crate::screens::interest::InterestScreen::new()))
+}
+
 /// The Credit limits screen (round s110).
 fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     company_open(ctx, "Credit limits")?;
@@ -1327,10 +1390,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
-        MSME_BANK_RATES_KEY => company_open(ctx, "MSME bank rates").map(|()| {
-            Box::new(crate::screens::msme_bank_rates::MsmeBankRatesScreen::new()) as Box<dyn Screen>
-        }),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
+        IN_CURRENCY_KEY | INTEREST_KEY | MSME_BANK_RATES_KEY => s111_screen(key, ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),

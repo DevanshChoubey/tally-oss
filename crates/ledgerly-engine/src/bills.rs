@@ -779,6 +779,119 @@ fn ledger_bills(
     project(&ctx, horizon)
 }
 
+/// One amount added to or taken off a bill, or put on a ledger without a bill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BillMove {
+    /// The voucher's date, or the opening bill's own.
+    pub date: Date,
+    /// The amount in the company's currency, Dr positive.
+    pub amount: Paise,
+    /// Whether it opens the bill (a new reference, an advance or an opening bill) rather than
+    /// settles it; `true` for an amount without a bill.
+    pub opens: bool,
+}
+
+/// A bill and everything that made it up to a date, settled in full or not (round s111).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BillHistory {
+    /// Bill name.
+    pub name: String,
+    /// Bill date, as in [`OpenBill`].
+    pub date: Date,
+    /// Due date, as in [`OpenBill`].
+    pub due: Option<Date>,
+    /// Whether it is a bill in a foreign currency.
+    pub in_forex: bool,
+    /// Its amounts by date; those of one voucher in the voucher's order.
+    pub moves: Vec<BillMove>,
+}
+
+/// The bills of a ledger with their amounts, and what is on the ledger without a bill.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LedgerBills {
+    /// The bills, sorted by `(date, name)`.
+    pub bills: Vec<BillHistory>,
+    /// The amounts set against no bill, by date.
+    pub on_account: Vec<BillMove>,
+}
+
+/// Every bill of `ledger` with the amounts dated up to `as_of`, those settled in full included,
+/// and the amounts set against no bill (round s111). The bills and the amounts without one add up
+/// to the ledger's balance on every date.
+///
+/// # Errors
+/// As [`open_bills`].
+pub fn bill_histories(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+) -> Result<LedgerBills, EngineError> {
+    let states = ledger_bills(books, ledger, as_of, None)?;
+    let mut moves: BTreeMap<&str, Vec<BillMove>> = BTreeMap::new();
+    let mut on_account = Vec::new();
+    let opening = books.masters.opening_bills.get(&ledger);
+    for b in opening.iter().flat_map(|entry| &entry.bills) {
+        moves.entry(&b.name).or_default().push(BillMove {
+            date: b.date,
+            amount: b.amount.to_signed()?,
+            opens: true,
+        });
+    }
+    let horizon = Horizon {
+        regular_until: Some(as_of),
+        post_dated_until: as_of,
+    };
+    for v in books.vouchers.values() {
+        // The kind is asked only of a voucher that touches the ledger.
+        if !v.ledger_lines.iter().any(|l| l.ledger == ledger) || !voucher_counts(books, v, horizon)?
+        {
+            continue;
+        }
+        for line in v.ledger_lines.iter().filter(|l| l.ledger == ledger) {
+            let mut without = line.amount.to_signed()?;
+            for a in &line.bills {
+                let opens = match a.kind {
+                    BillRefKind::OnAccount => continue,
+                    BillRefKind::New | BillRefKind::Advance => true,
+                    BillRefKind::Against => false,
+                };
+                let amount = signed_amount(a)?;
+                without = without.checked_sub(amount)?;
+                moves.entry(&a.name).or_default().push(BillMove {
+                    date: v.date,
+                    amount,
+                    opens,
+                });
+            }
+            if !without.is_zero() {
+                on_account.push(BillMove {
+                    date: v.date,
+                    amount: without,
+                    opens: true,
+                });
+            }
+        }
+    }
+    let mut bills = Vec::new();
+    for ((_, name), state) in states {
+        let origin = state
+            .origin
+            .ok_or_else(|| invalid(format!("bill '{name}'"), "bill has no opening allocation"))?;
+        let mut moves = moves.remove(name.as_str()).unwrap_or_default();
+        moves.sort_by_key(|m| m.date);
+        bills.push(BillHistory {
+            name,
+            date: origin.date,
+            due: origin.due,
+            in_forex: state.forex.is_some(),
+            moves,
+        });
+    }
+    bills.sort_by(|a, b| (a.date, &a.name).cmp(&(b.date, &b.name)));
+    on_account.sort_by_key(|m| m.date);
+    Ok(LedgerBills { bills, on_account })
+}
+
 /// The bills of `ledger` in a foreign currency as of `as_of` with anything open in either
 /// currency, sorted by `(date, name)` (round s26).
 ///
@@ -824,7 +937,7 @@ pub fn forex_bills(
 /// # Errors
 /// [`EngineError::Voucher`] for an unknown voucher type; [`EngineError::Invalid`] for bill
 /// allocations on a voucher type that does not post to ledgers.
-pub(crate) fn counts_as_of(books: &Books, v: &Voucher, as_of: Date) -> Result<bool, EngineError> {
+pub fn counts_as_of(books: &Books, v: &Voucher, as_of: Date) -> Result<bool, EngineError> {
     voucher_counts(
         books,
         v,

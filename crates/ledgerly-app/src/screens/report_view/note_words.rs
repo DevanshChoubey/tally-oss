@@ -5,7 +5,7 @@
 //! not know is shown as the report wrote it.
 
 /// The words around the value of a note, and the string that says the same.
-const PATTERNS: [(&[&str], &[&str], &str); 4] = [
+const PATTERNS: [(&[&str], &[&str], &str); 5] = [
     (
         &["Scenario: Actual. Balances as of ", "."],
         &["date"],
@@ -32,6 +32,16 @@ const PATTERNS: [(&[&str], &[&str], &str); 4] = [
         ],
         &["from", "to"],
         "s110.say.opening_at",
+    ),
+    (
+        &[
+            "Amounts are in ",
+            ", converted at ",
+            " for one. Each amount is converted by itself to the nearest ",
+            ", so a total can differ from the sum of its rows.",
+        ],
+        &["currency", "rate", "unit"],
+        "in_currency.note.rate",
     ),
 ];
 

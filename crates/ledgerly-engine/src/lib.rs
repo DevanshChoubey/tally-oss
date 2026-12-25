@@ -7,6 +7,7 @@ pub mod currency;
 pub mod day_order;
 mod error;
 pub mod forex_vouchers;
+pub mod interest;
 pub mod locks;
 pub mod masters_accounts;
 pub mod masters_stock;

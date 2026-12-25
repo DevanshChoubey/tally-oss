@@ -215,13 +215,24 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         ReportKind::BalanceSheet => ReportFacility::BalanceSheet,
         ReportKind::ProfitAndLoss => ReportFacility::ProfitAndLoss,
         ReportKind::GroupSummary(_) | ReportKind::GroupLedgers(_) => ReportFacility::GroupSummary,
-        ReportKind::LedgerVouchers(_) | ReportKind::Forex(_) => ReportFacility::Ledger,
+        // The interest reports show the balances of any ledger, a bank account's too.
+        ReportKind::LedgerVouchers(_)
+        | ReportKind::Forex(_)
+        | ReportKind::Analysis(
+            ledgerly_reports::analysis::AnalysisKind::Interest
+            | ledgerly_reports::analysis::AnalysisKind::LedgerInterest(_),
+        ) => ReportFacility::Ledger,
         ReportKind::DayBook => ReportFacility::DayBook,
         ReportKind::Register(_) | ReportKind::ChequeRegister => ReportFacility::Registers,
         ReportKind::Outstanding { .. }
         | ReportKind::Analysis(ledgerly_reports::analysis::AnalysisKind::CreditLimits) => {
             ReportFacility::Outstandings
         }
+        // A statement in another currency is that statement.
+        ReportKind::Analysis(ledgerly_reports::analysis::AnalysisKind::InCurrency(
+            statement,
+            ..,
+        )) => report_facility(&statement.kind()),
         ReportKind::StockSummary | ReportKind::GodownSummary | ReportKind::BatchSummary => {
             ReportFacility::StockSummary
         }

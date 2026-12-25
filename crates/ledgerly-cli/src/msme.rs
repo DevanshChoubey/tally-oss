@@ -105,7 +105,7 @@ pub(crate) enum ClassArg {
 }
 
 /// Yes or no.
-#[derive(Debug, Clone, Copy, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum YesNo {
     /// Yes.
     Yes,
@@ -262,7 +262,7 @@ fn store(api: &mut Api, ledger: LedgerId, facts: Vec<MsmeFact>) -> anyhow::Resul
     Ok(finish(done))
 }
 
-fn finish(out: Outcome<()>) -> ExitCode {
+pub(crate) fn finish(out: Outcome<()>) -> ExitCode {
     match out {
         Outcome::Value(()) => ExitCode::SUCCESS,
         Outcome::Unsupported(u) => {
@@ -272,14 +272,14 @@ fn finish(out: Outcome<()>) -> ExitCode {
     }
 }
 
-fn books_of(api: &Api) -> anyhow::Result<Books> {
+pub(crate) fn books_of(api: &Api) -> anyhow::Result<Books> {
     match api.books().context("cannot read the books")? {
         Outcome::Value(b) => Ok(b),
         Outcome::Unsupported(u) => Err(anyhow!("{}: {}", u.what, u.reason)),
     }
 }
 
-fn ledger_named(books: &Books, name: &str) -> anyhow::Result<LedgerId> {
+pub(crate) fn ledger_named(books: &Books, name: &str) -> anyhow::Result<LedgerId> {
     books
         .masters
         .ledgers

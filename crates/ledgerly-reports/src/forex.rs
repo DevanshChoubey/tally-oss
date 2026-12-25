@@ -53,8 +53,8 @@ use ledgerly_engine::EngineError;
 use ledgerly_engine::bills::{ForexBill, forex_bills};
 use ledgerly_engine::forex_vouchers::{ForexLedgerBalance, forex_ledger_balance};
 use ledgerly_model::{
-    BaseVoucherKind, BillAllocation, BillRefKind, Books, Currency, ForexAmount, ForexTarget,
-    LedgerLine, LineForex, Scenario, Voucher, VoucherMode, VoucherStatus, base_value,
+    BillAllocation, BillRefKind, Books, Currency, ForexAmount, ForexTarget, LedgerLine, LineForex,
+    Scenario, Voucher, VoucherMode, VoucherStatus, base_value,
 };
 
 use crate::{
@@ -806,7 +806,9 @@ fn voucher_forex(books: &Books, id: VoucherId, ledger: LedgerId) -> Result<[Cell
 /// carries its total pending; a `Bill` row per bill follows. A bill settled in full in its
 /// currency shows what is left with the Particulars `Forex Gain/Loss`; a bill in the company's
 /// currency has no forex cells. A party with every bill settled in both currencies is not listed.
-/// On-account amounts of these parties are `Unsupported` here.
+/// What is on account follows the bills (round s111), a row for each currency it was entered in and
+/// one for what was entered in the company's currency: it is nobody's bill, so it is not set
+/// against one, and with it a party's Pending is its ledger's balance.
 #[expect(
     clippy::too_many_lines,
     reason = "one report built row by row; split, the row order would be harder to follow"
@@ -835,9 +837,6 @@ fn forex_outstanding(
     let mut rows = Vec::new();
     let mut total = Paise::ZERO;
     for party in parties {
-        if let Some(u) = on_account(books, party.id, &party.name, params.as_of) {
-            return Ok(u);
-        }
         let fx = forex_bills(books, party.id, params.as_of).map_err(|e| map_engine(&e))?;
         let mut bills = Vec::new();
         for b in &fx {
@@ -868,7 +867,8 @@ fn forex_outstanding(
                 b.open.to_signed()?,
             ));
         }
-        if bills.is_empty() {
+        let on_account = on_account(books, party.id, params.as_of)?;
+        if bills.is_empty() && on_account.is_empty() {
             // Every bill is settled in both currencies: the party owes and is owed nothing.
             continue;
         }
@@ -876,6 +876,9 @@ fn forex_outstanding(
         let mut pending = Paise::ZERO;
         for b in &bills {
             pending = pending.checked_add(b.3)?;
+        }
+        for (_, base) in on_account.values() {
+            pending = pending.checked_add(*base)?;
         }
         total = total.checked_add(pending)?;
         rows.push(ReportRow {
@@ -902,6 +905,25 @@ fn forex_outstanding(
                 depth: 1,
                 kind: RowKind::Bill,
                 cells,
+            });
+        }
+        for (currency, (forex, base)) in on_account {
+            let forex = match currency {
+                Some(id) => Cell::Text(forex_text(currency_of(books, id)?, forex)),
+                None => Cell::Empty,
+            };
+            rows.push(ReportRow {
+                key: None,
+                label: "On account".to_owned(),
+                depth: 1,
+                kind: RowKind::Text,
+                cells: vec![
+                    Cell::Empty,
+                    Cell::Empty,
+                    forex,
+                    Cell::Empty,
+                    amount_cell(base)?,
+                ],
             });
         }
     }
@@ -939,37 +961,54 @@ fn forex_outstanding(
     }))
 }
 
-/// `Unsupported` when `ledger` has an on-account amount by `as_of`.
-fn on_account(books: &Books, ledger: LedgerId, name: &str, as_of: Date) -> Option<Outcome<Report>> {
-    // The vouchers that open and settle bills: a voucher that is not in the books puts nothing on
-    // account.
-    let in_books = |v: &Voucher| {
-        matches!(v.status, VoucherStatus::Regular | VoucherStatus::PostDated)
-            && books.masters.voucher_types.get(&v.type_id).is_none_or(|t| {
-                !matches!(
-                    t.base,
-                    BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal
-                )
-            })
-    };
-    let any = books
-        .vouchers
-        .values()
-        .filter(|v| v.date <= as_of && in_books(v))
-        .any(|v| {
-            v.ledger_lines.iter().any(|l| {
-                l.ledger == ledger && l.bills.iter().any(|b| b.kind == BillRefKind::OnAccount)
-            })
-        });
-    any.then(|| {
-        Outcome::unsupported(
-            "outstandings in a foreign currency: on account",
-            format!(
-                "'{name}' has an on-account amount, which this report does not show yet; the \
-                 total would leave it out"
-            ),
-        )
-    })
+/// What `ledger` has on account by `as_of`, by the currency it was entered in (`None` for the
+/// company's): the amount in that currency and its value in the company's, debit positive. A sum
+/// that comes to nothing in both is left out.
+fn on_account(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+) -> Result<BTreeMap<Option<CurrencyId>, (Decimal, Paise)>, ReportError> {
+    let mut out: BTreeMap<Option<CurrencyId>, (Decimal, Paise)> = BTreeMap::new();
+    for v in books.vouchers.values() {
+        // The vouchers that open and settle bills: a voucher that is not in the books puts
+        // nothing on account.
+        if !ledgerly_engine::bills::counts_as_of(books, v, as_of).map_err(|e| map_engine(&e))? {
+            continue;
+        }
+        for (i, line) in v.ledger_lines.iter().enumerate() {
+            if line.ledger != ledger {
+                continue;
+            }
+            let i = index(i)?;
+            // A line entered without bill references is on account as a whole.
+            let mut parts = Vec::new();
+            if line.bills.is_empty() {
+                parts.push((line.amount, v.forex_for(ForexTarget::Line(i))));
+            }
+            for (j, bill) in line.bills.iter().enumerate() {
+                if bill.kind == BillRefKind::OnAccount {
+                    parts.push((bill.amount, v.forex_for(ForexTarget::Bill(i, index(j)?))));
+                }
+            }
+            for (amount, forex) in parts {
+                let sum = out
+                    .entry(forex.map(|f| f.currency))
+                    .or_insert((Decimal::ZERO, Paise::ZERO));
+                if let Some(f) = forex {
+                    sum.0 = sum.0.checked_add(f.signed(amount.side)).ok_or_else(|| {
+                        ReportError::Invalid {
+                            field: "on account".to_owned(),
+                            reason: "the amount in the foreign currency is too large".to_owned(),
+                        }
+                    })?;
+                }
+                sum.1 = sum.1.checked_add(amount.to_signed()?)?;
+            }
+        }
+    }
+    out.retain(|_, (forex, base)| !forex.is_zero() || !base.is_zero());
+    Ok(out)
 }
 
 /// Whether `group` is the reserved group `reserved` or sits under it.

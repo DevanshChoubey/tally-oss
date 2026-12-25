@@ -74,11 +74,12 @@ fn write_both(files: [(&Path, &str); 2]) -> Result<(), ApiError> {
 /// The families of settings that hold records of the business, by the start of their key, and what
 /// the user calls them. Choices about this program (backup, printing, assistant, security) are not
 /// records of the books, and are not listed.
-const RECORDS: [(&str, &str); 9] = [
+const RECORDS: [(&str, &str); 10] = [
     ("tds.", "TDS details of the company and its ledgers"),
     ("tcs.", "TCS details of the company and its ledgers"),
     ("payroll.", "payroll masters, salaries and attendance"),
     ("budget.", "budgets"),
+    ("interest.", "interest settings of ledgers"),
     ("msme.", "MSME details of suppliers"),
     ("cheque.", "cheque ranges"),
     ("bank.", "bank rules"),

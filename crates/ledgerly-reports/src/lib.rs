@@ -17,6 +17,8 @@ mod figures;
 pub mod forex;
 pub mod funds_flow;
 mod hand_stock;
+pub mod in_currency;
+pub mod interest;
 pub mod ledger;
 pub mod members;
 mod model;

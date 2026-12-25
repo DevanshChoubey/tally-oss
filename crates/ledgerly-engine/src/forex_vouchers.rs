@@ -11,8 +11,12 @@
 //!   currency, so a line in a foreign currency gives each of its bills an amount in that currency,
 //!   and those amounts add up to the line's;
 //! - bills whose rounded base values do not add up to the line's base value cannot be set off in
-//!   one voucher (the FAQ's 602.34 and 603.34 at 74.16): such a voucher is refused here, since one
-//!   of the two figures would have to be wrong.
+//!   one voucher (the FAQ's 602.34 and 603.34 at 74.16), unless the user makes the line's base
+//!   value the bills' together. That is the FAQ's own fourth solution: "In the Payment Voucher,
+//!   alter the values manually after applying rate of exchanging" (read again 2026-12-25). It is
+//!   taken for a line with two or more bills, all at the line's rate and each worth its own amount
+//!   at that rate, so the line differs from its amount times the rate by the bills' rounding only.
+//!   Any other base value is refused: no page says what it would mean.
 //!
 //! A ledger kept in a foreign currency carries its amount in that currency on every line. A forex
 //! gain or loss adjustment ([`ForexAmount::is_adjustment`], the adjustment journal of
@@ -97,7 +101,9 @@ fn check_entry(
     }
     check_amount(FIELD, f, currency)?;
     match base_value(f.amount, f.rate) {
-        Outcome::Value(p) if p == base => Ok(Outcome::Value(())),
+        Outcome::Value(p) if p == base || is_its_bills_worth(v, target, f) => {
+            Ok(Outcome::Value(()))
+        }
         Outcome::Value(p) => Err(invalid(format!(
             "{} {} at {} is {} in the company's currency, not {}",
             currency.symbol,
@@ -108,6 +114,36 @@ fn check_entry(
         ))),
         Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
     }
+}
+
+/// Whether `target` is a line of two or more bills in its currency and at its rate that is worth
+/// what its bills are worth, each rounded by itself (see the module note). That the bills' foreign
+/// amounts come to the line's is [`check_line_bills`]'s to check.
+fn is_its_bills_worth(v: &Voucher, target: ForexTarget, f: &ForexAmount) -> bool {
+    let ForexTarget::Line(i) = target else {
+        return false;
+    };
+    let Some(line) = v.ledger_lines.get(i as usize) else {
+        return false;
+    };
+    let mut worth = Paise::ZERO;
+    for (j, bill) in line.bills.iter().enumerate() {
+        let of_bill = u32::try_from(j)
+            .ok()
+            .and_then(|j| v.forex_for(ForexTarget::Bill(i, j)))
+            .filter(|b| b.currency == f.currency && b.rate == f.rate);
+        let Some(Outcome::Value(value)) = of_bill.map(|b| base_value(b.amount, b.rate)) else {
+            return false;
+        };
+        let Ok(sum) = worth.checked_add(value) else {
+            return false;
+        };
+        if value != bill.amount.amount || bill.amount.side != line.amount.side {
+            return false;
+        }
+        worth = sum;
+    }
+    line.bills.len() > 1 && worth == line.amount.amount
 }
 
 /// Checks the bills of line `i` against the line's own foreign amount.

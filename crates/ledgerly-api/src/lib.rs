@@ -62,6 +62,7 @@ mod home;
 mod import_cancel_tests;
 mod import_watch;
 mod insert_voucher;
+mod interest;
 mod invoice_forex;
 mod invoice_settings;
 mod itc_adjustment;
@@ -126,6 +127,8 @@ pub use ai_drafts::{
     AI_CONFIDENCE_THRESHOLD_PERMILLE, Accepted, AiActivityEntry, AiDecision, AiDraft, AiLogRow,
     AiOutput, DraftEdits, NewAiDraft,
 };
+pub use interest::{INTEREST_PREFIX, InterestLedger};
+pub use ledgerly_reports::in_currency::CurrencyStatement;
 pub use msme::{MSME_BANK_RATE_KEY, MSME_SUPPLIER_PREFIX};
 pub use paid_from::{PaidFrom, PaymentInstrument};
 pub use party_terms::PartyTerms;

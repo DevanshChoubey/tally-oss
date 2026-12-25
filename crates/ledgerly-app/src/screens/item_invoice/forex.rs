@@ -29,6 +29,10 @@ pub(super) enum RateText {
     Foreign(ForexText),
 }
 
+/// Why a rupee value typed after the rate is not taken on an invoice.
+const NO_ALTERED: &str = "a rupee value typed after the rate is taken only on a payment, receipt or \
+                          journal that settles several bills";
+
 /// Reads a rate cell.
 ///
 /// # Errors
@@ -36,6 +40,7 @@ pub(super) enum RateText {
 pub(super) fn parse_rate(text: &str) -> Result<RateText, String> {
     match parse_forex(text) {
         None => parse_decimal(text).map(RateText::Rupees),
+        Some(Ok(t)) if t.altered.is_some() => Err(NO_ALTERED.to_owned()),
         Some(Ok(t)) => Ok(RateText::Foreign(t)),
         Some(Err(e)) => Err(e.to_string()),
     }
@@ -122,6 +127,7 @@ pub(super) fn bill_forex(
         reason: format!("amount: {reason}"),
     };
     let typed = match parse_forex(text)? {
+        Ok(t) if t.altered.is_some() => return Some(Err(bad(NO_ALTERED.to_owned()))),
         Ok(t) => t,
         Err(e) => return Some(Err(bad(e.to_string()))),
     };
