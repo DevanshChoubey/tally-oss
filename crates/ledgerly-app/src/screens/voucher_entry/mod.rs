@@ -51,6 +51,7 @@ mod kind;
 pub(crate) mod pay_card;
 mod post;
 mod refs;
+pub(crate) mod repaid;
 mod save;
 mod search;
 pub(crate) mod stat_card;
@@ -521,6 +522,7 @@ impl VoucherEntryScreen {
             Ok(ledgerly_core::Outcome::Value(v)) => Some(v),
             Ok(ledgerly_core::Outcome::Unsupported(_)) | Err(_) => None,
         };
+        let repaid_busy = self.drive_repaid(worker, draft.clone());
         let tds_busy = self.tds_card.drive(worker, draft);
         let advance_busy = self.drive_advance_tds(worker);
         let month = parse_entry_date(&self.draft.date_text, self.fy)
@@ -545,6 +547,7 @@ impl VoucherEntryScreen {
             || now_busy
             || open_busy
             || tds_busy
+            || repaid_busy
             || advance_busy
             || stat_busy
             || pay_busy

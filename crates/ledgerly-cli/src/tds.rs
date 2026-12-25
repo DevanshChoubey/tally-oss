@@ -1876,6 +1876,12 @@ fn print_tds_working(w: &ledgerly_api::tds::rules::TdsWorking) {
         println!("surcharge\t{}", rupees(nr.surcharge));
         println!("cess\t{}", rupees(nr.cess));
     }
+    if let Some(said) = w.paid_back {
+        println!(
+            "advance paid back\t{}",
+            ledgerly_api::tds::voucher::paid_back_text(said).replace('_', " ")
+        );
+    }
     println!("tax\t{}", rupees(w.total_tax));
     let status = match w.status {
         DeductionStatus::Deducted => "deducted",

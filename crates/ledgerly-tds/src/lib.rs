@@ -32,7 +32,7 @@ pub use collect::{
     collect_tcs_abroad, collect_tcs_on_receipt,
 };
 pub use deduct::{
-    AdvanceCover, CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, OpenAdvance,
+    AdvanceCover, CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, OpenAdvance, PaidBack,
     RateBasis, TdsInput, TdsWorking, deduct_tds, deduct_tds_on_goods, transporter_working,
 };
 pub use due::{DeductorOffice, deposit_due_date, government_deposit_due_date};

@@ -725,7 +725,8 @@ impl VoucherEntryScreen {
                 },
             );
             // Alt+T: the TDS working sits under the narration (mock `journal.tds`).
-            self.tds_card.draw(left, &self.tr);
+            self.tds_card.draw(left, &self.tr, &mut self.paid_back);
+            self.draw_repaid_note(left);
             // Alt+J: the Stat Adjustment of a journal sits below it (mock `journal.rcm-adjust`).
             let altering = self.alteration.is_some();
             fill_stat = self

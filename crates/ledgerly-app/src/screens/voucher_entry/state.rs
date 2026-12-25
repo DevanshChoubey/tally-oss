@@ -200,6 +200,11 @@ pub struct VoucherEntryScreen {
     pub(super) entry_print: crate::screens::entry_print::EntryPrint,
     /// Alt+T: the engine's TDS working for the draft.
     pub(super) tds_card: super::tds_card::TdsCard,
+    /// Whether a sum the party paid back of an advance counts towards the year's limits, as this
+    /// voucher's TDS card was answered.
+    pub(super) paid_back: Option<ledgerly_api::tds::rules::PaidBack>,
+    /// The warning on a receipt of such a sum.
+    pub(super) repaid_note: super::repaid::RepaidNote,
     /// Alt+J on a journal: the reverse-charge tax in the books (mock `journal.rcm-adjust`).
     pub(super) stat_card: super::stat_card::StatCard,
     /// Ctrl+F on a payment: the reverse-charge tax raised, paid and due (mock `payment.rcm-liability`).
@@ -309,6 +314,8 @@ impl VoucherEntryScreen {
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
+            paid_back: None,
+            repaid_note: super::repaid::RepaidNote::default(),
             stat_card: super::stat_card::StatCard::default(),
             pay_card: super::pay_card::PayCard::default(),
             advance_card: super::advance_card::AdvanceCard::default(),
@@ -396,6 +403,8 @@ impl VoucherEntryScreen {
         }));
         screen.advance_card.load(stored);
         screen.advance_tds_card.load(stored);
+        screen.paid_back =
+            ledgerly_api::tds::voucher::stored_paid_back(stored).and_then(Result::ok);
         // The tax saving added is worked out again on the draft: the card shows it.
         if typed != stored {
             screen.tds_card.toggle();
@@ -532,6 +541,7 @@ impl VoucherEntryScreen {
                 if let Some((key, value)) = advance_tds {
                     v.rare.extra.insert(key, value);
                 }
+                super::repaid::mark(&mut v, self.paid_back);
                 for (_, key, value) in marks
                     .into_iter()
                     .flatten()

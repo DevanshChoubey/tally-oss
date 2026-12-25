@@ -2527,7 +2527,7 @@ impl ItemInvoiceScreen {
                     self.draw_invoiced_line(left, masters);
                 }
             }
-            self.tax_card.draw(left, tr);
+            self.tax_card.draw(left, tr, &mut self.draft.paid_back);
             self.draw_tax(right, masters);
         });
         self.shown.narration = narration;
