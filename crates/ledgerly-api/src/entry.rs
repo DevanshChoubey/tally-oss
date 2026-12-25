@@ -19,6 +19,10 @@
 //!   form has no place for what those need. They are entered on their screens.
 //! - A voucher that TDS or TCS changes: its lines are given, so the tax cannot be put on them. One
 //!   that already carries the right tax lines is taken.
+//! - A sale, purchase, credit note or debit note of a company with GST whose tax lines are not what
+//!   the GST engine works out, or are left out when there is tax, or cannot be checked. One with no
+//!   tax lines whose tax the engine cannot work out is posted as typed, as the voucher screen
+//!   posts it, and named in [`EntriesSaved::notes`].
 //! - A bill-wise ledger's line with no bill, and a bank ledger's line with no transaction type.
 //! - A voucher that looks the same as one in the books, unless the caller says it is another one:
 //!   the same file posted twice would otherwise double the books.
@@ -45,6 +49,7 @@ use crate::sheet_import::{
     TRANSACTION_TYPES, parse_amount, parse_bill_type, parse_nature, parse_percent,
     parse_taxability, reverse_charge_refusal, taxable_rate,
 };
+use crate::voucher_gst::typed_tax_lines;
 
 /// What a refusal says it was for.
 const WHAT: &str = "saving the entries";
@@ -287,6 +292,8 @@ pub struct EntriesSaved {
     pub ledgers: Vec<String>,
     /// The vouchers as saved, in order, each with its id and number.
     pub vouchers: Vec<Voucher>,
+    /// The vouchers saved with no GST worked out, and why.
+    pub notes: Vec<String>,
 }
 
 impl EntryFile {
@@ -329,7 +336,8 @@ impl Api {
         // The tax at source of a voucher rests on the ones before it, so the books held are for a
         // moment the ones the entries so far make.
         let kept = self.put_aside(Cache::Ready(Box::new(books.clone())), self.at.seq);
-        let worked = self.work_out(file, books, again);
+        let mut notes = Vec::new();
+        let worked = self.work_out(file, books, again, &mut notes);
         self.put_back(kept);
         let events = match worked? {
             Ok(events) => events,
@@ -365,6 +373,7 @@ impl Api {
             groups: file.groups.iter().map(|g| g.name.clone()).collect(),
             ledgers: file.ledgers.iter().map(|l| l.name.clone()).collect(),
             vouchers,
+            notes,
         }))
     }
 
@@ -375,6 +384,7 @@ impl Api {
         file: &EntryFile,
         mut books: Books,
         again: bool,
+        notes: &mut Vec<String>,
     ) -> Result<Result<Vec<Event>, String>, ApiError> {
         let mut repeats = if again {
             Repeats::none()
@@ -416,6 +426,15 @@ impl Api {
                     named(&books.masters, held)
                 )));
             }
+            match self.gst_problem(&voucher, &books) {
+                Ok(GstLook::Agrees) => {}
+                Ok(GstLook::NotWorkedOut(why)) => {
+                    notes.push(format!("{at} was saved with no GST worked out: {why}"));
+                }
+                Ok(GstLook::Refused(why)) => return Ok(Err(format!("{at}: {why}"))),
+                Err(e @ ApiError::Gst(_)) => return Ok(Err(format!("{at}: {e}"))),
+                Err(e) => return Err(e),
+            }
             let command = match self.untaxed_at_source(voucher) {
                 Ok(Outcome::Value(voucher)) => Ok(Command::PostVoucher(voucher)),
                 Ok(Outcome::Unsupported(u)) => Err(format!("{}: {}", u.what, u.reason)),
@@ -427,6 +446,46 @@ impl Api {
             }
         }
         Ok(Ok(all))
+    }
+
+    /// Looks at the GST of an invoice before it is planned. The post itself refuses tax lines that
+    /// differ from the engine's; it takes an invoice with none, which a screen has shown the tax
+    /// of, and here nobody has seen it.
+    fn gst_problem(&self, voucher: &Voucher, books: &Books) -> Result<GstLook, ApiError> {
+        if voucher.mode != VoucherMode::AccountingInvoice {
+            return Ok(GstLook::Agrees);
+        }
+        let typed = !typed_tax_lines(voucher, books).is_empty();
+        Ok(match self.voucher_gst(voucher)? {
+            Outcome::Unsupported(u) if typed => GstLook::Refused(format!(
+                "its GST lines cannot be checked: {}: {}",
+                u.what, u.reason
+            )),
+            Outcome::Unsupported(u) => GstLook::NotWorkedOut(format!("{}: {}", u.what, u.reason)),
+            Outcome::Value(_) if typed => GstLook::Agrees,
+            Outcome::Value(gst) => {
+                let heads = [
+                    ("CGST", gst.totals.cgst),
+                    ("SGST", gst.totals.sgst),
+                    ("UTGST", gst.totals.utgst),
+                    ("IGST", gst.totals.igst),
+                    ("cess", gst.totals.cess),
+                ];
+                let due: Vec<String> = heads
+                    .into_iter()
+                    .filter(|(_, tax)| *tax != Paise::ZERO)
+                    .map(|(head, tax)| format!("{head} {:.2}", tax.to_rupees()))
+                    .collect();
+                if due.is_empty() {
+                    GstLook::Agrees
+                } else {
+                    GstLook::Refused(format!(
+                        "it has no GST lines, and the GST engine works out {}",
+                        due.join(", ")
+                    ))
+                }
+            }
+        })
     }
 
     /// Plans `command` on `books` and brings them, and the ones held for the moment, up to date.
@@ -465,6 +524,16 @@ impl Api {
         all.extend(events);
         Ok(Ok(()))
     }
+}
+
+/// What [`Api::gst_problem`] found.
+enum GstLook {
+    /// Nothing against it so far.
+    Agrees,
+    /// It has no GST lines, and the engine cannot say whether it should.
+    NotWorkedOut(String),
+    /// It is not to be posted.
+    Refused(String),
 }
 
 /// The text of a field with nothing around it, or `None` when it is blank or missing.
@@ -694,7 +763,7 @@ impl VoucherEntry {
             .values()
             .find(|t| t.name == kind && t.active)
             .ok_or_else(|| format!("there is no active voucher type '{kind}'"))?;
-        only_ledger_lines(voucher_type.base)?;
+        let invoice = only_ledger_lines(voucher_type.base)?;
         let gstin = given(self.gstin.as_ref())
             .map(|text| Gstin::parse(text).map_err(|e| format!("the company's GSTIN: {e}")))
             .transpose()?;
@@ -718,7 +787,12 @@ impl VoucherEntry {
             } else {
                 VoucherStatus::Regular
             },
-            mode: VoucherMode::AsVoucher,
+            // The GST of an invoice is worked out and compared; that of a plain voucher is not.
+            mode: if invoice && books.company.features.gst {
+                VoucherMode::AccountingInvoice
+            } else {
+                VoucherMode::AsVoucher
+            },
             party: given(self.party.as_ref())
                 .map(|name| ledger_named(books, name).map(|l| l.id))
                 .transpose()?,
@@ -759,17 +833,17 @@ impl VoucherEntry {
     }
 }
 
-/// Refuses a kind of voucher that needs more than ledger lines.
-fn only_ledger_lines(base: BaseVoucherKind) -> Result<(), String> {
+/// Whether a kind of voucher made of ledger lines is an invoice or note; refuses one that needs more.
+fn only_ledger_lines(base: BaseVoucherKind) -> Result<bool, String> {
     match base {
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
-        | BaseVoucherKind::Journal
-        | BaseVoucherKind::Sales
+        | BaseVoucherKind::Journal => Ok(false),
+        BaseVoucherKind::Sales
         | BaseVoucherKind::Purchase
         | BaseVoucherKind::CreditNote
-        | BaseVoucherKind::DebitNote => Ok(()),
+        | BaseVoucherKind::DebitNote => Ok(true),
         BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::ReceiptNote

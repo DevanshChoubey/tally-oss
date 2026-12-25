@@ -156,6 +156,68 @@ fn one_bad_voucher_keeps_the_whole_file_out() {
     assert_eq!(std::fs::read(&file).unwrap(), before);
 }
 
+/// 18% on Rs 1,000 within the State is CGST 9% = 90.00 and SGST 9% = 90.00 (CGST Act s.9 and the
+/// State Act's s.9, each at half the rate), so the invoice is 1,000 + 90 + 90 = 1,180.
+#[test]
+fn a_sale_is_posted_only_with_the_tax_the_engine_works_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("gst.ledgerly");
+    let run = ledgerly(
+        &[
+            "create-company",
+            file.to_str().unwrap(),
+            "--name",
+            "G",
+            "--state",
+            "27",
+            "--books-begin",
+            "2026-04-01",
+            "--gstin",
+            "27ABCDE1234F1Z0",
+        ],
+        "",
+    );
+    assert_eq!(run.status.code(), Some(0), "{}", text(&run.stderr));
+    let ledgers = r#"{ "ledgers": [
+        { "name": "CGST", "under": "Duties & Taxes", "tax": { "kind": "cgst" } },
+        { "name": "SGST", "under": "Duties & Taxes", "tax": { "kind": "sgst" } },
+        { "name": "Fees", "under": "Sales Accounts",
+          "gst": { "taxability": "Taxable", "rate": "18", "hsn": "9983" } },
+        { "name": "Meena", "under": "Sundry Debtors",
+          "party": { "registration": "unregistered", "state": 27 } } ] }"#;
+    assert_eq!(post(&file, ledgers, &[]).status.code(), Some(0));
+    let sale = |total: &str, tax: Option<&str>| {
+        let tax = tax.map_or_else(String::new, |tax| {
+            format!(
+                r#", {{ "ledger": "CGST", "side": "Cr", "amount": "{tax}" }},
+                    {{ "ledger": "SGST", "side": "Cr", "amount": "{tax}" }}"#
+            )
+        });
+        format!(
+            r#"{{ "vouchers": [ {{ "type": "Sales", "date": "2026-05-04", "party": "Meena",
+              "place_of_supply": 27, "lines": [
+                {{ "ledger": "Meena", "side": "Dr", "amount": "{total}" }},
+                {{ "ledger": "Fees", "side": "Cr", "amount": "1000" }} {tax} ] }} ] }}"#
+        )
+    };
+    let wrong = post(&file, &sale("1160", Some("80")), &[]);
+    assert_eq!(wrong.status.code(), Some(1), "{}", text(&wrong.stdout));
+    let left_out = post(&file, &sale("1000", None), &[]);
+    assert_eq!(
+        left_out.status.code(),
+        Some(1),
+        "{}",
+        text(&left_out.stdout)
+    );
+    let why = text(&left_out.stderr);
+    assert!(why.contains("CGST 90.00, SGST 90.00"), "{why}");
+    let right = post(&file, &sale("1180", Some("90")), &[]);
+    assert_eq!(right.status.code(), Some(0), "{}", text(&right.stderr));
+    let held = books(&file);
+    assert_eq!(held.vouchers.len(), 1);
+    assert!(held.vouchers.values().next().unwrap().gst.is_some());
+}
+
 #[test]
 fn amounts_are_exact_text_and_unknown_fields_are_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -194,7 +256,7 @@ fn a_company_whose_gstin_is_of_another_state_is_not_created() {
         "--books-begin",
         "2026-04-01",
         "--gstin",
-        "27RSTUV3456W1Z1",
+        "27ABCDE1234F1Z0",
         "--state",
     ];
     args.push("29");

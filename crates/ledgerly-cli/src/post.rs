@@ -89,5 +89,8 @@ pub(crate) fn run(args: &PostArgs) -> anyhow::Result<ExitCode> {
             voucher.id.0
         );
     }
+    for note in &saved.notes {
+        eprintln!("warning: {note}");
+    }
     Ok(ExitCode::SUCCESS)
 }

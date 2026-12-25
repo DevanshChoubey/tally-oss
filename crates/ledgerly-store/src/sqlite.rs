@@ -27,8 +27,7 @@ impl SqliteStore {
     }
 
     /// Whether the file is open for reading only, because it or its folder cannot be written: every
-    /// write then fails and changes nothing. Meaningless for a copy of a company that another
-    /// computer keeps ([`SqliteStore::from_snapshot`]).
+    /// write then fails and changes nothing.
     ///
     /// # Errors
     /// [`StoreError::Sqlite`] when the connection cannot be asked.
@@ -37,8 +36,24 @@ impl SqliteStore {
             return Ok(self.folder_takes_a_file().is_err());
         }
         // A plain file is in memory only when it could not be opened where it is.
-        let in_memory = self.conn.path().is_none_or(str::is_empty);
-        Ok(in_memory || self.conn.is_readonly(rusqlite::MAIN_DB)?)
+        // Asked of SQLite itself, which has more than one reason: the write lock is taken and given
+        // back, and nothing is written. Somebody else holding it says that the file can be written.
+        self.conn.busy_timeout(std::time::Duration::ZERO)?;
+        let turn = self.conn.execute_batch("BEGIN IMMEDIATE");
+        let back = match &turn {
+            Ok(()) => self.conn.execute_batch("ROLLBACK"),
+            Err(_) => Ok(()),
+        };
+        self.conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        back?;
+        match turn {
+            Ok(()) => Ok(false),
+            Err(e) if crate::read_only::cannot_write(&e) => Ok(true),
+            Err(e) => {
+                let e = StoreError::from(e);
+                if e.is_in_use() { Ok(false) } else { Err(e) }
+            }
+        }
     }
 
     /// Switches on maintenance of the `masters`, `vouchers` and `postings` projection tables
