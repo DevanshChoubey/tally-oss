@@ -156,6 +156,8 @@ fn analysis_key(kind: &AnalysisKind) -> String {
         AnalysisKind::MsmeDues => "msme-dues",
         AnalysisKind::MsmeYearEnd => "msme-year-end",
         AnalysisKind::CreditLimits => "parties-over-limit",
+        AnalysisKind::Schedule3BalanceSheet => SCHEDULE3_SHEET_KEY,
+        AnalysisKind::Schedule3ProfitAndLoss => SCHEDULE3_PROFIT_KEY,
         AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
         AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
         AnalysisKind::GroupSummaryBudget(group, name) => {
@@ -264,6 +266,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "msme-dues" => Some(ReportKind::Analysis(AnalysisKind::MsmeDues)),
         "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
         "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
+        SCHEDULE3_SHEET_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3BalanceSheet)),
+        SCHEDULE3_PROFIT_KEY => Some(ReportKind::Analysis(AnalysisKind::Schedule3ProfitAndLoss)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
             receivable: true,
@@ -488,6 +492,12 @@ pub const CURRENCIES_KEY: &str = "currencies";
 pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 /// The palette key of the Credit limits screen (round s110), reached from the palette.
 pub const CREDIT_LIMITS_KEY: &str = "credit-limits";
+/// The palette key of the Schedule III Balance Sheet (round s111).
+pub const SCHEDULE3_SHEET_KEY: &str = "schedule3-balance-sheet";
+/// The palette key of the Schedule III Statement of Profit and Loss (round s111).
+pub const SCHEDULE3_PROFIT_KEY: &str = "schedule3-profit-and-loss";
+/// The palette key of the Schedule III heads screen (round s111).
+pub const SCHEDULE3_HEADS_KEY: &str = "schedule3-heads";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -652,6 +662,12 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(CURRENCIES_KEY, "Currencies"),
         screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
+        screen(SCHEDULE3_SHEET_KEY, "Schedule III balance sheet"),
+        screen(
+            SCHEDULE3_PROFIT_KEY,
+            "Schedule III statement of profit and loss",
+        ),
+        screen(SCHEDULE3_HEADS_KEY, "Schedule III heads"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -1248,6 +1264,14 @@ fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The Schedule III heads screen (round s111).
+fn schedule3_heads_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Schedule III heads")?;
+    Ok(Box::new(
+        crate::screens::schedule3_heads::Schedule3HeadsScreen::new(),
+    ))
+}
+
 /// The Invoice printing screen of the open company.
 fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     company_open(ctx, "Invoice printing")?;
@@ -1317,6 +1341,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
+        SCHEDULE3_HEADS_KEY => schedule3_heads_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),

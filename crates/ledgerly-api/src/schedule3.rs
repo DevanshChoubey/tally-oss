@@ -349,15 +349,13 @@ pub(crate) fn profit_and_loss(
         Previous::Given(year) if year.to() < begin => {
             Previous::NotShown(format!("the books begin on {begin}"))
         }
-        Previous::Given(year) => {
-            match OurAccount::of(books, p, year)? {
-                Outcome::Value(account) => {
-                    earlier = account;
-                    Previous::Given((year, earlier.view()))
-                }
-                Outcome::Unsupported(u) => Previous::NotShown(u.reason),
+        Previous::Given(year) => match OurAccount::of(books, p, year)? {
+            Outcome::Value(account) => {
+                earlier = account;
+                Previous::Given((year, earlier.view()))
             }
-        }
+            Outcome::Unsupported(u) => Previous::NotShown(u.reason),
+        },
     };
     Ok(schedule3_profit(books, p, &facts, now.view(), &before)?)
 }

@@ -35,6 +35,8 @@
 //! **What is not given**: earnings per share (the number of shares is not in the books), the notes
 //! to accounts, and the rounding instruction 4 asks for (figures are in rupees and paise).
 
+mod column;
+mod form;
 mod heads;
 
 use std::collections::BTreeMap;
@@ -46,9 +48,12 @@ use ledgerly_stock::StockValuation;
 use crate::analysis::AnalysisKind;
 use crate::balance_sheet::{PROFIT_LABEL, STOCK_LABEL, under_stock_in_hand};
 use crate::{
-    Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter,
-    ReportKind, ReportParams, ReportRow, RowKind,
+    Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
+    ReportParams, ReportRow, RowKind,
 };
+
+use column::{Column, Item, Why, named};
+use form::{Line, Rows, SHEET, profit_rows};
 
 pub use heads::{Head, Mapping, Part, Statement, Target, refusal, statement_of};
 
@@ -58,9 +63,6 @@ pub const SHEET_TITLE: &str = "Schedule III Balance Sheet";
 pub const PROFIT_TITLE: &str = "Schedule III Statement of Profit and Loss";
 /// What the cell of a statement that is not shown names.
 pub const NOT_SHOWN: &str = "Schedule III statement";
-/// The cell of a line whose facts are not in the books.
-const NOT_GIVEN: &str = "Not given";
-
 /// Unwraps an [`Outcome`] inside a function returning `Result<Outcome<_>, _>`, passing
 /// `Unsupported` straight out.
 macro_rules! supported {
@@ -123,120 +125,6 @@ pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     Some(Outcome::unsupported(NOT_SHOWN, why))
 }
 
-/// Why an amount has no line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Why {
-    Unmapped,
-    NoClass,
-    ClassDisagrees,
-    NoHead,
-}
-
-impl Why {
-    const ALL: [Why; 4] = [
-        Why::Unmapped,
-        Why::NoClass,
-        Why::ClassDisagrees,
-        Why::NoHead,
-    ];
-
-    /// The heading its amounts are listed under.
-    fn heading(self) -> &'static str {
-        match self {
-            Why::Unmapped => "Unmapped: no Schedule III head chosen",
-            Why::NoClass => "Suppliers without an MSME entry on the date",
-            Why::ClassDisagrees => "Suppliers whose MSME entry does not agree with the head chosen",
-            Why::NoHead => "Differences in the books that no head takes",
-        }
-    }
-
-    /// What the user does about them.
-    fn remedy(self) -> &'static str {
-        match self {
-            Why::Unmapped => {
-                "Choose a head for each unmapped group, ledger or stock group under Schedule III heads. The statement is shown when every amount has one."
-            }
-            Why::NoClass => {
-                "Trade payables are divided by each supplier's MSME entry. Add the missing entries under MSME suppliers, or choose one of the two lines for the supplier under Schedule III heads."
-            }
-            Why::ClassDisagrees => {
-                "A supplier recorded as micro or small is among the others, or the other way round. Correct its MSME entry or its head."
-            }
-            Why::NoHead => {
-                "Correct the opening balances until they agree, and record the forex adjustment, before the statement is prepared."
-            }
-        }
-    }
-}
-
-/// An amount of the books and the line it goes to, debit positive.
-#[derive(Debug, Clone)]
-struct Item {
-    name: String,
-    key: Option<DrillKey>,
-    amount: Paise,
-    to: Result<Head, Why>,
-    provisional: bool,
-}
-
-/// One column of a statement.
-#[derive(Debug, Default)]
-struct Column {
-    items: Vec<Item>,
-    /// Why stock, and what rests on it, is provisional.
-    provisional: Option<String>,
-}
-
-/// A figure, debit positive, and whether it rests on a provisional stock value.
-#[derive(Debug, Clone, Copy, Default)]
-struct Figure {
-    amount: Paise,
-    provisional: bool,
-}
-
-impl Figure {
-    fn plus(self, other: Figure) -> Result<Figure, ReportError> {
-        Ok(Figure {
-            amount: self.amount.checked_add(other.amount)?,
-            provisional: self.provisional || other.provisional,
-        })
-    }
-}
-
-impl Column {
-    /// The figure of the line `head`.
-    fn of(&self, head: Head) -> Result<Figure, ReportError> {
-        self.sum(|h| h == head)
-    }
-
-    /// The figure of every line `wanted` takes.
-    fn sum(&self, wanted: impl Fn(Head) -> bool) -> Result<Figure, ReportError> {
-        let mut total = Figure::default();
-        for item in self.items.iter().filter(|i| i.to.is_ok_and(&wanted)) {
-            total = total.plus(Figure {
-                amount: item.amount,
-                provisional: item.provisional,
-            })?;
-        }
-        Ok(total)
-    }
-
-    /// The cell of `figure`, stated as a debit or as a credit.
-    fn cell(&self, figure: Figure, debit: bool) -> Result<Cell, ReportError> {
-        Ok(match (&self.provisional, figure.provisional) {
-            (Some(reason), true) => Cell::Provisional {
-                amount: SignedAmount::from_signed(figure.amount)?,
-                reason: reason.clone(),
-            },
-            (Some(_) | None, _) => Cell::Signed(if debit {
-                figure.amount
-            } else {
-                figure.amount.checked_neg()?
-            }),
-        })
-    }
-}
-
 /// The amount in a cell of the statements this module reads, debit positive, and its reason when
 /// provisional. `None` for an empty cell.
 fn amount_in(cell: &Cell) -> Result<Option<(Paise, Option<String>)>, ReportError> {
@@ -283,14 +171,14 @@ fn sheet_line(books: &Books, facts: &Facts<'_>, ledger: LedgerId, on: Date) -> R
         .filter(|h| h.statement() == Statement::BalanceSheet)
         .ok_or(Why::Unmapped)?;
     let recorded = payable_line(facts, ledger, on);
-    match head {
-        Head::TradePayablesByClass => recorded.ok_or(Why::NoClass),
-        Head::TradePayablesMse | Head::TradePayablesOthers
-            if recorded.is_some_and(|r| r != head) =>
-        {
-            Err(Why::ClassDisagrees)
-        }
-        other => Ok(other),
+    if head == Head::TradePayablesByClass {
+        recorded.ok_or(Why::NoClass)
+    } else if [Head::TradePayablesMse, Head::TradePayablesOthers].contains(&head)
+        && recorded.is_some_and(|r| r != head)
+    {
+        Err(Why::ClassDisagrees)
+    } else {
+        Ok(head)
     }
 }
 
@@ -372,17 +260,20 @@ fn sheet_column(
         column.provisional = column.provisional.take().or(reason);
         if let Some(DrillKey::Ledger(id)) = row.key {
             seen.push(id);
-            if let Some(why) =
-                add_ledger(books, facts, &mut column, (id, &row.label), on, amount)?
+            if let Some(why) = add_ledger(books, facts, &mut column, (id, &row.label), on, amount)?
             {
                 return Ok(Outcome::unsupported(NOT_SHOWN, why));
             }
         } else if row.label == STOCK_LABEL {
             let line = Ok(Head::Inventories);
-            column.items.push(other(&row.label, amount, line, provisional));
+            column
+                .items
+                .push(other(&row.label, amount, line, provisional));
         } else if row.label == PROFIT_LABEL {
             let line = Ok(Head::ReservesAndSurplus);
-            column.items.push(other(&row.label, amount, line, provisional));
+            column
+                .items
+                .push(other(&row.label, amount, line, provisional));
         } else {
             column
                 .items
@@ -394,8 +285,14 @@ fn sheet_column(
         if *date == on
             && !seen.contains(id)
             && let Some(ledger) = books.masters.ledgers.get(id)
-            && let Some(why) =
-                add_ledger(books, facts, &mut column, (*id, &ledger.name), on, Paise::ZERO)?
+            && let Some(why) = add_ledger(
+                books,
+                facts,
+                &mut column,
+                (*id, &ledger.name),
+                on,
+                Paise::ZERO,
+            )?
         {
             return Ok(Outcome::unsupported(NOT_SHOWN, why));
         }
@@ -424,9 +321,7 @@ fn opening_column(
         net = net.checked_add(balance)?;
         if ledger.group.is_none() && ledger.reserved == Some(ReservedLedger::ProfitAndLoss) {
             let line = Ok(Head::ReservesAndSurplus);
-            column
-                .items
-                .push(other(PROFIT_LABEL, balance, line, false));
+            column.items.push(other(PROFIT_LABEL, balance, line, false));
         } else if statement_of(books, ledger.group) == Some(Statement::BalanceSheet) {
             let named = (ledger.id, ledger.name.as_str());
             if let Some(why) = add_ledger(books, facts, &mut column, named, on, balance)? {
@@ -512,7 +407,14 @@ pub fn schedule3_sheet(
         }
     }
     notes.extend(maturity_note(books, facts, params.as_of, &columns));
-    finish(SHEET_TITLE, params, headers, out.rows, notes, &columns)
+    Ok(finish(
+        SHEET_TITLE,
+        params,
+        headers,
+        out.out,
+        notes,
+        &columns,
+    ))
 }
 
 /// The Schedule III Statement of Profit and Loss for `params.period`, from our Profit & Loss A/c
@@ -566,7 +468,14 @@ pub fn schedule3_profit(
         "Earnings per equity share are not given: the number of equity shares is not in the books."
             .to_owned(),
     );
-    finish(PROFIT_TITLE, params, headers, out.rows, notes, &columns)
+    Ok(finish(
+        PROFIT_TITLE,
+        params,
+        headers,
+        out.out,
+        notes,
+        &columns,
+    ))
 }
 
 /// The column of our Profit & Loss A/c, its stock put where each stock group's choice says.
@@ -664,341 +573,6 @@ fn check(params: &ReportParams, kind: &AnalysisKind) -> Result<(), ReportError> 
     })
 }
 
-/// A line of the Balance Sheet's form.
-#[derive(Debug, Clone, Copy)]
-enum Line {
-    Heading,
-    Of(Head),
-    Total { assets: bool },
-}
-
-/// Part I, line by line: words, indent, figure.
-const SHEET: &[(&str, u8, Line)] = &[
-    ("I. EQUITY AND LIABILITIES", 0, Line::Heading),
-    ("(1) Shareholders' funds", 1, Line::Heading),
-    ("(a) Share capital", 2, Line::Of(Head::ShareCapital)),
-    (
-        "(b) Reserves and surplus",
-        2,
-        Line::Of(Head::ReservesAndSurplus),
-    ),
-    (
-        "(c) Money received against share warrants",
-        2,
-        Line::Of(Head::ShareWarrants),
-    ),
-    (
-        "(2) Share application money pending allotment",
-        1,
-        Line::Of(Head::ShareApplicationMoney),
-    ),
-    ("(3) Non-current liabilities", 1, Line::Heading),
-    (
-        "(a) Long-term borrowings",
-        2,
-        Line::Of(Head::LongTermBorrowings),
-    ),
-    (
-        "(b) Deferred tax liabilities (Net)",
-        2,
-        Line::Of(Head::DeferredTaxLiabilities),
-    ),
-    (
-        "(c) Other Long-term liabilities",
-        2,
-        Line::Of(Head::OtherLongTermLiabilities),
-    ),
-    (
-        "(d) Long-term provisions",
-        2,
-        Line::Of(Head::LongTermProvisions),
-    ),
-    ("(4) Current liabilities", 1, Line::Heading),
-    (
-        "(a) Short-term borrowings",
-        2,
-        Line::Of(Head::ShortTermBorrowings),
-    ),
-    ("(b) Trade payables", 2, Line::Heading),
-    (
-        "(A) total outstanding dues of micro enterprises and small enterprises; and",
-        3,
-        Line::Of(Head::TradePayablesMse),
-    ),
-    (
-        "(B) total outstanding dues of creditors other than micro enterprises and small enterprises.",
-        3,
-        Line::Of(Head::TradePayablesOthers),
-    ),
-    (
-        "(c) Other current liabilities",
-        2,
-        Line::Of(Head::OtherCurrentLiabilities),
-    ),
-    (
-        "(d) Short-term provisions",
-        2,
-        Line::Of(Head::ShortTermProvisions),
-    ),
-    ("TOTAL", 0, Line::Total { assets: false }),
-    ("II. ASSETS", 0, Line::Heading),
-    ("(1) Non-current assets", 1, Line::Heading),
-    (
-        "(a) Property, Plant and Equipment and Intangible assets",
-        2,
-        Line::Heading,
-    ),
-    (
-        "(i) Property, Plant and Equipment",
-        3,
-        Line::Of(Head::PropertyPlantEquipment),
-    ),
-    ("(ii) Intangible assets", 3, Line::Of(Head::IntangibleAssets)),
-    (
-        "(iii) Capital work-in-progress",
-        3,
-        Line::Of(Head::CapitalWorkInProgress),
-    ),
-    (
-        "(iv) Intangible assets under development",
-        3,
-        Line::Of(Head::IntangiblesUnderDevelopment),
-    ),
-    (
-        "(b) Non-current investments",
-        2,
-        Line::Of(Head::NonCurrentInvestments),
-    ),
-    (
-        "(c) Deferred tax assets (net)",
-        2,
-        Line::Of(Head::DeferredTaxAssets),
-    ),
-    (
-        "(d) Long-term loans and advances",
-        2,
-        Line::Of(Head::LongTermLoansAndAdvances),
-    ),
-    (
-        "(e) Other non-current assets",
-        2,
-        Line::Of(Head::OtherNonCurrentAssets),
-    ),
-    ("(2) Current assets", 1, Line::Heading),
-    (
-        "(a) Current investments",
-        2,
-        Line::Of(Head::CurrentInvestments),
-    ),
-    ("(b) Inventories", 2, Line::Of(Head::Inventories)),
-    ("(c) Trade receivables", 2, Line::Of(Head::TradeReceivables)),
-    (
-        "(d) Cash and cash equivalents",
-        2,
-        Line::Of(Head::CashAndCashEquivalents),
-    ),
-    (
-        "(e) Short-term loans and advances",
-        2,
-        Line::Of(Head::ShortTermLoansAndAdvances),
-    ),
-    (
-        "(f) Other current assets",
-        2,
-        Line::Of(Head::OtherCurrentAssets),
-    ),
-    ("TOTAL", 0, Line::Total { assets: true }),
-];
-
-/// The expenses of line IV, in the Schedule's order.
-const EXPENSES: [Head; 7] = [
-    Head::CostOfMaterialsConsumed,
-    Head::PurchasesOfStockInTrade,
-    Head::ChangesInInventories,
-    Head::EmployeeBenefits,
-    Head::FinanceCosts,
-    Head::DepreciationAndAmortisation,
-    Head::OtherExpenses,
-];
-
-/// Part II, line by line. Every figure is a credit but those the Schedule deducts, so the profit
-/// after a line is the sum of the lines up to it.
-fn profit_rows(out: &mut Rows<'_>) -> Result<(), ReportError> {
-    let income = |h| matches!(h, Head::RevenueFromOperations | Head::OtherIncome);
-    let expense = |h| EXPENSES.contains(&h);
-    let before_exceptional = move |h| income(h) || expense(h);
-    let before_extraordinary = move |h| before_exceptional(h) || h == Head::ExceptionalItems;
-    let before_tax = move |h| before_extraordinary(h) || h == Head::ExtraordinaryItems;
-    let continuing = move |h| before_tax(h) || matches!(h, Head::CurrentTax | Head::DeferredTax);
-    let discontinuing = |h| {
-        matches!(
-            h,
-            Head::DiscontinuingOperations | Head::TaxOfDiscontinuingOperations
-        )
-    };
-    out.head("I. Revenue from operations", 0, Head::RevenueFromOperations)?;
-    out.head("II. Other income", 0, Head::OtherIncome)?;
-    out.total("III. Total Income (I + II)", false, |c| c.sum(income))?;
-    out.heading("IV. Expenses:", 0);
-    for head in EXPENSES {
-        out.head(head.label(), 1, head)?;
-    }
-    out.total("Total expenses", true, |c| c.sum(expense))?;
-    out.total(
-        "V. Profit before exceptional and extraordinary items and tax (III - IV)",
-        false,
-        |c| c.sum(before_exceptional),
-    )?;
-    out.head("VI. Exceptional items", 0, Head::ExceptionalItems)?;
-    out.total(
-        "VII. Profit before extraordinary items and tax (V - VI)",
-        false,
-        |c| c.sum(before_extraordinary),
-    )?;
-    out.head("VIII. Extraordinary items", 0, Head::ExtraordinaryItems)?;
-    out.total("IX. Profit before tax (VII - VIII)", false, |c| {
-        c.sum(before_tax)
-    })?;
-    out.heading("X. Tax expense:", 0);
-    out.head("(1) Current tax", 1, Head::CurrentTax)?;
-    out.head("(2) Deferred tax", 1, Head::DeferredTax)?;
-    out.total(
-        "XI. Profit (Loss) for the period from continuing operations",
-        false,
-        |c| c.sum(continuing),
-    )?;
-    out.head(
-        "XII. Profit/(loss) from discontinuing operations",
-        0,
-        Head::DiscontinuingOperations,
-    )?;
-    out.head(
-        "XIII. Tax expense of discontinuing operations",
-        0,
-        Head::TaxOfDiscontinuingOperations,
-    )?;
-    out.total(
-        "XIV. Profit/(loss) from Discontinuing operations (after tax) (XII - XIII)",
-        false,
-        |c| c.sum(discontinuing),
-    )?;
-    out.total("XV. Profit (Loss) for the period (XI + XIV)", false, |c| {
-        c.sum(|h| continuing(h) || discontinuing(h))
-    })?;
-    out.heading("XVI. Earnings per equity share:", 0);
-    out.not_given("(1) Basic", 1);
-    out.not_given("(2) Diluted", 1);
-    Ok(())
-}
-
-/// The rows of a statement being built.
-struct Rows<'a> {
-    columns: &'a [Column],
-    detailed: bool,
-    rows: Vec<ReportRow>,
-}
-
-impl<'a> Rows<'a> {
-    fn new(params: &ReportParams, columns: &'a [Column]) -> Self {
-        Rows {
-            columns,
-            detailed: match params.detail {
-                Detail::Detailed => true,
-                Detail::Condensed => false,
-            },
-            rows: Vec::new(),
-        }
-    }
-
-    fn push(&mut self, label: &str, depth: u8, kind: RowKind, cells: Vec<Cell>) {
-        self.rows.push(ReportRow {
-            key: None,
-            label: label.to_owned(),
-            depth,
-            kind,
-            cells,
-        });
-    }
-
-    fn heading(&mut self, label: &str, depth: u8) {
-        let cells = vec![Cell::Empty; self.columns.len()];
-        self.push(label, depth, RowKind::Text, cells);
-    }
-
-    fn not_given(&mut self, label: &str, depth: u8) {
-        let cells = vec![Cell::Text(NOT_GIVEN.to_owned()); self.columns.len()];
-        self.push(label, depth, RowKind::Item, cells);
-    }
-
-    fn cells(
-        &self,
-        debit: bool,
-        figure: impl Fn(&Column) -> Result<Figure, ReportError>,
-    ) -> Result<Vec<Cell>, ReportError> {
-        let columns = self.columns.iter();
-        columns.map(|c| c.cell(figure(c)?, debit)).collect()
-    }
-
-    fn total(
-        &mut self,
-        label: &str,
-        debit: bool,
-        figure: impl Fn(&Column) -> Result<Figure, ReportError>,
-    ) -> Result<(), ReportError> {
-        let cells = self.cells(debit, figure)?;
-        self.push(label, 0, RowKind::Subtotal, cells);
-        Ok(())
-    }
-
-    /// The line `head`, and when detailed the ledgers and stock it is made of.
-    fn head(&mut self, label: &str, depth: u8, head: Head) -> Result<(), ReportError> {
-        let debit = head.is_debit();
-        let cells = self.cells(debit, |c| c.of(head))?;
-        self.push(label, depth, RowKind::Item, cells);
-        if !self.detailed {
-            return Ok(());
-        }
-        for (name, key) in named(self.columns, |i| i.to == Ok(head)) {
-            let cells = self.cells(debit, |c| {
-                let mut sum = Figure::default();
-                for item in c.items.iter().filter(|i| i.to == Ok(head)) {
-                    if item.name == name && item.key == key {
-                        sum = sum.plus(Figure {
-                            amount: item.amount,
-                            provisional: item.provisional,
-                        })?;
-                    }
-                }
-                Ok(sum)
-            })?;
-            self.rows.push(ReportRow {
-                kind: if key.is_some() {
-                    RowKind::Ledger
-                } else {
-                    RowKind::Item
-                },
-                key,
-                label: name,
-                depth: depth.saturating_add(1),
-                cells,
-            });
-        }
-        Ok(())
-    }
-}
-
-/// The names and drills of the items `wanted` takes in any column, each once, in the order they
-/// come.
-fn named(columns: &[Column], wanted: impl Fn(&Item) -> bool) -> Vec<(String, Option<DrillKey>)> {
-    let mut out: Vec<(String, Option<DrillKey>)> = Vec::new();
-    for item in columns.iter().flat_map(|c| &c.items).filter(|i| wanted(i)) {
-        if !out.iter().any(|(n, k)| *n == item.name && *k == item.key) {
-            out.push((item.name.clone(), item.key.clone()));
-        }
-    }
-    out
-}
-
 /// The list of the amounts without a line, in place of the statement; `None` when every amount
 /// has one.
 fn unplaced(
@@ -1079,11 +653,9 @@ fn finish(
     rows: Vec<ReportRow>,
     mut notes: Vec<String>,
     columns: &[Column],
-) -> Result<Outcome<Report>, ReportError> {
+) -> Outcome<Report> {
     let turned = named(columns, |i| {
-        i.key.is_some()
-            && i.to
-                .is_ok_and(|h| h.is_debit() == i.amount.is_negative())
+        i.key.is_some() && i.to.is_ok_and(|h| h.is_debit() == i.amount.is_negative())
     });
     if !turned.is_empty() {
         notes.push(format!(
@@ -1096,14 +668,14 @@ fn finish(
             "The stock and what rests on it are provisional ({reason})."
         ));
     }
-    Ok(Outcome::Value(Report {
+    Outcome::Value(Report {
         title: title.to_owned(),
         params: params.clone(),
         columns: headers,
         rows,
         totals: Vec::new(),
         notes,
-    }))
+    })
 }
 
 fn list(names: &[(String, Option<DrillKey>)]) -> String {
@@ -1114,12 +686,7 @@ fn list(names: &[(String, Option<DrillKey>)]) -> String {
 /// The long-term borrowings on `on` for which nobody has said what part falls due within twelve
 /// months: that part is a current liability, disclosed under Short-term borrowings (Part I,
 /// instructions 3 and 6 F (v)).
-fn maturity_note(
-    books: &Books,
-    facts: &Facts<'_>,
-    on: Date,
-    columns: &[Column],
-) -> Option<String> {
+fn maturity_note(books: &Books, facts: &Facts<'_>, on: Date, columns: &[Column]) -> Option<String> {
     let names = named(columns.get(..1)?, |i| {
         i.to == Ok(Head::LongTermBorrowings)
             && matches!(&i.key, Some(DrillKey::Ledger(id))

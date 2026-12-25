@@ -5,7 +5,7 @@
 //! not know is shown as the report wrote it.
 
 /// The words around the value of a note, and the string that says the same.
-const PATTERNS: [(&[&str], &[&str], &str); 4] = [
+const PATTERNS: [(&[&str], &[&str], &str); 8] = [
     (
         &["Scenario: Actual. Balances as of ", "."],
         &["date"],
@@ -32,6 +32,38 @@ const PATTERNS: [(&[&str], &[&str], &str); 4] = [
         ],
         &["from", "to"],
         "s110.say.opening_at",
+    ),
+    (
+        &[
+            "Deducted from their head because the balance is on the other side: ",
+            ".",
+        ],
+        &["names"],
+        "schedule3.say.on_other_side",
+    ),
+    (
+        &[
+            "The part due within twelve months, which belongs under Short-term borrowings, has not been stated for: ",
+            ".",
+        ],
+        &["names"],
+        "schedule3.say.maturity",
+    ),
+    (
+        &[
+            "The figures of the previous reporting period are not shown: ",
+            ".",
+        ],
+        &["why"],
+        "schedule3.say.previous",
+    ),
+    (
+        &[
+            "The books begin on ",
+            "; nothing before that day is in these figures.",
+        ],
+        &["date"],
+        "schedule3.say.begin",
     ),
 ];
 
