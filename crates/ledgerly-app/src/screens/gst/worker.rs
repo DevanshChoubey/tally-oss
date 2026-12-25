@@ -585,6 +585,7 @@ impl GstScreen {
                 self.set_gstr1(Feed::Loaded(items));
                 self.set_held(held_back(&ret.buckets));
                 self.figures1 = gstr1_figures(&ret);
+                self.figures1.notes.extend(advance_refund_note(&ret));
                 let first = answer
                     .unchecked
                     .iter()
@@ -660,7 +661,7 @@ impl GstScreen {
             }
         };
         let notes = &mut self.figures3b.notes;
-        if working.outward_below_zero() {
+        if working.outward_below_zero() || working.untaxed_below_zero() {
             notes.push(self.tr.t("gst.3b.below_zero_note"));
         }
         if let Some(note) = super::look::payment_note(&payment) {
@@ -894,6 +895,24 @@ fn note_if_present(notes: &mut Vec<String>, table: &str, count: usize) {
             if count == 1 { "y" } else { "ies" }
         ));
     }
+}
+
+/// The tax on advances refunded in the period, which no table of the return takes, or `None`.
+fn advance_refund_note(ret: &Gstr1Return) -> Option<String> {
+    if ret.advances.refunded.is_empty() {
+        return None;
+    }
+    Some(match ret.advances.refunded_tax() {
+        Ok(tax) => crate::i18n::tf(
+            "gst.advance.refunded",
+            &[
+                ("igst", &format_inr(tax.integrated)),
+                ("cgst", &format_inr(tax.central)),
+                ("sgst", &format_inr(tax.state_ut)),
+            ],
+        ),
+        Err(e) => e.to_string(),
+    })
 }
 
 /// Table 4 invoice values and the Table 12 HSN summary, read from the return.
@@ -1166,6 +1185,7 @@ mod tests {
             bucket,
             reason: None,
             in_tables,
+            untaxed_note: None,
         };
         let buckets = [
             of(1, ApiBucket::Ready, true),

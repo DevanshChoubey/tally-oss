@@ -9,8 +9,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Check after upgrading
 
-- (round s111) A taxable sale, credit note or customer debit note saved with no tax line now holds
-  back GSTR-1 and GSTR-3B of its month, by name. Open it and save it with its tax.
+- (round s111) A taxable sale, credit note or customer debit note saved with no tax line holds back
+  GSTR-1 and GSTR-3B of its month, by name, and so the year's GSTR-9 and Rule 42 working. Before,
+  the returns showed the tax worked out from the item although the books held none: a sale of
+  1,000.00 at 18% with no tax line was counted with 90.00 + 90.00. Open it and save it with its tax;
+  a bill from before the books begin goes in the opening bills instead, and a commercial credit note
+  in a journal. A sale whose tax was posted to a ledger that is not marked as a GST tax ledger is
+  named too: mark the ledger. (CGST Act s.31, Rule 46(l) and (m).)
+- (round s111) If you record your GSTR-1 as filed (`ledgerly gstr1-filed record`): GSTR-3B now takes
+  the tax of documents entered or corrected after that, once. It adds only what the GSTR-3B of the
+  document's own month did not have on the day it was filed. An invoice of 20 October entered on 25
+  November, after October's GSTR-3B of 20 November, adds its tax to November; entered on 15 November
+  it adds nothing, as October's GSTR-3B had it. (CGST Act s.37(3): tax is paid "in case there is a
+  short payment".) Do not add such tax by hand any more, as version 1.1.0 asked.
+- (round s111) In that case GSTR-3B, and "GST cash payable" on Home, are refused by name until you
+  mark GSTR-3B of the document's month as filed (GST screen, with its day), and record each GSTR-1
+  between.
+- (round s111) A GSTR-1 recorded by version 1.1.0 does not say whether an invoice left out earlier
+  was added to it by hand. If your books have such an invoice, the next GSTR-1 names it, and GSTR-3B
+  is refused if its tax is still to be paid. Withdraw that record and record the return again.
+- (round s111) Credit notes on exempt, nil-rated or non-GST goods come off GSTR-3B 3.1(c) and
+  3.1(e). Before, such a note refused the return. Exempt sales of 10,000.00 less a note of 2,000.00:
+  8,000.00. GSTR-1 names the note with what to enter on the portal, shows Table 8 before it, and
+  refuses the JSON file of that month, as before; GSTR-9 has it in row 5H.
+- (round s111) Exempt or nil-rated goods sold abroad or to an SEZ are in Table 6A or 6B and in
+  3.1(b), without tax and without an LUT choice. Before, they were held back. (IGST Act s.16(1) and
+  (2).)
+- (round s111) A month whose credit notes are more than its sales now has figures with a minus sign:
+  GSTR-1 Table 7 in any month, and GSTR-3B 3.1(a) and 3.1(b) (3.1(c), 3.1(e) and 3.1.1(ii) too) from
+  September 2024. Before, they were held back. The JSON file and the payment of tax stay refused.
+  The next month's payment does not take the negative liability the portal carries over; look it up
+  in the Negative Liability Statement.
+- (round s111) An invoice filed in GSTR-1 to the wrong customer is listed for Table 9A; before, it
+  was named as one the portal does not take.
+- (round s111) Only if you say in the godown form that a godown is in a State where the company has
+  no GSTIN: a stock journal to or from it is refused, and one saved before holds back the returns of
+  its month.
+- (round s111) A purchase from your own PAN under another GSTIN that owes nobody, its value credited
+  to a branch or capital account, is taken as paid for the 180-day rule. Before, the rule was
+  refused for it. A purchase with a price, owed to the supplier, is worked out as in 1.1.0. (Rule
+  37(1), first proviso: supplies "made without consideration as specified in Schedule I".)
+- (round s111) The 180-day rule works out bills it used to refuse, so GSTR-3B 4(B)(2) can show a
+  figure where it showed a reason: a purchase paid on account or from a supplier not kept bill by
+  bill, when nothing was left to pay that supplier on some day of the 180, is paid; a debit note
+  with GST set against a bill lowers its value and its credit. (Rule 37(1); CGST Act s.34(1).)
+- (round s111) An advance refunded in a later month no longer holds back GSTR-1 and GSTR-3B: it is
+  in no table, and its tax is claimed in FORM GST RFD-01.
+- (round s111) Credit and debit notes to a UIN holder are in GSTR-1 Table 9B and in GSTR-3B; before,
+  they were held back.
 - (round s111) A stock journal between godowns of two GSTINs, once the godowns say so, holds back
   the returns of the GSTIN the goods left. Enter a tax invoice in its place.
 
@@ -41,14 +87,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (round s111) A godown can say which GSTIN of the company its stock is under, that it is in a State
   where the company has no GSTIN, or that it is a third party's place (godown form, English and
   Hindi; `ledgerly godown list` and `ledgerly godown set`). Company files without it open unchanged.
-- (round s111) GSTR-1 Table 8 and GSTR-3B 3.1(c) and 3.1(e) are net of credit notes on exempt,
-  nil-rated and non-GST lines; a note on both kinds is split between Table 9B and Table 8.
+- (round s111) GSTR-3B 3.1(c) and 3.1(e) are net of credit notes on exempt, nil-rated and non-GST
+  lines. The official texts do not settle whether such a line belongs in GSTR-1 Table 8 or Table 9B,
+  so GSTR-1 puts it in neither: Table 8 is shown before the note, the note is named with what to
+  enter on the portal, and the JSON file is refused for that month. The note's taxable lines, the
+  HSN summary and Table 14(a) are still worked out.
+- (round s111) GSTR-9 takes credit notes on exempt, nil-rated and non-GST supplies in row 5H, and
+  rows 5D to 5F are before them.
+- (round s111) An advance refunded in a later month: GSTR-1 Tables 11A and 11B and GSTR-3B 3.1(a)
+  are worked out, and the GSTR-1 screen names the tax to claim in FORM GST RFD-01. What is left of a
+  part-refunded advance can still be set against an invoice.
+- (round s111) Credit and debit notes to a UIN holder are in GSTR-1 Table 9B under the UIN, and in
+  GSTR-3B.
+- (round s111) The 180-day rule works out a bill with a return or price cut: the debit note comes
+  off the bill's value and its credit.
 - (round s111) Exempt and nil-rated goods exported or sent to an SEZ are reported as zero-rated
   without payment of tax (GSTR-1 Tables 6A and 6B, GSTR-3B 3.1(b)); no LUT choice is asked for them.
 - (round s111) An invoice left out of a filed GSTR-1 is listed for its ordinary table of a later
   return, and an invoice filed to the wrong recipient is amended in Table 9A.
 - (round s111) GSTR-3B takes the change in tax of the amendments and late documents of earlier filed
-  returns, and says so on the screen and in the export.
+  returns, less what the GSTR-3B of their own month already had, and says so on the screen and in
+  the export; it is refused while that is not known.
 - (round s111) `ledgerly export gstr1a`: the GSTR-1A of a period, from its GSTR-1 recorded as filed.
 
 ### Changed
@@ -58,15 +117,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tax invoice. One saved earlier is named, and holds back GSTR-1, GSTR-3B and GSTR-9 of the GSTIN
   the goods left.
 - (round s111) A GSTIN that a godown is under cannot be removed from the company.
-- (round s111) A GSTR-1 Table 7 row, and a GSTR-3B 3.1(a) or 3.1(b) figure from September 2024,
-  below zero is shown with its minus sign instead of being refused. The JSON file and the payment of
-  tax are still refused for such a month, with the reason.
+- (round s111) A GSTR-1 Table 7 row, and from September 2024 a GSTR-1 Table 14 row and a GSTR-3B
+  3.1(a), 3.1(b), 3.1(c), 3.1(e) or 3.1.1(ii) figure, below zero is shown with its minus sign
+  instead of being refused. The JSON file is still refused for such a month, and the payment of tax
+  when 3.1(a) or 3.1(b) is below zero, with the reason.
+- (round s111) The 180-day rule no longer refuses a purchase paid on account, or from a supplier
+  whose ledger is not kept bill by bill, when nothing was left to pay that supplier on some day of
+  the 180.
 
 ### Fixed
 
 - (round s111) A taxable sale, credit note or customer debit note saved with no tax line is a
   mismatch in GSTR-1 and is named by GSTR-3B; before, the returns showed the tax worked out although
-  the books held none.
+  the books held none. The reason says what to enter, also for a bill from before the books began
+  and for a commercial credit note (CBIC Circular 92/11/2019-GST).
 
 ## [1.1.0] - 2026-12-22
 

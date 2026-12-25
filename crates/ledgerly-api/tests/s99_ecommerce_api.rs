@@ -254,7 +254,7 @@ fn the_three_kinds_of_sale_land_in_3_1_a_and_3_1_1_ii_and_the_returns_agree() {
 }
 
 #[test]
-fn a_return_in_a_later_month_is_netted_and_one_with_no_sale_to_net_is_named() {
+fn a_return_in_a_later_month_is_netted_and_one_with_no_sale_to_net_is_below_zero() {
     // derived: October S/1 a service of 8,000.00 through A under s.9(5): IGST 144,000. November
     // S/2 of 4,000.00 through A (IGST 72,000) and CN/1 of 1,000.00 on S/1 (IGST 18,000): 14(b)
     // and 3.1.1(ii) of November are 400,000 - 100,000 = 300,000 with IGST 54,000, and the note is
@@ -301,8 +301,9 @@ fn a_return_in_a_later_month_is_netted_and_one_with_no_sale_to_net_is_named() {
     };
     assert!(agree.agrees(), "{agree:?}");
 
-    // a month with the return and no sale: the row would be below zero, so it is not written, the
-    // note is named, the return is not complete and only 3.1.1(ii) is refused
+    // a month with the return and no sale: the row and 3.1.1(ii) are 0 - 100,000 = -100,000 with
+    // IGST -18,000 (round s111, sources in ledgerly-gst `s99_ecommerce_gstr1.rs`; before they were
+    // read the row was refused), and the two agree
     let (_dir, mut api) = file();
     post(
         &mut api,
@@ -326,14 +327,18 @@ fn a_return_in_a_later_month_is_netted_and_one_with_no_sale_to_net_is_named() {
         service_note(100_000, "S/1"),
     );
     let nov = ok(api.gstr1(&gstin, november()));
-    assert_eq!(nov.ecommerce.pays_95.len(), 0);
-    assert_eq!(nov.ecommerce.issues.len(), 1);
-    assert_eq!(nov.ecommerce.issues[0].voucher, VoucherId(3));
-    assert!(nov.ecommerce.issues[0].reason.contains("CN/1"));
-    assert!(!nov.is_complete());
+    assert_eq!(nov.ecommerce.pays_95.len(), 1);
+    assert_eq!(nov.ecommerce.pays_95[0].net_value, Paise::new(-100_000));
+    assert_eq!(nov.ecommerce.pays_95[0].integrated, Paise::new(-18_000));
+    assert_eq!(nov.ecommerce.issues.len(), 0);
+    assert!(nov.is_complete());
     let w = ok(api.gstr3b(&gstin, november()));
     assert_eq!(w.outward_taxable_value, Paise::new(500_000));
-    assert!(matches!(w.ecommerce_pays, Outcome::Unsupported(_)));
+    let Outcome::Value(agree) = nov.operator_pays_vs_gstr3b(&w).unwrap() else {
+        panic!("3.1.1(ii) was not compared");
+    };
+    assert_eq!(agree.gstr3b, Paise::new(-100_000));
+    assert!(agree.agrees(), "{agree:?}");
 }
 
 #[test]

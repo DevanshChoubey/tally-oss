@@ -575,3 +575,46 @@ fn books_that_begin_inside_the_year_do_not_hold_it() {
         Outcome::Unsupported(_)
     ));
 }
+
+#[test]
+fn a_credit_note_on_exempt_goods_is_in_5h_and_5d_is_before_it() {
+    // provenance: derived. Instruction to row 5H: "Aggregate value of credit notes issued in respect
+    // of supplies declared in 5A, 5B, 5C, 5D, 5E and 5F shall be declared here" (FORM GSTR-9, CGST
+    // Rules Part B, https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf, read 2026-12-25);
+    // the option to give 5A to 5F net of them was for the years to 2023-24. Grain of 300,000 paise
+    // sold in October 2025 and 100,000 taken back in February 2026: 5D 300,000 and 5H 100,000, with
+    // 5G the sum of 5A to 5F = 300,000. Table 17 is not short of any code.
+    const GRAIN: StockItemId = StockItemId(2);
+    let mut b = year_books();
+    let mut grain = b.masters.stock_items.get(&ITEM).cloned().unwrap();
+    grain.id = GRAIN;
+    "Grain".clone_into(&mut grain.name);
+    grain.hsn = Some(Hsn::parse("1001").unwrap());
+    for h in &mut grain.gst_history {
+        h.taxability = Taxability::Exempt;
+        h.rate_percent = None;
+    }
+    b.masters.stock_items.insert(GRAIN, grain);
+    let of_grain = |amount: i64| {
+        let mut line = inv_line(amount);
+        line.item = GRAIN;
+        line
+    };
+    let mut sold = voucher(4, SALES, "INV-4", REGISTERED, GUJARAT);
+    sold.inventory_lines = vec![of_grain(300_000)].into();
+    let mut note = dated(
+        voucher(5, CREDIT_NOTE, "CN-2", REGISTERED, GUJARAT),
+        date!(2026 - 02 - 10),
+    );
+    note.reference = Some("INV-4".to_owned().into());
+    note.reference_date = Some(date!(2025 - 10 - 15));
+    note.inventory_lines = vec![of_grain(100_000)].into();
+    b.vouchers.insert(sold.id, sold);
+    b.vouchers.insert(note.id, note);
+    let w = working(&b, date!(2026 - 11 - 21));
+    let w = value(&w);
+    assert_eq!(five(w, Table5Row::D), Paise::new(300_000));
+    assert_eq!(five(w, Table5Row::G), Paise::new(300_000));
+    assert_eq!(five(w, Table5Row::H), Paise::new(100_000));
+    assert!(matches!(w.table17, Outcome::Value(_)));
+}

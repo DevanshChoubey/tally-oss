@@ -541,25 +541,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   names no return. When 4(B)(2) is refused the payment uses the credit before it and says so on
   GSTR-3B; Home's cash payable uses the same figure without that line. A reversal over the month's
   credit leaves 4(C) and the payment not worked out.
-- **PARTLY BUILT (round s99)** GSTR-3B table 3.1.1(ii) and the
-  e-commerce operator. A party ledger can be marked as an operator with its GSTIN, and a sale names
-  the operator and the section (CGST Act s.52 or s.9(5)); the choice is the user's. A s.9(5) sale
-  of services is in 3.1.1(ii) only, net of credit notes, and is out of 3.1(a) and 3.2 (GSTN
-  advisory on s.9(5), read 2026-12-20); a s.52 sale stays in 3.1(a). 3.1.1(ii) is GSTR-1 Table
-  14(b), and a sale or note GSTR-1 does not place refuses the working naming it. NOT BUILT:
-  3.1.1(i) and Table 15 (the operator's own side; nothing is worked; since round s110 the company
-  can record that it is an operator, which only GSTR-9 reads), the portal comparison of
-  3.1.1(ii), sales of goods under
-  s.9(5) (refused), a credit note that takes 3.1.1(ii) below zero (that field alone is refused),
-  and the GSTR-1 file of a month that has Table 14 (no source read gives its keys; the table is on
-  the screen). A s.9(5) sale (and a credit note on it) now posts no output tax and debits the party
-  the taxable value, because the operator pays the tax and issues the invoice (Circular
-  167/23/2021-GST answer 10, read 2026-12-20); the tax is still worked out for Table 14(b). A s.52
-  sale's Table 14(a) row includes its exempt, nil-rated and non-GST lines with no tax (notification
-  26/2022-CT: "any table from 4 to 10"). A debit note on a sale through an operator is named and
-  holds Table 14 back (no outward debit note is placed). Whether the seller's own invoice number
-  belongs in Table 13 for a s.9(5) supply is not settled by a source read (the circular says the
-  operator issues the invoice for restaurant service); it is counted for now.
+- **PARTLY BUILT (round s99)** GSTR-3B table 3.1.1(ii) and the e-commerce operator. A party ledger
+  can be marked as an operator with its GSTIN, and a sale names the operator and the section (CGST
+  Act s.52 or s.9(5)); the choice is the user's. A s.9(5) sale of services is in 3.1.1(ii) only, net
+  of credit notes, and is out of 3.1(a) and 3.2 (GSTN advisory on s.9(5), read 2026-12-20); a s.52
+  sale stays in 3.1(a). 3.1.1(ii) is GSTR-1 Table 14(b), and a sale or note GSTR-1 does not place
+  refuses the working naming it. NOT BUILT: 3.1.1(i) and Table 15 (the operator's own side; nothing
+  is worked; since round s110 the company can record that it is an operator, which only GSTR-9
+  reads), the portal comparison of 3.1.1(ii), sales of goods under s.9(5) (refused), and the GSTR-1
+  file of a month that has Table 14 (no source read gives its keys; the table is on the screen). A
+  s.9(5) sale (and a credit note on it) now posts no output tax and debits the party the taxable
+  value, because the operator pays the tax and issues the invoice (Circular 167/23/2021-GST answer
+  10, read 2026-12-20); the tax is still worked out for Table 14(b). A s.52 sale's Table 14(a) row
+  includes its exempt, nil-rated and non-GST lines with no tax (notification 26/2022-CT: "any table
+  from 4 to 10"). A debit note on a sale through an operator is named and holds Table 14 back (no
+  outward debit note is placed). Whether the seller's own invoice number belongs in Table 13 for a
+  s.9(5) supply is not settled by a source read (the circular says the operator issues the invoice
+  for restaurant service); it is counted for now. From September 2024 3.1.1(ii) and a Table 14 row
+  below zero are given (round s111; manual "Create and Submit GSTR-3B" step 8.2(b), and note 21.5.1
+  of the GSTR-1 manual, read 2026-12-25). For Table 14 itself that is a reading: the note is on its
+  amendment table 14A.
 - **BUILT** GSTR-3B 4(B)(2), 4(D)(1) and 4(D)(2) (rounds s91 to s93 and s95); the sources and choices are in the module docs of `ledgerly_gst::gstr3b` and
   `ledgerly_gst::itc_adjustment`. A reversal under s.16(2)(b) or (c), or another reason, and its
   reclaim are a Journal marked on the Alt+J card: 4(B)(2), then 4(A)(5) and 4(D)(1), with a running
@@ -716,9 +717,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   through the API and the command line. **FIX** Rule 43
   (capital goods) is worked out in `ledgerly_gst::itc_conditions` but no report,
   screen or journal reason uses it; Rule 42 has them (round s95, below).
-- **NOT BUILT** the 180-day reversal of a supplier ledger that is not bill-wise, of a payment on
-  account, and of a bill settled by a debit note or journal: the amount not paid is unknown
-  (`Unsupported`, naming the bill).
+- **BUILT, PARTLY REFUSED** (round s111) the 180-day rule where the payment does not name the bill,
+  and with debit notes (`ledgerly_gst::rule37_settled`). A purchase is paid when nothing at all was
+  left to pay the supplier at the end of a day from the purchase to the 180th; no order of
+  appropriation is assumed. A debit note whose GST GSTR-3B takes off the credit and whose amount is
+  set against the bill lowers the bill's value and credit (CGST Act s.34(1), read 2026-12-25).
+  **REFUSED**, naming the bill: a balance left on a ledger not kept by bill or with a payment on
+  account; a bill settled by a journal (a set-off, or TDS deducted by journal: no page read says it
+  is payment); a commercial note with no GST; a debit note dated after the 180 days of a bill then
+  unpaid.
+- **NOT BUILT** a journal that reclaims a Rule 37 reversal: the amount is an information line. It
+  needs a reason of its own, limited to that line less what was reclaimed before.
+- **BUILT** Rule 37A as the reversal and reclaim journals with the reason "supplier has not paid the
+  tax" (Notification 26/2022-CT para 6, read 2026-12-25). What the supplier filed is not in the
+  books, so no list or reminder of the 30 September and 30 November dates is made.
 - **FIXED (round s32)** the count of the 180 days: "from the date of issue" was read either way,
   and a payment on the disputed day, or 180 days whose two possible ends fell in different tax
   periods, was `Unsupported`. The General Clauses Act 1897 s.9(1) (indiacode.gov.in, read
@@ -949,8 +961,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   states how it is worked out; the GSTIN method gives the right one for the two published numbers
   tried). The UIN goes in the JSON's `ctin`: the form has one "GSTIN/UIN" column, and GSTN's JSON
   schema was not read.
-- **NOT BUILT** for a UIN holder, no source read settles them: a credit note's GSTR-1 table, and
-  whether an e-invoice or e-way bill is made.
+- **BUILT** (round s111) credit and debit notes to a UIN holder in Table 9B, registered, under the
+  UIN (GSTR-1 manual, sections 6.3 and 6.8: "Receiver GSTIN/UIN", read 2026-12-25). **NOT BUILT**
+  whether an e-invoice or e-way bill is made for one.
 - **BUILT** (round s82) a credit note on a supply to an SEZ or on an export. Found through the
   note's reference, it takes the nature of the invoice it corrects (with payment or under LUT), not
   the party's: a note on an SEZ supply is a CDNR note of invoice type SEZ with or without payment,
@@ -1015,48 +1028,60 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   an accepted credit above the net claimable credit is refused. GSTR-9 here has Part II tables 4
   and 5 and table 17 only, so tables 6 and 7 (credit) are not built; Rules 42 and 43 take their
   totals as inputs (nothing reads the working yet), so no total counts a note twice.
-- **BUILT, PARTLY REFUSED** (round s111) credit notes with an exempt, nil-rated or non-GST line come
-  off GSTR-1 Table 8 and GSTR-3B 3.1(c) and 3.1(e). No page says it in one sentence; the reading and
-  its sources (read 2026-12-25) are in `ledgerly-gst/src/gstr1/nil_notes.rs`: the heading of Table 9
-  (notes on Tables 4, 5 and 6 only), the GSTN advisory on GSTR-3B's figures ("Net positive values"
-  for 3.1(c) and 3.1(e), filled from Table 8 alone) and the product's page ("net values of nil
-  rated, exempt, and non-GST"). Against it: FORM GSTR-9 row 5H gives Table 9B for such notes, so
-  GSTR-9 is refused for a year that has one. A Table 7 row below zero is given (FORM GSTR-1
-  instruction 12(ii), Notification 26/2022-CT), and so is a 3.1(a) or 3.1(b) figure from September
-  2024 (portal manual "Create and Submit GSTR-3B"). Still refused, each by name: a Table 8 cell or a
-  Table 3.2 row below zero, the JSON file and the payment of tax of a month with a figure below zero
-  (Negative Liability Statement not in the books), a 3.1 figure below zero because of advances
-  adjusted, a below-zero 4(A)(5), a debit note on a customer with an exempt line, table 5 net of
-  notes, a non-GST line beside zero-rated ones.
+- **BUILT, PARTLY REFUSED** (round s111) credit notes with an exempt, nil-rated or non-GST line. The
+  texts, read 2026-12-25, are quoted in `ledgerly-gst/src/gstr1/nil_notes.rs`. Settled: GSTR-3B
+  3.1(c) and 3.1(e) are net of them (GSTR-3B help FAQ 6, "Negative values may arise in these tables
+  due to credit notes"; FORM GSTR-3B instruction 1); GSTR-9 has them in 5H, with 5D to 5F before
+  them (instruction to 5H; the option to net them ran to FY 2023-24 and is not taken); Table 14(a)
+  is net of them. **NOT SETTLED, REFUSED by name**: their table in GSTR-1. For 9B: Notification
+  26/2022-CT, "Credit and debit notes issued during the period shall be reported", with Table 8 not
+  said to be net as Table 7 is, and GSTR-9 row 5H. For 8: the heading of Table 9 (Tables 4, 5 and
+  6), the portal filling 3.1(c) and 3.1(e) from Table 8 alone, and its 5H from the notes on 5A to 5C
+  alone. So the note is listed, Table 8 is before it and the JSON file is refused; its taxable lines
+  are in Table 9B or 7. Needs one filed return or a GSTN answer to settle. A Table 7 row below zero
+  is given (FORM GSTR-1 instruction 12(ii), Notification 26/2022-CT), and so is a figure of 3.1(a),
+  (b), (c) or (e) from September 2024 (portal manual "Create and Submit GSTR-3B"). Still refused,
+  each by name: a Table 3.2 row below zero, the JSON file of a month with a figure below zero and
+  the payment of tax of one with 3.1(a) or (b) below zero (Negative Liability Statement not in the
+  books), a below-zero 4(A)(5), a debit note on a customer with an exempt, nil-rated or non-GST line
+  (the same two tables of GSTR-1, and no page read puts it in 3.1(c)), table 5 net of notes, a
+  non-GST line beside zero-rated ones.
+- **OPEN** (round s111) goods returned without GST (a note outside CGST Act s.34 that takes stock
+  back): the journal for a financial credit note moves no stock, and a credit note in as-voucher
+  mode is still held back by GSTR-1.
 - **FIXED** (round s84) deemed exports: the portal's help puts them (GSTR-1 table 6C) and the notes
   on them in 3.1(a), as `gstr3b.rs` does; `gstr1_sections.rs` wrongly said they "belong to 3.1(b)"
   and refused the GSTR-1 against 3.1(a) comparison. Both now say 3.1(a); SEZ (6B) is 3.1(b).
-- **BUILT, PARTLY REFUSED** (round s97) GSTR-1 Tables 11A and 11B and
-  GSTR-3B 3.1(a) take the tax on advances received. The receipt screen (Alt+J) keeps goods or
-  services, a rate, "rate not known" or "not taxable", and the place of supply with the receipt
-  (mark `gst.advance`); `advance_book.rs` works out the tax once, for both returns. Read
-  2026-12-20: help.tallysolutions.com/advances-received/ (the advance amount includes the GST; the
-  invoice is set against the advance), tutorial.gst.gov.in GSTR-1 user guide (11A is tax liability
-  from time of supply without an invoice in the same period, by place of supply and rate; 11B
-  "Gross Advance Adjusted (excluding tax)"), tutorial.gst.gov.in GSTR-3B user guide (3.1(a) fills
-  from tables 11_I_A1/A2, 11_I_B1/B2 and 11_II; "Negative values, if any, shall not be considered";
-  from October 2025 advances do not fill 3.2), gstzen.in Rule 50 text (18% when the rate cannot be
-  determined), taxguru.in copy of N.66/2017-CT dated 15 Nov 2017 (no tax on an advance for goods).
-  Choices no page settles, so they are stated in the module: each head of each receipt is rounded
-  half up once, and a part adjusted against an invoice takes its share by cumulative proportion so
-  the parts add up to the receipt's tax; the taxable value of a row is the amount less its tax; an
-  advance and its invoice of the same month are in neither table. Still refused, naming the
-  voucher: an advance with no details, from an SEZ unit, a party outside India or a UIN holder,
-  under reverse charge, or post-dated; a refund, credit note or journal set against an advance (no
-  page says how the tables show a refund voucher); an invoice dated before the receipt or taking
-  more than it; two receipts of one party with one advance name that an invoice is set against; a
-  net below zero in 3.1(a) (for example an inter-State advance set against an intra-State invoice);
-  Table 3.2 before October 2025 for an inter-State advance; the GSTR-1 JSON export (the tables are
-  shown on the screen, but no page read gives the file's keys for 11A and 11B), and the annual
-  return for a period that has advances (the amendment working takes them since round s110).
-  N.66/2017-CT: only its date of issue is
-  read, so the pack entry is dated from it. Not read: the GST Council PDFs (unreadable here), Rule
-  51 and section 12(2) text.
+- **BUILT, PARTLY REFUSED** (round s97) GSTR-1 Tables 11A and 11B and GSTR-3B 3.1(a) take the tax on
+  advances received. The receipt screen (Alt+J) keeps goods or services, a rate, "rate not known" or
+  "not taxable", and the place of supply with the receipt (mark `gst.advance`); `advance_book.rs`
+  works out the tax once, for both returns. Read 2026-12-20:
+  help.tallysolutions.com/advances-received/ (the advance amount includes the GST; the invoice is
+  set against the advance), tutorial.gst.gov.in GSTR-1 user guide (11A is tax liability from time of
+  supply without an invoice in the same period, by place of supply and rate; 11B "Gross Advance
+  Adjusted (excluding tax)"), tutorial.gst.gov.in GSTR-3B user guide (3.1(a) fills from tables
+  11_I_A1/A2, 11_I_B1/B2 and 11_II; "Negative values, if any, shall not be considered"; from October
+  2025 advances do not fill 3.2), gstzen.in Rule 50 text (18% when the rate cannot be determined),
+  taxguru.in copy of N.66/2017-CT dated 15 Nov 2017 (no tax on an advance for goods). Choices no
+  page settles, so they are stated in the module: each head of each receipt is rounded half up once,
+  and a part adjusted against an invoice takes its share by cumulative proportion so the parts add
+  up to the receipt's tax; the taxable value of a row is the amount less its tax; an advance and its
+  invoice of the same month are in neither table.
+- **BUILT** (round s111) an advance refunded by payment in a later period than its receipt: in no
+  table (FORM GSTR-1: 11B is adjusted "against the supplies being shown in this tax period"), its
+  tax claimed in FORM GST RFD-01 (CBIC Circular 137/07/2020-GST, question 2, read 2026-12-25), named
+  on the GSTR-1 screen. A net below zero in 3.1(a), such as an inter-State advance set against an
+  intra-State invoice, is given from September 2024 (portal manual "Create and Submit GSTR-3B", FORM
+  GSTR-3B instruction 1).
+- **REFUSED**, naming the voucher: a refund in the same return period as the receipt (no page says
+  whether 11A then holds the advance); an advance with no details, from an SEZ unit, a party outside
+  India or a UIN holder, under reverse charge, or post-dated; a credit note or journal set against
+  an advance; an invoice dated before the receipt or taking more than it; two receipts of one party
+  with one advance name that an invoice is set against; a net below zero in 3.1(a) before September
+  2024; Table 3.2 before October 2025 for an inter-State advance; the GSTR-1 JSON export (no page
+  read gives the keys for 11A and 11B); the payment of tax of a month with a figure below zero; and
+  the annual return for a period that has advances in either table. The refund line is on the screen
+  only, not in `ledgerly export gstr1`.
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to
   its invoice, a credit note to an unregistered recipient that cannot be tied to one B2CL or B2CS
   invoice of its party (no reference, no match, several matches without a reference date, another
@@ -1113,6 +1138,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (`ledgerly export gstr1-amendments` lists it, 3.1 of GSTR-3B has its tax). Both need the filed
   return to be recorded (`ledgerly gstr1-filed record`). The GSTR-1 tables, Tables 12 and 13 and the
   JSON of the later period do not hold the late invoice; a note on the screen says so.
+- **DELIBERATE** (round s111) corrections of earlier returns in GSTR-3B rest on the books as they
+  were on the day GSTR-3B of their month was marked as filed: the figures typed on the portal are
+  not stored. Changes since then to ledgers and stock items are undone too; other masters are read
+  as they are now. Without that day, or with a GSTR-1 between not recorded, GSTR-3B is refused by
+  name.
+- **NOT BUILT** (round s111) marking GSTR-3B as filed from the command line (the GST screen does
+  it), and carrying a negative liability of one month to the payment of the next.
+- **OPEN** (round s111) a company with a composition GSTIN and a regular one, even cancelled, opens
+  CMP-08 from the GST menu; the earlier GSTR-1 and GSTR-3B of the regular one are reached from the
+  command line only.
 - **DELIBERATE** (round s110) GSTR-3B refuses a voucher whose saved tax differs from what its
   masters now give, naming it. A head's tax shared over several rates goes by the largest fraction,
   and a note is taxed at the rates of its original document's date; no source read settles the
@@ -6395,7 +6430,10 @@ What fits no section above.
   input credit journal, and CMP-08 with its category, each for the GSTIN on the voucher (s111).
 - **BUILT, PARTLY** an invoice between two own GSTINs (Schedule I para 2). The value is the user's,
   and the invoice records which part of rule 28 it rests on; nothing is valued here. The 180-day
-  rule treats a purchase from the same PAN as paid (rule 37(1), first proviso).
+  rule takes such a purchase as paid only when it owes nobody, with every credit on the company's
+  own branch or capital account (rule 37(1), first proviso: "without consideration as specified in
+  Schedule I"); a priced one is worked out from its bill like any other supplier's, and one with no
+  bill is refused by name.
 - **REFUSED** between own GSTINs: an invoice that does not say what its value rests on, a delivery
   note, a receipt or payment with GST, and a supply under reverse charge.
 - **REFUSED** a composition GSTIN beside a regular one on the same PAN (s.10(2), proviso), and
