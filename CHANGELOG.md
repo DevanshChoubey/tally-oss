@@ -33,17 +33,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tax and Form 16 count them within the Act's limits. A pay head can be house rent allowance, or
   travel and conveyance spent on duty (not taxed), and tax on a bonus can be deducted in the month it
   is paid.
+- **Pay on duty in Form 138** (round s111): the statement form asks whether the amount paid counts pay
+  for travel or conveyance on duty.
 - **Payroll process tab** (round s111): a voucher date and a narration.
-- **Professional tax** (round s111): Tripura from November 2018; nil in Odisha from April 2026, and in
-  Himachal Pradesh, Haryana, Rajasthan and Chhattisgarh; an employee who joins inside a month in
-  Gujarat.
-- **PF and ESI** (round s111) from the December 2025 wage month, with PF admin charges for every
-  month; PF for an employee who enters the fund or the pension scheme on 17 September 2026.
+- **Professional tax** (round s111): Tripura from November 2018 to December 2023; nil in Odisha from
+  April 2026, and in Himachal Pradesh and Haryana; an employee who joins inside a month in Gujarat.
+- **PF** (round s111) from the December 2025 wage month, with admin charges for every month.
 
 ### Changed
 
-- **PF past 58** (round s111): once EPS membership is taken off the employee, the employer's whole
-  share goes to EPF.
+- **PF at 58 and 60** (round s111): the month of the birthday is refused unless the employee is shown
+  to be outside EPS.
+- **A pay head in use** (round s111): whether it is taxed cannot change while posted payroll vouchers
+  hold it, because Form 16 and Form 138 read the posted months by it. Create another pay head.
 - **Employer's NPS contribution** (round s111): in the regular regime the limit on its deduction
   follows the kind of employer.
 - **TAN, BSR code and challan number** (round s111) are checked for their shape when entered; what a

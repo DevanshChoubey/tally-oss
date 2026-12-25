@@ -5529,12 +5529,13 @@ Sources, all read 2026-11-30, are cited on each rule in `crates/ledgerly-payroll
 - the Code on Social Security 2020 and the EPF, EPS and EDLI Schemes;
 - S.O. 5109(E) and the EPFO wage ceiling circular of 25/28-09-2026 (Rs 25,000 from 17-09-2026);
 - the ESI (Central) Rules 2026, rule 51;
+- egazette.gov.in is not used (its certificate could not be verified, 2026-11-30 and 2026-12-25), so G.S.R. 525(E), 527(E), 847(E) and 890(E) of 2026 are not sources of any figure. The sources of round s111 are listed in `docs/research/2026-12-25-s111-sources.md`;
 - the Maharashtra, Gujarat and West Bengal professional tax schedules, and (read 2026-12-01) the Karnataka professional tax FAQ and the Telangana schedule;
 - the Income-tax Act 2025 as amended by the Finance Act 2026 (s.202 slabs, s.156 rebate, standard deduction, cess).
 
 The screen's figures are the engine's: the reports read the workings stored on the posted payroll vouchers and are not worked out again.
 
-- Professional tax also covers, since round s110 (India Code, read 2026-12-21): Karnataka from April 2023 (Rs 300 each February from 2026), Telangana from June 2014, Andhra Pradesh from March 2021, Nagaland from February 2013, and Assam from November 2014 to March 2025. Delhi and Uttar Pradesh are nil for 2026-27, which is inferred from the heads of tax in PRS analyses of their budgets, not from a statement of law; Since round s111 (read 2026-12-25), Tripura from November 2018, and nil for Odisha from April 2026, Himachal Pradesh, Haryana, Rajasthan and Chhattisgarh; Uttarakhand, Goa and Jammu and Kashmir stay refused. Tripura's rates are the notification of 2018's: the State's page <https://taxes.tripura.gov.in/profession_rules> links a 2024 notification PDF whose rates were not read.
+- Professional tax also covers, since round s110 (India Code, read 2026-12-21): Karnataka from April 2023 (Rs 300 each February from 2026), Telangana from June 2014, Andhra Pradesh from March 2021, Nagaland from February 2013, and Assam from November 2014 to March 2025. Delhi and Uttar Pradesh are nil for 2026-27, which is inferred from the heads of tax in PRS analyses of their budgets, not from a statement of law; Since round s111 (read 2026-12-25), Tripura from November 2018 to December 2023, and nil for Odisha from April 2026, Himachal Pradesh and Haryana; Rajasthan, Chhattisgarh, Uttarakhand, Goa and Jammu and Kashmir stay refused.
 - Professional tax for Karnataka and Telangana (read 2026-12-01). Karnataka, from the Commercial Taxes Department's FAQ (<https://ptax.karnataka.gov.in/ptemployer/FAQ>): a monthly gross below Rs 25,000 is exempt from 1-4-2023; Rs 25,000 and above pays Rs 200, and Rs 300 in February 2026 (the page's notice, Notification DPAL 08 SHASANA 2025 of 15-04-2025). Telangana, from the Act's First Schedule entry 1 "as amended upto date" (<https://www.tgct.gov.in/tgportal/AllActs/APPT/APPTSchedule.aspx>): up to Rs 15,000 nil, Rs 15,001 to Rs 20,000 Rs 150, above Rs 20,000 Rs 200, each a month.
 - **NOT BUILT** these professional tax cases, each refused (`Unsupported`):
   - Karnataka before 1-4-2023.
@@ -5545,12 +5546,15 @@ The screen's figures are the engine's: the reports read the workings stored on t
   - Tamil Nadu: the tax is levied half-yearly by each local body on the half-year's income; only Greater Chennai Corporation's table was read (<https://chennaicorporation.gov.in/gcc/department/revenue/>, from the second half of 2024-25). The employee records a state, not a local body, and the pay head's Period choice is not built (see the pay head line below), so Chennai's table cannot be applied without risking a wrong number elsewhere in the state.
   - Odisha before April 2026: its page (<https://odishatax.gov.in/professional_tax.php>) gives no rule for which month is the last, nor for estimating the year's income.
   - Jharkhand: the Act's schedule (Jharkhand Tax on Professions, Trades, Callings and Employments Act 2011, linked from <https://ctax.jharkhand.gov.in/web/10231/professional-tax-acts>, read 2026-12-01) gives annual bands (up to Rs 3 lakh nil; to Rs 5 lakh Rs 1,200; to Rs 8 lakh Rs 1,800; to Rs 10 lakh Rs 2,100; above Rs 2,500, each a year), deducted from the monthly salary. The copy is the 2011 Bill, and it does not say how the year's tax is split over months or how the year's salary is estimated. Missing source: the in-force schedule and the monthly deduction rule.
+  - Tripura from January 2024: <https://taxes.tripura.gov.in/profession_rules> links a 2024 notification that was not read; the host was not reachable on 2026-12-25.
+  - Rajasthan (rates rescinded from 1-4-2004) and Chhattisgarh (employees exempt from 1-4-2008): each Act stands, and a later notification was not ruled out.
   - Meghalaya: rates are set by State notification since Act 15 of 2022; the notification was not read.
   - Kerala: the tax is levied half-yearly by each local body; the only official document read is a Kerala State Audit Department training deck (<https://ksad.kerala.gov.in/wp-content/uploads/2024/11/ProfessionTax.pdf>), not a schedule. Missing source: the local bodies' schedules and the Period deduction.
   - These were tried on 2026-12-01 and could not be read: Bihar <https://www.biharcommercialtax.gov.in/bweb/download/schedule/PT_Schedule.pdf> (certificate not verifiable); Sikkim <http://www.sikkimtax.gov.in/wp-content/uploads/Professional-Rate-of-tax2.pdf> (self-signed certificate); Madhya Pradesh <https://mptax.mp.gov.in/mpvatweb/download/home/MPCTD_Registration_Checklist&_Rates.pdf> (certificate not verifiable); Manipur <http://manipurvat.gov.in/professionaltax.asp> (expired certificate); Punjab <https://psdt.punjab.gov.in/docs/FrequentlyAskedQuestionApproved.pdf> (certificate not verifiable); Puducherry <https://lad.py.gov.in/sites/default/files/ladprofessionaltaxrules.pdf> (certificate not verifiable). Read 2026-12-25 and not enough: Punjab (due only when yearly taxable income passes the tax limit), Manipur and Mizoram (yearly tax, no monthly rule), Sikkim (Act of 2006; commencement and later rates not read). Each is refused.
   - a Gujarat employee who leaves inside a month on wages above Rs 12,000, and a Maharashtra employee whose gender is not recorded.
 - **NOT BUILT** these ESI cases:
-  - wage months before December 2025, the first whole month under the Code;
+  - wage months before June 2026: the 1950 Rules on India Code are older than the 2019 amendments,
+    whose words were not read;
   - low pay from piece rates, typed amounts or mixed daily rates, when the rates do not show
     whether the average daily wage is above Rs 176 (the limit is from ESIC's page; the notification
     was not opened);
@@ -5558,16 +5562,18 @@ The screen's figures are the engine's: the reports read the workings stored on t
     the contribution period.
 - **NOT BUILT** these PF cases:
   - wage months before December 2025;
-  - in September 2026, a joiner or leaver whose wages may reach the ceiling of the part month
+  - in September 2026, an existing employee who joins the fund or the pension scheme on the 17th,
+    and a joiner or leaver whose wages may reach the ceiling of the part month
     (EPFO FAQ Q7
     scenarios A and B);
   - a member outside the pension scheme on wages up to Rs 25,000 from
-    17-09-2026, until that is confirmed on the employee: G.S.R. 847(E), read
-    2026-12-25, brings such members in;
+    17-09-2026, until that is confirmed on the employee: G.S.R. 847(E), which is
+    reported to bring such members in, could not be read on a site whose certificate verifies;
   - PF below the ceiling, and ESI, when exclusions above half
     of the pay would have to be added back to wages (Code on Social Security 2020 s.2(88));
-  - the month in which a member reaches 58 or 60, and contributions on a pension deferred between
-    them;
+  - a member of EPS aged 58 or over, and the month in which anyone not shown to be outside EPS
+    reaches 58 or 60: no text saying what ends the pension contribution could be read on a site
+    whose certificate verifies;
   - contributions on wages above the ceiling.
 - **NOT BUILT** these income tax cases, each refused:
   - tax years before 2025-26 and after 2026-27;
