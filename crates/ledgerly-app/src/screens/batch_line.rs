@@ -139,7 +139,8 @@ pub fn new_batch(
         None
     };
     let expiry = if item.use_expiry_dates {
-        parse_full_date(expiry_text).map_err(|e| format!("Expiry date: {e}"))?
+        crate::screens::batch_expiry::expiry_date(mfg_text, expiry_text)
+            .map_err(|e| format!("Expiry date: {e}"))?
     } else {
         None
     };

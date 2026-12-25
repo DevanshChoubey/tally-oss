@@ -91,7 +91,7 @@ pub struct AdvanceTax {
 }
 
 impl AdvanceTax {
-    fn plus(self, other: AdvanceTax) -> Result<AdvanceTax, MoneyError> {
+    pub(crate) fn plus(self, other: AdvanceTax) -> Result<AdvanceTax, MoneyError> {
         Ok(AdvanceTax {
             integrated: self.integrated.checked_add(other.integrated)?,
             central: self.central.checked_add(other.central)?,
@@ -99,7 +99,7 @@ impl AdvanceTax {
         })
     }
 
-    fn minus(self, other: AdvanceTax) -> Result<AdvanceTax, MoneyError> {
+    pub(crate) fn minus(self, other: AdvanceTax) -> Result<AdvanceTax, MoneyError> {
         Ok(AdvanceTax {
             integrated: self.integrated.checked_sub(other.integrated)?,
             central: self.central.checked_sub(other.central)?,
@@ -185,10 +185,10 @@ impl AdvanceTables {
 
 /// The place, rate and head split of a taxed advance.
 #[derive(Debug, Clone, Copy)]
-struct Taxed {
-    place: StateCode,
-    slab: Slab,
-    inter: bool,
+pub(crate) struct Taxed {
+    pub(crate) place: StateCode,
+    pub(crate) slab: Slab,
+    pub(crate) inter: bool,
 }
 
 /// A part of an advance set against one invoice.
@@ -212,26 +212,26 @@ struct Counted {
 
 /// An entry that names an advance bill.
 #[derive(Debug, Clone)]
-struct Reference {
-    voucher: VoucherId,
-    date: Date,
-    kind: BillRefKind,
-    base: BaseVoucherKind,
-    side: DrCr,
-    amount: Paise,
-    label: String,
+pub(crate) struct Reference {
+    pub(crate) voucher: VoucherId,
+    pub(crate) date: Date,
+    pub(crate) kind: BillRefKind,
+    pub(crate) base: BaseVoucherKind,
+    pub(crate) side: DrCr,
+    pub(crate) amount: Paise,
+    pub(crate) label: String,
 }
 
 /// A receipt with Advance references.
 #[derive(Debug, Clone)]
-struct Received {
-    id: VoucherId,
-    date: Date,
-    party: LedgerId,
-    label: String,
-    bills: BTreeMap<String, Paise>,
+pub(crate) struct Received {
+    pub(crate) id: VoucherId,
+    pub(crate) date: Date,
+    pub(crate) party: LedgerId,
+    pub(crate) label: String,
+    pub(crate) bills: BTreeMap<String, Paise>,
     /// `Ok(None)`: no tax on it; `Err`: why it cannot be worked out.
-    taxed: Result<Option<Taxed>, String>,
+    pub(crate) taxed: Result<Option<Taxed>, String>,
 }
 
 /// The advances of the books, worked out once for any period.
@@ -420,7 +420,7 @@ fn taxed_of(
 
 /// The tax of `gross`, which includes it: each head's percent over 100 plus the rate, rounded half
 /// up once.
-fn heads_of(gross: Paise, taxed: &Taxed) -> Result<AdvanceTax, GstError> {
+pub(crate) fn heads_of(gross: Paise, taxed: &Taxed) -> Result<AdvanceTax, GstError> {
     let divisor = Decimal::ONE_HUNDRED
         .checked_add(taxed.slab.igst)
         .ok_or(MoneyError::Overflow)?;
@@ -447,7 +447,7 @@ fn heads_of(gross: Paise, taxed: &Taxed) -> Result<AdvanceTax, GstError> {
 }
 
 /// The share of `total` that `done` of `whole` carries, each head rounded half up.
-fn share(total: AdvanceTax, done: Paise, whole: Paise) -> Result<AdvanceTax, GstError> {
+pub(crate) fn share(total: AdvanceTax, done: Paise, whole: Paise) -> Result<AdvanceTax, GstError> {
     let head = |tax: Paise| -> Result<Paise, GstError> {
         let rupees = tax
             .to_rupees()
@@ -472,7 +472,7 @@ fn under_composition(books: &Books, gstin: &Gstin, v: &Voucher) -> bool {
         .any(|r| r.gstin == *gstin && r.composition_on(v.date))
 }
 
-fn collect_received(
+pub(crate) fn collect_received(
     books: &Books,
     gstin: &Gstin,
     pack: &RulePack,
@@ -518,7 +518,7 @@ fn collect_received(
 }
 
 /// The entries that name an advance bill of `received`, by party and name.
-fn collect_references(
+pub(crate) fn collect_references(
     books: &Books,
     received: &[Received],
 ) -> Result<BTreeMap<(LedgerId, String), Vec<Reference>>, GstError> {
@@ -757,7 +757,7 @@ impl AdvanceBook {
 }
 
 /// A sales invoice's debit, set against the advance.
-fn is_adjustment(rf: &Reference) -> bool {
+pub(crate) fn is_adjustment(rf: &Reference) -> bool {
     rf.kind == BillRefKind::Against && rf.base == BaseVoucherKind::Sales && rf.side == DrCr::Dr
 }
 

@@ -45,6 +45,7 @@ use serde_json::Value;
 use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 
 use crate::command::Command;
+use crate::einvoice_exported::EInvoiceExported;
 use crate::einvoice_report::doc_type_word;
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -108,6 +109,9 @@ pub struct BulkOutcome {
 /// A voucher's e-invoice and e-way bill state, from its recorded events.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EDocStatus {
+    /// The last export of the voucher's e-invoice for IRN generation, while no IRN was recorded
+    /// after it (round s111).
+    pub exported: Option<EInvoiceExported>,
     /// The IRN recorded for the voucher.
     pub irn: Option<IrnRecord>,
     /// When the IRN was cancelled, when it was.
@@ -544,7 +548,21 @@ fn fold(events: &[&EDocEvent]) -> EDocStatus {
     let mut s = EDocStatus::default();
     for e in events {
         match e {
+            EDocEvent::IrnExported {
+                json_sha256,
+                file,
+                exported_at,
+                ..
+            } => {
+                s.exported = Some(EInvoiceExported {
+                    json_sha256: json_sha256.clone(),
+                    file: file.clone(),
+                    at: *exported_at,
+                });
+            }
             EDocEvent::IrnRecorded { record, .. } => {
+                // The answer is here: the export waits for nothing more.
+                s.exported = None;
                 if let Some(ewb) = &record.ewb {
                     s.ewb = Some(EwbStatus {
                         ewb_no: ewb.ewb_no,

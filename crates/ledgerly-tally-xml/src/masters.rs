@@ -894,6 +894,17 @@ struct Built {
     extra: Vec<RawElement>,
 }
 
+/// Whether `e` is a list with nothing in it: an export writes every list a master could have, the
+/// empty ones as spaces between the tags (`<BATCHALLOCATIONS.LIST>     </BATCHALLOCATIONS.LIST>`,
+/// TallyPrime 7.2, 2026-12-16, the capture `master-feature-data/stock-items-every-field` of
+/// github.com/ComplyEaze/bridge at `3b34a8dd`, read 2026-12-25).
+fn is_empty_list(e: &RawElement) -> bool {
+    e.name.strip_suffix(".LIST").is_some()
+        && e.attributes.is_empty()
+        && e.children.is_empty()
+        && e.text.trim().is_empty()
+}
+
 /// Reads a master's fields. With `need_guid`, an absent `GUID` is refused before the name is
 /// looked at (the strict parser's order); without it only an empty `GUID` is refused.
 fn build_fields(
@@ -915,6 +926,7 @@ fn build_fields(
             Some(Field::AlterId) => take_text(&mut fields.alter_id, child, &tag, offset, warnings)?,
             Some(Field::Name) => take_text(&mut fields.name, child, &tag, offset, warnings)?,
             Some(Field::Parent) => take_text(&mut fields.parent, child, &tag, offset, warnings)?,
+            None if is_empty_list(&child) => {}
             None => fields.extra.push(child),
         }
     }

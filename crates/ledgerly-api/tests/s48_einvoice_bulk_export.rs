@@ -74,7 +74,7 @@ fn books() -> (tempfile::TempDir, Api, [VoucherId; 4]) {
 }
 
 fn export(
-    api: &Api,
+    api: &mut Api,
     ids: &[VoucherId],
     folder: &std::path::Path,
 ) -> Vec<(String, EInvoiceExportResult)> {
@@ -89,10 +89,10 @@ fn export(
 // invoices go into one array file.
 #[test]
 fn the_pending_invoices_are_written_to_one_bulk_file() {
-    let (dir, api, [_, pending, _, other]) = books();
+    let (dir, mut api, [_, pending, _, other]) = books();
     let folder = dir.path().join("out");
     std::fs::create_dir(&folder).unwrap();
-    let got = export(&api, &[pending, other], &folder);
+    let got = export(&mut api, &[pending, other], &folder);
     // derived: both are pending generation and map, and two invoices are far under 1,000,000
     // bytes, so both go into the export's first file, named by the clock (7 Oct 2026 10:15:00
     // IST); the file is a JSON array (EINVOICE_SCHEMA.xlsx, "Sample JSON") whose elements are the
@@ -129,10 +129,10 @@ fn the_pending_invoices_are_written_to_one_bulk_file() {
 
 #[test]
 fn an_invoice_not_pending_is_left_out_with_its_reason_and_the_rest_written() {
-    let (dir, api, [generated, pending, missing, _]) = books();
+    let (dir, mut api, [generated, pending, missing, _]) = books();
     let folder = dir.path().join("out");
     std::fs::create_dir(&folder).unwrap();
-    let got = export(&api, &[generated, missing, pending], &folder);
+    let got = export(&mut api, &[generated, missing, pending], &folder);
     // derived: SI/0001 already has an IRN (exporting it again would ask the IRP for a second
     // one); SI/0003 is under Missing/Invalid Information with the report's reason; SI/0002 is
     // still written.
@@ -156,12 +156,12 @@ fn an_invoice_not_pending_is_left_out_with_its_reason_and_the_rest_written() {
 
 #[test]
 fn a_file_already_in_the_folder_is_not_overwritten() {
-    let (dir, api, [_, pending, _, _]) = books();
+    let (dir, mut api, [_, pending, _, _]) = books();
     let folder = dir.path().join("out");
     std::fs::create_dir(&folder).unwrap();
     // Round s50 changed this file's name (it was `SI_0002.json`): the bulk file (module docs).
     std::fs::write(folder.join("e-invoices-20261007-101500-1.json"), "kept").unwrap();
-    let got = export(&api, &[pending], &folder);
+    let got = export(&mut api, &[pending], &folder);
     // derived: the file there may be another export the user has not uploaded yet: it is kept,
     // and nothing of this export is written.
     match &got[0].1 {
@@ -179,8 +179,10 @@ fn a_file_already_in_the_folder_is_not_overwritten() {
 
 #[test]
 fn a_folder_that_does_not_exist_is_refused() {
-    let (dir, api, [_, pending, _, _]) = books();
+    let (dir, mut api, [_, pending, _, _]) = books();
     let folder = dir.path().join("nowhere");
+    // Round s111: an export records itself on the vouchers, so the API is taken mutably here and in
+    // the other tests; what each asserts is unchanged.
     match api.export_einvoices(
         date!(2026 - 10 - 01),
         date!(2026 - 10 - 31),

@@ -725,6 +725,32 @@ mod data {
                 .and_then(|p| address_text(&p.address)))
         }
 
+        /// Whether `delivery` is the buyer's own address: the same words, read without regard to
+        /// spaces, commas and case, in the same State. Rule 46(o) asks for an address of delivery
+        /// only "where the same is different".
+        pub(super) fn is_party_address(
+            &self,
+            delivery: &super::DeliveryAddress<'_>,
+        ) -> Result<bool, PrintError> {
+            let words = |text: &str| -> String {
+                let kept = text.chars().filter(|c| !c.is_whitespace() && *c != ',');
+                kept.flat_map(char::to_lowercase).collect()
+            };
+            let Some(details) = self.party()?.party_on(self.v.date) else {
+                return Ok(false);
+            };
+            let lines = words(&details.address.lines.concat());
+            let whole = address_text(&details.address).map(|a| words(&a));
+            let typed = words(delivery.address);
+            let same_state = details
+                .state
+                .or(details.address.state)
+                .is_none_or(|s| s == delivery.state);
+            Ok(same_state
+                && !typed.is_empty()
+                && (typed == lines || whole.is_some_and(|w| typed == w)))
+        }
+
         /// Whether the document prints without the buyer's address, which the ledger does not have.
         /// CGST Rules (consolidated as amended up to 1 January 2022, the page
         /// [`Self::statements`] names): of an unregistered recipient, rule 46(e) asks for the name,
@@ -2277,11 +2303,13 @@ mod page {
     }
 }
 
+mod advance_doc;
 mod foot;
+mod goods_doc;
 mod stock_doc;
 
 use ledgerly_bank::upi::upi_payload;
-use ledgerly_core::Paise;
+use ledgerly_core::{Paise, StateCode};
 use ledgerly_model::{Books, StoredGst, Voucher};
 use qrcode::{Color, QrCode};
 
@@ -2289,8 +2317,10 @@ use crate::copies::{self, CopyLabel, invoice_copies};
 use crate::letterhead::Letterhead;
 use crate::setup::{Paper, PrintSetup};
 use crate::template::{Block, BlockBody, ItemColumn, PrintError, Slot, TaxColumn, Template};
+pub use advance_doc::{AdvanceHead, AdvanceVoucher, render_advance_pages};
 pub use data::{GroupTax, TaxGroup, ZeroRated};
 use data::{Invoice, unsupported};
+pub use goods_doc::render_goods_pages;
 use page::{Align, BODY, Canvas, Column};
 pub use page::{PageImage, PageItem, PageLayout, PrintedDocument};
 pub use stock_doc::{LineTaxes, render_challan_pages, render_order_pages};
@@ -2435,6 +2465,38 @@ pub struct EDocPrint<'a> {
 /// The largest side of the printed e-invoice QR code, in points.
 pub const EDOC_QR_BOX: i32 = 200;
 
+/// The address of delivery of an invoice, where it differs from the buyer's (CGST Rules, rule 46(e),
+/// (f) and (o)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeliveryAddress<'a> {
+    /// The address as recorded.
+    pub address: &'a str,
+    /// Its State, printed with its code.
+    pub state: StateCode,
+}
+
+impl DeliveryAddress<'_> {
+    /// The address and its State as one paragraph.
+    fn line(&self) -> String {
+        format!(
+            "Address of delivery: {}. State: {:02}-{}",
+            self.address.trim().trim_end_matches('.'),
+            self.state.get(),
+            self.state.name()
+        )
+    }
+}
+
+/// The declaration of rule 46(s) of the CGST Rules, inserted by Notification No. 14/2022-Central Tax
+/// of 5 July 2022 (<https://cbic-gst.gov.in/pdf/central-tax/NN-14-2022-English.pdf>, read
+/// 2026-12-25): an invoice issued "other than in the manner so specified under the said sub-rule (4)
+/// of rule 48, by the taxpayer having aggregate turnover in any preceding financial year from 2017-18
+/// onwards more than the aggregate turnover as notified under the said sub-rule" carries it.
+pub const RULE_46S_DECLARATION: &str = "I/We hereby declare that though our aggregate turnover in any \
+     preceding financial year from 2017-18 onwards is more than the aggregate turnover notified under \
+     sub-rule (4) of rule 48, we are not required to prepare an invoice in terms of the provisions of \
+     the said sub-rule.";
+
 /// What an invoice prints besides its template's blocks (round s23).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct InvoiceExtras<'a> {
@@ -2447,6 +2509,12 @@ pub struct InvoiceExtras<'a> {
     pub letterhead: Option<&'a Letterhead>,
     /// Set on an export or a supply to an SEZ, for the endorsement of rule 46.
     pub zero_rated: Option<ZeroRated<'a>>,
+    /// Where the goods are delivered, when the voucher records it (round s111). It prints after the
+    /// buyer's address, unless it is that address.
+    pub delivery: Option<DeliveryAddress<'a>>,
+    /// Prints rule 46(s)'s declaration on a tax invoice (round s111): the caller knows that the rule
+    /// applies, or that the company chose to print it.
+    pub declaration: bool,
     /// Marks the copies of a tax invoice when nothing was chosen: the first copy as the original,
     /// the second and the third with the rule's words for them. Not set for an e-invoice, which
     /// rule 48(6) takes out of the marks.
@@ -2490,6 +2558,13 @@ pub fn render_invoice_pages_extras(
             block,
             (upi, extras.zero_rated.as_ref()),
         )?;
+        if let (BlockBody::Header { slots } | BlockBody::Details { slots }, Some(delivery)) =
+            (&block.body, &extras.delivery)
+            && slots.contains(&Slot::PartyAddress)
+            && !invoice.is_party_address(delivery)?
+        {
+            canvas.paragraph(&delivery.line(), BODY, false)?;
+        }
         if let (BlockBody::Totals { .. }, Some((label, value))) = (&block.body, &foreign) {
             canvas.label_value(label, value, BODY, true)?;
         }
@@ -2507,6 +2582,10 @@ pub fn render_invoice_pages_extras(
     {
         canvas.paragraph("Scan to pay with UPI", BODY, true)?;
         render_upi(&mut canvas, &invoice, Some(payee))?;
+    }
+    if extras.declaration && invoice.is_tax_invoice() {
+        canvas.skip(8);
+        canvas.paragraph(RULE_46S_DECLARATION, BODY, false)?;
     }
     if let Some(own) = extras.letterhead {
         if invoice.asks_payment() {

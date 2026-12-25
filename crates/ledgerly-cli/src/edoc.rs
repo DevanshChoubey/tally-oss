@@ -9,8 +9,8 @@ use std::process::ExitCode;
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::{
-    Api, EInvoiceSection, EwbCancelReason, EwbExtendReason, EwbExtension, EwbTransport,
-    IrnCancelReason, IrnSource, NoteMovement, SubSupplyType, TransMode, VehicleType,
+    Api, EInvoiceExportResult, EInvoiceSection, EwbCancelReason, EwbExtendReason, EwbExtension,
+    EwbTransport, IrnCancelReason, IrnSource, NoteMovement, SubSupplyType, TransMode, VehicleType,
     parse_ewb_response, parse_irp_response, portal_time,
 };
 use ledgerly_core::{Outcome, VoucherId};
@@ -33,6 +33,9 @@ pub(crate) enum EdocCmd {
     IrnManual(IrnManualArgs),
     /// Write the Cancel IRN request; with `--record`, record the cancellation.
     IrnCancel(IrnCancelArgs),
+    /// Write the invoices pending generation in a period into the IRP's bulk upload files in a
+    /// folder, and record the export (they move from Pending to Exported in the report).
+    Export(ExportArgs),
     /// The e-invoice status report of a period.
     Report(ReportArgs),
     /// Show or set the date e-invoicing applies to the company from.
@@ -130,6 +133,10 @@ pub(crate) struct EinvoiceArgs {
     /// Write the JSON here instead of standard output.
     #[arg(long)]
     out: Option<PathBuf>,
+    /// Record that the file of `--out` was exported for IRN generation: the invoice moves from
+    /// Pending to Exported in the report.
+    #[arg(long, requires = "out")]
+    record: bool,
 }
 
 /// Arguments of `edoc irn-response`.
@@ -208,6 +215,26 @@ pub(crate) struct ReportArgs {
     /// Last day (YYYY-MM-DD).
     #[arg(long)]
     to: String,
+}
+
+/// Arguments of `edoc export`.
+#[derive(Debug, Args)]
+pub(crate) struct ExportArgs {
+    /// The company file.
+    file: PathBuf,
+    /// First day (YYYY-MM-DD).
+    #[arg(long)]
+    from: String,
+    /// Last day (YYYY-MM-DD).
+    #[arg(long)]
+    to: String,
+    /// The folder to write to; it must exist, and a file already there is not overwritten.
+    #[arg(long)]
+    folder: PathBuf,
+    /// Only the documents of this number (repeat for several), also ones exported before. Without
+    /// it, every one pending generation.
+    #[arg(long)]
+    number: Vec<String>,
 }
 
 /// Arguments of `edoc applicable-from`.
@@ -460,14 +487,25 @@ fn read(path: &PathBuf) -> anyhow::Result<String> {
 pub(crate) fn run(cmd: &EdocCmd) -> anyhow::Result<ExitCode> {
     match cmd {
         EdocCmd::Einvoice(a) => {
-            let api = open_company(&a.target.file)?;
+            let mut api = open_company(&a.target.file)?;
             let id = take!(voucher(&api, &a.target)?);
             let json = match transport(&a.transport)? {
                 None => api.einvoice_json(id),
                 Some(t) => api.einvoice_json_with_ewb(id, &t),
             }
             .context("the e-invoice export failed")?;
-            emit(a.out.as_ref(), &take!(json))
+            let json = take!(json);
+            let written = emit(a.out.as_ref(), &json)?;
+            if a.record
+                && let Some(path) = &a.out
+            {
+                if take!(api.record_einvoice_exported(id, &json, path)?) {
+                    println!("Recorded the export.");
+                } else {
+                    println!("The voucher already has an IRN, so no export is recorded.");
+                }
+            }
+            Ok(written)
         }
         EdocCmd::IrnResponse(a) => {
             let mut api = open_company(&a.target.file)?;
@@ -489,6 +527,7 @@ pub(crate) fn run(cmd: &EdocCmd) -> anyhow::Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         EdocCmd::IrnCancel(a) => irn_cancel(a),
+        EdocCmd::Export(a) => export(a),
         EdocCmd::Report(a) => report(a),
         EdocCmd::ApplicableFrom(a) => applicable_from(a),
         EdocCmd::Ewb(a) => ewb(a),
@@ -565,6 +604,50 @@ fn irn_cancel(a: &IrnCancelArgs) -> anyhow::Result<ExitCode> {
     } else {
         emit(None, &take!(api.irn_cancel_json(id, reason, &a.remark)?))
     }
+}
+
+/// `edoc export`: the bulk upload files of the pending invoices, or of the numbers given.
+fn export(a: &ExportArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company(&a.file)?;
+    let from = parse_date("--from", &a.from)?;
+    let to = parse_date("--to", &a.to)?;
+    let r = take!(api.einvoice_report(from, to)?);
+    let ids: Vec<VoucherId> = if a.number.is_empty() {
+        r.rows
+            .iter()
+            .filter(|row| row.section == EInvoiceSection::Pending)
+            .map(|row| row.voucher)
+            .collect()
+    } else {
+        for number in &a.number {
+            if !r.rows.iter().any(|row| row.number == number.trim()) {
+                return Err(anyhow!(
+                    "no document numbered {number} is in the e-invoice report of the period; \
+                     nothing was written"
+                ));
+            }
+        }
+        r.rows
+            .iter()
+            .filter(|row| a.number.iter().any(|n| n.trim() == row.number))
+            .map(|row| row.voucher)
+            .collect()
+    };
+    if ids.is_empty() {
+        println!("No invoice is pending generation; nothing was written.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    for row in &take!(api.export_einvoices(from, to, &ids, &a.folder)?) {
+        match &row.result {
+            EInvoiceExportResult::Written(path) => {
+                println!("{}: written to {}", row.number, path.display());
+            }
+            EInvoiceExportResult::NotWritten(why) => {
+                println!("{}: not written: {why}", row.number);
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn report(a: &ReportArgs) -> anyhow::Result<ExitCode> {

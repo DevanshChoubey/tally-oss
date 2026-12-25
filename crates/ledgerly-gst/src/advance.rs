@@ -28,6 +28,27 @@ use ledgerly_core::{Decimal, StateCode};
 /// The extra field of a receipt that holds the GST details of its advance.
 pub const ADVANCE_KEY: &str = "gst.advance";
 
+/// The extra field of a receipt that holds the description of the goods or services its advance is
+/// for, which a receipt voucher and a refund voucher print (rules 50(e) and 51(f)).
+pub const ADVANCE_DESCRIPTION_KEY: &str = "gst.advance.description";
+
+/// The extra field of a receipt with an advance for goods that holds the rate of tax of the goods,
+/// in percent. It is only printed (rule 50(g)): no tax is due on the advance.
+pub const ADVANCE_GOODS_RATE_KEY: &str = "gst.advance.goods_rate";
+
+/// The extra field of a receipt with an advance that bears no tax on receipt (goods, or a supply
+/// that is not taxable) that holds the state code of its place of supply, which its receipt voucher
+/// prints (rule 50(i)). An advance for services keeps its place in [`ADVANCE_KEY`].
+pub const ADVANCE_PLACE_KEY: &str = "gst.advance.place";
+
+/// Every extra field a receipt keeps about its advance.
+pub const ADVANCE_KEYS: [&str; 4] = [
+    ADVANCE_KEY,
+    ADVANCE_DESCRIPTION_KEY,
+    ADVANCE_GOODS_RATE_KEY,
+    ADVANCE_PLACE_KEY,
+];
+
 /// How the rate of tax on an advance is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdvanceRate {

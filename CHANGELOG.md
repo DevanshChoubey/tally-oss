@@ -50,6 +50,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (round s111) GSTR-3B takes the change in tax of the amendments and late documents of earlier filed
   returns, and says so on the screen and in the export.
 - (round s111) `ledgerly export gstr1a`: the GSTR-1A of a period, from its GSTR-1 recorded as filed.
+- **e-Invoice: Exported section** (round s111): an invoice exported for IRN generation moves from
+  Pending to Exported until its IRN is recorded, and back to Pending if its e-invoice changes.
+  `ledgerly edoc export` writes the bulk files; `edoc einvoice --out FILE --record` records a single
+  one. Exporting now needs the right to create GST return records.
+- **Customer debit notes on exports, SEZ supplies and deemed exports** (round s111) are placed in
+  GSTR-1 and GSTR-3B and have an e-invoice.
+- **Port code list** (round s111): an export's port can be picked by code or name; a typed code still
+  works.
+- **GST receipt and refund vouchers** (round s111): a receipt that takes an advance prints as a
+  receipt voucher (rule 50) and a payment set against it as a refund voucher (rule 51). Choose it in
+  the print card or with `print-voucher --advance-voucher`. A missing particular is named; enter it
+  with Alt+J on the receipt.
+- **Address of delivery** (round s111): a sale can record one in More details and it prints on the
+  invoice. No e-way bill JSON is written for such a sale.
+- **Rule 46(s) declaration** (round s111): printed on tax invoices that e-invoicing does not cover
+  once its date is set, or on every tax invoice that is not an e-invoice if the company chooses.
+- **More vouchers print** (round s111): receipt notes, rejections in and out, stock and manufacturing
+  journals and physical stock.
+- **Tracking No. and Order No. on one line** (round s111): an invoice line can carry both; the order
+  counts the goods once.
+- **Bill part of a note** (round s111): an invoice can bill a delivery or receipt note and other
+  goods: clear a line's tick to take it off the tracking number.
+- **Rate and quantity from an order** (round s111): picking an order on a delivery or receipt note
+  fills its rate, and its quantity when nothing of it has moved yet.
+- **Value of a pending order** (round s111): the order outstandings show the rate and value of the
+  selected row, when the value is exact to the paisa.
+- **Physical counts** (round s111): a count can share a date with sales and purchases entered before
+  it, and can be above the book for items at last purchase cost or standard cost.
+- **Debit note after a rejection out** (round s111): it can carry the receipt note's tracking number
+  and moves no stock.
+- **Moving in with stock** (round s111): the import brings in quantities in two units,
+  alternate units, batch manufacturing and expiry dates, price lists, standard rates, a party's price
+  level and stock journals. A quantity or rate that is not exact is reported, never rounded.
+- **Prices on importing again** (round s111): prices entered here stay. New lists and dates are
+  added, and each difference is named.
+- **Stock journals** (round s111) come in from a workbook with a Side column (Consumption or
+  Production), and go out in the XML export, with batches and prices.
+- **Batches** (round s111): the expiry can be typed as "3 months" after the Mfg date. A sale or
+  delivery note from a batch past its recorded expiry says the date and is not blocked.
 
 ### Changed
 
@@ -67,6 +106,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (round s111) A taxable sale, credit note or customer debit note saved with no tax line is a
   mismatch in GSTR-1 and is named by GSTR-3B; before, the returns showed the tax worked out although
   the books held none.
+- **E-invoice of a deemed export** (round s111) had supply type B2B; it is now DEXP. Check any
+  already uploaded.
+- **Imports that stopped on stock items** (round s111): the costing method "Avg. Cost", an empty stock
+  list on a voucher and a quantity in two units no longer stop a whole pull.
+- **Delivery and receipt notes in an import** (round s111): a note and its invoice with one tracking
+  number move the goods once, not twice. An invoice whose note is missing is named. Pull again to
+  correct earlier pulls.
 
 ## [1.1.0] - 2026-12-22
 

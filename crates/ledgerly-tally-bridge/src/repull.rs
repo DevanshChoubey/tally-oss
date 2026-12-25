@@ -15,7 +15,10 @@
 //!   the company's value: a ledger's aliases, bank and tax details, GST details when the export
 //!   has none (round s48), each party detail the export has none of (a GSTIN with a warning, round
 //!   s110), reserved role and ineligible-credit flag; a voucher type's numbering, abbreviation and
-//!   settings; a unit's UQC; a stock item's date tracking, alternate unit, standard costs, HSN and GST history when the export has none, and its
+//!   settings; a unit's UQC; a stock item's date tracking, HSN and GST history when the export has
+//!   none; its alternate unit, price lists, standard costs and standard selling prices, and a
+//!   party's price level, where it has them here (the export's are added where it has none, and one
+//!   that differs is named, round s111, the `prices` module); its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
 //!   voucher's GSTIN of the company ([`crate::own_gstin`]), its place of supply, reverse charge, reference and reference date when set here (a
 //!   missing one is taken from the export, round s79), its stored GST while what that was worked
@@ -96,6 +99,11 @@ pub fn rebase(
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
     let mut kept = registrations_kept(&fresh.masters, &base.masters);
     kept.extend(rates_kept);
+    kept.extend(
+        crate::prices::kept_against(&fresh.masters, &base.masters)
+            .into_iter()
+            .map(|(place, message)| ImportWarning { place, message }),
+    );
     let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
     check_stock(&fin, &vouchers).map_err(|e| {
@@ -806,17 +814,23 @@ mod merge {
     }
 
     pub(super) fn ledger(base: &Ledger, fresh: &Ledger) -> Ledger {
+        let mut party = match (&fresh.party, &base.party) {
+            (Some(f), Some(b)) => Some(crate::kept_here::party(b, f.clone())),
+            (Some(f), None) => Some(f.clone()),
+            (None, kept) => kept.clone(),
+        };
+        if let Some(p) = &mut party {
+            let held = crate::prices::level_of(base.party.as_ref());
+            let given = crate::prices::level_of(fresh.party.as_ref());
+            p.price_level = crate::prices::keep_level(held, given).0;
+        }
         Ledger {
             aliases: base.aliases.clone(),
             bill_wise: match (&base.bill_wise, &fresh.bill_wise) {
                 (Some(kept), Some(_)) => Some(*kept),
                 (None | Some(_), other) => *other,
             },
-            party: match (&fresh.party, &base.party) {
-                (Some(f), Some(b)) => Some(crate::kept_here::party(b, f.clone())),
-                (Some(f), None) => Some(f.clone()),
-                (None, kept) => kept.clone(),
-            },
+            party,
             bank: base.bank.clone(),
             // Round s78: the type the user set is kept; one the company lacks is taken from the
             // export.
@@ -859,29 +873,28 @@ mod merge {
     }
 
     pub(super) fn stock_item(base: &StockItem, fresh: &StockItem) -> StockItem {
+        let mut priced = fresh.clone();
+        // What is not taken of the export's prices is named by the caller.
+        drop(crate::prices::keep(base, &mut priced));
         StockItem {
             aliases: if fresh.aliases.is_empty() {
                 base.aliases.clone()
             } else {
                 fresh.aliases.clone()
             },
-            alt_unit: fresh.alt_unit.or(base.alt_unit),
+            alt_unit: crate::prices::keep_alternate(base.alt_unit, fresh.alt_unit).0,
             hsn: fresh.hsn.clone().or_else(|| base.hsn.clone()),
             // The company's when the export says nothing of them: settled before (`rebase`).
             gst_history: fresh.gst_history.clone(),
-            standard_costs: if fresh.standard_costs.is_empty() {
-                base.standard_costs.clone()
-            } else {
-                fresh.standard_costs.clone()
-            },
+            standard_costs: priced.standard_costs,
             ineligible_itc: base.ineligible_itc,
-            // The pull carries no price list, standard selling price or bill of materials (round
-            // s25), so the ones entered here are kept.
-            prices: base.prices.clone(),
-            standard_prices: base.standard_prices.clone(),
+            // Round s111: the export's lists and rates are added to the ones here, which stay.
+            prices: priced.prices,
+            standard_prices: priced.standard_prices,
+            // The pull reads no bill of materials (round s25), so the ones entered here are kept.
             boms: base.boms.clone(),
             batches_enabled: base.batches_enabled || fresh.batches_enabled,
-            // Not in the pull (round s110): the item's own settings are kept.
+            // Round s111: a setting the export has on is taken, and one on here stays on.
             track_mfg_date: base.track_mfg_date || fresh.track_mfg_date,
             use_expiry_dates: base.use_expiry_dates || fresh.use_expiry_dates,
             ..fresh.clone()

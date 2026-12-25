@@ -53,6 +53,7 @@
 
 use std::str::FromStr;
 
+pub use crate::tracked::without_note;
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{
     BatchId, Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount,
@@ -62,8 +63,8 @@ use ledgerly_model::cash_buyer::kept_gstin_note;
 use ledgerly_model::{
     Batch, BillAllocation, BillRefKind, BillWiseConfig, Books, CostCategory, CostCentre, Godown,
     Group, GstClassification, Ledger, LedgerLine, Masters, NumberingConfig, NumberingMethod,
-    ReservedGroup, ReservedLedger, RestartPeriod, StockGroup, StockItem, TaxDetails, Unit, Voucher,
-    VoucherMode, VoucherStatus, VoucherType,
+    OpeningStock, ReservedGroup, ReservedLedger, RestartPeriod, StockGroup, StockItem, TaxDetails,
+    Unit, Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
 pub use ledgerly_tally_xml::masters::{ImportMaster, ImportMasterKind};
 use ledgerly_tally_xml::masters::{RawElement, decode_xml_bytes, parse_import_masters_bytes};
@@ -585,14 +586,85 @@ fn keep_unsaid(m: &ImportMaster, before: &StockItem, after: &mut StockItem) -> O
     if !says("COSTINGMETHOD") {
         after.valuation = before.valuation;
     }
-    after.track_mfg_date = before.track_mfg_date;
-    after.use_expiry_dates = before.use_expiry_dates;
+    after.track_mfg_date |= before.track_mfg_date;
+    after.use_expiry_dates |= before.use_expiry_dates;
     let opening = ["OPENINGBALANCE", "OPENINGVALUE", "BATCHALLOCATIONS.LIST"];
     if opening.into_iter().any(says) || before.opening.is_empty() {
         return None;
     }
     after.opening.clone_from(&before.opening);
     Some("the file gives no opening stock; the item keeps the one it has here".to_owned())
+}
+
+/// Whether the openings of `held` are the ones a file gives, in batches (`batched`) and outside them
+/// (`plain`), in any order (round s111): a file that says the same again replaces nothing.
+fn same_batch_openings(
+    masters: &Masters,
+    held: &StockItem,
+    plain: &[OpeningStock],
+    batched: &[stock::BatchOpening],
+) -> bool {
+    let name = |id: BatchId| masters.batches.get(&id).map(|b| b.name.as_str());
+    let is_held = |godown, batch: Option<&str>, qty, rate| {
+        held.opening.iter().any(|h| {
+            let theirs = h.batch.and_then(name);
+            let same_batch = match (theirs, batch) {
+                (Some(a), Some(b)) => stock::same(a, b),
+                (None, None) => h.batch.is_none(),
+                (Some(_), None) | (None, Some(_)) => false,
+            };
+            same_batch && h.godown == godown && h.qty == qty && h.rate == rate
+        })
+    };
+    held.opening.len() == plain.len().saturating_add(batched.len())
+        && plain.iter().all(|o| is_held(o.godown, None, o.qty, o.rate))
+        && batched
+            .iter()
+            .all(|o| is_held(o.godown, Some(&o.batch), o.qty, o.rate))
+}
+
+/// Keeps the openings of `before` when the ones in batches the file gives are the same, and names
+/// the batches whose dates differ; `after` has the file's openings outside batches.
+fn keep_batch_openings(
+    masters: &Masters,
+    object: &str,
+    before: &StockItem,
+    after: &mut StockItem,
+    batched: &[stock::BatchOpening],
+) -> Result<Vec<String>, Exception> {
+    if batched.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !same_batch_openings(masters, before, &after.opening, batched) {
+        return Err(exception(
+            object,
+            "replacing the opening stock in batches of a stock item that exists is not supported \
+             yet (pending)",
+        ));
+    }
+    after.opening.clone_from(&before.opening);
+    Ok(batched
+        .iter()
+        .filter_map(|o| {
+            let held = masters
+                .batches
+                .values()
+                .find(|b| b.item == before.id && stock::same(&b.name, &o.batch))?;
+            crate::batch_dates::differs(held, &o.dates)
+        })
+        .collect())
+}
+
+/// Keeps the alternate unit of `before`, or none: an item that a voucher uses takes no other, so
+/// none is given to an item that is here already (round s111).
+fn keep_alternate_unit(before: &StockItem, after: &mut StockItem) -> Option<String> {
+    let given = after.alt_unit;
+    after.alt_unit = before.alt_unit;
+    (given.is_some() && given != before.alt_unit).then(|| {
+        "its alternate unit in the file is not taken: the item is here already, and one that a \
+         voucher uses cannot change its units"
+            .to_owned()
+    })
 }
 
 fn stock_item_step(
@@ -633,56 +705,61 @@ fn stock_item_step(
              (pending); import with Ignore Duplicates or Modify with New Data",
         )),
         (Some(before), MasterBehaviour::ModifyWithNewData) => {
-            let plan = build().map_err(|e| from_map(object, &e))?;
-            if !plan.batch_openings.is_empty() {
-                return Err(exception(
-                    object,
-                    "replacing the opening stock in batches of a stock item that exists is not \
-                     supported yet (pending)",
-                ));
-            }
-            let mut after = plan.item;
-            // What was kept is said also when the file then changes nothing.
-            let mut kept: Vec<String> = keep_unsaid(m, before, &mut after).into_iter().collect();
-            let (rates, note) = crate::kept_here::rates(
-                &before.gst_history,
-                after.gst_history,
-                plan.gst_unread.as_deref(),
-            );
-            after.gst_history = rates;
-            kept.extend(note);
-            after.id = before.id;
-            after.standard_costs.clone_from(&before.standard_costs);
-            after.alt_unit = before.alt_unit;
-            after.ineligible_itc = before.ineligible_itc;
-            after.batches_enabled = before.batches_enabled;
-            // The file carries no price list, standard selling price or bill of materials (round
-            // s25), so the ones entered here are kept.
-            after.prices.clone_from(&before.prices);
-            after.standard_prices.clone_from(&before.standard_prices);
-            after.boms.clone_from(&before.boms);
-            // A file that does not say keeps the company's flag (an item set here stays set).
-            after.reverse_charge = plan.reverse_charge.unwrap_or(before.reverse_charge);
-            if after.tally.is_none() {
-                after.tally.clone_from(&before.tally);
-            }
-            if after == *before {
-                return Ok(MasterPlan {
-                    step: MasterStep::Ignore(
-                        "a stock item of this name exists and the file changes nothing in it"
-                            .to_owned(),
-                    ),
-                    dropped: kept,
-                });
-            }
-            let mut dropped = plan.dropped;
-            dropped.extend(kept);
-            Ok(MasterPlan {
-                step: MasterStep::AlterStockItem(after),
-                dropped,
-            })
+            modify_stock_item(m, masters, object, before)
         }
     }
+}
+
+/// Modify with New Data for the stock item `before`: the file's fields, with what it does not say
+/// kept.
+fn modify_stock_item(
+    m: &ImportMaster,
+    masters: &Masters,
+    object: &str,
+    before: &StockItem,
+) -> Result<MasterPlan, Exception> {
+    let plan = stock::stock_item(&fields(m, "stock item"), masters, false)
+        .map_err(|e| from_map(object, &e))?;
+    let mut after = plan.item;
+    let mut other_dates =
+        keep_batch_openings(masters, object, before, &mut after, &plan.batch_openings)?;
+    // What was kept is said also when the file then changes nothing.
+    let mut kept: Vec<String> = keep_unsaid(m, before, &mut after).into_iter().collect();
+    kept.append(&mut other_dates);
+    let (rates, note) = crate::kept_here::rates(
+        &before.gst_history,
+        after.gst_history,
+        plan.gst_unread.as_deref(),
+    );
+    after.gst_history = rates;
+    kept.extend(note);
+    after.id = before.id;
+    kept.extend(crate::prices::keep(before, &mut after));
+    kept.extend(keep_alternate_unit(before, &mut after));
+    after.ineligible_itc = before.ineligible_itc;
+    after.batches_enabled |= before.batches_enabled;
+    // The file's bill of materials is not read (round s25), so the ones entered here are
+    // kept.
+    after.boms.clone_from(&before.boms);
+    // A file that does not say keeps the company's flag (an item set here stays set).
+    after.reverse_charge = plan.reverse_charge.unwrap_or(before.reverse_charge);
+    if after.tally.is_none() {
+        after.tally.clone_from(&before.tally);
+    }
+    if after == *before {
+        return Ok(MasterPlan {
+            step: MasterStep::Ignore(
+                "a stock item of this name exists and the file changes nothing in it".to_owned(),
+            ),
+            dropped: kept,
+        });
+    }
+    let mut dropped = plan.dropped;
+    dropped.extend(kept);
+    Ok(MasterPlan {
+        step: MasterStep::AlterStockItem(after),
+        dropped,
+    })
 }
 
 /// The fields of `m` other than `consumed` that are not imported.
@@ -816,7 +893,7 @@ const LEDGER_FIELDS: [&str; 4] = [
 ];
 
 /// The fields a new ledger reads: [`LEDGER_FIELDS`], the party details and the GST details.
-const LEDGER_CONSUMED: [&str; 20] = [
+const LEDGER_CONSUMED: [&str; 21] = [
     LEDGER_FIELDS[0],
     LEDGER_FIELDS[1],
     LEDGER_FIELDS[2],
@@ -837,6 +914,7 @@ const LEDGER_CONSUMED: [&str; 20] = [
     stock::TAX_FIELDS[2],
     stock::TAX_FIELDS[3],
     stock::TAX_FIELDS[4],
+    crate::prices::LEVEL_TAG,
 ];
 
 fn ledger_step(
@@ -862,8 +940,10 @@ fn ledger_step(
         .or_else(|| profit_and_loss_of_file(m, masters));
     let Some(existing) = existing else {
         let group = parent_id(m, masters, object)?;
-        let (party, mut party_notes) = crate::party_history::party_details(object, &m.extra)
+        let (mut party, mut party_notes) = crate::party_history::party_details(object, &m.extra)
             .map_err(|e| from_map(object, &e))?;
+        let level = crate::prices::party_level(&m.extra);
+        party_notes.extend(crate::prices::set_level(level, &mut party));
         let mut notes = dropped(m, &LEDGER_CONSUMED);
         notes.append(&mut party_notes);
         notes.extend(gst_notes);
@@ -1120,6 +1200,11 @@ fn existing_ledger_step(
                     None => p,
                 });
             }
+            let ours = crate::prices::level_of(existing.party.as_ref());
+            let (level, note) =
+                crate::prices::keep_level(ours, crate::prices::party_level(&m.extra));
+            tax_notes.extend(note);
+            tax_notes.extend(crate::prices::set_level(level, &mut after.party));
             if after == *existing {
                 return Ok(MasterPlan {
                     step: MasterStep::Ignore(

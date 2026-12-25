@@ -12,7 +12,8 @@ use egui::{
     StrokeKind, Ui, pos2, vec2,
 };
 use ledgerly_api::{
-    CopyLabel, Logo, PageItem, PageLayout, PageSelection, Paper, PrintSetup, PrintedDocument,
+    AdvanceVoucherKind, CopyLabel, Logo, PageItem, PageLayout, PageSelection, Paper, PrintSetup,
+    PrintedDocument,
 };
 
 use crate::theme::{RADIUS_XS, TEXT_BODY, TEXT_H2, TEXT_META};
@@ -87,6 +88,9 @@ pub struct PrintForm {
     /// The switches as the document set them; while `copy_labels` is the same, nothing was chosen
     /// and the document marks its copies itself.
     pub unchosen_labels: Vec<(CopyLabel, bool)>,
+    /// The GST voucher of an advance the document can print as, and whether it does (round s111):
+    /// `None` for a voucher that takes or refunds no advance, so no switch is shown. Off at first.
+    pub advance_voucher: Option<(AdvanceVoucherKind, bool)>,
     /// The printers the system offers (round s49).
     pub printers: PrinterState,
     /// The printer chosen in the card: the default at first.
@@ -103,6 +107,7 @@ impl Default for PrintForm {
             base_and_foreign_total: None,
             copy_labels: Vec::new(),
             unchosen_labels: Vec::new(),
+            advance_voucher: None,
             printers: PrinterState::Asking,
             printer: None,
         }
@@ -155,6 +160,7 @@ impl PrintForm {
                 let on = self.copy_labels.iter().filter(|(_, on)| *on);
                 on.map(|(label, _)| *label).collect()
             }),
+            advance_voucher: self.advance_voucher.is_some_and(|(_, on)| on),
         };
         setup.check().map_err(|e| e.to_string())?;
         Ok(setup)
@@ -402,7 +408,7 @@ pub(crate) fn draw_logo(painter: &egui::Painter, logo: &Logo, area: Rect) {
 }
 
 /// A switch row of the card: the switch, then its words.
-fn switch_row(ui: &mut Ui, on: &mut bool, label: &str) {
+pub(crate) fn switch_row(ui: &mut Ui, on: &mut bool, label: &str) {
     let ink = tokens(ui).text;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
@@ -497,6 +503,14 @@ fn draw_settings(ui: &mut Ui, form: &mut PrintForm, error: Option<&str>) {
         // The mock's `sales-invoice.print-forex`: a switch, then its words.
         ui.add_space(6.0);
         let label = crate::i18n::lit("Show base & foreign currency for total");
+        switch_row(ui, on, &label);
+    }
+    if let Some((kind, on)) = form.advance_voucher.as_mut() {
+        ui.add_space(6.0);
+        let label = crate::i18n::t(match kind {
+            AdvanceVoucherKind::Receipt => "print.advance.receipt",
+            AdvanceVoucherKind::Refund => "print.advance.refund",
+        });
         switch_row(ui, on, &label);
     }
     if !form.copy_labels.is_empty() {

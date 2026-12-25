@@ -383,7 +383,7 @@ const STOCK_ITEM_FIELDS: [(&str, bool); 11] = [
 ];
 
 /// The fields of an inventory vouchers mapping.
-const INVENTORY_FIELDS: [(&str, bool); 10] = [
+const INVENTORY_FIELDS: [(&str, bool); 11] = [
     ("Date", true),
     ("Voucher type", true),
     ("Voucher number", false),
@@ -394,6 +394,7 @@ const INVENTORY_FIELDS: [(&str, bool); 10] = [
     ("Amount", false),
     ("Godown", false),
     ("Narration", false),
+    ("Side (stock journal)", false),
 ];
 
 /// What the sheet holds.
@@ -407,7 +408,7 @@ pub enum SheetKind {
     Groups,
     /// Stock items with their opening stock.
     StockItems,
-    /// Receipt notes, delivery notes and rejections, line by line.
+    /// Receipt notes, delivery notes, rejections and stock journals, line by line.
     Inventory,
 }
 
@@ -818,6 +819,7 @@ impl SheetImportScreen {
                 amount: at(7),
                 godown: at(8),
                 narration: at(9),
+                side: at(10),
             }),
         };
         let sheet = self.worksheet.trim();
@@ -955,6 +957,7 @@ impl SheetImportScreen {
                     c.amount.as_ref(),
                     c.godown.as_ref(),
                     c.narration.as_ref(),
+                    c.side.as_ref(),
                 ],
             ),
         };

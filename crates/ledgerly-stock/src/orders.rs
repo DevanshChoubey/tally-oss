@@ -19,9 +19,9 @@
 //!   kind is refused an Order No., and only an order line has a Due on date.
 //! - [`outstanding`] is per order number, party and item: the quantity ordered less the quantity
 //!   the notes and invoices against the order moved. A fully met line leaves the list.
-//! - **NOT BUILT** an invoice line with both a tracking number and an Order No.: the note under
-//!   the number moved the goods, and no page read says whether the invoice counts them against
-//!   the order again. It is refused.
+//! - An invoice line with both a tracking number and an Order No. (round s111) bills goods the note
+//!   under the number moved against the order, so the order counts the note alone. A line whose
+//!   note is not against that order is refused (the `order_tracking` module, with its source).
 //! - **NOT BUILT** a rejection against an order: the rejection pages show one only against a
 //!   note's tracking number.
 //! - Pre-closing (round s27; <https://help.tallysolutions.com/pre-close-sales-order/> and the
@@ -207,6 +207,7 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
             "only orders, delivery and receipt notes and sales and purchase invoices carry an Order No.".to_owned(),
         ));
     };
+    crate::order_tracking::check_lines(books, v, kind, side)?;
     let orders = orders_by_number(books, Some(v.id))?;
     let mut own: BTreeSet<(String, StockItemId)> = BTreeSet::new();
     for (index, line) in v.inventory_lines.iter().enumerate() {
@@ -258,7 +259,7 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                     ));
                 }
             }
-            Role::Fulfil => check_against(v, kind, line, side, number, &orders, &field)?,
+            Role::Fulfil => check_against(v, line, side, number, &orders, &field)?,
         }
     }
     check_balance(books, Some(v))
@@ -363,27 +364,15 @@ fn check_balance(books: &Books, v: Option<&Voucher>) -> Result<(), StockError> {
 }
 
 /// A note or invoice line against Order No. `number`: the order must exist on the same side, be
-/// the voucher's party's and have the line's item; an invoice line with a tracking number is
-/// refused one.
+/// the voucher's party's and have the line's item.
 fn check_against(
     v: &Voucher,
-    kind: BaseVoucherKind,
     line: &InventoryLine,
     side: TrackingSide,
     number: &str,
     orders: &BTreeMap<(TrackingSide, String), Vec<&Voucher>>,
     field: &str,
 ) -> Result<(), StockError> {
-    if line.refs.tracking.is_some()
-        && matches!(kind, BaseVoucherKind::Sales | BaseVoucherKind::Purchase)
-    {
-        return Err(invalid(
-            field,
-            format!(
-                "an invoice line with a tracking number cannot also be against Order No. {number}: the note moved the goods, and no page read says whether the order counts them again"
-            ),
-        ));
-    }
     let numbered = orders.get(&(side, number.to_owned()));
     let Some(order) = numbered.and_then(|held| {
         let own = held.iter().find(|o| o.party == v.party);
@@ -470,6 +459,33 @@ pub fn outstanding(
         .into_values()
         .filter(|row| !row.pending.0.is_zero())
         .collect())
+}
+
+/// The lines of `side`'s regular and post-dated orders dated on or before `as_of`, each with its
+/// party and Order No.; an order with no party, which the outstandings leave out, has none.
+pub(crate) fn order_lines(
+    books: &Books,
+    side: TrackingSide,
+    as_of: Date,
+) -> Result<Vec<(LedgerId, &InventoryLine, &str)>, StockError> {
+    let mut out = Vec::new();
+    for v in books.vouchers.values() {
+        if !is_live(v) || v.date > as_of || v.inventory_lines.is_empty() {
+            continue;
+        }
+        let Some(party) = v.party else {
+            continue;
+        };
+        if role_of(kind_of(&books.masters, v)?) != Some((side, Role::Order)) {
+            continue;
+        }
+        for line in &v.inventory_lines {
+            if let Some(number) = line.refs.order.as_deref() {
+                out.push((party, line, number));
+            }
+        }
+    }
+    Ok(out)
 }
 
 type Key = (String, LedgerId, StockItemId);

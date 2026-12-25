@@ -30,16 +30,22 @@
 //! File names are Ledgerly's own: `e-invoices-` or `irn-cancel-`, the export's time
 //! (`YYYYMMDD-HHMMSS`, India time), and the file's number from 1. A file already in the folder is
 //! never overwritten: then nothing of that export is written. Only an invoice the report lists as
-//! pending generation is exported for generation, and only one with an IRN the IRP still cancels
+//! pending generation or exported (a file lost, or refused by the IRP, is written again) is
+//! exported for generation, and only one with an IRN the IRP still cancels
 //! (24 hours, no active e-way bill: [`Api::irn_cancel_json`]) for cancellation; any other is left
-//! out with the reason. Nothing is sent anywhere, and nothing is recorded in the books.
+//! out with the reason. Nothing is sent anywhere. Since round s111 an export for generation is
+//! recorded on each voucher written (`einvoice_exported`), all in one commit or, when the commit
+//! fails, not at all, and then the files are taken away again; an export for cancellation records
+//! nothing.
 
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use ledgerly_core::{Date, Outcome, VoucherId};
 use ledgerly_model::edoc::IrnCancelReason;
 
+use crate::einvoice_exported::json_sha256;
 use crate::einvoice_irn::IST;
 use crate::einvoice_report::EInvoiceSection;
 use crate::error::ApiError;
@@ -107,16 +113,18 @@ struct Pending {
 
 impl Api {
     /// Writes the e-invoice JSON of each voucher of `ids` the e-invoice report of `from` to `to`
-    /// lists as pending generation into the bulk files of an export to `folder`, in the order
-    /// given (module docs).
+    /// lists as pending generation or exported into the bulk files of an export to `folder`, in
+    /// the order given, and records the export on each voucher written (module docs). A user who
+    /// may not record it is refused before a file is written.
     ///
     /// `Unsupported` when `folder` is not an existing folder, or as [`Api::einvoice_report`].
     ///
     /// # Errors
     /// [`ApiError::FileExport`] when a file cannot be written for another reason than one already
-    /// being there, plus the errors of [`Api::einvoice_report`] and [`Api::einvoice_json`].
+    /// being there, plus the errors of [`Api::einvoice_report`] and [`Api::einvoice_json`], and
+    /// those of the commit; nothing is written or recorded then.
     pub fn export_einvoices(
-        &self,
+        &mut self,
         from: Date,
         to: Date,
         ids: &[VoucherId],
@@ -144,7 +152,7 @@ impl Api {
                 continue;
             };
             let not_pending = match row.section {
-                EInvoiceSection::Pending => None,
+                EInvoiceSection::Pending | EInvoiceSection::Exported => None,
                 EInvoiceSection::MissingInformation => Some(row.detail.clone()),
                 EInvoiceSection::Mismatch => Some(
                     "it already has an IRN, and was changed after it (cancel the IRN first)"
@@ -166,15 +174,21 @@ impl Api {
                 body,
             });
         }
+        let hashes: BTreeMap<VoucherId, String> = rows
+            .iter()
+            .filter_map(|r| Some((r.voucher, json_sha256(r.body.as_ref().ok()?))))
+            .collect();
+        self.guard_export_record(&hashes)?;
         let stamp = self.export_stamp();
-        write_files(
+        let done = write_files(
             folder,
             &format!("e-invoices-{stamp}"),
             ("[", "]"),
             rows,
             FILE_LIMIT,
-        )
-        .map(Outcome::Value)
+        )?;
+        self.record_written(&done, &hashes)?;
+        Ok(Outcome::Value(done))
     }
 
     /// Writes the IRP's bulk cancel request for each voucher of `ids` whose IRN the IRP still
@@ -233,9 +247,9 @@ impl Api {
                 continue;
             };
             let body = match row.section {
-                EInvoiceSection::Pending | EInvoiceSection::MissingInformation => {
-                    Err("it has no IRN to cancel".to_owned())
-                }
+                EInvoiceSection::Pending
+                | EInvoiceSection::Exported
+                | EInvoiceSection::MissingInformation => Err("it has no IRN to cancel".to_owned()),
                 EInvoiceSection::IrnCancelled => Err("its IRN was cancelled".to_owned()),
                 EInvoiceSection::IrnGenerated | EInvoiceSection::Mismatch => {
                     match self.cancel_check(id, remark)? {

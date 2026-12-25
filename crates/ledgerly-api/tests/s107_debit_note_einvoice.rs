@@ -265,8 +265,10 @@ fn party_of(id: LedgerId, name: &str, registration: RegistrationType, gstin: boo
     })
 }
 
-// derived: no source read settles a debit note to an SEZ unit, a party outside India, on reverse
-// charge or on an e-commerce operator's sale, so each is refused naming the note.
+// derived: no source read settles a debit note on reverse charge or on an e-commerce operator's
+// sale, so each is refused naming the note. Round s111: a note to an SEZ unit or to a party outside
+// India is built (`s111_zero_rated_debit_note.rs`); here neither party has an invoice INV/0001, so
+// GSTR-1's reason, no invoice to raise or no supply option stated, stands, still naming the note.
 #[test]
 fn the_cases_no_source_settles_are_refused_naming_the_note() {
     let (_dir, mut api) = filed(KA_BUYER, 29);
@@ -287,13 +289,10 @@ fn the_cases_no_source_settles_are_refused_naming_the_note() {
         note
     };
     let sez = why(api.einvoice_check(&named(rise_note(SEZ_BUYER, 29, 100_000))));
-    assert!(
-        sez.contains("debit note DN/0009 is to an SEZ unit"),
-        "{sez}"
-    );
+    assert!(sez.contains("GSTR-1 leaves this debit note out"), "{sez}");
     let abroad = why(api.einvoice_check(&named(rise_note(OVERSEAS_BUYER, 29, 100_000))));
     assert!(
-        abroad.contains("debit note DN/0009 is to a party outside India"),
+        abroad.contains("GSTR-1 leaves this debit note out"),
         "{abroad}"
     );
     let mut reverse = named(rise_note(KA_BUYER, 29, 100_000));

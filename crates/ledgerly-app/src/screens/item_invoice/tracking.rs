@@ -5,8 +5,19 @@
 //! 2026-11-29): an invoice and a delivery note with the same tracking number are linked, and the
 //! stock moved with the note; the receipt note page says the same of a purchase. When the party
 //! has numbers still pending in the engine's bills pending list, the head offers them; the one
-//! picked goes on every stock line of the invoice ([`super::InvoiceDraft::tracking`]), which then
-//! moves no stock. The screen shows the engine's pending quantity and works out nothing itself.
+//! picked goes on the stock lines of the invoice ([`super::InvoiceDraft::tracking`]), which then
+//! move no stock. The screen shows the engine's pending quantity and works out nothing itself.
+//!
+//! Round s111: an invoice may bill a note and more. The receipt note page
+//! (<https://help.tallysolutions.com/receipt-notes/>, read 2026-12-25) picks the Tracking No. in
+//! each line's Item Allocations and says "Update the Quantity and Rate, if required" and "If it is
+//! partially closed, the details appear in the Purchase Bill Pending report". So with a number
+//! picked and more than one line typed, each line has a tick: ticked, it is under the number;
+//! cleared ([`super::InvoiceRow::off_note`]), it carries none and moves its own stock. A quantity
+//! beyond the note's is a second line of the item with its tick cleared.
+//!
+//! A debit note offers the numbers of which more is billed than was kept, which is what a
+//! rejection out after the bill leaves (`ledgerly_stock::tracking` has the source).
 
 use egui::Ui;
 use ledgerly_api::{TrackingPending, TrackingSide};
@@ -43,8 +54,8 @@ impl std::fmt::Debug for TrackingState {
 fn side_of(kind: InvoiceKind) -> Option<TrackingSide> {
     match kind {
         InvoiceKind::Sales => Some(TrackingSide::Sales),
-        InvoiceKind::Purchase => Some(TrackingSide::Purchase),
-        InvoiceKind::CreditNote | InvoiceKind::DebitNote => None,
+        InvoiceKind::Purchase | InvoiceKind::DebitNote => Some(TrackingSide::Purchase),
+        InvoiceKind::CreditNote => None,
     }
 }
 
@@ -66,14 +77,34 @@ impl ItemInvoiceScreen {
         let (Some(party), Some((_, rows))) = (self.draft.party, self.tracking.rows.as_ref()) else {
             return Vec::new();
         };
+        let debit = self.draft.kind == InvoiceKind::DebitNote;
         rows.iter()
             .filter(|p| p.party == party && !p.pending.0.is_zero())
+            .filter(|p| !debit || (p.pending.0.is_sign_negative() && !p.noted.0.is_zero()))
             .collect()
     }
 
     /// Picks `number` as the invoice's tracking number, or none.
     pub fn set_tracking(&mut self, number: Option<String>) {
         self.draft.tracking = number;
+    }
+
+    /// Whether stock line `i` is under the invoice's tracking number, when it has one.
+    #[must_use]
+    pub fn line_is_under_note(&self, i: usize) -> bool {
+        self.draft.tracking.is_some()
+            && self
+                .draft
+                .rows
+                .get(i)
+                .is_some_and(|r| !r.is_blank() && !r.off_note)
+    }
+
+    /// Puts stock line `i` under the invoice's tracking number, or takes it off.
+    pub fn set_line_under_note(&mut self, i: usize, under: bool) {
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            row.off_note = !under;
+        }
     }
 
     /// Asks the engine for the bills pending list of an item sale or purchase as on its date.
@@ -119,6 +150,7 @@ impl ItemInvoiceScreen {
 
     /// Each of the party's numbers pending with the hint shown beside it once picked.
     fn tracking_hints(&self, masters: &Masters) -> Vec<(String, String)> {
+        let tr = crate::i18n::current();
         self
             .tracking_choices()
             .into_iter()
@@ -128,6 +160,16 @@ impl ItemInvoiceScreen {
                     .get(&p.item)
                     .and_then(|it| masters.units.get(&it.unit))
                     .map_or("", |u| u.symbol.as_str());
+                if self.draft.kind == InvoiceKind::DebitNote {
+                    let qty = format!("{} {unit}", p.pending.0.abs().normalize());
+                    return (
+                        p.tracking.clone(),
+                        tr.tf(
+                            "s111.debit_note_hint",
+                            &[("qty", qty.trim_end()), ("number", &p.tracking)],
+                        ),
+                    );
+                }
                 let moved = match self.draft.kind {
                     InvoiceKind::Sales => "delivered",
                     InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
@@ -152,7 +194,7 @@ impl ItemInvoiceScreen {
             return;
         }
         let choices = self.tracking_hints(masters);
-        if choices.is_empty() && self.draft.tracking.is_none() {
+        if (choices.is_empty() || self.draft.customer_debit()) && self.draft.tracking.is_none() {
             return;
         }
         let tr = crate::i18n::current();
@@ -204,6 +246,58 @@ impl ItemInvoiceScreen {
         });
         if let Some(number) = picked {
             self.set_tracking(number);
+        }
+        self.draw_lines_under_note(ui);
+    }
+
+    /// A tick for each stock line, when the invoice has a tracking number and more than one line,
+    /// or a line already off it.
+    fn draw_lines_under_note(&mut self, ui: &mut Ui) {
+        let typed: Vec<usize> = self
+            .draft
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| !r.is_blank())
+            .map(|(i, _)| i)
+            .collect();
+        let any_off = self.draft.rows.iter().any(|r| r.off_note);
+        if self.draft.tracking.is_none() || (typed.len() < 2 && !any_off) {
+            return;
+        }
+        let tr = crate::i18n::current();
+        let caption = tr.t("s111.lines_under_note");
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(sheet::PAD);
+            sheet::caption(ui, &caption, None);
+            ui.add_space(8.0);
+            for i in typed {
+                let Some(row) = self.draft.rows.get_mut(i) else {
+                    continue;
+                };
+                let label = format!(
+                    "{}. {} {}",
+                    i.saturating_add(1),
+                    row.item_text.trim(),
+                    row.qty_text.trim()
+                );
+                let mut under = !row.off_note;
+                let response = ui.checkbox(&mut under, label.trim_end());
+                crate::ui::a11y::name(
+                    ui,
+                    &response,
+                    egui::Role::CheckBox,
+                    &format!("{caption}: {label}"),
+                );
+                row.off_note = !under;
+            }
+        });
+        if any_off {
+            ui.horizontal(|ui| {
+                ui.add_space(sheet::PAD);
+                sheet::hint(ui, &tr.t("s111.line_off_note"));
+            });
         }
     }
 }

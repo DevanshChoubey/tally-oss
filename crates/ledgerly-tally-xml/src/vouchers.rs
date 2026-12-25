@@ -54,7 +54,10 @@ pub struct RawNode {
 pub struct TQty {
     /// The number.
     pub qty: Qty,
-    /// The unit text as written (may be empty when the file gives none).
+    /// The text after the first number as written (may be empty when the file gives none). It is
+    /// the unit, and may go on: an item with an alternate unit has its quantity in both, as
+    /// `30 Nos =  3 Box` (this field is then `Nos =  3 Box`), and a mixed quantity has more than
+    /// one number (`2 Box 5 Pcs`). Whoever reads a quantity resolves the units.
     pub unit: String,
 }
 
@@ -342,6 +345,21 @@ fn open_element(
     Ok(())
 }
 
+/// Whether `node` is a list with nothing in it. An export writes every list a voucher could have,
+/// the empty ones as spaces between the tags: a voucher with no stock has
+/// `<ALLINVENTORYENTRIES.LIST>      </ALLINVENTORYENTRIES.LIST>` (TallyPrime 7.2, 2026-11-03, the capture
+/// `stock_movement_mixed_window_stock_lines_shape_lab_live` of github.com/ComplyEaze/bridge at
+/// `3b34a8dd`, read 2026-12-25). It is no entry, not an entry with no name. An
+/// empty `BATCHALLOCATIONS.LIST` is kept: every field of a batch allocation can be absent, and the
+/// writer writes one that way.
+fn is_empty_list(node: &RawNode) -> bool {
+    node.name != "BATCHALLOCATIONS.LIST"
+        && node.name.strip_suffix(".LIST").is_some()
+        && node.attrs.is_empty()
+        && node.children.is_empty()
+        && node.text.is_empty()
+}
+
 fn close_element(
     outer_depth: &mut usize,
     stack: &mut Vec<RawNode>,
@@ -353,6 +371,7 @@ fn close_element(
     };
     node.text = String::from(node.text.trim());
     match stack.last_mut() {
+        Some(_) if is_empty_list(&node) => {}
         Some(parent) => parent.children.push(node),
         None => out.push(voucher_from_node(&node)?),
     }
@@ -394,9 +413,6 @@ fn parse_qty(tag: &str, raw: &str) -> Result<TQty, TallyXmlError> {
         Some((n, u)) => (n, u.trim()),
         None => (text, ""),
     };
-    if unit.contains('=') {
-        return Err(value_err(tag, raw, "compound quantity is not supported"));
-    }
     let dec = Decimal::from_str(number).map_err(|_| value_err(tag, raw, "not a quantity"))?;
     Ok(TQty {
         qty: Qty(dec),
@@ -608,10 +624,10 @@ pub fn parse_amount(tag: &str, raw: &str) -> Result<Paise, TallyXmlError> {
     parse_paise(tag, raw)
 }
 
-/// Reads a quantity with its unit as written (` 100 pcs`, `25`).
+/// Reads a quantity with its unit as written (` 100 pcs`, `25`, ` 30 Nos =  3 Box`; see [`TQty`]).
 ///
 /// # Errors
-/// [`TallyXmlError::Value`] when the number cannot be read or the quantity is compound.
+/// [`TallyXmlError::Value`] when the first number cannot be read.
 pub fn parse_quantity(tag: &str, raw: &str) -> Result<TQty, TallyXmlError> {
     parse_qty(tag, raw)
 }

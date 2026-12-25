@@ -1052,6 +1052,15 @@ impl StockNoteScreen {
                 }
             },
         );
+        // Goods delivered to a customer from a batch whose recorded expiry has passed (round s111).
+        if self.draft.kind == super::NoteKind::DeliveryNote
+            && let Ok(on) =
+                crate::screens::voucher_entry::parse_entry_date(&self.draft.date_text, self.fy)
+        {
+            let batches = self.draft.rows.iter().filter_map(|r| r.batch);
+            let said = crate::screens::batch_expiry::past_expiry(masters, batches, on);
+            crate::screens::batch_expiry::draw(ui, &said);
+        }
         ui.add_space(8.0);
     }
 

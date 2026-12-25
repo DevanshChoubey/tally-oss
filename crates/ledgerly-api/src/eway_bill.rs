@@ -341,7 +341,7 @@ impl Api {
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
         self.guard_see(crate::security::Facility::GstReturns)?;
-        if let Some(why) = self.no_ewb_reason(id)? {
+        if let Some(why) = self.no_ewb_json_reason(id)? {
             return Ok(Outcome::unsupported("e-way bill", why));
         }
         if self.issues_einvoice(id)? {
@@ -395,7 +395,7 @@ impl Api {
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
         self.guard_see(crate::security::Facility::GstReturns)?;
-        if let Some(why) = self.no_ewb_reason(id)? {
+        if let Some(why) = self.no_ewb_json_reason(id)? {
             return Ok(Outcome::unsupported("e-way bill", why));
         }
         if self.is_rcm_purchase(id)? {

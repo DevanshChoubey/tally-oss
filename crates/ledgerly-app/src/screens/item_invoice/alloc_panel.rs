@@ -6,7 +6,9 @@ use super::allocation::{
     search_batches, search_godowns,
 };
 use super::create::CreateFor;
-use super::{Field, ItemInvoiceScreen, Step, parse_decimal};
+use super::{Field, InvoiceKind, ItemInvoiceScreen, Step, parse_decimal};
+use crate::screens::batch_expiry;
+use crate::screens::voucher_entry::parse_entry_date;
 use crate::screens::voucher_sheet::{self as sheet, InputSpec, Look};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_META, border_width, shadow_2};
 use crate::ui::keycap::keycap;
@@ -115,7 +117,13 @@ impl ItemInvoiceScreen {
             AllocColumn::Godown => self.alloc_pick_godown(masters, panel, &alloc),
             AllocColumn::Batch => self.alloc_pick_batch(masters, item, panel, &alloc),
             AllocColumn::Mfg => check_date(&alloc.mfg_text, "Mfg date"),
-            AllocColumn::Expiry => check_date(&alloc.expiry_text, "Expiry date"),
+            AllocColumn::Expiry => {
+                let read = batch_expiry::expiry_date(&alloc.mfg_text, &alloc.expiry_text);
+                if let Some(a) = self.alloc_row_mut(panel) {
+                    batch_expiry::settle(&alloc.mfg_text, &mut a.expiry_text);
+                }
+                read.map(|_| ()).map_err(|e| format!("Expiry date: {e}."))
+            }
             AllocColumn::Qty => parse_decimal(&alloc.qty_text)
                 .map(|_| ())
                 .map_err(|e| format!("Quantity: {e}.")),
@@ -228,6 +236,19 @@ impl ItemInvoiceScreen {
             }
         }
         Ok(())
+    }
+
+    /// What to say of the batches line `line` of a sales invoice sells from, when the expiry date
+    /// recorded for one is before the invoice's date. Nothing on any other invoice.
+    fn sold_past_expiry(&self, masters: &Masters, line: usize) -> Vec<String> {
+        let (InvoiceKind::Sales, Ok(on), Some(row)) = (
+            self.draft.kind,
+            parse_entry_date(&self.draft.date_text, self.fy),
+            self.draft.rows.get(line),
+        ) else {
+            return Vec::new();
+        };
+        batch_expiry::past_expiry(masters, row.allocations.iter().filter_map(|a| a.batch), on)
     }
 
     /// The allocation row the panel points at.
@@ -421,6 +442,7 @@ impl ItemInvoiceScreen {
                                     &mut events,
                                 );
                             });
+                        batch_expiry::draw(ui, &self.sold_past_expiry(masters, panel.line));
                         ui.add_space(6.0);
                         ui.label(para_text(&tr.t(end), TEXT_META, tok.text_3));
                     });

@@ -272,11 +272,12 @@ fn assert_refused_in_both(api: &Api, first: &str, second: &str) {
     assert!(why.contains(second), "{why}");
 }
 
-// derived: a supply to an SEZ unit is zero-rated, and no source read places a debit note on one,
-// so GSTR-1 holds the note back naming it (its line is an SEZ line) and GSTR-3B of its month shows
-// no figure, naming the voucher.
+// derived: a supply to an SEZ unit is zero-rated. Round s111 places a debit note on one with its
+// invoice (`s111_zero_rated_debit_note.rs`); this unit has no invoice INV/0001 in the books, so
+// GSTR-1 still holds the note back naming it, and GSTR-3B of its month shows no figure because
+// GSTR-1 does not place it.
 #[test]
-fn a_note_to_an_sez_unit_is_refused_naming_the_note() {
+fn a_note_to_an_sez_unit_with_no_invoice_is_refused_naming_the_note() {
     let (_dir, mut api) = company_file();
     let mut unit = party(
         SEZ_UNIT,
@@ -293,7 +294,7 @@ fn a_note_to_an_sez_unit_is_refused_naming_the_note() {
         .extra
         .insert("gst_supply_option".to_owned(), "with_payment".to_owned());
     let _ = post(&mut api, "DN/0001", note);
-    assert_refused_in_both(&api, "SEZ", "not an ordinary taxable supply");
+    assert_refused_in_both(&api, "names no sales invoice", "does not place it");
 }
 
 // derived: a UIN holder is not a registered person and no source read places a debit note to one:

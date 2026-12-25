@@ -207,6 +207,19 @@ pub struct EwbRecord {
 /// One change to a voucher's e-invoice or e-way bill, as the user recorded it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EDocEvent {
+    /// The voucher's e-invoice JSON was written to a file for the IRP's IRN generation (round
+    /// s111). Says what was written, not that it was uploaded.
+    IrnExported {
+        /// The voucher.
+        voucher: VoucherId,
+        /// SHA-256 (lower-case hex) of the voucher's e-invoice JSON as exported, compact and
+        /// without an e-way bill's Part B, so a later change to the voucher is seen.
+        json_sha256: String,
+        /// The file's name, without its folder.
+        file: String,
+        /// When it was written.
+        exported_at: OffsetDateTime,
+    },
     /// The IRP registered the voucher and gave an IRN.
     IrnRecorded {
         /// The voucher.
@@ -275,7 +288,8 @@ impl EDocEvent {
     #[must_use]
     pub const fn voucher(&self) -> VoucherId {
         match self {
-            Self::IrnRecorded { voucher, .. }
+            Self::IrnExported { voucher, .. }
+            | Self::IrnRecorded { voucher, .. }
             | Self::IrnCancelled { voucher, .. }
             | Self::EwbRecorded { voucher, .. }
             | Self::EwbExtended { voucher, .. }

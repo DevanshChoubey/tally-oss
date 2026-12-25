@@ -1166,3 +1166,30 @@ pub fn port_name(code: &str) -> Option<&'static str> {
         .find(|(listed, _)| listed.eq_ignore_ascii_case(code))
         .map(|(_, name)| *name)
 }
+
+/// The listed ports `typed` can mean, at most `limit`: first those whose code starts with it, then
+/// those whose name holds each of its words, both ignoring letter case and in the list's order.
+/// Nothing for blank text (round s111).
+#[must_use]
+pub fn ports_matching(typed: &str, limit: usize) -> Vec<(&'static str, &'static str)> {
+    let typed = typed.trim().to_uppercase();
+    if typed.is_empty() {
+        return Vec::new();
+    }
+    let by_code = |code: &str| code.starts_with(&typed);
+    let by_name = |name: &str| {
+        let name = name.to_uppercase();
+        typed.split_whitespace().all(|word| name.contains(word))
+    };
+    PORTS
+        .iter()
+        .filter(|(code, _)| by_code(code))
+        .chain(
+            PORTS
+                .iter()
+                .filter(|(code, name)| !by_code(code) && by_name(name)),
+        )
+        .take(limit)
+        .copied()
+        .collect()
+}

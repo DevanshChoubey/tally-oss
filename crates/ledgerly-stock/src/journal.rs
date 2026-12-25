@@ -33,6 +33,24 @@
 //! the books do not hold leaves its item without a value, never valued as if it were not a
 //! stock journal.
 //!
+//! # Goods a physical count found (round s111)
+//!
+//! A count above the book brings the excess in ("the difference in stock is automatically added as
+//! inwards or outwards as the case may be", the Physical Stock Register page,
+//! <https://help.tallysolutions.com/docs/te9rel65/Reports/Display_Inventory_Reports/Physical_Stock_Register.htm>)
+//! and gives it no rate: the stock valuation FAQ
+//! (<https://help.tallysolutions.com/stock-valuation-faq/>, both read 2026-12-25) says "If only
+//! Quantity has to be updated in the books, record Physical Stock voucher", and a stock journal "If
+//! Quantity and Rate has to be updated".
+//!
+//! - **Last purchase cost** and **standard cost** value the closing quantity at a rate the count
+//!   does not set, so the goods found need no value: they are marked here as no purchase, as goods
+//!   a customer returned are, and only add to the quantity.
+//! - Under **average cost** and **FIFO** the value of the goods found changes the closing value
+//!   and no page gives it, so the item is refused here, as the store refuses such a count
+//!   (`ledgerly_store::stock_load`). Books whose items are valued by another method for a column of
+//!   the Stock Valuation Methods reach this.
+//!
 //! Positions by godown keep every movement; only valuation leaves transfers out.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,7 +65,8 @@ use crate::StockError;
 /// The movements valuation takes, and the items no figure can be given for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValuationMoves {
-    /// `books.stock_moves` without the stock journal transfers, in the same order.
+    /// `books.stock_moves` without the stock journal transfers, in the same order, with goods a
+    /// physical count found marked as no purchase (`customer_return`).
     pub moves: Vec<StockMove>,
     /// Items a stock journal dated on or before the valuation date leaves without a value, with
     /// the reason.
@@ -180,6 +199,55 @@ fn item_of(masters: &Masters, id: StockItemId) -> Result<&StockItem, StockError>
         })
 }
 
+/// Whether voucher `id` of the books is a physical stock count.
+#[must_use]
+pub fn is_count(books: &Books, id: VoucherId) -> bool {
+    books
+        .vouchers
+        .get(&id)
+        .and_then(|v| books.masters.voucher_types.get(&v.type_id))
+        .is_some_and(|t| t.base == BaseVoucherKind::PhysicalStock)
+}
+
+/// Whether goods a physical count finds change the closing value by a figure no page gives (module
+/// docs).
+fn excess_needs_value(method: ValuationMethod) -> bool {
+    match method {
+        ValuationMethod::AverageCost | ValuationMethod::Fifo => true,
+        ValuationMethod::LastPurchaseCost | ValuationMethod::StandardCost => false,
+    }
+}
+
+/// The items physical counts found more of, by count, with the ones no value can be given for added
+/// to `refused` when dated on or before `through` (module docs).
+fn goods_found(
+    books: &Books,
+    through: Date,
+    refused: &mut BTreeMap<StockItemId, String>,
+) -> BTreeSet<(VoucherId, StockItemId)> {
+    let mut found: BTreeSet<(VoucherId, StockItemId)> = BTreeSet::new();
+    for m in &books.stock_moves {
+        if m.qty_in.0.is_zero() || !is_count(books, m.voucher) {
+            continue;
+        }
+        found.insert((m.voucher, m.item));
+        let refuse = books
+            .masters
+            .stock_items
+            .get(&m.item)
+            .is_none_or(|i| excess_needs_value(i.valuation));
+        if refuse && m.date <= through {
+            refused.entry(m.item).or_insert_with(|| {
+                format!(
+                    "the physical stock voucher of {} found more than the book quantity, and no page gives the value of the goods found under average cost or FIFO",
+                    m.date
+                )
+            });
+        }
+    }
+    found
+}
+
 /// The movements to value stock with at the end of `through`, and the items refused (module docs).
 #[must_use]
 pub fn valuation_moves(books: &Books, through: Date) -> ValuationMoves {
@@ -207,6 +275,7 @@ pub fn valuation_moves(books: &Books, through: Date) -> ValuationMoves {
             sides.entry((m.voucher, m.item)).or_default().add(m);
         }
     }
+    let found = goods_found(books, through, &mut refused);
     let mut transfers = BTreeSet::new();
     for ((voucher, item), s) in &sides {
         let Some(v) = books.vouchers.get(voucher) else {
@@ -240,6 +309,11 @@ pub fn valuation_moves(books: &Books, through: Date) -> ValuationMoves {
         .iter()
         .filter(|m| !transfers.contains(&(m.voucher, m.item)))
         .copied()
+        .map(|mut m| {
+            // Goods a count found are no purchase, so they never set a rate.
+            m.customer_return |= !m.qty_in.0.is_zero() && found.contains(&(m.voucher, m.item));
+            m
+        })
         .collect();
     ValuationMoves {
         moves,

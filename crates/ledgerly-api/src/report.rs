@@ -330,6 +330,10 @@ fn returns_by_item<'a>(
             |number| format!("debit note {number}"),
         );
         for line in &voucher.inventory_lines {
+            // Against a tracking number the rejection out sent the goods back (round s111).
+            if !line.moves_stock(BaseVoucherKind::DebitNote) {
+                continue;
+            }
             let entry = found
                 .entry(line.item)
                 .or_insert_with(|| ItemReturns::new(purchases, as_of));

@@ -3,6 +3,7 @@
 
 pub mod advance;
 pub mod advance_book;
+pub mod advance_voucher;
 pub mod classify;
 pub mod composition;
 pub mod composition_option;

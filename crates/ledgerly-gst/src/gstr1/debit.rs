@@ -18,28 +18,37 @@
 //!   (<https://gstcouncil.gov.in/sites/default/files/e-version-gst-flyers/51_GST_Flyer_Chapter33.pdf>).
 //!   So a debit note on a B2CS invoice adds to the Table 7 row of its place and rate.
 //!
+//! Round s111, both pages read again on 2026-12-25: Table 9B (Unregistered) is "for export
+//! invoices" too, with the Type exports with or without payment (7.4) and the Note Type Debit or
+//! Credit (7.8), and GSTR-3B's help (<https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>)
+//! fills table 3.1(a) from "9B Credit/Debit Notes pertaining to invoices declared in Tables-4, 5, 6C
+//! and 15" and table 3.1(b) from those "pertaining to invoices declared in Table-6A,6B". So a debit
+//! note on an export (6A), on a supply to an SEZ (6B) or on a deemed export (6C) is placed: a
+//! CDNUR note of the export's type, or a CDNR note of its invoice's type. All its lines are of
+//! that one kind of supply and its invoice was reported as the same kind.
+//!
 //! A debit note is placed like the credit note of the same invoice, with the Note Type Debit and
 //! added where a credit note is taken off, in Table 12 too (round s110; the sources are at
 //! `gstr1.hsn_credit_notes` in the rule pack). A price rise has no quantity, so it adds value and
 //! tax alone. Held back, each with a reason that names the note:
 //!
 //! * a note with an e-commerce operator on it or on its invoice;
-//! * a note with an exempt, nil-rated or non-GST line, or one on a deemed export, a supply to an
-//!   SEZ or an export (no source read places them);
-//! * a note to a UIN holder or to a party outside India;
+//! * a note with an exempt, nil-rated or non-GST line (no official page says that Table 8 is net
+//!   of notes), or with lines of two kinds of supply;
+//! * a note to a UIN holder, or one to a party outside India that is not on an export;
 //! * a note whose invoice cannot be found through its reference, whose invoice is not placed in
 //!   this return's tables, or whose place of supply, tax heads or rate differ from the invoice's
 //!   (a rate changed in between: the tax on the increase would not be the rate that applied);
 //! * a note whose supply date is not its date, because the month of the note decides.
 
-use ledgerly_core::{Decimal, StateCode};
+use ledgerly_core::{Decimal, Paise, StateCode};
 use ledgerly_gst_formats::gstr1::{
     B2bInvoiceType, CdnrNote, CdnurNote, CdnurType, ItemTax, LineItem, NoteKind, RecipientId,
 };
 use ledgerly_model::{Books, Voucher};
 
 use super::{
-    Ctx, Group, Inv, LineClass, Part, Placement, Recipient, Step, Stop, document_number, hsn_parts,
+    Ctx, Group, LineClass, Part, Placement, Recipient, Step, Stop, document_number, hsn_parts,
     is_inter, judge_numbered, judge_outward, needs, original_invoice, rate_groups, status_gate,
     stored_gst_mismatch,
 };
@@ -101,8 +110,8 @@ fn label(v: &Voucher) -> String {
 struct Basis {
     /// Where the invoice went.
     table: Table,
-    /// Its place of supply.
-    pos: StateCode,
+    /// Its place of supply; an export invoice has none.
+    pos: Option<StateCode>,
     /// Whether it was inter-State.
     inter: bool,
     /// The rates of its rows.
@@ -111,9 +120,49 @@ struct Basis {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Table {
-    B2b,
+    /// Table 4, 6B or 6C, by the type of the invoice.
+    B2b(B2bInvoiceType),
     B2cl,
     B2cs,
+    /// Table 6A, with or without payment of tax.
+    Export(bool),
+}
+
+/// The one kind of supply the lines of a note are of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Nature {
+    /// An ordinary taxable, SEZ or deemed export supply, by the type its invoice has.
+    Domestic(B2bInvoiceType),
+    /// An export, with or without payment of tax.
+    Export(bool),
+}
+
+impl Nature {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Domestic(B2bInvoiceType::Regular) => "an ordinary taxable supply",
+            Self::Domestic(B2bInvoiceType::DeemedExport) => "a deemed export",
+            Self::Domestic(B2bInvoiceType::SezWithPayment) => {
+                "a supply to an SEZ with payment of IGST"
+            }
+            Self::Domestic(B2bInvoiceType::SezWithoutPayment) => {
+                "a supply to an SEZ without payment of IGST"
+            }
+            Self::Export(true) => "an export with payment of IGST",
+            Self::Export(false) => "an export without payment of IGST",
+        }
+    }
+}
+
+impl Table {
+    /// The kind of supply an invoice of this table is.
+    fn nature(self) -> Nature {
+        match self {
+            Self::B2b(inv_type) => Nature::Domestic(inv_type),
+            Self::B2cl | Self::B2cs => Nature::Domestic(B2bInvoiceType::Regular),
+            Self::Export(with_payment) => Nature::Export(with_payment),
+        }
+    }
 }
 
 fn inter_of(items: &[LineItem]) -> Option<bool> {
@@ -127,23 +176,27 @@ fn rates_of(items: &[LineItem]) -> Vec<Decimal> {
     items.iter().map(|i| i.rate.0).collect()
 }
 
-/// The basis of an invoice's placement, or the name of the table when it is not a domestic
-/// taxable invoice of the three the note can sit on.
+/// The basis of an invoice's placement, or the name of the table when it is not one a note can
+/// sit on.
 fn basis_of(placement: &Placement) -> Result<Basis, &'static str> {
     match placement {
-        Placement::B2b(RecipientId::Gstin(_), inv) if inv.inv_type == B2bInvoiceType::Regular => {
-            inter_of(&inv.items)
-                .map(|inter| Basis {
-                    table: Table::B2b,
-                    pos: inv.pos,
-                    inter,
-                    rates: rates_of(&inv.items),
-                })
-                .ok_or("an invoice with no rate row")
-        }
+        Placement::B2b(RecipientId::Gstin(_), inv) => inter_of(&inv.items)
+            .map(|inter| Basis {
+                table: Table::B2b(inv.inv_type),
+                pos: Some(inv.pos),
+                inter,
+                rates: rates_of(&inv.items),
+            })
+            .ok_or("an invoice with no rate row"),
+        Placement::Exp { with_payment, inv } => Ok(Basis {
+            table: Table::Export(*with_payment),
+            pos: None,
+            inter: true,
+            rates: inv.items.iter().map(|i| i.rate.0).collect(),
+        }),
         Placement::B2cl(pos, inv) => Ok(Basis {
             table: Table::B2cl,
-            pos: *pos,
+            pos: Some(*pos),
             inter: true,
             rates: rates_of(&inv.items),
         }),
@@ -151,14 +204,13 @@ fn basis_of(placement: &Placement) -> Result<Basis, &'static str> {
             pos, intra, groups, ..
         } => Ok(Basis {
             table: Table::B2cs,
-            pos: *pos,
+            pos: Some(*pos),
             inter: !*intra,
             rates: groups.iter().map(|g| g.rate).collect(),
         }),
-        Placement::B2b(..) => Err("an invoice of another type than a regular B2B invoice"),
+        Placement::B2b(RecipientId::Uin(_), _) => Err("an invoice to a UIN holder"),
         Placement::NilOnly => Err("only in Table 8"),
         Placement::Cdnr(..) | Placement::Cdnur(..) => Err("a note"),
-        Placement::Exp { .. } => Err("an export invoice"),
         Placement::OperatorPays => Err("a sale on which the e-commerce operator pays the tax"),
     }
 }
@@ -187,40 +239,84 @@ fn invoice_basis(c: &Ctx<'_>) -> Step<Basis> {
     };
     Ok(basis_of(&part.placement).map_err(|table| {
         needs(format!(
-            "unsupported: {name}: its invoice `{number}` is {table}, not a B2B, B2CL or B2CS invoice; a debit note on it is not decided"
+            "unsupported: {name}: its invoice `{number}` is {table}, not a B2B, B2CL, B2CS or export invoice; a debit note on it is not decided"
         ))
     }))
 }
 
-/// Holds back a note that no source places: see the module docs.
-fn gate(c: &Ctx<'_>, classes: &[LineClass], recipient: &Recipient) -> Result<(), Stop> {
+/// The kind of supply of a line; `None` for an exempt, nil-rated or non-GST one.
+fn nature_of(class: LineClass) -> Option<Nature> {
+    match class {
+        LineClass::Taxable => Some(Nature::Domestic(B2bInvoiceType::Regular)),
+        LineClass::Deemed => Some(Nature::Domestic(B2bInvoiceType::DeemedExport)),
+        LineClass::Sez(true) => Some(Nature::Domestic(B2bInvoiceType::SezWithPayment)),
+        LineClass::Sez(false) => Some(Nature::Domestic(B2bInvoiceType::SezWithoutPayment)),
+        LineClass::Export(with_payment) => Some(Nature::Export(with_payment)),
+        LineClass::Nil(_) => None,
+    }
+}
+
+/// The one kind of supply of the note's lines, or why the note is held back: no source places it
+/// (see the module docs).
+fn gate(c: &Ctx<'_>, classes: &[LineClass], recipient: &Recipient) -> Result<Nature, Stop> {
     let name = label(c.v);
     if c.v.rare.ecommerce.is_some() {
         return Err(needs(format!(
             "unsupported: {name}: a debit note on a sale through an e-commerce operator is not worked out; adjust it in the portal by hand"
         )));
     }
-    if classes.iter().any(|k| !matches!(k, LineClass::Taxable)) {
-        return Err(needs(format!(
-            "unsupported: {name}: a debit note with an exempt, nil-rated, non-GST, deemed-export, SEZ or export line: no source read places it; adjust the return for it in the portal by hand"
-        )));
+    let mut nature: Option<Nature> = None;
+    for class in classes {
+        let Some(this) = nature_of(*class) else {
+            return Err(needs(format!(
+                "unsupported: {name}: a debit note with an exempt, nil-rated or non-GST line: no source read places it; adjust the return for it in the portal by hand"
+            )));
+        };
+        if nature.is_some_and(|n| n != this) {
+            return Err(needs(format!(
+                "unsupported: {name}: a debit note with lines of two kinds of supply (ordinary, deemed-export, SEZ or export lines together); enter one debit note for each"
+            )));
+        }
+        nature = Some(this);
     }
+    let Some(nature) = nature else {
+        return Err(needs(format!("{name}: it has no taxed line")));
+    };
     if c.v.rare.supply_date.is_some_and(|d| d != c.v.date) {
         return Err(needs(format!(
             "{name}: its supply date differs from its date; a debit note is declared in the return of the month it is issued, so clear the supply date"
         )));
     }
     match recipient {
-        Recipient::Registered(_) | Recipient::Unregistered => Ok(()),
-        Recipient::UinHolder(_) | Recipient::Overseas => Err(needs(format!(
-            "unsupported: {name}: a debit note to a UIN holder or to a party outside India: no source read places it"
+        Recipient::Registered(_) | Recipient::Unregistered => Ok(nature),
+        Recipient::Overseas => match nature {
+            Nature::Export(_) => Ok(nature),
+            Nature::Domestic(_) => Err(needs(format!(
+                "unsupported: {name}: a debit note to a party outside India on a supply that is not an export: no source read places it"
+            ))),
+        },
+        Recipient::UinHolder(_) => Err(needs(format!(
+            "unsupported: {name}: a debit note to a UIN holder: no source read places it"
         ))),
     }
 }
 
-/// Checks that the note has its invoice's place of supply, tax heads and rates.
-fn tie(c: &Ctx<'_>, groups: &[Group], basis: &Basis, pos: StateCode, inter: bool) -> Option<Stop> {
+/// Checks that the note has its invoice's kind of supply, place of supply, tax heads and rates.
+fn tie(
+    c: &Ctx<'_>,
+    groups: &[Group],
+    basis: &Basis,
+    nature: Nature,
+    (pos, inter): (Option<StateCode>, bool),
+) -> Option<Stop> {
     let name = label(c.v);
+    if nature != basis.table.nature() {
+        return Some(needs(format!(
+            "{name}: it is on {} but its invoice is {}; a note has the nature of its invoice, so correct the note's sales ledger or its reference",
+            nature.words(),
+            basis.table.nature().words()
+        )));
+    }
     if pos != basis.pos || inter != basis.inter {
         return Some(needs(format!(
             "{name}: its place of supply or tax heads differ from those of its invoice; a note has its invoice's place of supply"
@@ -244,9 +340,10 @@ pub(super) fn build(
     recipient: &Recipient,
     classes: &[LineClass],
 ) -> Step<Part> {
-    if let Err(s) = gate(c, classes, recipient) {
-        return Ok(Err(s));
-    }
+    let nature = match gate(c, classes, recipient) {
+        Ok(n) => n,
+        Err(s) => return Ok(Err(s)),
+    };
     let groups = match rate_groups(c, classes)? {
         Ok(g) => g,
         Err(s) => return Ok(Err(s)),
@@ -256,35 +353,38 @@ pub(super) fn build(
     {
         return Ok(Err(super::stop(super::Bucket::Mismatch, reason)));
     }
-    let Some(pos) = c.v.place_of_supply else {
-        return Ok(Err(needs(format!(
-            "{}: it has no place of supply",
-            label(c.v)
-        ))));
+    // An export note has no place of supply (GSTN manual, 7.9).
+    let pos = match nature {
+        Nature::Export(_) => None,
+        Nature::Domestic(_) => {
+            if c.v.place_of_supply.is_none() {
+                return Ok(Err(needs(format!(
+                    "{}: it has no place of supply",
+                    label(c.v)
+                ))));
+            }
+            c.v.place_of_supply
+        }
     };
     let inter = is_inter(c.breakup.heads);
     let basis = match invoice_basis(c)? {
         Ok(b) => b,
         Err(s) => return Ok(Err(s)),
     };
-    if let Some(s) = tie(c, &groups, &basis, pos, inter) {
+    if let Some(s) = tie(c, &groups, &basis, nature, (pos, inter)) {
         return Ok(Err(s));
     }
     let value = c
         .breakup
         .total_before_round_off
         .checked_add(c.breakup.round_off)?;
-    let items: Vec<LineItem> = groups.iter().map(|g| g.item(inter)).collect();
-    let inv = Inv {
+    let note = NoteRow {
         number,
         value,
-        pos,
-        inter,
-        inv_type: B2bInvoiceType::Regular,
-        items,
+        items: groups.iter().map(|g| g.item(inter)).collect(),
     };
     let (hsn, hsn_gap) = hsn_parts(c, true)?;
-    let placement = place(c, recipient, &basis, inv, &groups);
+    let placement = place(c, recipient, &basis, note, &groups);
     Ok(placement.map(|placement| Part {
         placement,
         nil: Vec::new(),
@@ -295,51 +395,70 @@ pub(super) fn build(
     }))
 }
 
+/// The note's number, value and rate rows.
+struct NoteRow {
+    number: String,
+    value: Paise,
+    items: Vec<LineItem>,
+}
+
 /// The table the note goes in, from the recipient and from where its invoice went.
 fn place(
     c: &Ctx<'_>,
     recipient: &Recipient,
     basis: &Basis,
-    inv: Inv,
+    note: NoteRow,
     groups: &[Group],
 ) -> Result<Placement, Stop> {
     let name = label(c.v);
-    match (recipient, basis.table) {
-        (Recipient::Registered(ctin), Table::B2b) => Ok(Placement::Cdnr(
+    let unregistered = |ur_type: CdnurType, note: NoteRow| {
+        Placement::Cdnur(CdnurNote {
+            ur_type,
+            kind: NoteKind::Debit,
+            num: note.number,
+            date: c.v.date,
+            value: note.value,
+            items: note.items,
+        })
+    };
+    match (recipient, basis.table, basis.pos) {
+        (Recipient::Registered(ctin), Table::B2b(inv_type), Some(pos)) => Ok(Placement::Cdnr(
             ctin.clone(),
             CdnrNote {
                 kind: NoteKind::Debit,
-                num: inv.number,
+                num: note.number,
                 date: c.v.date,
-                value: inv.value,
-                pos: inv.pos,
+                value: note.value,
+                pos,
                 reverse_charge: false,
-                inv_type: B2bInvoiceType::Regular,
-                items: inv.items,
+                inv_type,
+                items: note.items,
             },
         )),
-        (Recipient::Unregistered, Table::B2cl) => Ok(Placement::Cdnur(CdnurNote {
-            ur_type: CdnurType::B2cl { pos: inv.pos },
-            kind: NoteKind::Debit,
-            num: inv.number,
-            date: c.v.date,
-            value: inv.value,
-            items: inv.items,
-        })),
-        (Recipient::Unregistered, Table::B2cs) => Ok(Placement::B2cs {
-            pos: inv.pos,
+        (Recipient::Unregistered, Table::B2cl, Some(pos)) => {
+            Ok(unregistered(CdnurType::B2cl { pos }, note))
+        }
+        (Recipient::Overseas, Table::Export(true), _) => {
+            Ok(unregistered(CdnurType::ExportWithPayment, note))
+        }
+        (Recipient::Overseas, Table::Export(false), _) => {
+            Ok(unregistered(CdnurType::ExportWithoutPayment, note))
+        }
+        (Recipient::Unregistered, Table::B2cs, Some(pos)) => Ok(Placement::B2cs {
+            pos,
             intra: !basis.inter,
             groups: groups.to_vec(),
             credit: false,
         }),
-        (Recipient::Registered(_), Table::B2cl | Table::B2cs)
-        | (Recipient::Unregistered, Table::B2b) => Err(needs(format!(
+        (
+            Recipient::Registered(_)
+            | Recipient::Unregistered
+            | Recipient::Overseas
+            | Recipient::UinHolder(_),
+            Table::B2b(_) | Table::B2cl | Table::B2cs | Table::Export(_),
+            _,
+        ) => Err(needs(format!(
             "{name}: its recipient is not registered as its invoice's recipient was; correct the party or the reference"
         ))),
-        (Recipient::UinHolder(_) | Recipient::Overseas, Table::B2b | Table::B2cl | Table::B2cs) => {
-            Err(needs(format!(
-                "unsupported: {name}: a debit note to a UIN holder or to a party outside India"
-            )))
-        }
     }
 }

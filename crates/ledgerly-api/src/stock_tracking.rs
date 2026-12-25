@@ -95,6 +95,73 @@ impl Api {
 }
 
 impl Api {
+    /// The rate and the value of each row of [`Api::order_outstanding`], in the same order (round
+    /// s111). A value no page's rule settles is `Unsupported` on its own row; see
+    /// [`ledgerly_stock::order_terms`]. The whole is `Unsupported` as the outstandings are.
+    ///
+    /// # Errors
+    /// [`ApiError::Stale`] after a saved change whose reload failed, or a store error.
+    pub fn order_terms(
+        &self,
+        side: TrackingSide,
+        as_of: Date,
+    ) -> Result<Outcome<Vec<ledgerly_stock::order_terms::OrderTerms>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        Ok(
+            match ledgerly_stock::order_terms::order_terms(books, side, as_of) {
+                Ok(rows) => Outcome::Value(rows),
+                Err(e) => Outcome::Unsupported(Unsupported {
+                    what: "the value of the pending orders".to_owned(),
+                    reason: e.to_string(),
+                }),
+            },
+        )
+    }
+
+    /// The book a physical count dated `on` is compared with (round s111): the quantity held at
+    /// the end of that day, without what the count `altering` itself moved when it is being
+    /// altered. `Unsupported` as [`Api::stock_positions`].
+    ///
+    /// # Errors
+    /// [`ApiError::Stale`] after a saved change whose reload failed, or a store error.
+    pub fn book_for_count(
+        &self,
+        on: Date,
+        altering: Option<ledgerly_core::VoucherId>,
+    ) -> Result<Outcome<Vec<ledgerly_stock::positions::Position>>, ApiError> {
+        let Some(count) = altering else {
+            return self.stock_positions(on);
+        };
+        self.guard_report(
+            crate::security::ReportFacility::StockSummary,
+            crate::security::Action::Display,
+        )?;
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut without = books.clone();
+        without.stock_moves = books
+            .stock_moves
+            .iter()
+            .filter(|m| m.voucher != count)
+            .copied()
+            .collect::<Vec<_>>()
+            .into();
+        Ok(match ledgerly_stock::positions::positions(&without, on) {
+            Ok(rows) => Outcome::Value(rows),
+            Err(e) => Outcome::Unsupported(Unsupported {
+                what: "the stock held".to_owned(),
+                reason: e.to_string(),
+            }),
+        })
+    }
+}
+
+impl Api {
     /// Pre-closes rows of the order outstandings of `side` (round s27): each row's Pre-Close
     /// Quantity and Reason for Pre-Close are kept on its order line, closed on `on` (the report's
     /// date; the report asks no other). One alteration per order voucher touched. The rows are

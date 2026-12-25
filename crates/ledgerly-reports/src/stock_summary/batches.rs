@@ -123,7 +123,7 @@ fn batch_rows(
                 &label,
                 part,
                 flow.has_transfer() || flow.transfer_batches.contains(batch),
-                flow.revalued,
+                flow.unvalued(),
             )
         };
         rows.push(ReportRow {
@@ -153,7 +153,13 @@ fn batch_label(books: &Books, batch: Option<BatchId>) -> Result<String, ReportEr
 }
 
 /// The values of one batch of an item held in several batches: only the inwards value is its own.
-fn split_vals(item: &StockItem, batch: &str, part: &Flow, transfer: bool, revalued: bool) -> Vals {
+fn split_vals(
+    item: &StockItem,
+    batch: &str,
+    part: &Flow,
+    transfer: bool,
+    unvalued: Option<&'static str>,
+) -> Vals {
     let by_item = |which: &str| {
         Val::unsupported(
             format!(
@@ -165,7 +171,7 @@ fn split_vals(item: &StockItem, batch: &str, part: &Flow, transfer: bool, revalu
     };
     Vals {
         opening: by_item("opening"),
-        inwards: inwards_value(&item.name, part.in_value, transfer, revalued),
+        inwards: inwards_value(&item.name, part.in_value, transfer, unvalued),
         outwards: by_item("outwards"),
         closing: by_item("closing"),
         rate: Cell::Unsupported(Unsupported {

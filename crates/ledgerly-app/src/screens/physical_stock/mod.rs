@@ -8,9 +8,10 @@
 //! `physical-stock.*` states (`design/mock-v2/index.html`).
 //!
 //! The screen holds no stock logic (rule C4). The Book column is the engine's quantity held for
-//! the item and godown before the count's date (`Api::stock_positions`); the screen works out no
-//! difference. The engine takes a shortage out at the item's costing method and refuses an
-//! excess, whose value no page gives, and the screen shows its reason.
+//! the item and godown on the count's date without the count itself (`Api::book_for_count`, round
+//! s111); the screen works out no difference. The engine takes a shortage out at the item's
+//! costing method, brings an excess in where the method needs no value for it and refuses the
+//! rest, and the screen shows its reason.
 
 mod alter;
 mod draft;
@@ -104,7 +105,7 @@ pub struct PhysicalStockScreen {
     outbox: Option<ledgerly_model::Voucher>,
     posting: Option<Ticket<CommandReply>>,
     extras: Extras,
-    /// The engine's quantities held on the day before the count, as asked for that count date.
+    /// The engine's quantities held on the count's date without the count, as asked for that date.
     held: Option<(Date, Result<Vec<StockPosition>, String>)>,
     held_ticket: Option<(Date, Ticket<HeldReply>)>,
     /// The saved count this screen alters (round s33), with the draft it opened as.
@@ -738,9 +739,8 @@ impl PhysicalStockScreen {
             .prefill(self.extras.number.as_deref(), self.alteration.is_some());
     }
 
-    /// Asks the engine for the quantities held at the end of the day before the count's date:
-    /// the book the count replaces (a movement on the count's own date is refused by the engine,
-    /// since no page says which comes first).
+    /// Asks the engine for the book the count is compared with: the quantities held on the
+    /// count's date, with what was entered before it that day and without the count itself.
     fn drive_held(&mut self, ui: &Ui, ctx: &AppCtx) {
         if let Some((date, mut ticket)) = self.held_ticket.take() {
             match ticket.poll() {
@@ -774,12 +774,10 @@ impl PhysicalStockScreen {
         if self.held.as_ref().is_some_and(|(d, _)| *d == date) {
             return;
         }
-        let Some(before) = date.previous_day() else {
-            self.held = Some((date, Ok(Vec::new())));
-            return;
-        };
+        let altering = self.alteration.as_ref().map(|a| a.stored.id);
         let ticket = worker.run(move |api: &mut ledgerly_api::Api| {
-            api.stock_positions(before).map_err(|e| e.to_string())
+            api.book_for_count(date, altering)
+                .map_err(|e| e.to_string())
         });
         self.held_ticket = Some((date, ticket));
         ui.ctx().request_repaint();

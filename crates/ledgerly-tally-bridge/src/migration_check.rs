@@ -524,6 +524,17 @@ fn closing_text(rec: &MasterRecord) -> Option<&str> {
         .map(|e| e.text.trim())
 }
 
+/// The unit of the first quantity of `30 Nos =  3 Box`: an item with an alternate unit has its
+/// closing balance in its own unit first (round s111, see [`crate::quantity`]).
+fn first_unit(written: &str) -> String {
+    written
+        .split('=')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
 fn guid_of(rec: &MasterRecord) -> Option<String> {
     let guid = rec.tally_ref.guid.trim();
     (!guid.is_empty()).then(|| guid.to_owned())
@@ -541,7 +552,7 @@ fn read_closing(master: TallyMaster, object: ClosingObject, file: &str, out: &mu
                 Some("") => Ok((Decimal::ZERO, String::new())),
                 None => Err(NO_CLOSING.to_owned()),
                 Some(raw) => parse_quantity("CLOSINGBALANCE", raw)
-                    .map(|q| (q.qty.0, q.unit.trim().to_owned()))
+                    .map(|q| (q.qty.0, first_unit(&q.unit)))
                     .map_err(|e| e.to_string()),
             };
             out.items.push(ItemClosing {

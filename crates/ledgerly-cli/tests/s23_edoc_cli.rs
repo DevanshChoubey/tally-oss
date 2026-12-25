@@ -145,3 +145,36 @@ fn a_debit_note_and_a_credit_note_flag_together_are_refused() {
     assert_ne!(out.status.code(), Some(0), "{}", text(&out));
     assert!(text(&out).contains("cannot be used with"), "{}", text(&out));
 }
+
+// Round s111, derived: with e-invoicing applicable and no voucher in the books there is nothing
+// pending generation, so nothing is written; a number that is in no row of the report is refused
+// by name.
+#[test]
+fn an_export_with_nothing_pending_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = company_file(dir.path());
+    let folder = dir.path().join("out");
+    std::fs::create_dir(&folder).unwrap();
+    let out = ledgerly(&["edoc", "applicable-from", &file, "--set", "2026-10-01"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let folder_text = folder.to_string_lossy().into_owned();
+    let mut args = vec![
+        "edoc",
+        "export",
+        &file,
+        "--from",
+        "2026-10-01",
+        "--to",
+        "2026-10-31",
+        "--folder",
+        &folder_text,
+    ];
+    let out = ledgerly(&args);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("nothing was written"), "{}", text(&out));
+    args.extend(["--number", "SI/0009"]);
+    let out = ledgerly(&args);
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("SI/0009"), "{}", text(&out));
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+}

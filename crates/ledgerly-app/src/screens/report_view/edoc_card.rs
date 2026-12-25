@@ -129,10 +129,18 @@ pub fn edoc_card_view(status: &EDocStatus) -> EDocCardView {
     let keys = card_keys(status);
     let active_ewb = status.active_ewb().map(|e| e.ewb_no);
     let Some(irn) = &status.irn else {
+        let mut rows = Vec::new();
+        if let Some(last) = &status.exported {
+            rows.push((
+                t("edoc.row.exported"),
+                format!("{} ({})", ist_text(last.at), last.file),
+            ));
+        }
+        rows.extend(ewb_rows(status));
         return EDocCardView {
             state: EDocCardState::NotRecorded,
             status: t("edoc.status.not_recorded"),
-            rows: ewb_rows(status),
+            rows,
             advice: Some(t("edoc.advice.not_recorded")),
             keys,
             active_ewb,
@@ -466,6 +474,9 @@ pub(super) struct EDocCard {
     asked: bool,
     action: Latest<(Answer, String, String)>,
     form_job: Latest<FormDone>,
+    /// An e-invoice JSON just written and its file, to be recorded as exported (round s111).
+    to_record: Option<(String, PathBuf)>,
+    export_job: Latest<Result<(), String>>,
     note: Option<Notice>,
     picker: Picker,
     saver: Saver,
@@ -495,6 +506,8 @@ impl Default for EDocCard {
             asked: false,
             action: Latest::default(),
             form_job: Latest::default(),
+            to_record: None,
+            export_job: Latest::default(),
             note: None,
             picker: Picker(Box::new(open_json_dialog)),
             saver: Saver(Box::new(save_json_dialog)),
@@ -585,7 +598,11 @@ impl EDocCard {
 
     /// Whether a call is running (the screen repaints until it answers).
     pub(super) fn is_pending(&self) -> bool {
-        self.status.is_pending() || self.action.is_pending() || self.form_job.is_pending()
+        self.status.is_pending()
+            || self.action.is_pending()
+            || self.form_job.is_pending()
+            || self.to_record.is_some()
+            || self.export_job.is_pending()
     }
 
     /// The key bar's keys while a form is open (the mock's `keys` for the form states).
@@ -642,6 +659,7 @@ impl EDocCard {
         if let Some(done) = self.form_job.poll() {
             self.finish_form(done);
         }
+        self.tick_export_record(worker, id);
         if self.asked {
             return;
         }
@@ -656,6 +674,40 @@ impl EDocCard {
                 api.edoc_status(id).map_err(|e| e.to_string())
             }),
         }
+    }
+
+    /// Has the export of `json` to the file at `path` recorded on the voucher (round s111).
+    pub(super) fn exported(&mut self, json: String, path: PathBuf) {
+        self.to_record = Some((json, path));
+    }
+
+    /// Records a written e-invoice JSON on the voucher, and reads the card again once it is. The
+    /// file is written already, so a refusal is said and the file stays.
+    fn tick_export_record(&mut self, worker: Option<&ApiWorker>, id: VoucherId) {
+        if let Some(handle) = worker
+            && let Some((json, path)) = self.to_record.take()
+        {
+            self.export_job.start(handle, move |api| {
+                match api.record_einvoice_exported(id, &json, &path) {
+                    Ok(Outcome::Value(_)) => Ok(()),
+                    Ok(Outcome::Unsupported(u)) => Err(u.reason),
+                    Err(e) => Err(e.to_string()),
+                }
+            });
+        }
+        let refused = match self.export_job.poll() {
+            None => return,
+            Some(Done::Ready(Ok(()))) => {
+                self.asked = false;
+                return;
+            }
+            Some(Done::Ready(Err(reason))) => reason,
+            Some(Done::Lost) => "the engine stopped before it answered".to_owned(),
+        };
+        self.note = Some(Notice::Error(tf(
+            "edoc.export_not_recorded",
+            &[("reason", &refused)],
+        )));
     }
 
     /// Says what a form's job came to; a record closes the form and reads the card again.
@@ -726,6 +778,9 @@ impl EDocCard {
                 "edoc.not_written",
                 &[("path", &shown), ("error", &e.to_string())],
             )));
+        }
+        if which == Saved::EInvoice {
+            self.exported(text.to_owned(), path.clone());
         }
         let key = match which {
             Saved::CancelRequest => "edoc.done.saved_cancel",

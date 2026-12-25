@@ -53,6 +53,12 @@ pub(crate) struct ChangeArgs {
     /// signatory" on an invoice, a note and a challan.
     #[arg(long)]
     signatory: Option<String>,
+    /// Whether every tax invoice that is no e-invoice prints the declaration of rule 46(s) of the
+    /// CGST Rules, "true" or "false": for a company above the e-invoicing turnover that need not
+    /// issue e-invoices. A sale e-invoicing does not cover prints it by itself once the date
+    /// e-invoicing applies from is set.
+    #[arg(long)]
+    declaration: Option<bool>,
 }
 
 /// Arguments of `print-voucher`.
@@ -76,6 +82,10 @@ pub(crate) struct PrintVoucherArgs {
     /// How many times the file holds the document.
     #[arg(long, default_value_t = 1)]
     copies: u8,
+    /// Print a receipt that takes an advance as a receipt voucher (CGST Rules, rule 50), and a
+    /// payment set against an advance as a refund voucher (rule 51).
+    #[arg(long)]
+    advance_voucher: bool,
     /// The PDF to write. Written whole or not at all.
     #[arg(long)]
     out: PathBuf,
@@ -135,6 +145,10 @@ fn show(api: &Api) -> anyhow::Result<()> {
             &s.signatory
         }
     );
+    println!(
+        "Declaration of rule 46(s) on every tax invoice: {}",
+        if s.declaration { "yes" } else { "no" }
+    );
     match api.invoice_logo().context("cannot read the logo")? {
         Outcome::Value(None) => println!("Logo: none"),
         Outcome::Value(Some(l)) => println!("Logo: {} by {} pixels", l.width(), l.height()),
@@ -173,6 +187,9 @@ pub(crate) fn run_settings(cmd: &InvoicePrintingCmd) -> anyhow::Result<ExitCode>
             }
             if let Some(signatory) = &args.change.signatory {
                 new.signatory.clone_from(signatory);
+            }
+            if let Some(declaration) = args.change.declaration {
+                new.declaration = declaration;
             }
             let out = api
                 .set_invoice_settings(&new)
@@ -255,6 +272,7 @@ pub(crate) fn run_print(args: &PrintVoucherArgs) -> anyhow::Result<ExitCode> {
     let voucher = voucher_named(&books, args)?;
     let setup = PrintSetup {
         copies: args.copies,
+        advance_voucher: args.advance_voucher,
         copy_labels: copy_labels(&args.copies_for, &copy_choices(&books, voucher))?,
         ..PrintSetup::default()
     };
