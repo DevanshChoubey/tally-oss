@@ -6,11 +6,14 @@
 //!
 //! Which suppliers are micro or small, and the days agreed in writing, are the facts the user
 //! states (`ledgerly_model::msme`); a bill whose facts are missing is shown with the reason and
-//! never left out or taken as covered. The interest of s.16 is not worked out.
+//! never left out or taken as covered. [`interest`] has the interest of s.16 and [`paid_later`] the
+//! sums of an earlier year deducted when they were paid.
 
 mod bills;
 pub mod dues;
+pub mod interest;
 pub mod law;
+pub mod paid_later;
 pub mod year_end;
 
 use std::collections::BTreeMap;

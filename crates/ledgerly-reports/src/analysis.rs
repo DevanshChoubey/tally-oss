@@ -44,6 +44,12 @@ pub enum AnalysisKind {
     /// The sums owed to micro and small suppliers that a closed year may not deduct
     /// ([`crate::msme::year_end`]).
     MsmeYearEnd,
+    /// The interest of MSMED Act s.16 on what micro and small suppliers were paid late
+    /// ([`crate::msme::interest`]).
+    MsmeInterest,
+    /// The sums of an earlier year deducted in the year they were paid to micro and small
+    /// suppliers ([`crate::msme::paid_later`]).
+    MsmePaidLater,
     /// The parties past their credit limit or with overdue bills ([`crate::credit_limits`]).
     CreditLimits,
 }
@@ -63,6 +69,8 @@ impl AnalysisKind {
             AnalysisKind::GroupSummaryBudget(..) => crate::budget_columns::GROUP_SUMMARY_TITLE,
             AnalysisKind::MsmeDues => crate::msme::dues::TITLE,
             AnalysisKind::MsmeYearEnd => crate::msme::year_end::TITLE,
+            AnalysisKind::MsmeInterest => crate::msme::interest::TITLE,
+            AnalysisKind::MsmePaidLater => crate::msme::paid_later::TITLE,
             AnalysisKind::CreditLimits => crate::credit_limits::TITLE,
         }
     }

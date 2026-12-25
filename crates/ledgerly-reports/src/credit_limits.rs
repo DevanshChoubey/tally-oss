@@ -1,6 +1,6 @@
 //! Parties over their credit limit (round s110): every party ledger with credit terms that is
 //! past them on the report date. Where a party stands comes from
-//! [`ledgerly_engine::credit_limit::positions`], so this report and the question asked while a
+//! [`ledgerly_engine::credit_limit::positions_counting`], so this report and the question asked while a
 //! voucher is saved agree.
 //!
 //! A party is listed when its balance is above its limit, or when its bills are to be checked and
@@ -14,9 +14,12 @@
 //! included. The question at saving counts a regular voucher of a later date too, so a party
 //! questioned over an invoice dated next week is listed here from next week.
 
-use ledgerly_core::{DrCr, Outcome, Paise, SignedAmount};
+use std::collections::BTreeSet;
+
+use ledgerly_core::format::format_inr;
+use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, SignedAmount};
 use ledgerly_engine::EngineError;
-use ledgerly_engine::credit_limit::{CreditPosition, positions};
+use ledgerly_engine::credit_limit::{CreditPosition, positions_counting};
 use ledgerly_model::{Books, Scenario};
 
 use crate::analysis::AnalysisKind;
@@ -44,12 +47,17 @@ const NOTE: &str = "The balance is what the party owes on the report date: its o
      has come. Optional vouchers are not counted. Only parties with a credit limit or a check for \
      overdue bills are looked at.";
 
-/// The parties past their credit terms on `params.as_of`.
+/// The parties past their credit terms on `params.as_of`. The limit of a party in `early` counts
+/// its post-dated receipts of later dates too (round s111), and a note says how much they are.
 ///
 /// # Errors
 /// [`ReportError::Invalid`] when `params.kind` is another report or the engine rejects the books;
 /// [`ReportError::NotFound`] for a missing master; [`ReportError::Money`] on overflow.
-pub fn credit_limits(books: &Books, params: &ReportParams) -> Result<Outcome<Report>, ReportError> {
+pub fn credit_limits(
+    books: &Books,
+    params: &ReportParams,
+    early: &BTreeSet<LedgerId>,
+) -> Result<Outcome<Report>, ReportError> {
     if params.kind != ReportKind::Analysis(AnalysisKind::CreditLimits) {
         return Err(ReportError::Invalid {
             field: "kind".to_owned(),
@@ -60,8 +68,20 @@ pub fn credit_limits(books: &Books, params: &ReportParams) -> Result<Outcome<Rep
         return Ok(refused);
     }
     let mut rows = Vec::new();
-    for position in positions(books, params.as_of).map_err(|e| map_engine(&e))? {
-        rows.extend(row(&position)?);
+    let mut notes = vec![NOTE.to_owned()];
+    for position in positions_counting(books, params.as_of, early).map_err(|e| map_engine(&e))? {
+        let Some(row) = row(&position)? else {
+            continue;
+        };
+        if !position.post_dated.is_zero() {
+            notes.push(format!(
+                "{}: its post-dated receipts of {} dated after this day are taken off before the \
+                 balance is compared with the limit.",
+                position.party,
+                format_inr(position.post_dated)
+            ));
+        }
+        rows.push(row);
     }
     Ok(Outcome::Value(Report {
         title: TITLE.to_owned(),
@@ -75,7 +95,7 @@ pub fn credit_limits(books: &Books, params: &ReportParams) -> Result<Outcome<Rep
             .collect(),
         rows,
         totals: vec![Cell::Empty; COLUMN_LABELS.len()],
-        notes: vec![NOTE.to_owned()],
+        notes,
     }))
 }
 
