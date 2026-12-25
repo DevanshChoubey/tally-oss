@@ -511,16 +511,18 @@ impl VoucherEntryScreen {
         // The mark belongs to the kind of voucher it was filled for: the type may have been
         // switched after Fill the lines.
         let marks = [self.stat_mark.as_ref(), self.stat_extra.as_ref()];
-        let advance = self.advance_mark();
+        let advance = self.advance_marks();
         let advance_tds = self.advance_tds_mark();
         Ok(match out {
             Outcome::Value(mut v) => {
                 // An altered receipt starts from the stored one: details the card no longer holds
                 // whole are taken off, so an old pick never stays behind a half-typed new one.
                 if self.draft.kind == super::kind::EntryKind::Receipt {
-                    v.rare.extra.remove(ledgerly_api::ADVANCE_KEY);
+                    for key in ledgerly_api::ADVANCE_KEYS {
+                        v.rare.extra.remove(key);
+                    }
                 }
-                if let Some((key, value)) = advance {
+                for (key, value) in advance {
                     v.rare.extra.insert(key, value);
                 }
                 // The same for an altered payment's answers about tax on its advance.

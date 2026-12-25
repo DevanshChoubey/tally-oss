@@ -122,6 +122,11 @@ impl EntryPrint {
                 api.print_voucher_document_with(id, setup)
             });
         self.print.form_mut().offer_copies(copies);
+        self.print.form_mut().advance_voucher = ctx
+            .books
+            .as_ref()
+            .and_then(|b| ledgerly_api::advance_voucher_choice(b, &saved.voucher))
+            .map(|kind| (kind, false));
         if foreign {
             self.print.form_mut().base_and_foreign_total = Some(false);
         }

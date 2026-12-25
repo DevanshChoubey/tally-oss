@@ -36,12 +36,15 @@ use crate::screens::source_tags::is_harmless;
 use crate::screens::voucher_entry::format_entry_date;
 use crate::worker::Ticket;
 
-/// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34).
-const EXPORT_KEYS: [&str; 4] = [
+/// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34) and its
+/// address of delivery (round s111).
+const EXPORT_KEYS: [&str; 6] = [
     ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY,
     ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY,
     ledgerly_api::EXPORT_PORT_CODE_KEY,
     ledgerly_api::EXPORT_SERVICE_PLACE_KEY,
+    ledgerly_api::DELIVERY_ADDRESS_KEY,
+    ledgerly_api::DELIVERY_STATE_KEY,
 ];
 
 /// What the refusals of [`draft_of`] are for.
@@ -595,6 +598,7 @@ fn received_in(
 /// Fills the export details of a sale from its stored keys (round s34), as typed.
 fn export_of(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
     let get = |key: &str| v.rare.extra.get(key).cloned().unwrap_or_default();
+    draft.delivery = super::delivery::DeliveryDraft::of(v);
     draft.export.shipping_bill_no = get(ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY);
     draft.export.port_code = get(ledgerly_api::EXPORT_PORT_CODE_KEY);
     draft.export.service_place = v

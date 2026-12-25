@@ -87,6 +87,7 @@ impl ItemInvoiceScreen {
         let mut order = head;
         order.extend(self.bill_fields());
         order.extend(self.accepted_field());
+        order.extend(self.delivery_fields());
         match self.draft.mode {
             InvoiceMode::Item => {
                 let discount = self.discount_columns();
@@ -155,6 +156,8 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -197,6 +200,8 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -255,6 +260,7 @@ impl ItemInvoiceScreen {
             Field::ReferenceDate => self.submit_reference_date(masters),
             Field::SupplyDate => self.submit_supply_date(),
             Field::Accepted => self.submit_accepted(),
+            Field::DeliveryState => self.submit_delivery_state(),
             Field::ReceivedIn => self.submit_received(masters),
             Field::Party => self.submit_party(masters),
             Field::Account => self.submit_account(masters),
@@ -277,7 +283,9 @@ impl ItemInvoiceScreen {
                 Step::Next => self.open_particular_cost(masters, i),
                 step @ (Step::Stay | Step::Goto(_)) => step,
             },
-            Field::Number | Field::Reference | Field::BillName(_) => Step::Next,
+            Field::Number | Field::Reference | Field::BillName(_) | Field::DeliveryAddress => {
+                Step::Next
+            }
             Field::BillKind(i) => self.submit_bill_kind(i),
             Field::BillAmount(i) => self.submit_bill_amount(masters, i),
             Field::Export(f) => self.submit_export(f),
@@ -346,6 +354,8 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -367,7 +377,7 @@ impl ItemInvoiceScreen {
     /// Refuses Enter on the field with the keyboard: the message shows and the keyboard stays in
     /// that field (a refusal never moves focus, UX review F-02). The field's text edit gave up
     /// focus on Enter, so it is asked for again.
-    fn refuse(&mut self, message: String) -> Step {
+    pub(super) fn refuse(&mut self, message: String) -> Step {
         self.fail(message);
         self.focus_pending = true;
         Step::Stay
@@ -646,6 +656,8 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
             | Field::Item(_)
             | Field::Discount(_)
             | Field::Amount(_)

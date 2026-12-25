@@ -139,6 +139,10 @@ pub struct PrintSetup {
     /// an invoice unmarked, a delivery challan marked with all three of its copies. An empty list
     /// prints unmarked.
     pub copy_labels: Option<Vec<CopyLabel>>,
+    /// Prints a receipt that takes an advance as a receipt voucher (CGST Rules, rule 50), and a
+    /// payment that gives one back as a refund voucher (rule 51), not as accounting vouchers (round
+    /// s111). Another voucher is refused with it.
+    pub advance_voucher: bool,
 }
 
 impl Default for PrintSetup {
@@ -150,6 +154,7 @@ impl Default for PrintSetup {
             first_page_number: 1,
             base_and_foreign_total: false,
             copy_labels: None,
+            advance_voucher: false,
         }
     }
 }

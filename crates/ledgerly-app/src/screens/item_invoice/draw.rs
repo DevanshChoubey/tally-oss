@@ -251,6 +251,8 @@ fn row_of(field: Field) -> Option<usize> {
         | Field::ReferenceDate
         | Field::SupplyDate
         | Field::Accepted
+        | Field::DeliveryAddress
+        | Field::DeliveryState
         | Field::Ledger(_)
         | Field::LedgerAmount(_)
         | Field::BillKind(_)
@@ -892,6 +894,8 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         | Field::ReferenceDate
         | Field::SupplyDate
         | Field::Accepted
+        | Field::DeliveryAddress
+        | Field::DeliveryState
         | Field::Qty(_)
         | Field::Rate(_)
         | Field::Discount(_)
@@ -2003,6 +2007,8 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2110,6 +2116,8 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2707,6 +2715,9 @@ impl ItemInvoiceScreen {
             if self.draft.takes_acceptance() {
                 sheet::head_row(ui, |ui| self.draw_accepted(ui, base, total, cx));
             }
+            if self.draft.takes_delivery() {
+                sheet::head_row(ui, |ui| self.draw_delivery(ui, base, total, cx));
+            }
         });
     }
 
@@ -2727,6 +2738,42 @@ impl ItemInvoiceScreen {
             |ui| {
                 text_field(ui, cx, &spec, &mut self.draft.acceptance_text, BOXED);
                 sheet::hint(ui, &tr.t("invoice.accepted.hint"));
+            },
+        );
+    }
+
+    /// The address of delivery of a sale and its State, in More details (round s111, `delivery`).
+    fn draw_delivery(&mut self, ui: &mut Ui, base: Id, total: f32, cx: &mut Cx<'_>) {
+        let tr = crate::i18n::current();
+        let address = FieldSpec {
+            id: base.with("delivery-address"),
+            field: Field::DeliveryAddress,
+            name: "Address of delivery",
+            hint: "the buyer's address",
+        };
+        sheet::fld(
+            ui,
+            total,
+            3,
+            |ui| sheet::caption(ui, &tr.lit("Address of delivery"), None),
+            |ui| {
+                text_field(ui, cx, &address, &mut self.draft.delivery.address, BOXED);
+                sheet::hint(ui, &tr.t("invoice.delivery.hint"));
+            },
+        );
+        let state = FieldSpec {
+            id: base.with("delivery-state"),
+            field: Field::DeliveryState,
+            name: "State of delivery",
+            hint: "state code or name",
+        };
+        sheet::fld(
+            ui,
+            total,
+            1,
+            |ui| sheet::caption(ui, &tr.lit("State of delivery"), None),
+            |ui| {
+                text_field(ui, cx, &state, &mut self.draft.delivery.state_text, BOXED);
             },
         );
     }

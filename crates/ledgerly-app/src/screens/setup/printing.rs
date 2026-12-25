@@ -395,6 +395,13 @@ impl Screen for InvoicePrintingScreen {
                 draw_bank_and_signatory(ui, draft, ctx.books.as_ref());
                 ui.add_space(FIELD_GAP_Y);
                 draw_terms(ui, &mut draft.terms);
+                ui.add_space(FIELD_GAP_Y);
+                crate::screens::print_preview::switch_row(
+                    ui,
+                    &mut draft.declaration,
+                    &crate::i18n::t("invoice_print.declaration"),
+                );
+                hint(ui, "invoice_print.declaration_hint");
             });
             ui.add_space(FIELD_GAP_Y);
             card(ui, |ui| {

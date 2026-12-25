@@ -368,6 +368,24 @@ impl Api {
             && v.rare.customer_debit_note;
         Ok(is_note.then(|| format!("{} moves no goods, so it has no e-way bill", note_name(v))))
     }
+
+    /// Why no e-way bill JSON is written for voucher `id`: [`Api::no_ewb_reason`], or the goods go to
+    /// an address other than the buyer's (round s111), which the JSON has no place for. A bill made on
+    /// the portal can still be recorded.
+    pub(crate) fn no_ewb_json_reason(&self, id: VoucherId) -> Result<Option<String>, ApiError> {
+        let books = self.cached_books()?.value();
+        let elsewhere = books
+            .and_then(|b| b.vouchers.get(&id))
+            .is_some_and(crate::delivery_address::is_recorded);
+        if elsewhere {
+            return Ok(Some(
+                "the sale is delivered to an address other than the buyer's, and an e-way bill with a \
+                 separate ship-to place is not written; make it on the e-way bill portal"
+                    .to_owned(),
+            ));
+        }
+        self.no_ewb_reason(id)
+    }
 }
 
 /// Who the buyer is, as far as the supply type is concerned.

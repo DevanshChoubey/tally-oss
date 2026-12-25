@@ -4,6 +4,7 @@
 //! [`ledgerly_reports::ReportParams`] and [`Api::search`] finds ledgers, vouchers, reports and
 //! settings. Every figure comes from the engine or the report engines (spec section 4).
 
+mod advance_print;
 mod ai;
 mod ai_cloud_bill;
 mod ai_drafts;
@@ -37,6 +38,7 @@ mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
 mod deleted_names;
+mod delivery_address;
 mod einvoice;
 mod einvoice_export;
 mod einvoice_exported;
@@ -201,7 +203,10 @@ pub use ledgerly_assist::{
 };
 pub use ledgerly_engine::credit_limit::{CreditExcess, OverdueBill};
 pub use ledgerly_engine::currency::DatedRates;
-pub use ledgerly_gst::advance::{ADVANCE_KEY, AdvanceDetails, AdvanceRate};
+pub use ledgerly_gst::advance::{
+    ADVANCE_DESCRIPTION_KEY, ADVANCE_GOODS_RATE_KEY, ADVANCE_KEY, ADVANCE_KEYS, ADVANCE_PLACE_KEY,
+    AdvanceDetails, AdvanceRate,
+};
 pub use ledgerly_gst::advance_book::{AdvanceIssue, AdvanceRow, AdvanceTables, AdvanceTax};
 pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
@@ -264,6 +269,7 @@ pub use registration::registration_question;
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.
+pub use advance_print::{AdvanceVoucherKind, advance_voucher_choice};
 pub use as_voucher::is_gst_tax_ledger;
 pub use bank_rules::BankRuleSuggestion;
 pub use brs_statement::{BrsLine, BrsStatement};
@@ -271,6 +277,7 @@ pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use company_vault::{open_vault, verify_vault_file};
 pub use copy_choice::copy_choices;
 pub use day_book_meta::EntryOrigin;
+pub use delivery_address::{DELIVERY_ADDRESS_KEY, DELIVERY_STATE_KEY};
 pub use error::ApiError;
 pub use facade::Api;
 pub use gst::{
@@ -303,6 +310,7 @@ pub use ledgerly_model::{
 };
 pub use ledgerly_print::copies::CopyLabel;
 pub use ledgerly_print::logo::{Logo, MAX_LOGO_BYTES, MAX_LOGO_SIDE};
+pub use ledgerly_print::pdf::RULE_46S_DECLARATION;
 pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageImage, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::analysis::{

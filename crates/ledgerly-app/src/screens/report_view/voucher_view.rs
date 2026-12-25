@@ -1206,6 +1206,10 @@ impl VoucherViewScreen {
                         .zip(voucher)
                         .map_or_default(|(b, v)| ledgerly_api::copy_choices(b, v));
                     self.print.form_mut().offer_copies(copies);
+                    self.print.form_mut().advance_voucher = books
+                        .zip(voucher)
+                        .and_then(|(b, v)| ledgerly_api::advance_voucher_choice(b, v))
+                        .map(|kind| (kind, false));
                     if foreign {
                         self.print.form_mut().base_and_foreign_total = Some(false);
                     }

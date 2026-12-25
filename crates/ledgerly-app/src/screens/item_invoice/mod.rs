@@ -66,6 +66,7 @@ mod compute;
 mod cost;
 mod create;
 mod customer_debit;
+mod delivery;
 mod draft;
 mod draw;
 mod ecommerce;
@@ -111,6 +112,7 @@ pub use self::allocation::{
     asks_godowns, planned_batches, search_batches, search_godowns,
 };
 pub use self::cost::{CostBox, CostPanel, CostPart};
+pub use self::delivery::DeliveryDraft;
 pub use self::draft::{
     BillRow, InvoiceDraft, InvoiceRow, ItcChoice, ListedFill, OrderPick, ParticularRow, PriceKey,
 };
@@ -253,6 +255,9 @@ pub enum InvoiceError {
     /// The day of acceptance text is not a date.
     #[error("accepted on: {0}")]
     AcceptanceDate(String),
+    /// The address of delivery is typed in part, or its State is not one.
+    #[error("address of delivery: {0}")]
+    Delivery(String),
     /// The place of supply text is not a state or union territory.
     #[error("place of supply: {0}")]
     Place(String),
@@ -607,6 +612,10 @@ pub enum Field {
     SupplyDate,
     /// The day a purchase bill's goods or services were accepted (More details).
     Accepted,
+    /// The address of delivery of a sale, in More details (round s111).
+    DeliveryAddress,
+    /// The State of the address of delivery.
+    DeliveryState,
     /// Item of a line.
     Item(usize),
     /// Quantity of a line.
@@ -1820,7 +1829,12 @@ impl ItemInvoiceScreen {
             }
         } else if matches!(
             self.focus,
-            Field::BillKind(_) | Field::BillName(_) | Field::BillAmount(_) | Field::Accepted
+            Field::BillKind(_)
+                | Field::BillName(_)
+                | Field::BillAmount(_)
+                | Field::Accepted
+                | Field::DeliveryAddress
+                | Field::DeliveryState
         ) {
             self.move_to(Field::Narration);
         }
@@ -1877,6 +1891,8 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)

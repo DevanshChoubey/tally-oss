@@ -90,6 +90,9 @@ impl Api {
                 ));
             }
         };
+        if setup.advance_voucher {
+            return printed(what, self.render_advance_voucher(books, voucher, setup)?);
+        }
         let rendered = match voucher_layout(kind) {
             Layout::TaxDocument => {
                 if let Some(reason) =
@@ -123,13 +126,7 @@ impl Api {
                 ));
             }
         };
-        match rendered {
-            Ok(doc) => Ok(Outcome::Value(doc)),
-            Err(PrintError::Unsupported { reason }) => {
-                Ok(Outcome::unsupported(what.clone(), reason))
-            }
-            Err(other) => Err(ApiError::Print(other)),
-        }
+        printed(what, rendered)
     }
 
     /// Renders report `p` as a PDF: the company, the title and period, and the engine's table,
@@ -236,6 +233,18 @@ impl Api {
     }
 }
 
+/// What the renderer made of `what`, a refusal of its own as `Unsupported`.
+fn printed(
+    what: String,
+    rendered: Result<PrintedDocument, PrintError>,
+) -> Result<Outcome<PrintedDocument>, ApiError> {
+    match rendered {
+        Ok(doc) => Ok(Outcome::Value(doc)),
+        Err(PrintError::Unsupported { reason }) => Ok(Outcome::unsupported(what, reason)),
+        Err(other) => Err(ApiError::Print(other)),
+    }
+}
+
 /// A date as day-month-year, the form the screens print.
 fn dmy(d: ledgerly_core::Date) -> String {
     format!("{:02}-{:02}-{}", d.day(), u8::from(d.month()), d.year())
@@ -247,7 +256,8 @@ enum Layout {
     TaxDocument,
     /// Particulars with debit and credit, under this title.
     Accounts(&'static str),
-    /// A delivery challan, or a sales or purchase order (round s110).
+    /// A delivery challan, or a sales or purchase order (round s110); a receipt note, a rejection,
+    /// a stock journal or a physical stock voucher (round s111).
     StockDocument,
     /// No print layout.
     None,
@@ -266,14 +276,13 @@ fn voucher_layout(kind: BaseVoucherKind) -> Layout {
         BaseVoucherKind::Purchase => Layout::Accounts("Purchase Voucher"),
         BaseVoucherKind::DeliveryNote
         | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => Layout::StockDocument,
-        BaseVoucherKind::Memorandum
-        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::PurchaseOrder
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::RejectionOut
         | BaseVoucherKind::StockJournal
-        | BaseVoucherKind::PhysicalStock => Layout::None,
+        | BaseVoucherKind::PhysicalStock => Layout::StockDocument,
+        BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal => Layout::None,
     }
 }
 
@@ -655,7 +664,15 @@ impl Api {
             Ok(own) => own,
             Err(reason) => return Ok(Err(PrintError::Unsupported { reason })),
         };
+        let delivery = match crate::delivery_address::recorded(voucher) {
+            Ok(delivery) => delivery,
+            Err(reason) => return Ok(Err(PrintError::Unsupported { reason })),
+        };
         let extras = InvoiceExtras {
+            delivery,
+            declaration: kind == BaseVoucherKind::Sales
+                && edoc.irn.is_none()
+                && self.carries_declaration(books, voucher)?,
             letterhead: Some(&letterhead),
             upi,
             edoc: (edoc.irn.is_some() || edoc.ewb_no.is_some()).then_some(edoc),

@@ -435,6 +435,8 @@ pub struct InvoiceDraft {
     /// The day the goods or services of a purchase bill were accepted, as typed (round s110,
     /// `acceptance`); empty when it is the invoice date.
     pub acceptance_text: String,
+    /// The address of delivery of a sale, where it is not the buyer's (round s111, `delivery`).
+    pub delivery: super::delivery::DeliveryDraft,
     /// The tracking number of a delivery or receipt note the invoice bills (round s25,
     /// `tracking`): every stock line carries it and so moves no stock, the note moved it.
     pub tracking: Option<String>,
@@ -525,6 +527,7 @@ impl InvoiceDraft {
             reverse_charge: None,
             supply_date_text: String::new(),
             acceptance_text: String::new(),
+            delivery: super::delivery::DeliveryDraft::default(),
             tracking: None,
             order: None,
             price_level: None,
@@ -576,6 +579,7 @@ impl InvoiceDraft {
             && self.particulars.iter().all(ParticularRow::is_blank)
             && self.bills.iter().all(BillRow::is_blank)
             && self.export.is_blank()
+            && self.delivery.is_blank()
             && self.ecommerce.is_blank()
             && !self.customer_debit_note
     }
@@ -894,7 +898,11 @@ impl InvoiceDraft {
         // read one (IGST Act s.7(5)).
         let place = self.place(zero_rated)?;
         let extra = match self.kind {
-            InvoiceKind::Sales => self.export.extra(zero_rated, fy)?,
+            InvoiceKind::Sales => {
+                let mut extra = self.export.extra(zero_rated, fy)?;
+                extra.extend(self.delivery.extra()?);
+                extra
+            }
             InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
                 BTreeMap::new()
             }

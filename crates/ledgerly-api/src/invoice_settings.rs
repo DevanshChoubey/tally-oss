@@ -11,7 +11,7 @@
 use std::path::Path;
 
 use ledgerly_core::{LedgerId, Outcome};
-use ledgerly_model::{BankDetails, Books};
+use ledgerly_model::{BankDetails, Books, Voucher};
 use ledgerly_print::letterhead::{Letterhead, PayTo, check_printable};
 use ledgerly_print::logo::{Logo, MAX_LOGO_BYTES};
 use ledgerly_reports::audit::LOGO_KEY;
@@ -26,6 +26,11 @@ const TERMS_KEY: &str = "print.terms";
 const BANK_KEY: &str = "print.bank";
 /// The setting key of the words under the space for a signature.
 const SIGNATORY_KEY: &str = "print.signatory";
+
+/// The setting key of the declaration of rule 46(s): `yes`, or empty.
+const DECLARATION_KEY: &str = "print.rule46s";
+/// What [`DECLARATION_KEY`] holds when the company chose the declaration.
+const YES: &str = "yes";
 
 /// The most characters the terms take: about half an A4 page of body text, so the terms cannot
 /// push a one-page invoice over many pages. Our limit; no source sets one.
@@ -44,6 +49,12 @@ pub struct InvoiceSettings {
     pub bank: Option<LedgerId>,
     /// The words under the space for a signature, such as "Authorised signatory" or a name.
     pub signatory: String,
+    /// Prints rule 46(s)'s declaration on every tax invoice that is no e-invoice (round s111): the
+    /// company says that its aggregate turnover is above the notified amount and that it is not
+    /// required to prepare e-invoices, as a bank or an SEZ unit is not. It is not needed for a sale
+    /// that e-invoicing does not cover when the company has set the date e-invoicing applies to it
+    /// from: that sale carries the declaration by itself.
+    pub declaration: bool,
 }
 
 /// `text` without spaces at the end of its lines or blank lines around it.
@@ -135,7 +146,29 @@ impl Api {
             terms: self.print_setting(TERMS_KEY)?,
             bank: self.print_setting(BANK_KEY)?.parse().ok().map(LedgerId),
             signatory: self.print_setting(SIGNATORY_KEY)?,
+            declaration: self.print_setting(DECLARATION_KEY)? == YES,
         })
+    }
+
+    /// Whether tax invoice `v`, which has no IRN, carries the declaration of rule 46(s) of the CGST
+    /// Rules ([`ledgerly_print::pdf::RULE_46S_DECLARATION`]): the company's turnover is above the
+    /// notified amount, and the invoice need not be an e-invoice.
+    ///
+    /// The date e-invoicing applies to the company from says the first. On or after it a sale that
+    /// e-invoicing covers must be an e-invoice, so the declaration would be false and is never
+    /// printed, whatever was chosen; one it does not cover carries it. With no such date, or before
+    /// it, the company's own choice decides.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read, and [`ApiError::BadSetting`].
+    pub(crate) fn carries_declaration(&self, books: &Books, v: &Voucher) -> Result<bool, ApiError> {
+        if self
+            .einvoice_applicable_from()?
+            .is_some_and(|from| v.date >= from)
+        {
+            return Ok(!crate::einvoice_report::in_einvoice_scope(books, v));
+        }
+        Ok(self.print_setting(DECLARATION_KEY)? == YES)
     }
 
     /// Replaces what the company prints on its invoices, as audited setting changes in one
@@ -159,6 +192,7 @@ impl Api {
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" "),
+            declaration: settings.declaration,
         };
         let old = self.invoice_settings()?;
         let mut why = refusal("the terms", &new.terms, MAX_TERMS_CHARS)
@@ -179,7 +213,13 @@ impl Api {
             return Ok(Outcome::unsupported("invoice printing", reason));
         }
         let id = |bank: Option<LedgerId>| bank.map_or_else(String::new, |b| b.0.to_string());
+        let word = |on: bool| (if on { YES } else { "" }).to_owned();
         self.change_print_settings([
+            (
+                DECLARATION_KEY,
+                word(old.declaration),
+                word(new.declaration),
+            ),
             (TERMS_KEY, old.terms, new.terms),
             (BANK_KEY, id(old.bank), id(new.bank)),
             (SIGNATORY_KEY, old.signatory, new.signatory),
