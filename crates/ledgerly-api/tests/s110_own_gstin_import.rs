@@ -50,6 +50,7 @@ fn company(own: &[&str]) -> (tempfile::TempDir, Api) {
         effective_from: date!(2026 - 04 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     });
     let company = Company {
         ineligible_itc_default: None,
@@ -245,6 +246,7 @@ fn a_gstin_entered_after_the_first_pull_changes_no_voucher() {
         effective_from: date!(2026 - 04 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     }];
     ok(api.alter_company(&own));
     ok(api.execute(Command::LockPeriod(date!(2026 - 05 - 31))));

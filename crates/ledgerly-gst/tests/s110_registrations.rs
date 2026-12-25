@@ -95,6 +95,7 @@ fn registration(text: &str) -> GstRegistration {
         effective_from: date!(2017 - 07 - 01),
         composition: false,
         type_changes: Vec::new(),
+        address: None,
     }
 }
 

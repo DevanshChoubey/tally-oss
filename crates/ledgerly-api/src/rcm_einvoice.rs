@@ -349,14 +349,16 @@ fn document(
 
 /// The voucher of a bulk result row: as [`voucher_of_row`], with an `INV` row also matched to the
 /// purchase whose recipient's invoice has that number (`own`). A number both a sale and such an
-/// invoice have is refused, as the row does not say which it is.
+/// invoice have is refused, as the row does not say which it is. `seller` is the GSTIN the row
+/// names as the seller, if any.
 pub(crate) fn row_voucher(
     books: &Books,
     own: &[(String, VoucherId)],
     doc_type: &str,
     doc_no: &str,
+    seller: Option<&str>,
 ) -> Result<VoucherId, String> {
-    let sale = || voucher_of_row(books, doc_type, doc_no);
+    let sale = || voucher_of_row(books, doc_type, doc_no, seller);
     if doc_type != "INV" {
         return sale();
     }

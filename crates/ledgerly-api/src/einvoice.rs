@@ -60,6 +60,7 @@ use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
 use crate::registration::document_registration;
+use crate::registration_address::own_block;
 use crate::voucher_gst::compute_for;
 
 pub use ledgerly_gst::classify::{
@@ -453,18 +454,7 @@ fn parties(
     if reg.composition_on(v.date) {
         return Err("a composition taxpayer issues no tax invoice".to_owned());
     }
-    let seller_name = books
-        .company
-        .mailing_name
-        .clone()
-        .unwrap_or_else(|| books.company.name.clone());
-    let seller = party_block(
-        "the company",
-        seller_name,
-        Some(reg.gstin.clone()),
-        reg.state,
-        &books.company.address,
-    )?;
+    let seller = own_block(books, reg)?;
     let who = format!("the buyer {}", buyer.name);
     if kind == BuyerKind::Overseas {
         // Validation 21: a direct export's recipient is URP, state and place of supply 96, PIN

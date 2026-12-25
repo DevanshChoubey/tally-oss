@@ -34,7 +34,7 @@
 //! JSON alone, never stored.
 
 use ledgerly_core::format::format_inr;
-use ledgerly_core::{DrCr, Outcome, Paise, VoucherId};
+use ledgerly_core::{DrCr, Gstin, Outcome, Paise, VoucherId};
 use ledgerly_gst::compute::TaxHeads;
 use ledgerly_gst::pack::load_pack;
 use ledgerly_gst_formats::einvoice::{
@@ -52,6 +52,7 @@ use crate::eway_bill::{Header, bill_with};
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
 use crate::registration::{document_registration, with_documents};
+use crate::registration_address::own_block;
 use crate::voucher_gst::compute_note_for;
 
 /// What the goods of a delivery note are moving for, as the user says.
@@ -178,19 +179,7 @@ fn note_parties(books: &Books, v: &Voucher, who: &str) -> Result<(EInvParty, EIn
         .ok_or_else(|| {
             format!("{who}: the company has no GST registration in force on its date; add one")
         })?;
-    let seller_name = books
-        .company
-        .mailing_name
-        .clone()
-        .unwrap_or_else(|| books.company.name.clone());
-    let seller = party_block(
-        "the company",
-        seller_name,
-        Some(reg.gstin.clone()),
-        reg.state,
-        &books.company.address,
-    )
-    .map_err(|e| format!("{who}: {e}"))?;
+    let seller = own_block(books, reg).map_err(|e| format!("{who}: {e}"))?;
     let party = v
         .party
         .and_then(|p| books.masters.ledgers.get(&p))
@@ -505,6 +494,19 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] and [`ApiError::Stale`].
     pub fn delivery_note_voucher(&self, number: &str) -> Result<Outcome<VoucherId>, ApiError> {
+        self.delivery_note_voucher_of(number, None)
+    }
+
+    /// As [`Api::delivery_note_voucher`], of the company's GSTIN `own` when one is given: each
+    /// GSTIN numbers its own challans.
+    ///
+    /// # Errors
+    /// As [`Api::delivery_note_voucher`].
+    pub fn delivery_note_voucher_of(
+        &self,
+        number: &str,
+        own: Option<&Gstin>,
+    ) -> Result<Outcome<VoucherId>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -521,15 +523,18 @@ impl Api {
             })
             .map(|v| v.id)
             .collect();
-        Ok(match with_documents(books, found).as_slice() {
-            [one] => Outcome::Value(*one),
-            [] => {
-                Outcome::unsupported("voucher", format!("no delivery note {wanted} in the books"))
-            }
-            [_, _, ..] => Outcome::unsupported(
-                "voucher",
-                format!("more than one delivery note is numbered {wanted}"),
-            ),
-        })
+        Ok(
+            match with_documents(books, found, own.map(Gstin::as_str)).as_slice() {
+                [one] => Outcome::Value(*one),
+                [] => Outcome::unsupported(
+                    "voucher",
+                    format!("no delivery note {wanted} in the books"),
+                ),
+                [_, _, ..] => Outcome::unsupported(
+                    "voucher",
+                    format!("more than one delivery note is numbered {wanted}"),
+                ),
+            },
+        )
     }
 }

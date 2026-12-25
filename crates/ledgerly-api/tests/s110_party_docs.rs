@@ -342,6 +342,7 @@ fn a_letter_names_each_gstin_in_force_on_its_last_day_once() {
             effective_from: from,
             composition,
             type_changes: Vec::new(),
+            address: None,
         }
     };
     let regular = of("27ABCDE1234F1Z", date!(2026 - 04 - 01), false);
