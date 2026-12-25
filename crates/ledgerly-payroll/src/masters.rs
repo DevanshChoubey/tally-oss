@@ -17,6 +17,8 @@
 use ledgerly_core::{Date, Decimal, LedgerId, Paise, Rate, StateCode};
 use serde::{Deserialize, Serialize};
 
+use crate::tax_claims::TaxClaims;
+
 /// An employee group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -250,6 +252,9 @@ pub struct Employee {
     pub resident: bool,
     /// Earlier employers' salary and tax this year.
     pub previous_employment: Vec<PreviousEmployment>,
+    /// What the employee claims against the tax in the regular regime (round s111).
+    #[serde(default, skip_serializing_if = "TaxClaims::is_empty")]
+    pub tax_claims: TaxClaims,
     /// Date of resignation or retirement.
     pub resigned: Option<Date>,
     /// Reason for leaving.
@@ -355,6 +360,92 @@ pub enum IncomeType {
     Fixed,
     /// Variable: taken as paid.
     Variable,
+}
+
+/// The help's "Income Tax Component" of an earning, as far as the engine tells them apart: its
+/// list is not in the help's text, which names "Other Earnings/Allowances (Fully Taxable)" and
+/// "Bonus" (taxed alike) and works the exemption of house rent allowance from the rent declared
+/// (<https://help.tallysolutions.com/income-tax-declarations-tally/>, read 2026-12-25).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TaxComponent {
+    /// Fully taxable.
+    #[default]
+    FullyTaxable,
+    /// House rent allowance, exempt within limits in the regular regime
+    /// ([`crate::tax_claims::rent_exempt`]).
+    HouseRent,
+    /// An allowance or reimbursement for travel on tour or transfer, the daily charges of it, or
+    /// conveyance in the performance of duties, spent in full on them: not taxed in either
+    /// regime. Schedule III Table Sl. 12 with Rule 280(1)(a) to (d) exempts it to the extent the
+    /// expense is incurred, under s.202(1) too (ICAI's unit on salaries for 2026-27, 3.25 to
+    /// 3.29, resource.cdn.icai.org/93396bos-aps5909-ch3u1.pdf, read 2026-12-25). What is not
+    /// spent is taxable, and belongs in a pay head of its own.
+    OnDuty,
+}
+
+impl TaxComponent {
+    /// Whether it is the default, which is not stored.
+    #[must_use]
+    pub fn is_fully_taxable(&self) -> bool {
+        *self == Self::FullyTaxable
+    }
+}
+
+/// The help's "Tax Calculation Basis" and "Deduct TDS Across Periods" of an earning
+/// (<https://help.tallysolutions.com/payroll-computation-based-earning-pay-head-tally/>, read
+/// 2026-12-25): a bonus is taxed "On Actual Value", and "Deduct TDS Across Periods ... is set to
+/// No because tax is deducted in the same month as when the bonus is paid". Whether an amount is
+/// projected follows the Salary Projection report's "projected earnings ... for the remaining
+/// months" (<https://help.tallysolutions.com/salary-projection-tally/>, read 2026-12-25). The
+/// year's tax is the same on each; only the month it is deducted in differs, which Income-tax
+/// Act 2025 s.392(5) allows (an excess or shortfall is adjusted in later deductions).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TaxBasis {
+    /// By the income type: a fixed earning is projected, a variable one is taken as paid, and
+    /// the tax is spread over the months left.
+    #[default]
+    ByIncomeType,
+    /// On Projected Value: the months left are estimated too.
+    Projected,
+    /// On Actual Value, Deduct TDS Across Periods Yes: only what is paid counts, its tax spread
+    /// over the months left.
+    ActualAcrossPeriods,
+    /// On Actual Value, Deduct TDS Across Periods No: only what is paid counts, and the tax it
+    /// adds to the year is deducted in the month it is paid.
+    ActualInMonth,
+}
+
+impl TaxBasis {
+    /// Whether it is the default, which is not stored.
+    #[must_use]
+    pub fn is_by_income_type(&self) -> bool {
+        *self == Self::ByIncomeType
+    }
+}
+
+impl PayHead {
+    /// Whether the pay head is an earning the tax on salary counts.
+    #[must_use]
+    pub fn taxed(&self) -> bool {
+        self.kind.is_earning() && self.taxable && self.tax_component != TaxComponent::OnDuty
+    }
+
+    /// Whether the months left in the tax year are estimated to pay the head too.
+    #[must_use]
+    pub fn projected(&self) -> bool {
+        let fixed = match self.income {
+            IncomeType::Fixed => true,
+            IncomeType::Variable => false,
+        };
+        if !self.kind.is_earning() {
+            return fixed;
+        }
+        match self.tax_basis {
+            TaxBasis::ByIncomeType => fixed,
+            TaxBasis::Projected => true,
+            TaxBasis::ActualAcrossPeriods | TaxBasis::ActualInMonth => false,
+        }
+    }
 }
 
 /// The statutory pay type of a pay head.
@@ -650,6 +741,14 @@ pub struct PayHead {
     /// saved before it was asked, which is No.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub nps_salary: bool,
+    /// The help's "Income Tax Component" of an earning. Only meaningful for earnings; absent in
+    /// pay heads saved before it was asked, which is fully taxable.
+    #[serde(default, skip_serializing_if = "TaxComponent::is_fully_taxable")]
+    pub tax_component: TaxComponent,
+    /// How the earning counts in the month's income tax. Only meaningful for earnings; absent in
+    /// pay heads saved before it was asked, which is [`TaxBasis::ByIncomeType`].
+    #[serde(default, skip_serializing_if = "TaxBasis::is_by_income_type")]
+    pub tax_basis: TaxBasis,
     /// "Name to be displayed in payslip": the pay slip shows it in place of the ledger's name;
     /// empty shows the pay head's own name ("By default, ... displays the name you create",
     /// <https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>,

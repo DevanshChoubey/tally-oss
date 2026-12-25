@@ -25,8 +25,10 @@ mod attendance_draw;
 mod attendance_form;
 mod attendance_tab;
 mod draw;
+mod employee_claims;
 mod employee_draw;
 mod employee_form;
+mod employee_previous;
 mod features;
 mod fetch;
 mod masters_draw;
@@ -58,9 +60,11 @@ pub use attendance_form::{
     AttPick, AttendanceDraft, AttendanceForm, AttendanceLineDraft, FillDraft,
 };
 pub use attendance_tab::AttendanceTab;
+pub use employee_claims::{ClaimsDraft, DeclarationDraft, RentDraft};
 pub use employee_form::{
     BankDraft, EmpPick, EmployeeDraft, EmployeeForm, GeneralDraft, SeparationDraft, StatutoryDraft,
 };
+pub use employee_previous::PreviousDraft;
 pub use features::{FeatureField, FeaturesForm};
 pub use fetch::{PayrollData, PayrollFeed, Selection, quarter_dates};
 pub use masters_tab::{
@@ -316,15 +320,22 @@ impl PayrollScreen {
 
     /// Processes the typed From and To, as Enter in either field does: the process tab then
     /// shows the engine's draft, or its refusal, for that period.
+    /// The voucher date and the narration are taken with it.
     pub fn fill_process_dates(&mut self) {
-        match self.dates.read(&self.tr) {
-            Ok(period) => {
-                if let Some(s) = self.selection.as_mut() {
-                    s.process_period = period;
-                    self.dates.shown_for = Some(period);
-                }
+        self.read_process_dates();
+    }
+
+    /// As [`Self::fill_process_dates`]; whether every date could be read.
+    fn read_process_dates(&mut self) -> bool {
+        let Some(s) = self.selection.as_mut() else {
+            return true;
+        };
+        match self.dates.fill(s, &self.tr) {
+            Ok(()) => true,
+            Err(text) => {
+                self.notice = Some((text, true));
+                false
             }
-            Err(text) => self.notice = Some((text, true)),
         }
     }
 
@@ -748,8 +759,8 @@ impl PayrollScreen {
         if let PayrollFeed::Ready(data) = &self.feed {
             self.salary_tax.follow(&data.banks, worker, &self.tr);
         }
-        if let Some(s) = &self.selection {
-            self.dates.follow(s.process_period);
+        if let Some(s) = &mut self.selection {
+            self.dates.follow(s);
         }
     }
 
@@ -940,9 +951,9 @@ impl PayrollScreen {
         if self.action.is_pending() {
             return;
         }
-        // An amount still in its field is read first, and the voucher on show has to be the one
+        // A date, narration or amount still in its field is read first, and the voucher on show has to be the one
         // filled with it: nothing is posted that was not seen.
-        if !self.fill_typed() {
+        if !self.read_process_dates() || !self.fill_typed() {
             return;
         }
         if self

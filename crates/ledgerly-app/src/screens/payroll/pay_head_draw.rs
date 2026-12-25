@@ -206,6 +206,18 @@ fn head_fields(
     );
     let l = label("payroll.head.field.payslip");
     text(ui, 2, &l, &mut d.payslip_name, focus);
+    // A reimbursement of what was spent on duty is told from one of the employee's own expenses.
+    if d.kind
+        .is_none_or(|k| k.is_earning() || k == PayHeadType::Reimbursements)
+    {
+        p.pick_span(
+            ui,
+            2,
+            HeadPick::TaxComponent,
+            &label("payroll.head.field.tax_component"),
+            clicked,
+        );
+    }
     // The help shows gratuity and the income tax details for an earning.
     if d.kind.is_none_or(PayHeadType::is_earning) {
         p.pick(
@@ -224,6 +236,13 @@ fn head_fields(
             ui,
             HeadPick::NpsSalary,
             &label("payroll.head.field.nps_salary"),
+            clicked,
+        );
+        p.pick_span(
+            ui,
+            2,
+            HeadPick::TaxBasis,
+            &label("payroll.head.field.tax_basis"),
             clicked,
         );
     }
