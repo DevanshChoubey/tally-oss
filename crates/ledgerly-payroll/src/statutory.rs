@@ -185,7 +185,7 @@ fn pf_amount(
             None => {
                 return Ok(Outcome::unsupported(
                     ty.label(),
-                    "no source for the admin charges rate before September 2026 was read",
+                    "no source for the admin charges rate of this month was read",
                 ));
             }
         },
@@ -199,7 +199,18 @@ fn pf_amount(
     };
     Ok(Outcome::Value(StatutoryAmount {
         amount,
-        wages: shares.wages,
+        wages: match ty {
+            // Part of the month's wages for a member brought into EPS inside it.
+            StatutoryType::EpsAccount => shares.eps_wages.unwrap_or(shares.wages),
+            StatutoryType::PfAccount
+            | StatutoryType::EdliContribution
+            | StatutoryType::AdminCharges
+            | StatutoryType::EmployeeStateInsurance
+            | StatutoryType::ProfessionalTax
+            | StatutoryType::NpsTier1
+            | StatutoryType::NpsTier2
+            | StatutoryType::IncomeTax => shares.wages,
+        },
         working: shares.working,
     }))
 }
@@ -320,7 +331,7 @@ fn esi_amount(
 
 fn pt_amount(base: Paise, input: &PayInput<'_>) -> Outcome<StatutoryAmount> {
     let e = input.employee;
-    let whole_month = e.joined <= input.from && e.resigned.is_none_or(|r| r >= input.to);
+    let whole_month = e.resigned.is_none_or(|r| r >= input.to);
     professional_tax(&PtInput {
         state: e.pt_state,
         wages: base,
