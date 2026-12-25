@@ -330,27 +330,33 @@ pub fn period_tables(
             amounts: vec![r.nil_rated, r.exempt, r.non_gst],
         })
         .collect();
-    // A credit note's untaxed lines have no settled table (module `nil_notes`), so they are kept
-    // below zero in rows of their own: a change in one after filing is a change in Table 8 or 9B.
-    for (id, u) in evals
-        .iter()
-        .filter_map(|e| Some((e.id, e.part.as_ref()?.unsettled.as_ref()?)))
-    {
-        let mut amounts = Vec::with_capacity(u.amounts.len());
-        for p in u.amounts {
-            amounts.push(p.checked_neg()?);
-        }
-        tables.nil.push(FixedRow {
-            row: format!("{:?} note {}", u.key.kind(), id.0),
-            amounts,
-        });
-    }
+    tables.nil.extend(untaxed_notes(&evals)?);
     for (row, rows) in [("14(a)", &eco.collects_52), ("14(b)", &eco.pays_95)] {
         tables
             .ecommerce
             .extend(rows.iter().map(|r| operator(row, r)));
     }
     Ok(Outcome::Value(tables))
+}
+
+/// The untaxed lines of the credit notes, which have no settled table (module `nil_notes`), below
+/// zero in rows of their own: a change in one after filing is a change in Table 8 or 9B.
+fn untaxed_notes(evals: &[super::Eval]) -> Result<Vec<FixedRow>, GstError> {
+    let mut out = Vec::new();
+    for e in evals {
+        let Some(u) = e.part.as_ref().and_then(|p| p.unsettled.as_ref()) else {
+            continue;
+        };
+        let mut amounts = Vec::with_capacity(u.amounts.len());
+        for p in u.amounts {
+            amounts.push(p.checked_neg()?);
+        }
+        out.push(FixedRow {
+            row: format!("{:?} note {}", u.key.kind(), e.id.0),
+            amounts,
+        });
+    }
+    Ok(out)
 }
 
 fn advance(table: RowTable, r: &AdvanceRow) -> FiledRow {

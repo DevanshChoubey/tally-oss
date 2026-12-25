@@ -25,7 +25,7 @@
 //!   period ...]" (the same form as amended): exempt supplies are in Table 8, not in those;
 //! * the portal fills GSTR-3B 3.1(c) and 3.1(e) from Table 8 alone, and says a credit note can take
 //!   them below zero (FAQ 6 below);
-//! * the portal fills row 5H of GSTR-9 with "all data belonging to CreditNotes of 5(a),5(b),5(c)",
+//! * the portal fills row 5H of GSTR-9 with "all data belonging to `CreditNotes` of 5(a),5(b),5(c)",
 //!   and 5D to 5F from the "NIL section" ("GST Portal - Known Issues & Suggested Solutions", issue
 //!   43, <https://tutorial.gst.gov.in/offlineutilities/gsterrorandresolution/gstissuesandsuggestedsolutions.pdf>);
 //! * the portal manual gives a note to an unregistered person in Table 9B only the types "B2CL,
