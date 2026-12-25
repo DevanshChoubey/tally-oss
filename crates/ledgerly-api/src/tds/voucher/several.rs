@@ -208,7 +208,7 @@ pub(super) fn work_parts(
         for p in &mut parts {
             for other in alone.iter().filter(|w| w.nature != p.input.nature) {
                 see_other(&mut p.input.earlier, voucher, other);
-                if let Some(alt) = p.book.alt.as_mut() {
+                for alt in &mut p.book.alts {
                     see_other(&mut alt.earlier, voucher, other);
                 }
             }
