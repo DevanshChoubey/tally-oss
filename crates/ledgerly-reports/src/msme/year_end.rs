@@ -54,6 +54,8 @@
 //! Sundry Creditors with no details recorded; other limits on the same expense; a business that
 //! keeps its books on the cash basis, to which s.43B does not apply (paragraph 42.16).
 
+use std::collections::BTreeMap;
+
 use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, Period};
 use ledgerly_model::{
     Books, Ledger, MsmeHistory, ReservedGroup, ReservedLedger, TaxLedgerKind, Voucher,
@@ -61,7 +63,7 @@ use ledgerly_model::{
 use time::macros::date;
 
 use super::bills::{
-    Account, Bill, How, Settlement, accounts, counted, credited, label, without_facts,
+    Account, Bill, How, Settlement, accounts, counted, label, moved, without_facts,
 };
 use super::law::{Cover, cover};
 use super::{Figure, SupplierFacts, add, cell, check, columns, refused};
@@ -260,18 +262,19 @@ pub(super) fn unrecorded<'a>(
     facts: &SupplierFacts,
 ) -> Result<Vec<&'a Ledger>, ReportError> {
     let vouchers = counted(books, year.to())?;
-    without_facts(books, facts, |l| {
-        if !credited(&vouchers, l.id, |d| year.contains(d)) {
-            return Ok(false);
+    let credited = moved(&vouchers, DrCr::Cr, |d| year.contains(d));
+    let mut ledgers = without_facts(books, facts, |l| Ok(credited.contains(&l.id)))?;
+    let mut balances = BTreeMap::new();
+    for l in &ledgers {
+        balances.insert(l.id, l.opening.to_signed()?);
+    }
+    for line in vouchers.iter().flat_map(|(_, v)| &v.ledger_lines) {
+        if let Some(balance) = balances.get_mut(&line.ledger) {
+            *balance = balance.checked_add(line.amount.to_signed()?)?;
         }
-        let mut balance = l.opening.to_signed()?;
-        for (_, v) in &vouchers {
-            for line in v.ledger_lines.iter().filter(|x| x.ledger == l.id) {
-                balance = balance.checked_add(line.amount.to_signed()?)?;
-            }
-        }
-        Ok(balance.is_negative())
-    })
+    }
+    ledgers.retain(|l| balances.get(&l.id).is_some_and(|b| b.is_negative()));
+    Ok(ledgers)
 }
 
 /// The rows of one supplier and their sums: the bills with a sum not paid in time, and those that

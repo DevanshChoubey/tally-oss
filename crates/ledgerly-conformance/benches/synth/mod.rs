@@ -25,7 +25,10 @@
     reason = "benchmark support code, errors are named by SynthError"
 )]
 
-use std::collections::BTreeMap;
+pub(crate) mod cases;
+pub(crate) mod rich;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
     CompanyId, Date, FinancialYear, GroupId, LedgerId, MoneyError, Paise, PeriodError,
@@ -99,6 +102,9 @@ pub(crate) enum SynthError {
     /// A state code was rejected.
     #[error(transparent)]
     State(#[from] StateCodeError),
+    /// A master the richer books of [`rich`] add was rejected.
+    #[error("{0}")]
+    Master(String),
 }
 
 /// The size of a synthetic company.

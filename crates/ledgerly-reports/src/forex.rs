@@ -50,7 +50,7 @@ use ledgerly_core::{
     VoucherTypeId,
 };
 use ledgerly_engine::EngineError;
-use ledgerly_engine::bills::{ForexBill, forex_bills};
+use ledgerly_engine::bills::{BillIndex, ForexBill};
 use ledgerly_engine::forex_vouchers::{ForexLedgerBalance, forex_ledger_balance};
 use ledgerly_model::{
     BillAllocation, BillRefKind, Books, Currency, ForexAmount, ForexTarget, LedgerLine, LineForex,
@@ -214,8 +214,12 @@ fn entries(
     }
     ledgers.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
     let mut out = Vec::new();
+    // The vouchers of every bill-wise ledger, read once: the Balance Sheet of a company with a
+    // currency asks this of each of its parties (round s111).
+    let by_bill = ledgers.iter().filter(|l| l.bill_wise.is_some());
+    let read = BillIndex::of(books, &by_bill.map(|l| l.id).collect());
     for l in ledgers {
-        for b in forex_bills(books, l.id, as_of).map_err(|e| map_engine(&e))? {
+        for b in read.forex_bills(l.id, as_of).map_err(|e| map_engine(&e))? {
             let (forex_rate, gl) =
                 match gain_loss(books, b.currency, b.forex_open, b.base_open, as_of)? {
                     Outcome::Value(v) => v,
@@ -827,17 +831,17 @@ fn forex_outstanding(
         .masters
         .ledgers
         .values()
-        .filter(|l| {
-            l.bill_wise.is_some()
-                && under_reserved(books, l.group, reserved)
-                && ledgerly_engine::bills::has_forex_bills(books, l.id)
-        })
+        .filter(|l| l.bill_wise.is_some() && under_reserved(books, l.group, reserved))
         .collect();
+    let read = BillIndex::of(books, &parties.iter().map(|l| l.id).collect());
+    parties.retain(|l| read.has_forex_bills(l.id));
     parties.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
     let mut rows = Vec::new();
     let mut total = Paise::ZERO;
     for party in parties {
-        let fx = forex_bills(books, party.id, params.as_of).map_err(|e| map_engine(&e))?;
+        let fx = read
+            .forex_bills(party.id, params.as_of)
+            .map_err(|e| map_engine(&e))?;
         let mut bills = Vec::new();
         for b in &fx {
             let note = if b.forex_open.is_zero() {
@@ -857,7 +861,8 @@ fn forex_outstanding(
                 b.base_open,
             ));
         }
-        let open = ledgerly_engine::bills::open_bills(books, party.id, params.as_of)
+        let open = read
+            .open_bills(party.id, params.as_of)
             .map_err(|e| map_engine(&e))?;
         for b in open.iter().filter(|o| !fx.iter().any(|f| f.name == o.name)) {
             bills.push((
@@ -867,7 +872,7 @@ fn forex_outstanding(
                 b.open.to_signed()?,
             ));
         }
-        let on_account = on_account(books, party.id, params.as_of)?;
+        let on_account = on_account(books, &read, party.id, params.as_of)?;
         if bills.is_empty() && on_account.is_empty() {
             // Every bill is settled in both currencies: the party owes and is owed nothing.
             continue;
@@ -966,11 +971,12 @@ fn forex_outstanding(
 /// that comes to nothing in both is left out.
 fn on_account(
     books: &Books,
+    read: &BillIndex<'_>,
     ledger: LedgerId,
     as_of: Date,
 ) -> Result<BTreeMap<Option<CurrencyId>, (Decimal, Paise)>, ReportError> {
     let mut out: BTreeMap<Option<CurrencyId>, (Decimal, Paise)> = BTreeMap::new();
-    for v in books.vouchers.values() {
+    for v in read.vouchers(ledger) {
         // The vouchers that open and settle bills: a voucher that is not in the books puts
         // nothing on account.
         if !ledgerly_engine::bills::counts_as_of(books, v, as_of).map_err(|e| map_engine(&e))? {

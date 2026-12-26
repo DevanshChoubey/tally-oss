@@ -10,7 +10,7 @@ use ledgerly_core::{
     Date, DrCr, FinancialYear, GroupId, LedgerId, Month, Outcome, Paise, Period, SignedAmount,
     Unsupported,
 };
-use ledgerly_engine::bills::{has_forex_bills, open_bills};
+use ledgerly_engine::bills::BillIndex;
 use ledgerly_model::{BaseVoucherKind, Books, Ledger, ReservedGroup, Scenario, VoucherStatus};
 use ledgerly_reports::{
     Cell, ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams, RowKind,
@@ -331,6 +331,9 @@ fn late_bills(books: &Books, as_of: Date, receivable: bool, over_days: i64) -> O
     let refuse = |reason: String| Outcome::unsupported(what, reason);
     let mut count = 0_usize;
     let mut open = Paise::ZERO;
+    let tracked = books.masters.ledgers.values();
+    let tracked = tracked.filter(|l| l.bill_wise.is_some()).map(|l| l.id);
+    let read = BillIndex::of(books, &tracked.collect());
     for ledger in books.masters.ledgers.values() {
         match under(books, ledger.group, reserved) {
             Ok(true) => {}
@@ -343,13 +346,13 @@ fn late_bills(books: &Books, as_of: Date, receivable: bool, over_days: i64) -> O
         if ledger.bill_wise.is_none() {
             continue;
         }
-        if has_forex_bills(books, ledger.id) {
+        if read.has_forex_bills(ledger.id) {
             return refuse(format!(
                 "'{}' has bills in a foreign currency, whose forex gain or loss is not a bill owed",
                 ledger.name
             ));
         }
-        let bills = match open_bills(books, ledger.id, as_of) {
+        let bills = match read.open_bills(ledger.id, as_of) {
             Ok(bills) => bills,
             Err(e) => {
                 return refuse(format!(

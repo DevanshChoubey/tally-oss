@@ -61,7 +61,7 @@ use ledgerly_core::{
     Date, GroupId, LedgerId, MoneyError, Outcome, Paise, SignedAmount, Unsupported,
 };
 use ledgerly_engine::EngineError;
-use ledgerly_engine::bills::{OpenBill, has_forex_bills, open_bills};
+use ledgerly_engine::bills::{BillIndex, OpenBill, has_forex_bills};
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, Group, Ledger, ReservedGroup, Scenario, Voucher,
     VoucherStatus,
@@ -148,16 +148,23 @@ pub fn outstanding(
         ReservedGroup::SundryCreditors
     };
     let parties = select_parties(books, &params.filter, reserved)?;
-    for refusal in [opening_refusal, forex_refusal] {
-        if let Some(u) = parties.bill_wise.iter().find_map(|l| refusal(books, l)) {
-            return Ok(Outcome::Unsupported(u));
-        }
+    let without_bills = |l: &&Ledger| opening_refusal(books, l);
+    if let Some(u) = parties.bill_wise.iter().find_map(without_bills) {
+        return Ok(Outcome::Unsupported(u));
     }
     let wanted: BTreeSet<LedgerId> = parties.bill_wise.iter().map(|l| l.id).collect();
+    // The vouchers of every party, read once for all of them.
+    let read = BillIndex::of(books, &wanted);
+    let mut in_forex = parties.bill_wise.iter();
+    if let Some(l) = in_forex.find(|l| read.has_forex_bills(l.id)) {
+        return Ok(Outcome::Unsupported(forex_reason(l)));
+    }
     let on_account = on_account_by_ledger(books, params.as_of, &wanted)?;
     let mut blocks = Vec::new();
     for &ledger in &parties.bill_wise {
-        let bills = open_bills(books, ledger.id, params.as_of).map_err(|e| map_engine(&e))?;
+        let bills = read
+            .open_bills(ledger.id, params.as_of)
+            .map_err(|e| map_engine(&e))?;
         let account = on_account.get(&ledger.id).copied().unwrap_or(Paise::ZERO);
         if bills.is_empty() && account.is_zero() {
             continue;
@@ -192,7 +199,11 @@ fn opening_refusal(books: &Books, ledger: &Ledger) -> Option<Unsupported> {
 }
 
 fn forex_refusal(books: &Books, ledger: &Ledger) -> Option<Unsupported> {
-    has_forex_bills(books, ledger.id).then(|| Unsupported {
+    has_forex_bills(books, ledger.id).then(|| forex_reason(ledger))
+}
+
+fn forex_reason(ledger: &Ledger) -> Unsupported {
+    Unsupported {
         what: "outstanding: bills in a foreign currency".to_owned(),
         reason: format!(
             "ledger '{}' has bills in a foreign currency; their forex gain or loss is not a \
@@ -200,7 +211,7 @@ fn forex_refusal(books: &Books, ledger: &Ledger) -> Option<Unsupported> {
              foreign currency",
             ledger.name
         ),
-    })
+    }
 }
 
 /// Parameters this card does not compute.

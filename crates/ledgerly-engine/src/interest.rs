@@ -61,11 +61,11 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     Books, InterestBalances, InterestBasis, InterestRate, InterestRounding, InterestRoundingMethod,
-    InterestStyle, InterestTerms, Ledger, Nature, RateStart, ReservedGroup,
+    InterestStyle, InterestTerms, Ledger, Nature, Posting, RateStart, ReservedGroup,
 };
 
 use crate::EngineError;
-use crate::bills::{BillHistory, BillMove, bill_histories};
+use crate::bills::{BillHistory, BillIndex, BillMove};
 use crate::credit_limit::{counts, takes_credit_terms};
 
 /// What a refusal names.
@@ -293,14 +293,16 @@ fn lines(
     );
     let starts: Vec<Date> = starts.into_iter().collect();
     let mut out = Vec::new();
+    let mut changes = changes.iter().peekable();
+    let mut balance = opening;
     for (at, first) in starts.iter().enumerate() {
         let last = match starts.get(at.saturating_add(1)) {
             Some(next) => next.previous_day().unwrap_or(*next),
             None => days.to(),
         };
-        let balance = changes
-            .range(..=*first)
-            .try_fold(opening, |sum, (_, change)| sum.checked_add(*change))?;
+        while let Some((_, change)) = changes.next_if(|(day, _)| *day <= first) {
+            balance = balance.checked_add(*change)?;
+        }
         let in_force = rates
             .iter()
             .rev()
@@ -528,6 +530,7 @@ fn on_account_part(
 /// The interest on the ledger's balance.
 fn balance_part(
     books: &Books,
+    own: &[&Posting],
     ledger: &Ledger,
     terms: &InterestTerms,
     days: Period,
@@ -535,7 +538,7 @@ fn balance_part(
 ) -> Result<InterestPart, EngineError> {
     let adding = adding_side(books, ledger);
     let mut moves = Vec::new();
-    for p in books.postings.iter().filter(|p| p.ledger == ledger.id) {
+    for p in own {
         if counts(
             books,
             p.type_id,
@@ -588,6 +591,113 @@ fn total(parts: &[InterestPart], side: DrCr, rules: Rules) -> Result<Outcome<Pai
     Ok(Outcome::Value(sum))
 }
 
+/// The books read once for the interest of several ledgers, so that a report over every party does
+/// not read all the postings and vouchers again for each (round s111).
+#[derive(Debug)]
+pub struct InterestBooks<'a> {
+    books: &'a Books,
+    /// The postings of each ledger, in book order.
+    postings: BTreeMap<LedgerId, Vec<&'a Posting>>,
+    /// The vouchers of the ledgers whose interest is bill by bill.
+    bills: Option<BillIndex<'a>>,
+}
+
+impl<'a> InterestBooks<'a> {
+    /// Reads `books` for `ledgers`, each with what its interest is worked out on.
+    #[must_use]
+    pub fn of(books: &'a Books, ledgers: &BTreeMap<LedgerId, InterestBasis>) -> Self {
+        let mut postings: BTreeMap<LedgerId, Vec<&Posting>> =
+            ledgers.keys().map(|id| (*id, Vec::new())).collect();
+        for p in &books.postings {
+            if let Some(own) = postings.get_mut(&p.ledger) {
+                own.push(p);
+            }
+        }
+        let by_bill: BTreeSet<LedgerId> = ledgers
+            .iter()
+            .filter(|(_, basis)| **basis == InterestBasis::Bills)
+            .map(|(id, _)| *id)
+            .collect();
+        InterestBooks {
+            books,
+            postings,
+            bills: (!by_bill.is_empty()).then(|| BillIndex::of(books, &by_bill)),
+        }
+    }
+
+    /// The interest of `ledger`, one of those read, under `terms` over `period`: as
+    /// [`ledger_interest`].
+    ///
+    /// # Errors
+    /// As [`ledger_interest`]; [`EngineError::Invalid`] for a ledger, or a basis, that was not
+    /// read.
+    pub fn interest(
+        &self,
+        ledger: LedgerId,
+        terms: &InterestTerms,
+        period: Period,
+    ) -> Result<LedgerInterest, EngineError> {
+        let not_read = || EngineError::Invalid {
+            field: WHAT.to_owned(),
+            reason: format!("the books were not read for ledger id {}", ledger.0),
+        };
+        let books = self.books;
+        let master = books
+            .masters
+            .ledgers
+            .get(&ledger)
+            .ok_or_else(|| EngineError::NotFound {
+                what: format!("ledger id {}", ledger.0),
+            })?;
+        let terms = &check_terms(books, master, terms)?;
+        let own = self.postings.get(&ledger).ok_or_else(not_read)?;
+        let mut closing = master.opening.to_signed()?;
+        for p in own {
+            if counts(
+                books,
+                p.type_id,
+                p.status,
+                p.date,
+                Some(period.to()),
+                period.to(),
+            )? {
+                closing = closing.checked_add(p.amount.to_signed()?)?;
+            }
+        }
+        let rules = Rules {
+            balances: terms.balances,
+            rounding: terms.rounding,
+        };
+        let mut parts = Vec::new();
+        // A period that ends before the books begin has no day to count.
+        if let Ok(days) = Period::new(period.from().max(books.company.books_begin), period.to()) {
+            match terms.basis {
+                InterestBasis::Balance => {
+                    parts.push(balance_part(books, own, master, terms, days, rules)?);
+                }
+                InterestBasis::Bills => {
+                    let index = self.bills.as_ref().ok_or_else(not_read)?;
+                    let bills = index.histories(ledger, days.to())?;
+                    for bill in bills.bills {
+                        if !terms.free_bills.contains(&bill.name) {
+                            parts.extend(bill_part(bill, terms, days, rules)?);
+                        }
+                    }
+                    parts.extend(on_account_part(&bills.on_account, terms, days, rules)?);
+                }
+            }
+        }
+        Ok(LedgerInterest {
+            ledger,
+            name: master.name.clone(),
+            closing: SignedAmount::from_signed(closing)?,
+            receivable: total(&parts, DrCr::Dr, rules)?,
+            payable: total(&parts, DrCr::Cr, rules)?,
+            parts,
+        })
+    }
+}
+
 /// The interest of `ledger` under `terms` over `period`, from the day the books begin at the
 /// earliest. See the module note for the rules.
 ///
@@ -601,55 +711,6 @@ pub fn ledger_interest(
     terms: &InterestTerms,
     period: Period,
 ) -> Result<LedgerInterest, EngineError> {
-    let master = books
-        .masters
-        .ledgers
-        .get(&ledger)
-        .ok_or_else(|| EngineError::NotFound {
-            what: format!("ledger id {}", ledger.0),
-        })?;
-    let terms = &check_terms(books, master, terms)?;
-    let mut closing = master.opening.to_signed()?;
-    for p in books.postings.iter().filter(|p| p.ledger == ledger) {
-        if counts(
-            books,
-            p.type_id,
-            p.status,
-            p.date,
-            Some(period.to()),
-            period.to(),
-        )? {
-            closing = closing.checked_add(p.amount.to_signed()?)?;
-        }
-    }
-    let rules = Rules {
-        balances: terms.balances,
-        rounding: terms.rounding,
-    };
-    let mut parts = Vec::new();
-    // A period that ends before the books begin has no day to count.
-    if let Ok(days) = Period::new(period.from().max(books.company.books_begin), period.to()) {
-        match terms.basis {
-            InterestBasis::Balance => {
-                parts.push(balance_part(books, master, terms, days, rules)?);
-            }
-            InterestBasis::Bills => {
-                let bills = bill_histories(books, ledger, days.to())?;
-                for bill in bills.bills {
-                    if !terms.free_bills.contains(&bill.name) {
-                        parts.extend(bill_part(bill, terms, days, rules)?);
-                    }
-                }
-                parts.extend(on_account_part(&bills.on_account, terms, days, rules)?);
-            }
-        }
-    }
-    Ok(LedgerInterest {
-        ledger,
-        name: master.name.clone(),
-        closing: SignedAmount::from_signed(closing)?,
-        receivable: total(&parts, DrCr::Dr, rules)?,
-        payable: total(&parts, DrCr::Cr, rules)?,
-        parts,
-    })
+    InterestBooks::of(books, &BTreeMap::from([(ledger, terms.basis)]))
+        .interest(ledger, terms, period)
 }
