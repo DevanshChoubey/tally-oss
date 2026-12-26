@@ -305,6 +305,9 @@ fn draft(kind: BaseVoucherKind, lines: Vec<DraftLine>) -> VoucherDraft {
         document_tax: None,
         create_ledgers: vec![],
         narration: String::new(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     }
 }
 
@@ -895,6 +898,11 @@ fn draft_with_item_lines_is_unsupported() {
             qty: None,
             rate: None,
             amount: Some(t(Paise::new(1_000), HIGH)),
+            hsn: None,
+            unit: None,
+            gst_rate: None,
+            discount: None,
+            stock_item: None,
         }],
         ..payment_draft()
     };

@@ -28,12 +28,15 @@
 //! case. "A consecutive serial number ... unique for a financial year" is CGST Rules r.46(b).
 
 use ledgerly_assist::VoucherDraft;
+use ledgerly_assist::review::DraftField;
 use ledgerly_assist::validate::DraftCheck;
 use ledgerly_assist::validate::purchase::{
-    EngineFigures, PrintedFigure, PurchaseChoices, charges_no_tax, compare_printed,
-    first_difference, printed_head, purchase_entry,
+    EngineFigures, PrintedFigure, PurchaseChoices, by_items, charges_no_tax, compare_printed,
+    first_difference, item_notes, printed_head, printed_place, purchase_entry, rate_difference,
 };
-use ledgerly_core::{Date, EventSeq, FinancialYear, Gstin, LedgerId, Outcome, Paise, VoucherId};
+use ledgerly_core::{
+    Date, Decimal, EventSeq, FinancialYear, Gstin, LedgerId, Outcome, Paise, StockItemId, VoucherId,
+};
 use ledgerly_gst::rcm::{RcmLiability, reverse_charge_for_company};
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
@@ -66,6 +69,14 @@ pub struct BillEdits {
     pub other_bills: Vec<VoucherId>,
     /// The name of the bill reference, when it is not the supplier's invoice number.
     pub bill_name: Option<String>,
+    /// The purchase ledger the bill's item rows post to.
+    pub account: Option<LedgerId>,
+    /// The stock item of a row, by the row's index in the draft.
+    pub items: Vec<(usize, StockItemId)>,
+    /// The rows that print no unit and whose quantity the person says is in the item's.
+    pub units_checked: Vec<usize>,
+    /// Enter the bill's value on ledgers and keep its item rows out of stock.
+    pub by_ledger: bool,
 }
 
 impl BillEdits {
@@ -111,6 +122,19 @@ impl BillEdits {
             (!others.is_empty()).then_some(Value::Array(others)),
         );
         put("bill_name", self.bill_name.clone().map(Value::from));
+        put("account", self.account.map(|a| Value::from(a.0)));
+        let items: Vec<Value> = self
+            .items
+            .iter()
+            .map(|&(row, item)| serde_json::json!({ "row": row, "item": item.0 }))
+            .collect();
+        put("items", (!items.is_empty()).then_some(Value::Array(items)));
+        let units: Vec<Value> = self.units_checked.iter().map(|&n| Value::from(n)).collect();
+        put(
+            "units_checked",
+            (!units.is_empty()).then_some(Value::Array(units)),
+        );
+        put("by_ledger", self.by_ledger.then_some(Value::from(true)));
     }
 }
 
@@ -166,6 +190,9 @@ pub struct BillCheck {
     pub tax_questions: Vec<TaxLedgerQuestion>,
     /// The heads no ledger can take.
     pub missing_tax: Vec<MissingTaxLedger>,
+    /// What the person should know though it stops nothing, such as a printed HSN that is not the
+    /// item's.
+    pub notes: Vec<String>,
     /// The vouchers that may be the same bill, those the person said are others included.
     pub same_bill: Vec<SameBill>,
 }
@@ -180,6 +207,7 @@ impl BillCheck {
             tax_at_source: Vec::new(),
             tax_questions: Vec::new(),
             missing_tax: Vec::new(),
+            notes: Vec::new(),
             same_bill: Vec::new(),
         }
     }
@@ -202,6 +230,8 @@ struct Lines {
     stored: Option<StoredGst>,
     forex: Vec<LineForex>,
     figures: EngineFigures,
+    /// The GST rate of each line; empty in a company without GST.
+    rates: Vec<Decimal>,
 }
 
 impl Api {
@@ -255,12 +285,13 @@ impl Api {
     }
 
     /// Whether `draft` is a supplier's bill that goes through the purchase form's path: a purchase
-    /// in a company with GST. (A purchase in a company without GST posts its lines as they were
-    /// read, with the bill reference.)
+    /// in a company with GST, or one with item rows. (A purchase by ledgers in a company without
+    /// GST posts its lines as they were read, with the bill reference.)
     pub(crate) fn is_bill_entry(&self, draft: &VoucherDraft) -> Result<bool, ApiError> {
         Ok(match self.cached_books()? {
             Outcome::Value(books) => {
-                draft.kind == BaseVoucherKind::Purchase && books.company.features.gst
+                let rows = !draft.items.is_empty() || draft.item_rows_seen.is_some_and(|n| n > 0);
+                draft.kind == BaseVoucherKind::Purchase && (books.company.features.gst || rows)
             }
             Outcome::Unsupported(_) => false,
         })
@@ -336,10 +367,19 @@ impl Api {
         }
         let choices = PurchaseChoices {
             voucher_date: edits.date,
-            place_of_supply: edits.place_of_supply,
+            place_of_supply: edits.place_of_supply.or_else(|| {
+                // Printed on the bill counts only once the person confirmed it.
+                let confirmed = edits.confirmed.contains(&DraftField::PlaceOfSupply);
+                let printed = draft.place_of_supply.as_ref().filter(|_| confirmed)?;
+                printed_place(&printed.value)
+            }),
             registration: edits.bill.registration.clone(),
             reverse_charge: edits.bill.reverse_charge,
             supply_date: edits.bill.supply_date,
+            account: edits.bill.account,
+            items: edits.bill.items.clone(),
+            units_checked: edits.bill.units_checked.clone(),
+            by_ledger: edits.bill.by_ledger,
         };
         let entry = match purchase_entry(draft, books, AI_CONFIDENCE_THRESHOLD_PERMILLE, &choices) {
             Ok(DraftCheck::Ok(entry)) => entry,
@@ -355,6 +395,12 @@ impl Api {
             return Ok(BillCheck::blocked("reverse_charge", reason));
         }
         let mut out = BillCheck::new(block("lines", "the engine gave this bill no lines"));
+        out.notes = item_notes(
+            draft,
+            &books.masters,
+            AI_CONFIDENCE_THRESHOLD_PERMILLE,
+            &choices,
+        );
         let picks = match self.tax_ledgers_for(draft, &entry, edits, books, &mut out)? {
             Ok(picks) => picks,
             Err(outcome) => {
@@ -383,6 +429,9 @@ impl Api {
                 return Ok(out);
             }
         };
+        // A supply under reverse charge prints no rate it charges.
+        let rates =
+            (by_items(draft, &choices) && !entry.reverse_charge).then(|| lines.rates.clone());
         let voucher = with_lines(entry, lines);
         let voucher = match self.apply_tax_at_source(voucher)? {
             Outcome::Value(voucher) => voucher,
@@ -393,7 +442,12 @@ impl Api {
         };
         out.bill = bill_of(&voucher);
         out.tax_at_source = tax_at_source_lines(&voucher, books);
-        out.outcome = verdict(voucher, &out.figures, same_bill, edits, books);
+        let rates = rates
+            .and_then(|rates| rate_difference(draft, AI_CONFIDENCE_THRESHOLD_PERMILLE, &rates));
+        out.outcome = match rates {
+            Some((field, reason)) => block(field, reason),
+            None => verdict(voucher, &out.figures, same_bill, edits, books),
+        };
         Ok(out)
     }
 
@@ -507,6 +561,7 @@ impl Api {
                     ledger_lines: plain.ledger_lines,
                     stored: None,
                     forex: plain.forex,
+                    rates: Vec::new(),
                 }));
         }
         Ok(self.invoice_gst_picked(entry, bills, picks)?.map(|gst| {
@@ -525,6 +580,7 @@ impl Api {
                 ledger_lines: gst.ledger_lines,
                 stored: Some(gst.stored),
                 forex: gst.forex,
+                rates: gst.breakup.lines.iter().map(|l| l.rate_percent).collect(),
             }
         }))
     }

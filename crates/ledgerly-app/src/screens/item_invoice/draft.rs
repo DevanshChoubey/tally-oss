@@ -7,11 +7,11 @@ use super::forex::{ForeignLine, RateText, bill_forex, foreign_line, parse_rate};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
 use crate::screens::gstin_choice::GstinChoice;
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
-use ledgerly_api::PartyBill;
 use ledgerly_api::is_gst_tax_ledger;
+use ledgerly_api::{LineAmount, PartyBill, line_amount as line_amount_of};
 use ledgerly_core::{
-    Date, Decimal, DrCr, FinancialYear, LedgerId, MoneyError, Paise, Qty, Rate, RoundingRule,
-    SignedAmount, StateCode, StockItemId, VoucherTypeId, round_rupees_to_paise,
+    Date, Decimal, DrCr, FinancialYear, LedgerId, Paise, Qty, Rate, SignedAmount, StateCode,
+    StockItemId, VoucherTypeId,
 };
 use ledgerly_model::{
     Batch, BillRefKind, ForexAmount, ForexTarget, InventoryLine, ItcMarkReason, LedgerLine,
@@ -372,18 +372,11 @@ fn line_value(
             .map(|a| (a, None))
             .map_err(|e| bad(format!("amount: {e}")));
     }
-    let exact = Decimal::ONE_HUNDRED
-        .checked_sub(discount)
-        .and_then(|factor| qty.checked_mul(rate)?.checked_mul(factor))
-        .and_then(|v| v.checked_div(Decimal::ONE_HUNDRED))
-        .ok_or(InvoiceError::Money(MoneyError::Overflow))?;
-    if exact.normalize().scale() > 2 {
-        return Err(InvoiceError::NeedsAmount { line });
+    // The same sum a bill's item rows are checked by.
+    match line_amount_of(qty, rate, discount)? {
+        LineAmount::Exact(amount) => Ok((amount, None)),
+        LineAmount::Fraction(_) => Err(InvoiceError::NeedsAmount { line }),
     }
-    Ok((
-        round_rupees_to_paise(exact, RoundingRule::HalfUpToPaise)?,
-        None,
-    ))
 }
 
 /// An invoice being entered, as typed.

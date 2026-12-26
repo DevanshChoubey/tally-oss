@@ -166,6 +166,9 @@ fn rent_draft() -> NewAiDraft {
         document_tax: None,
         create_ledgers: Vec::new(),
         narration: "rent Sharma Properties".to_owned(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     };
     NewAiDraft {
         feature: AiFeature::PlainWords,

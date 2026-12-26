@@ -277,6 +277,10 @@ impl Api {
                 );
             }
         }
+        if edits.place_of_supply.is_some() {
+            // The person's own place stands instead of the printed one, which needs no confirming.
+            draft.place_of_supply = None;
+        }
         if let Some(party) = edits.bill.party {
             let was = draft.party;
             draft.party = Some(party);
@@ -913,6 +917,9 @@ fn first_to_confirm(
             | DraftField::SupplierGstin
             | DraftField::LineAmount(_)
             | DraftField::DocumentTotal
-            | DraftField::DocumentTax => true,
+            | DraftField::DocumentTax
+            | DraftField::PlaceOfSupply
+            | DraftField::RoundOff
+            | DraftField::Item(_) => true,
         })
 }

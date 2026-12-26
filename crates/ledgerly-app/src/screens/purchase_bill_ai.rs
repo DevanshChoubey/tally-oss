@@ -1508,7 +1508,10 @@ fn chosen_covers(view: &BillView, field: DraftField) -> bool {
         | DraftField::SupplierGstin
         | DraftField::LineAmount(_)
         | DraftField::DocumentTotal
-        | DraftField::DocumentTax => false,
+        | DraftField::DocumentTax
+        | DraftField::PlaceOfSupply
+        | DraftField::RoundOff
+        | DraftField::Item(_) => false,
     }
 }
 

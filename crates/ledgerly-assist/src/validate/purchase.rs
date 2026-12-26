@@ -13,15 +13,20 @@
 //!
 //! Nothing printed is ever posted: a printed tax, total or round-off only has to agree.
 
-use ledgerly_core::{Date, DrCr, Gstin, LedgerId, Paise, SignedAmount, StateCode, VoucherId};
+use ledgerly_core::{
+    Date, DrCr, Gstin, LedgerId, Paise, SignedAmount, StateCode, StockItemId, VoucherId,
+};
 use ledgerly_model::{
-    BaseVoucherKind, Books, LedgerLine, Masters, RegistrationType, TaxLedgerKind, Voucher,
-    VoucherMode, VoucherStatus,
+    BaseVoucherKind, Books, InventoryLine, LedgerLine, Masters, RegistrationType, TaxLedgerKind,
+    Voucher, VoucherMode, VoucherStatus,
 };
 
 use super::{DraftCheck, Halt, HeadSums, Step, check_gstin, check_supplier_state, pick_type, read};
 use crate::proposal::{DraftLine, VoucherDraft};
 use crate::seam::AssistError;
+
+mod items;
+pub use items::{LineAmount, item_notes, line_amount, rate_difference};
 
 /// What the person gave beside the bill. Nothing here is read from the document.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -36,6 +41,15 @@ pub struct PurchaseChoices {
     pub reverse_charge: Option<bool>,
     /// The date of supply of a purchase under reverse charge.
     pub supply_date: Option<Date>,
+    /// The purchase ledger the item rows post to.
+    pub account: Option<LedgerId>,
+    /// The stock item of a row, by the row's index: for a row the reader matched to none, or one
+    /// the person matches to another item.
+    pub items: Vec<(usize, StockItemId)>,
+    /// The rows that print no unit and whose quantity the person says is in the item's.
+    pub units_checked: Vec<usize>,
+    /// The person enters the bill's value on ledgers and keeps its item rows out of stock.
+    pub by_ledger: bool,
 }
 
 /// What the engine computed for an entry.
@@ -136,15 +150,15 @@ fn entry(
             "the company has several GSTINs; choose the one this bill is made out to",
         ));
     }
-    let ledger_lines = particulars(d, books, threshold, party)?;
-    let marked = ledger_lines.iter().any(|l| {
-        books
-            .masters
-            .ledgers
-            .get(&l.ledger)
-            .and_then(|m| m.gst.as_ref())
-            .is_some_and(|g| g.reverse_charge)
-    });
+    let (mode, ledger_lines, inventory_lines) = if by_items(d, choices) {
+        check_credit_lines(d, books, party)?;
+        let lines = items::stock_lines(d, books, threshold, choices)?;
+        (VoucherMode::ItemInvoice, Vec::new(), lines)
+    } else {
+        let lines = particulars(d, books, threshold, party)?;
+        (VoucherMode::AccountingInvoice, lines, Vec::new())
+    };
+    let marked = marked_reverse_charge(books, &ledger_lines, &inventory_lines);
     let reverse_charge = gst && choices.reverse_charge.unwrap_or(marked);
     if reverse_charge && choices.supply_date.is_none() {
         return Err(Halt::blocked(
@@ -167,7 +181,7 @@ fn entry(
         .into(),
         date,
         status: VoucherStatus::Regular,
-        mode: VoucherMode::AccountingInvoice,
+        mode,
         party: Some(party),
         place_of_supply: choices.place_of_supply.filter(|_| gst),
         reverse_charge,
@@ -175,7 +189,7 @@ fn entry(
         reference_date,
         narration: d.narration.trim().to_owned().into(),
         ledger_lines: ledger_lines.into(),
-        inventory_lines: Vec::new().into(),
+        inventory_lines: inventory_lines.into(),
         gst: None,
         tally: None,
     };
@@ -184,6 +198,31 @@ fn entry(
         check_registered(d, &voucher, books, threshold)?;
     }
     Ok(voucher)
+}
+
+/// Whether the bill is entered by its item rows: it has some, and the person did not choose to
+/// enter its value on ledgers.
+#[must_use]
+pub fn by_items(d: &VoucherDraft, choices: &PurchaseChoices) -> bool {
+    !choices.by_ledger && (!d.items.is_empty() || d.item_rows_seen.is_some_and(|n| n > 0))
+}
+
+/// "Applicable for Reverse Charge" on a ledger or a stock item of the lines, as the purchase form
+/// reads it.
+fn marked_reverse_charge(books: &Books, ledgers: &[LedgerLine], items: &[InventoryLine]) -> bool {
+    let masters = &books.masters;
+    ledgers.iter().any(|l| {
+        masters
+            .ledgers
+            .get(&l.ledger)
+            .and_then(|m| m.gst.as_ref())
+            .is_some_and(|g| g.reverse_charge)
+    }) || items.iter().any(|l| {
+        masters
+            .stock_items
+            .get(&l.item)
+            .is_some_and(|i| i.reverse_charge)
+    })
 }
 
 /// The day the purchase is entered on and the bill's own date. A person who types a date for a
@@ -308,6 +347,20 @@ fn gst_head(kind: TaxLedgerKind) -> bool {
     }
 }
 
+/// Every credit line of the draft must be the supplier's: another is never dropped.
+fn check_credit_lines(d: &VoucherDraft, books: &Books, party: LedgerId) -> Step<()> {
+    for (index, line) in d.lines.iter().enumerate() {
+        let credit = line_is(line, &books.masters) == LineIs::Party;
+        if credit && line.ledger.is_some_and(|id| id != party) {
+            return Err(Halt::blocked(
+                format!("lines[{index}].ledger"),
+                "a credit line that is not the supplier's is not read into a purchase; open the draft in the purchase form",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The purchase's particulars: every value line, each on the ledger the person chose for it.
 fn particulars(
     d: &VoucherDraft,
@@ -315,22 +368,13 @@ fn particulars(
     threshold: u16,
     party: LedgerId,
 ) -> Step<Vec<LedgerLine>> {
+    check_credit_lines(d, books, party)?;
     let mut lines = Vec::new();
     for (index, line) in d.lines.iter().enumerate() {
         match line_is(line, &books.masters) {
-            LineIs::Tax(_) => continue,
-            LineIs::Party => {
-                if line.ledger.is_some_and(|id| id != party) {
-                    return Err(Halt::blocked(
-                        format!("lines[{index}].ledger"),
-                        "a credit line that is not the supplier's is not read into a purchase; open the draft in the purchase form",
-                    ));
-                }
-                continue;
-            }
-            LineIs::Particular => {}
+            LineIs::Tax(_) | LineIs::Party => {}
+            LineIs::Particular => lines.push(particular(index, line, books, threshold)?),
         }
-        lines.push(particular(index, line, books, threshold)?);
     }
     if lines.is_empty() {
         return Err(Halt::blocked(
@@ -406,6 +450,24 @@ fn compared(
     figures: &EngineFigures,
 ) -> Step<Vec<PrintedFigure>> {
     let mut out = Vec::new();
+    let mut taxable: Option<Paise> = None;
+    for (index, line) in d.lines.iter().enumerate() {
+        if line_is(line, &books.masters) != LineIs::Particular {
+            continue;
+        }
+        let field = format!("lines[{index}].amount");
+        if let Some(amount) = read(Some(&line.amount), &field, threshold)? {
+            taxable = Some(taxable.unwrap_or(Paise::ZERO).checked_add(*amount)?);
+        }
+    }
+    if let Some(printed) = taxable {
+        out.push(PrintedFigure {
+            field: "taxable_value".to_owned(),
+            label: "Taxable value".to_owned(),
+            printed: Some(printed),
+            engine: figures.taxable,
+        });
+    }
     let heads = [
         (TaxLedgerKind::Cgst, "cgst", "CGST", figures.cgst),
         (TaxLedgerKind::Sgst, "sgst", "SGST", figures.sgst),
@@ -446,6 +508,14 @@ fn compared(
                 cess: figures.cess,
             }
             .total()?,
+        });
+    }
+    if let Some(round_off) = read(d.round_off.as_ref(), "round_off", threshold)? {
+        out.push(PrintedFigure {
+            field: "round_off".to_owned(),
+            label: "Round-off".to_owned(),
+            printed: Some(*round_off),
+            engine: figures.round_off,
         });
     }
     let supplier = d
@@ -505,6 +575,37 @@ pub fn charges_no_tax(
     };
     Ok(compare_printed(d, books, threshold_permille, &nil)?
         .iter()
-        .filter(|f| f.field != "document_total")
+        .filter(|f| f.field.starts_with("lines.") || f.field == "document_tax")
         .all(|f| f.printed.is_none_or(|p| p.is_zero())))
+}
+
+/// The State a bill prints as its place of supply (`Karnataka (29)`, `29-Karnataka`, `Karnataka`),
+/// or `None` when it names none, or a code and a name that are two States. It is only an offer: the
+/// place counts once the person confirms it.
+#[must_use]
+pub fn printed_place(text: &str) -> Option<StateCode> {
+    let codes: Vec<&str> = text
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let words = |s: &str| {
+        s.split(|c: char| !c.is_alphabetic())
+            .filter(|t| !t.is_empty())
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+    };
+    let named = words(text);
+    let by_name = StateCode::all()
+        // Codes 25 and 28 are kept for old invoices; a name never means them.
+        .filter(|s| !s.name().contains("(before"))
+        .find(|s| words(s.name()) == named);
+    match (codes.as_slice(), named.is_empty()) {
+        ([], false) => by_name,
+        ([code], true) => StateCode::new(code.parse().ok()?).ok(),
+        ([code], false) => {
+            let coded = StateCode::new(code.parse().ok()?).ok()?;
+            (by_name == Some(coded)).then_some(coded)
+        }
+        ([], true) | ([_, _, ..], _) => None,
+    }
 }

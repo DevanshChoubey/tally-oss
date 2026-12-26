@@ -222,10 +222,12 @@ pub use ledgerly_assist::provider::{
 };
 pub use ledgerly_assist::review::{DraftField, NEEDS_REVIEW_PERMILLE, needs_review};
 pub use ledgerly_assist::validate::DraftCheck;
-pub use ledgerly_assist::validate::purchase::{EngineFigures, PrintedFigure};
+pub use ledgerly_assist::validate::purchase::{
+    EngineFigures, LineAmount, PrintedFigure, line_amount, printed_place,
+};
 pub use ledgerly_assist::{
-    DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
-    Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
+    DifferenceQuestion, Direction, DraftDiscount, DraftItem, DraftLine, MappingSuggestion,
+    MatchSuggestion, Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
 };
 pub use ledgerly_engine::credit_limit::{CreditExcess, OverdueBill};
 pub use ledgerly_engine::currency::DatedRates;

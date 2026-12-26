@@ -138,6 +138,9 @@ fn the_local_panel_names_the_model_file_and_the_log_lists_assistant_activity() {
             document_tax: None,
             create_ledgers: Vec::new(),
             narration: String::new(),
+            place_of_supply: None,
+            round_off: None,
+            item_rows_seen: None,
         })),
         confidence_permille: 930,
     })

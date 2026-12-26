@@ -2954,6 +2954,9 @@ fn godavari_assistant_file(dir: &Path) -> Api {
         document_tax: Some(on_bill(Paise::new(1_224_000), 330)),
         create_ledgers: Vec::new(),
         narration: "Rupa Polymers, bill RP/5521".to_owned(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     };
     api.attach_assistant(Box::new(FixedAnswers::new()));
     api.record_ai_draft(NewAiDraft {
