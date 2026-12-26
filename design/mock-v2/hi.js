@@ -3063,6 +3063,7 @@ window.HI={
 "Item rows": "आइटम पंक्तियाँ",
 "The item rows above": "ऊपर की आइटम पंक्तियाँ",
 "This may be a bill you have already entered.": "हो सकता है यह बिल आप पहले ही दर्ज कर चुके हों।",
+"Some of what was read may not be what you see: check each value marked for review against the bill. Tab to a Confirm button; Space confirms.": "पढ़ी गई कुछ बातें बिल से अलग हो सकती हैं: समीक्षा के लिए चिह्नित हर मान को बिल से मिलाएँ। Tab से पुष्टि बटन पर जाएँ; Space से पुष्टि होती है।",
 "The supplier above": "ऊपर का आपूर्तिकर्ता",
 "Supplier's ledger": "आपूर्तिकर्ता का लेजर",
 "Date of supply": "आपूर्ति की तारीख",

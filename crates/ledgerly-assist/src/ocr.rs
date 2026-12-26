@@ -59,6 +59,7 @@ use crate::seam::AssistError;
 
 mod columns;
 mod fields;
+mod item;
 mod labels;
 mod layout;
 mod place;
@@ -70,10 +71,11 @@ mod values;
 pub use place::state_of;
 
 use fields::{Fields, HEADS, HeadRead};
+use item::Cell;
 use labels::labels_in;
 use layout::Layout;
 use resolve::{TaxMatch, add_unique, resolve_item, resolve_party, resolve_tax};
-use table::{Cell, Tables, read_tables};
+use table::{Tables, read_tables};
 
 /// One line of text found by an OCR engine, with where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -397,12 +399,23 @@ fn starts_with_word(lower: &str, word: &str) -> bool {
             .is_none_or(|c| !c.is_alphanumeric())
 }
 
+/// The most pieces of text read. A full page has about two hundred.
+const MAX_LINES: usize = 5_000;
+
 fn check_output(ocr: &OcrOutput) -> Result<(), AssistError> {
     if ocr.doc_hash.trim().is_empty() {
         return Err(output_error("the OCR output has no document hash"));
     }
     if ocr.lines.iter().all(|l| l.text.trim().is_empty()) {
         return Err(output_error("the OCR engine found no text on the document"));
+    }
+    if ocr.lines.len() > MAX_LINES {
+        return Err(AssistError::Unsupported(Unsupported {
+            what: "reading this bill".to_owned(),
+            reason: format!(
+                "it has more than {MAX_LINES} pieces of text; enter it in the voucher form"
+            ),
+        }));
     }
     if let Some(bad) = ocr.lines.iter().find(|l| l.confidence_permille > 1000) {
         return Err(output_error(format!(

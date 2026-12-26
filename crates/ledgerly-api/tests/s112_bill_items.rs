@@ -20,7 +20,7 @@ use ledgerly_api::{
     Accepted, AiFeature, Api, BillEdits, Command, DraftDiscount, DraftEdits, DraftItem, NewAiDraft,
     Proposal, SourceRef, Transcribed, VoucherDraft,
 };
-use ledgerly_core::{Decimal, EventSeq, Outcome, Paise, Qty, Rate};
+use ledgerly_core::{Decimal, EventSeq, LedgerId, Outcome, Paise, Qty, Rate};
 use ledgerly_model::{Godown, VoucherMode};
 use s112_fixture::*;
 
@@ -449,13 +449,9 @@ fn a_printed_round_off_has_to_be_the_engines() {
 
 // ---- tax at source -------------------------------------------------------------------------------
 
-#[test]
-fn tax_is_deducted_at_source_as_on_a_typed_purchase() {
-    // derived: work contracted to a firm is above 30,000.00 on one bill, so 2 per cent is deducted
-    // (Income-tax Act 2025 s.393(1), table row on contractors; 1961 Act s.194C). It is worked on the
-    // value without the GST shown apart (CBDT Circular 23/2017): 1,000 lamps at 60.00 = 60,000.00,
-    // so 1,200.00. GST is 5,400.00 + 5,400.00 and the bill 70,800.00; the supplier is owed
-    // 70,800.00 - 1,200.00 = 69,600.00, which is what the bill reference is for.
+/// Turns TDS on: the supplier is a firm, Purchases is for contract work, and `payable` is the ledger
+/// the tax is owed on.
+fn deduct_for_contractors(api: &mut Api, payable: LedgerId) {
     use ledgerly_api::tds::TaxKind;
     use ledgerly_api::tds::masters::{
         DeductorDetails, DeductorIncomeTax, GovernmentDetails, TdsLedgerRole,
@@ -463,11 +459,9 @@ fn tax_is_deducted_at_source_as_on_a_typed_purchase() {
     use ledgerly_api::tds::rules::{
         DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, PayeeAge, TdsNature,
     };
-    use ledgerly_core::{LedgerId, Pan};
+    use ledgerly_core::Pan;
     use ledgerly_model::TaxLedgerKind;
     use std::collections::BTreeMap;
-    let payable = LedgerId(50);
-    let (_dir, mut api) = books(true);
     ok(api.execute(Command::CreateLedger(tax(
         payable,
         "TDS Payable",
@@ -512,6 +506,18 @@ fn tax_is_deducted_at_source_as_on_a_typed_purchase() {
     ] {
         ok(api.set_tds_ledger_role(ledger, Some(&role)));
     }
+}
+
+#[test]
+fn tax_is_deducted_at_source_as_on_a_typed_purchase() {
+    // derived: work contracted to a firm is above 30,000.00 on one bill, so 2 per cent is deducted
+    // (Income-tax Act 2025 s.393(1), table row on contractors; 1961 Act s.194C). It is worked on the
+    // value without the GST shown apart (CBDT Circular 23/2017): 1,000 lamps at 60.00 = 60,000.00,
+    // so 1,200.00. GST is 5,400.00 + 5,400.00 and the bill 70,800.00; the supplier is owed
+    // 70,800.00 - 1,200.00 = 69,600.00, which is what the bill reference is for.
+    let payable = LedgerId(50);
+    let (_dir, mut api) = books(true);
+    deduct_for_contractors(&mut api, payable);
     let (first, read) = read_bill(
         &mut api,
         &[

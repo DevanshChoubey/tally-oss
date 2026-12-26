@@ -41,7 +41,7 @@ fn close_percent(text: &str) -> String {
 /// A rate token such as `9%`, `@9%` or `(2.5%)`.
 fn parse_rate_token(token: &str) -> Option<Decimal> {
     let inner = token
-        .trim_matches(|c: char| matches!(c, '@' | '(' | ')'))
+        .trim_matches(|c: char| matches!(c, '@' | '(' | ')' | ':'))
         .strip_suffix('%')?;
     if inner.is_empty() || !inner.chars().all(|c| c.is_ascii_digit() || c == '.') {
         return None;

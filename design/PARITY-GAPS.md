@@ -2330,6 +2330,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   without GST; TDS on a ledger-only bill in a company without GST; several active purchase voucher
   types.
 - **GAP** (round s112) the file is not kept with the voucher: no store for one exists. The screen says so.
+- **GAP** (round s112) on a small, level picture (the 560 point fixture bill, boxes 11 to 14 high) the
+  reader's tilt check gives up and the item rows are left out with no note; at three times the size,
+  or with boxes of one height, they are read.
 - **GAP** (round s112) a PDF with words of its own still waits for the OCR models: the gate asks for
   the reader before it knows the file. The engine's own reasons for a block are English on the Hindi
   screen, as everywhere.
@@ -2546,8 +2549,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   human edit); the engine total is the engine voucher's party line, shown only when the engine
   makes the voucher, never a sum on screen.
 - **LATER (AI)** `purchase-bill.proposal`, `.low-confidence`, `.mismatch`: the mock drafts item rows
-  (qty, rate, items matched to masters); the bill reader reads no item rows yet, so the app drafts
-  ledger lines (`ai.purchase-bill.ledger-lines`, added to the mock for this). Ctrl+I "Show source"
+  (qty, rate, items matched to masters); the reader reads item rows since round s112 (below), but
+  the app drafts ledger lines (`ai.purchase-bill.ledger-lines`, added to the mock for this). Ctrl+I "Show source"
   and Enter "Next field" are not built.
 - **LATER (AI)** `ai.purchase-bill.accepted` capture: Accept is reached only after choosing a ledger
   in a list, which the capture tool cannot drive; it is covered by the app test
@@ -2560,9 +2563,27 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   decision whether to take it from the supplier master.
 - **LATER (AI)** `purchase-bill.duplicate` (no engine check finds an earlier read of the same image or
   bill number), `.cloud-consent` (superseded by the built `.cloud-send`), JPEG
-  and PDF reading (PNG only: JPEG needs the `image` crate's jpeg feature and a cargo deny check;
-  PDF needs a renderer; both refused with a typed reason, mock error state changed to say so), and
+  and PDF on the screen (the reader opens both since round s112, below; the API still hands it a
+  PNG only, and the screen refuses the others with a typed reason), and
   keeping the image with the voucher (no image store; the choose text says so, mock changed first).
+- **BUILT (AI, not in this release)** (round s112) the bill reader, in `ledgerly-assist`: amounts
+  beside or under their labels, a slight tilt, the supplier apart from the buyer's block, item
+  rows, the tax summary's total row, JPEG and PDF files. Measured on drawn bills only:
+  `docs/status/2026-12-26-bill-reader-measured.md`. `ocrs` was not run on them.
+- **LATER (AI)** (round s112) for the reader to work in the app the API must call
+  `ocr::read_bill_for` with the company's own GSTINs (`read_bill` does not know them, and marks a
+  lone bare GSTIN for review), open files through `bill_file::read_bill_file`, and show
+  `OcrReading::item_rows`.
+- **LATER (AI)** (round s112) still left out or refused: a two-digit year or a month-first date; a
+  round-off with no sign; a discount whose heading says neither per cent nor amount; `Sub Total`
+  unless the tax follows it; `Amount` in a table that prints tax; the heads' totals of a tax table
+  with no total row; an invoice number rule 46(b) does not allow; a table whose heading comes back as
+  one text; labels in Indian languages other than a few in Hindi; a scan in fax, JBIG2 or JPEG 2000
+  form or in several pieces; a PDF whose fonts do not name their characters, that needs a password,
+  or is longer than 20 pages. Charges and discounts on the whole bill are named, not drafted.
+- **LATER (AI)** (round s112) a PDF's form fields and notes are not read, and text cut off by a
+  clipping path is not told from text that shows. No fuzz target for the PDF path yet: the tests
+  flip bytes and feed files made to hang.
 - **LATER (AI)** Esc while reading is honoured only before the provider runs (`BillRead::Cancelled`);
   a read already past the provider stores its draft, and the screen says it waits in the review
   queue. No app test drives Esc mid-read (it races the worker).

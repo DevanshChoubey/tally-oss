@@ -163,6 +163,11 @@ fn rate_text(rate: ledgerly_core::Decimal) -> String {
         .map_or_else(|| rate.normalize().to_string(), format::amount)
 }
 
+/// A quantity and its unit, never broken in two.
+fn one_line(ui: &mut Ui, text: String) {
+    ui.add(egui::Label::new(text).extend());
+}
+
 /// The quantity with the unit the bill prints, or the question whether it is in the item's.
 fn quantity(
     ui: &mut Ui,
@@ -177,7 +182,7 @@ fn quantity(
         .as_ref()
         .map_or_else(|| tr.lit("Not read"), |q| q.value.0.normalize().to_string());
     if let Some(unit) = &row.unit {
-        ui.label(format!("{qty} {}", unit.value));
+        one_line(ui, format!("{qty} {}", unit.value));
         return None;
     }
     let unit = bill
@@ -187,15 +192,15 @@ fn quantity(
         .find(|(id, _)| Some(*id) == held)
         .map(|(_, unit)| unit.clone());
     let Some(unit) = unit else {
-        ui.label(qty);
+        one_line(ui, qty);
         return None;
     };
     if bill.edits.bill.units_checked.contains(&n) {
-        ui.label(format!("{qty} {unit}"));
+        one_line(ui, format!("{qty} {unit}"));
         let _ = prov(ui, ProvKind::YouConfirmed);
         return None;
     }
-    ui.label(qty);
+    one_line(ui, qty);
     let label = tr.tf("s112.unit_is", &[("unit", &unit)]);
     button(ui, &label, None, ButtonKind::Secondary)
         .clicked()

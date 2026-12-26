@@ -238,7 +238,13 @@ fn the_form_is_filled_and_saves_the_voucher_accept_would_have_posted() {
             human_edits_json,
             ..
         } if *draft == id => human_edits_json.clone(),
-        _ => None,
+        AiActivityKind::DraftStored { .. }
+        | AiActivityKind::DraftAccepted { .. }
+        | AiActivityKind::DraftRejected { .. }
+        | AiActivityKind::Answered { .. }
+        | AiActivityKind::ReadFailed { .. }
+        | AiActivityKind::CloudConsent { .. }
+        | AiActivityKind::NotRun { .. } => None,
     });
     assert!(how.unwrap().contains("purchase form"));
     // The next purchase typed in the form is its own.

@@ -105,7 +105,7 @@ fn accepted(api: &mut Api, items: Vec<DraftItem>, edits: &DraftEdits) -> Voucher
         .unwrap();
     match api.accept_ai_draft(id, edits).unwrap() {
         Outcome::Value(Accepted::Posted(v)) => *v,
-        other => panic!("{other:?}"),
+        other @ (Outcome::Value(_) | Outcome::Unsupported(_)) => panic!("{other:?}"),
     }
 }
 

@@ -306,6 +306,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schedule3`) is where you choose the head of each group, ledger and stock group; nothing is chosen
   for you, and while an amount has no head the report lists it by name and amount instead of showing
   a statement. A part of a year beside a whole one says so (round s111).
+- **Bill reader** (round s112), part of the assistant, which stays off in this release: it reads a
+  bill's amounts where they stand on the page, its item rows, and JPEG and PDF files. What it cannot
+  tell it leaves out and names. It has been measured on drawn bills only.
 
 ### Changed
 

@@ -288,6 +288,8 @@ fn bill_body(
         egui::Label::new(para_text(
             &if view.review.is_empty() {
                 t("s112.masters_note")
+            } else if view.some_sure() {
+                t("s112.some_wait")
             } else {
                 lit("The OCR reader gives no confidence, so nothing it read is kept until you confirm it against the photo. Tab to a Confirm button; Space confirms.")
             },

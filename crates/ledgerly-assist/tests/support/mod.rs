@@ -8,6 +8,9 @@
 
 use std::fmt::Write as _;
 
+pub(crate) mod bills;
+pub(crate) mod draw;
+
 /// A PDF being written: numbered objects, then the index of where each begins.
 #[derive(Default)]
 pub(crate) struct Pdf {

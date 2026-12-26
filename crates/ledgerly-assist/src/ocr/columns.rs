@@ -295,13 +295,23 @@ const HEADINGS: &[(Kind, &[&str])] = &[
     ),
 ];
 
-/// What a heading's words say the column holds.
+/// What a heading's words say the column holds. A heading in two languages with a stroke between
+/// them is known by the one that is known, when the other says nothing.
 pub(super) fn kind_of(heading: &str) -> Option<Kind> {
-    let words = plain(heading);
-    HEADINGS
-        .iter()
-        .find(|(_, names)| names.contains(&words.as_str()))
-        .map(|(kind, _)| *kind)
+    let named = |heading: &str| {
+        let words = plain(heading);
+        HEADINGS
+            .iter()
+            .find(|(_, names)| names.contains(&words.as_str()))
+            .map(|(kind, _)| *kind)
+    };
+    named(heading).or_else(|| {
+        let (first, second) = heading.split_once(" / ")?;
+        match (named(first), named(second)) {
+            (Some(kind), None) | (None, Some(kind)) => Some(kind),
+            (Some(_), Some(_)) | (None, None) => None,
+        }
+    })
 }
 
 /// Words that only finish a heading begun on the row above.

@@ -12,8 +12,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-#[path = "../../ledgerly-assist/tests/support/mod.rs"]
-mod pdf_support;
 #[path = "../../ledgerly-api/tests/s112_fixture/mod.rs"]
 mod s112_fixture;
 
@@ -35,8 +33,11 @@ use time::macros::date;
 fn hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::new(), |mut hex, b| {
+            use std::fmt::Write as _;
+            write!(hex, "{b:02x}").unwrap();
+            hex
+        })
 }
 
 /// A stand-in photo of its own colour, so each file has its own hash.
@@ -430,15 +431,11 @@ fn a_supplier_not_in_the_books_is_created_from_the_bill() {
 /// each page can be turned to. Amounts by hand: 9% of 10,000.00 is 900.00, twice.
 #[test]
 fn a_pdf_shows_its_words_and_its_pages_are_turned() {
-    let lines = local("11,800.00");
-    let mut pages = [pdf_support::Page::default(), pdf_support::Page::default()];
-    for (n, line) in (0_u32..).zip(&lines) {
-        let page = usize::from(n >= 4);
-        pages[page].text(40, 60 + 20 * n, 10, line);
-    }
+    // Written by hand with the lines of `local`: four on the first page and four on the second.
+    let pdf = include_bytes!("fixtures/s112-two-pages.pdf");
     let (dir, mut api) = books(true);
     let path = dir.path().join("bill.pdf");
-    std::fs::write(&path, pdf_support::pdf(&pages)).unwrap();
+    std::fs::write(&path, pdf).unwrap();
     api.attach_assistant(Box::new(FixedAnswers::new()));
     let mut h = Harness::new(dir, api);
     h.read(&path);

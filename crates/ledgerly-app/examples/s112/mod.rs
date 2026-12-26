@@ -80,6 +80,10 @@ pub(super) fn rows_file(dir: &Path) -> Api {
             cell.bbox = *bbox;
             cell
         }));
+        // One height: on a picture this small a pixel more or less reads as a tilted page.
+        for line in &mut ocr.lines {
+            line.bbox[3] = 12;
+        }
     })
 }
 
@@ -108,14 +112,15 @@ pub(super) fn stranger_file(dir: &Path) -> Api {
 fn read(api: &mut Api) -> (ledgerly_core::EventSeq, Box<ledgerly_api::VoucherDraft>) {
     let bytes = std::fs::read(BILL_PNG).unwrap();
     let read = api.read_bill_photo(&bytes, "IMG_2041.png", &CancelToken::new());
-    match read.unwrap() {
-        ledgerly_api::BillRead::Drafted {
-            id,
-            proposal: Proposal::VoucherDraft(draft),
-            ..
-        } => (id, draft),
-        other => panic!("the bill is drafted: {other:?}"),
-    }
+    let ledgerly_api::BillRead::Drafted {
+        id,
+        proposal: Proposal::VoucherDraft(draft),
+        ..
+    } = read.unwrap()
+    else {
+        panic!("the bill is drafted")
+    };
+    (id, draft)
 }
 
 /// The file read once already, its draft waiting.
@@ -149,7 +154,9 @@ pub(super) fn again_file(dir: &Path) -> Api {
     };
     match api.accept_ai_draft(id, &edits).unwrap() {
         Outcome::Value(ledgerly_api::Accepted::Posted(_)) => {}
-        other => panic!("the first bill is posted: {other:?}"),
+        other @ (Outcome::Value(_) | Outcome::Unsupported(_)) => {
+            panic!("the first bill is posted: {other:?}")
+        }
     }
     // The second photo is another file of the same bill: the reader knows it by its lines.
     let mut ocr = godavari_bill_lines(930);

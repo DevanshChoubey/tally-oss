@@ -14,8 +14,8 @@
 use egui::{Color32, Frame, Key, Margin, Modifiers, RichText, Stroke, TextEdit, Ui};
 use ledgerly_api::{
     Accepted, AiDecision, AiGate, Api, BillCheck, BillRead, CloudBillChoice, CloudBillConsent,
-    DraftCheck, DraftEdits, DraftField, EarlierRead, Proposal, ProviderPlace, RejectedField,
-    VoucherDraft, needs_review, printed_head,
+    DraftCheck, DraftEdits, DraftField, EarlierRead, NEEDS_REVIEW_PERMILLE, Proposal,
+    ProviderPlace, RejectedField, Transcribed, VoucherDraft, needs_review, printed_head,
 };
 use ledgerly_core::{CancelToken, Date, DrCr, EventSeq, LedgerId, Outcome, Paise, VoucherId};
 
@@ -118,6 +118,12 @@ struct BillView {
 }
 
 impl BillView {
+    /// Whether an amount was read surely: a PDF's own words are, and nothing of an OCR reader is.
+    fn some_sure(&self) -> bool {
+        let sure = |a: &Transcribed<Paise>| a.confidence_permille > NEEDS_REVIEW_PERMILLE;
+        self.draft.lines.iter().any(|l| sure(&l.amount))
+    }
+
     /// The bill as the questions of the card see it.
     fn bill(&self, open: bool) -> Bill<'_> {
         Bill {

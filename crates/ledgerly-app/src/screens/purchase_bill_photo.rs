@@ -245,6 +245,8 @@ impl PhotoView {
         let number = u32::try_from(self.page.saturating_add(1)).unwrap_or(u32::MAX);
         for place in photo.boxes.iter().filter(|b| b.page == number) {
             let hot = hot.is_some_and(|f| place.fields.contains(&f));
+            // The words of a PDF stand close: there only the value being confirmed is named.
+            let named = named && (hot || matches!(page.face, Face::Picture(_)));
             draw_box(ui, rect, place, scale, (hot, named));
         }
         if matches!(page.face, Face::Words(_)) {
@@ -339,13 +341,16 @@ fn draw_box(ui: &Ui, page: Rect, place: &PhotoBox, scale: f32, (hot, named): (bo
         StrokeKind::Outside,
     );
     if named {
-        painter.text(
-            rect.right_center() + vec2(4.0, 0.0),
-            Align2::LEFT_CENTER,
-            &place.label,
-            FontId::proportional(10.0),
-            t.ai_ink,
-        );
+        let name =
+            painter.layout_no_wrap(place.label.clone(), FontId::proportional(10.0), t.ai_ink);
+        // Beside the box where the page has room, else before it.
+        let after = rect.right_center() + vec2(4.0, 0.0);
+        let at = if after.x + name.size().x <= page.right() {
+            Align2::LEFT_CENTER.anchor_size(after, name.size())
+        } else {
+            Align2::RIGHT_CENTER.anchor_size(rect.left_center() - vec2(4.0, 0.0), name.size())
+        };
+        painter.galley(at.min, name, t.ai_ink);
     }
 }
 

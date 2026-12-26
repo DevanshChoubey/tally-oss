@@ -3110,8 +3110,11 @@ fn sha256_of(path: &str) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(std::fs::read(path).unwrap())
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::new(), |mut hex, b| {
+            use std::fmt::Write as _;
+            write!(hex, "{b:02x}").unwrap();
+            hex
+        })
 }
 
 /// The text lines of the fixture bill photo `examples/fixtures/rupa-bill.png`, each at

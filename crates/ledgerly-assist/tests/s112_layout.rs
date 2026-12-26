@@ -246,6 +246,13 @@ fn the_companys_own_gstin_is_never_the_suppliers() {
     ]);
     let r = read_bill_for(&both, &Masters::default(), &own).unwrap();
     assert_eq!(gstin(&r), Some(SUPPLIER));
+    // Not told which GSTIN is ours, a lone one with no word on whose it is waits for the person.
+    let r = read_bill(&only, &Masters::default()).unwrap();
+    assert_eq!(gstin(&r), Some(BUYER));
+    assert_eq!(
+        r.draft.supplier_gstin.as_ref().unwrap().confidence_permille,
+        0
+    );
     // Without knowing which is ours, neither is chosen.
     let r = read_bill(&both, &Masters::default()).unwrap();
     assert_eq!(gstin(&r), None);
@@ -296,4 +303,30 @@ fn round_off_and_place_of_supply_are_read_as_printed() {
     assert_eq!(r.draft.place_of_supply, None);
     assert_eq!(r.draft.round_off, None);
     assert!(rejected(&r, "place_of_supply") && rejected(&r, "round_off"));
+}
+
+/// A page made to be slow to read: every piece is a label, or stands on one row, or is a cell.
+#[test]
+fn a_page_with_too_much_on_it_gets_an_answer() {
+    let begun = std::time::Instant::now();
+    for text in ["Total 5.00", "CGST", "Qty", "GSTIN:", "5"] {
+        for across in [1_u32, 60] {
+            let mut ocr = at(&[]);
+            ocr.lines = (0..5_000_u32)
+                .map(|n| OcrLine {
+                    page: 1,
+                    text: text.to_owned(),
+                    bbox: [120 * (n % across), 25 * (n / across), 90, 18],
+                    confidence_permille: 0,
+                })
+                .collect();
+            let _read = read_bill(&ocr, &Masters::default());
+            ocr.lines.push(ocr.lines[0].clone());
+            assert!(
+                read_bill(&ocr, &Masters::default()).is_err(),
+                "over the limit"
+            );
+        }
+    }
+    assert!(begun.elapsed().as_secs() < 30, "{:?}", begun.elapsed());
 }
