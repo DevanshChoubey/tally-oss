@@ -1334,9 +1334,47 @@ fn paint_heading(ui: &Ui, rect: Rect, cols: &Columns, label: &str, report: &View
                 continue;
             }
             let name = heading_words(column_heading(report, name));
+            let room = cell_rect.width() - 2.0 * table::CELL_PAD_X;
+            if let Some((upper, lower)) = two_lines(ui, &name, &font, room) {
+                let middle = cell_rect.center().y;
+                let top = Rect::from_min_max(cell_rect.min, pos2(cell_rect.max.x, middle));
+                let bottom = Rect::from_min_max(pos2(cell_rect.min.x, middle), cell_rect.max);
+                for (half, words) in [(top, upper), (bottom, lower)] {
+                    table::paint_cell_text(ui, half, 1.0, words, font.clone(), t.text_3, place);
+                }
+                continue;
+            }
             table::paint_cell_text(ui, cell_rect, 1.0, &name, font.clone(), t.text_3, place);
         }
     }
+}
+
+/// A heading too long for `room` in two lines, broken where the longer one is shortest; `None`
+/// when it fits on one or is one word.
+fn two_lines<'a>(
+    ui: &Ui,
+    name: &'a str,
+    font: &egui::FontId,
+    room: f32,
+) -> Option<(&'a str, &'a str)> {
+    let width = |words: &str| {
+        let color = tokens(ui).text_3;
+        let galley = ui
+            .painter()
+            .layout_no_wrap(words.to_owned(), font.clone(), color);
+        galley.size().x
+    };
+    if width(name) <= room {
+        return None;
+    }
+    name.match_indices(' ')
+        .map(|(at, _)| {
+            let (upper, lower) = name.split_at(at);
+            let lower = lower.trim_start();
+            (width(upper).max(width(lower)), (upper, lower))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, halves)| halves)
 }
 
 /// A row: fill, rule and bar by [`table::paint_row`], the label at its depth's indent and each
@@ -1579,6 +1617,35 @@ mod provisional_marks {
             rows,
             totals,
             notes: Vec::new(),
+        }
+    }
+
+    // derived: a heading too long for its figure column is on two lines, not cut; a short one and
+    // one that fits stay on one. The column of a figure is 170 points at most.
+    #[test]
+    fn a_long_heading_is_on_two_lines_and_not_cut() {
+        let cols = ["Late Amount", "Interest for Whole Months"];
+        let amount = |p| ViewCell::Signed(Paise::new(p));
+        let r = report(
+            &cols,
+            vec![line("Bill 1", vec![amount(100), amount(200)])],
+            Vec::new(),
+        );
+        let ctx = egui::Context::default();
+        let narrow = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(440.0, 400.0))),
+            ..egui::RawInput::default()
+        };
+        let mut drawn = Vec::new();
+        let out = ctx.run_ui(narrow, |ui| {
+            draw(ui, &r, 0, false);
+        });
+        for clipped in &out.shapes {
+            texts(&clipped.shape, &mut drawn);
+        }
+        out.drop_without_applying_deltas();
+        for whole in ["Late Amount", "Interest for", "Whole Months"] {
+            assert!(drawn.iter().any(|d| d == whole), "{whole}: {drawn:?}");
         }
     }
 

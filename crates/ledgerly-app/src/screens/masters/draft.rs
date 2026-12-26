@@ -21,7 +21,7 @@ use ledgerly_model::{
     Taxability, Unit, UnitKind, ValuationMethod, VoucherType,
 };
 
-use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
+use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid, join_aliases};
 use super::item_gst::{self, ItemGstRow};
 use super::{MasterError, MasterKind};
 
@@ -554,7 +554,7 @@ impl MasterDraft {
         match master {
             MasterSnapshot::Group(g) => Outcome::Value(MasterDraft::Group(GroupDraft {
                 name: g.name.clone(),
-                aliases: g.aliases.join(", "),
+                aliases: join_aliases(&g.aliases),
                 parent: g.parent,
                 nature: g.nature,
                 affects_gross_profit: g.affects_gross_profit,
@@ -854,7 +854,7 @@ fn plain_rupees(amount: Paise) -> String {
 fn stock_item_draft(i: &StockItem) -> StockItemDraft {
     StockItemDraft {
         name: i.name.clone(),
-        aliases: i.aliases.join(", "),
+        aliases: join_aliases(&i.aliases),
         group: i.group,
         unit: Some(i.unit),
         valuation: i.valuation,
@@ -891,7 +891,7 @@ fn unit_draft(u: &ledgerly_model::Unit) -> Outcome<MasterDraft> {
 fn ledger_draft(l: &Ledger) -> LedgerDraft {
     LedgerDraft {
         name: l.name.clone(),
-        aliases: l.aliases.join(", "),
+        aliases: join_aliases(&l.aliases),
         group: l.group,
         opening: if l.opening.amount.is_zero() {
             String::new()

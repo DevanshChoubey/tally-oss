@@ -44,6 +44,8 @@ pub struct MsmeBankRatesScreen {
     save: Option<(BankRates, String)>,
     call: Latest<Reply>,
     asked: bool,
+    /// The field is to have the keyboard when it is next drawn.
+    focus: bool,
     notice: Option<(NoteKind, String)>,
     /// Esc was pressed with changes not saved.
     leaving: bool,
@@ -152,6 +154,8 @@ impl MsmeBankRatesScreen {
     }
 
     fn take(&mut self, kept: Kept) {
+        // The screen has opened: the field is there from now on, and has the keyboard.
+        self.focus |= self.kept.is_none();
         self.text = text_of(&kept.rates);
         self.kept = Some(kept);
     }
@@ -291,6 +295,9 @@ impl Screen for MsmeBankRatesScreen {
             .desired_rows(8)
             .desired_width(ui.available_width().min(420.0));
         let response = ui.add(field);
+        if std::mem::take(&mut self.focus) {
+            response.request_focus();
+        }
         a11y::name(
             ui,
             &response,

@@ -183,12 +183,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a group, a ledger, the cash and bank book or a budget report with their memorandum, reversing
   journal and optional vouchers added (Scenarios in the palette, Alt+S on a report) (round s111).
 - Auto Column has Half Yearly and Yearly (round s111).
-- Schedule III, Division I Balance Sheet and Statement of Profit and Loss (Companies Act, 2013, as
-  on 1 September 2026), opened from the palette or `ledgerly export schedule3-balance-sheet` and
-  `schedule3-profit-and-loss`, with the previous year beside this one. Schedule III heads (`ledgerly
-  schedule3`) is where you choose the head of each group, ledger and stock group; nothing is chosen
-  for you, and while an amount has no head the report lists it by name and amount instead of showing
-  a statement (round s111).
 - State the part of a loan or other balance that stands under another head on a balance sheet date,
   such as the part due within twelve months (round s111).
 - Cost centre classes: a named set of percentages splits a voucher line between cost centres, by a
@@ -292,6 +286,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advance the party pays back can be entered as a receipt against it; the tax already deducted stays.
   Where a later bill's tax turns on whether the sum paid back still counts, the TDS card (Alt+T) shows
   the tax both ways and asks; the answer is kept on the voucher.
+- Schedule III, Division I Balance Sheet and Statement of Profit and Loss (Companies Act, 2013, as
+  on 1 September 2026), opened from the palette or `ledgerly export schedule3-balance-sheet` and
+  `schedule3-profit-and-loss`, with the previous year beside this one. Schedule III heads (`ledgerly
+  schedule3`) is where you choose the head of each group, ledger and stock group; nothing is chosen
+  for you, and while an amount has no head the report lists it by name and amount instead of showing
+  a statement. A part of a year beside a whole one says so (round s111).
 
 ### Changed
 
@@ -392,6 +392,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (round s111) The sample company's four open sales bills state their tax.
 - (round s111) The tax amounts of an input credit journal are typed in boxes wide enough to read; they
   were 40 points wide.
+- **Bills receivable and payable, ageing and the reports built on them** left out, without saying so,
+  what was entered for a party before it was kept bill by bill. It is on account now, and the reports
+  come to the ledger's balance; the MSME reports and the 180-day rule for input credit take such
+  payments as tied to no bill (round s111).
+- What is typed while a form is being saved is no longer lost or replaced when the save comes back:
+  it waits, and then goes to the form. A form opened meanwhile is not closed (round s111).
+- A stat payment of TDS or TCS that is refused keeps the challan typed for it (round s111).
+- An alias with a comma in it became two aliases when its master was altered. It is shown in quotes
+  in the form and stays one (round s111).
+- A company with a foreign currency, very many vouchers and thousands of parties waited minutes for a
+  Balance Sheet. That, the outstandings, credit limits, MSME reports and month registers are now many
+  times faster, with the same figures (round s111).
+- A long column heading in a report is on two lines instead of cut (round s111).
+
+### Security
+
+- The new Schedule III statements need the right to the Balance Sheet or the Profit & Loss A/c as
+  well as to the Analysis Reports; the Cash Flow Projection needs the Outstandings and the Ledger, and
+  the reports of interest and deductions on bills the Outstandings (round s111).
 
 ## [1.1.0] - 2026-12-22
 
