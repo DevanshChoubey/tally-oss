@@ -97,6 +97,7 @@ impl VoucherEntryScreen {
         self.advance_card = super::advance_card::AdvanceCard::default();
         self.advance_tds_card = super::advance_tds_card::AdvanceTdsCard::default();
         self.paid_back = None;
+        self.tds_card.forget_question();
         self.extras.forget_number();
         let saved = crate::i18n::lit("Saved. Next voucher.");
         // A receipt of an advance paid back says what the next bills will ask.

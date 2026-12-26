@@ -89,6 +89,7 @@ fn quarter(book_entry: bool) -> String {
         sequence: 1,
         earlier_regular: false,
         previous_token: None,
+        on_duty_counted: None,
     };
     match api.form_138_file(1, &options).unwrap() {
         Outcome::Value(f) => f.text,

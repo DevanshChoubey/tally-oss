@@ -218,6 +218,11 @@ impl TdsCard {
         self.question.as_ref().filter(|_| self.open)
     }
 
+    /// Drops the question of the voucher just saved; the next one is asked about for itself.
+    pub(super) fn forget_question(&mut self) {
+        self.question = None;
+    }
+
     /// Draws the card under the narration, while it is open. `paid_back` is the voucher's answer
     /// about a sum the party paid back, asked here when the tax turns on it.
     pub(crate) fn draw(&self, ui: &mut Ui, tr: &Tr, paid_back: &mut Option<PaidBack>) {

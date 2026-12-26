@@ -240,7 +240,7 @@ fn until(
 ) -> Vec<String> {
     let ctx = egui::Context::default();
     let mut painted = Vec::new();
-    for i in 0..2000 {
+    for i in 0..400 {
         let input = RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -347,7 +347,7 @@ fn the_receipt_of_an_advance_paid_back_warns_of_the_question() {
     let (api, firm) = file("s111_review_repaid_receipt.ledgerly");
     let mut party = row(firm, FIRM, DrCr::Cr, "20000");
     party.refs = vec![RefDraft {
-        kind_text: "Against".to_owned(),
+        kind_text: "Agst Ref".to_owned(),
         name: "ADV-1".to_owned(),
         amount_text: "20000".to_owned(),
         due_text: String::new(),
@@ -356,7 +356,6 @@ fn the_receipt_of_an_advance_paid_back_warns_of_the_question() {
     let rows = vec![row(BANK, "Bhima Co-op Bank A/c", DrCr::Dr, "20000"), party];
     let (mut s, mut app) = screen(api, BaseVoucherKind::Receipt, date!(2026 - 08 - 05), rows);
     s.draft_mut().double_entry = false;
-    "NEFT".clone_into(&mut s.draft_mut().mode_text);
     let warning = "This receipt pays back an advance.";
     until(&mut s, &mut app, &[], warning);
     s.confirm_saved();
