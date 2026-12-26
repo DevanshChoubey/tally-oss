@@ -113,6 +113,19 @@ pub struct Features {
     pub optional_vouchers: bool,
     /// Post-dated vouchers.
     pub post_dated: bool,
+    /// "Use separate Actual and Billed Quantity columns in invoices" (round s111,
+    /// [`crate::billed`]): the entry screens ask for both. Off by default, and left out of the
+    /// stored form while off.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub actual_billed: bool,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_off(on: &bool) -> bool {
+    !*on
 }
 
 /// One feature switch, for dependency rules.
@@ -136,6 +149,8 @@ pub enum Flag {
     OptionalVouchers,
     /// [`Features::post_dated`].
     PostDated,
+    /// [`Features::actual_billed`].
+    ActualBilled,
 }
 
 /// Negative stock handling (spec 6.4).

@@ -47,7 +47,13 @@ fn look(v: &Voucher) -> Look {
     let mut stock: Vec<(StockItemId, String, Paise)> = v
         .inventory_lines
         .iter()
-        .map(|l| (l.item, l.qty.0.normalize().to_string(), l.amount))
+        .map(|l| {
+            let mut quantity = l.qty.0.normalize().to_string();
+            if let Some(billed) = l.refs.billed {
+                quantity = format!("{quantity}, {} billed", billed.0.normalize());
+            }
+            (l.item, quantity, l.amount)
+        })
         .collect();
     stock.sort();
     Look {

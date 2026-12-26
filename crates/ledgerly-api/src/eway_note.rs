@@ -258,6 +258,12 @@ fn plain_items(books: &Books, v: &Voucher, who: &str) -> Result<Vec<EInvItem>, S
             .get(&inv.unit)
             .and_then(|u| u.uqc.clone())
             .ok_or_else(|| format!("{who}: the unit of item {} has no UQC code", item.name))?;
+        if inv.refs.billed.is_some() {
+            return Err(format!(
+                "{who}: {}",
+                crate::billed::no_eway_quantity(&item.name)
+            ));
+        }
         items.push(EInvItem {
             description: Some(item.name.clone()),
             is_service: hsn.as_str().starts_with("99"),

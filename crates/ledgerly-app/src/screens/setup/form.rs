@@ -542,6 +542,18 @@ pub fn feature_rows() -> Vec<FeatureRow> {
     ]
 }
 
+/// The switches the company's details show after [`feature_rows`]: what the wizard does not ask
+/// a new company, off until it is turned on there (F11).
+#[must_use]
+pub fn more_feature_rows() -> Vec<FeatureRow> {
+    vec![FeatureRow {
+        label: crate::i18n::t("setup.feature.actual_billed.label"),
+        hint: crate::i18n::t("setup.feature.actual_billed.hint"),
+        default_on: false,
+        switch: |f| &mut f.actual_billed,
+    }]
+}
+
 /// The features the wizard starts with: the default-on rows that have a model switch.
 #[must_use]
 pub fn default_features() -> Features {

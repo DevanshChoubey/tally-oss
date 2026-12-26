@@ -22,6 +22,7 @@ mod bank_details;
 mod bank_overlap;
 mod bank_rules;
 mod bank_voucher;
+mod billed;
 mod books_changed;
 mod brs_statement;
 mod budgets;

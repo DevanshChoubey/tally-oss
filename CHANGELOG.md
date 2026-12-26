@@ -74,6 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rate.
 - **Godown and batch summaries** (round s111): an item that cannot be valued no longer stops the
   report; its values and the totals that include it say why.
+- **Actual and billed quantity** (round s111): an item line can be billed for another quantity than was
+  supplied (free goods, a short bill). The stock moves by the actual quantity and the rate is for the
+  billed one. Turn the two columns on in the company's features. The import brings in both, prints
+  show both, and the e-invoice gives the free quantity. GSTR-1's HSN summary and the e-way bill refuse
+  such a line by name, since no official source says which quantity they take.
 - **Debit notes with items in the import** (round s111): a purchase return with stock lines comes in
   from a file and from the live pull. Goods on a sales ledger are still refused.
 - **Closing stock value in the check** (round s111): after a live pull, each item's closing value is

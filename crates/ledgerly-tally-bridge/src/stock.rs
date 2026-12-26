@@ -83,12 +83,13 @@ use ledgerly_model::{
 };
 use ledgerly_tally_xml::masters::RawElement;
 use ledgerly_tally_xml::vouchers::{
-    RawNode, TBatchAllocation, TInventoryEntry, TLedgerEntry, TQty, TVoucher, inventory_entry_of,
+    RawNode, TBatchAllocation, TInventoryEntry, TLedgerEntry, TVoucher, inventory_entry_of,
     ledger_entry_of, parse_amount, parse_quantity, parse_rate_text, parse_tally_date,
 };
 
 use crate::alt_unit::{self, says_nothing};
 use crate::batch_dates::{self, BatchDates};
+use crate::billed;
 use crate::mapping::{MapError, extra_text, normalize_parent, parse_yes_no};
 use crate::quantity::{read_qty, read_rate};
 use crate::tracked;
@@ -1583,6 +1584,7 @@ pub(crate) fn voucher_stock(
         .collect();
     if kind == BaseVoucherKind::StockJournal {
         crate::journal::read(label, v, m, first_batch, &mut out)?;
+        billed::refuse(label, kind, m, &out.inventory)?;
         return Ok(out);
     }
     if v.extra
@@ -1722,6 +1724,7 @@ pub(crate) fn voucher_stock(
         let lines = tracked::with_numbers(label, (kind, party_named), &entry, line, m, &mut out)?;
         out.inventory.extend(lines);
     }
+    billed::refuse(label, kind, m, &out.inventory)?;
     Ok(out)
 }
 
@@ -1749,30 +1752,6 @@ fn check_debit_note(
 /// empty or `Not Applicable` (the captures of [`crate::batch_dates`]).
 pub(crate) fn is_blank(node: &RawNode) -> bool {
     node.children.is_empty() && says_nothing(&node.text)
-}
-
-/// One quantity from `BILLEDQTY` and `ACTUALQTY`: they must agree when both are written.
-fn one_qty(
-    label: &str,
-    what: &str,
-    billed: Option<&TQty>,
-    actual: Option<&TQty>,
-) -> Result<TQty, MapError> {
-    match (billed, actual) {
-        (Some(b), Some(a)) if b.qty.0 != a.qty.0 || !same(&b.unit, &a.unit) => Err(unsupported(
-            format!(
-                "{label}: {what} has billed quantity {} and actual quantity {}",
-                b.qty.0, a.qty.0
-            ),
-            "a line here has one quantity, for the stock and the bill alike, so a billed quantity \
-             that differs from the actual one is not imported (pending)",
-        )),
-        (Some(q), _) | (None, Some(q)) => Ok(q.clone()),
-        (None, None) => Err(unsupported(
-            format!("{label}: {what} has no quantity"),
-            "the quantity is not guessed",
-        )),
-    }
 }
 
 fn magnitude(label: &str, what: &str, amount: Paise, way: Way) -> Result<Paise, MapError> {
@@ -1812,20 +1791,21 @@ pub(crate) fn inventory_line(
             "a stock line against the voucher's direction is not imported",
         ));
     }
-    let qty = one_qty(
-        label,
-        &what,
-        entry.billed_qty.as_ref(),
-        entry.actual_qty.as_ref(),
-    )?;
     let not_exact = |why: &str| {
         unsupported(
             format!("{label}: {what} cannot be read in the item's units: {why}"),
             "a quantity or rate is converted only when the result is exact",
         )
     };
-    let qty = read_qty(&qty, item, m).map_err(|why| not_exact(&why))?;
-    if qty.base.is_sign_negative() {
+    let written = billed::Written::of(label, &what, entry)?;
+    let qty = read_qty(written.actual, item, m).map_err(|why| not_exact(&why))?;
+    let billed = written
+        .billed
+        .map(|b| read_qty(b, item, m))
+        .transpose()
+        .map_err(|why| not_exact(&why))?
+        .filter(|b| b.base != qty.base);
+    if qty.base.is_sign_negative() || billed.as_ref().is_some_and(|b| b.base.is_sign_negative()) {
         return Err(unsupported(
             format!("{label}: {what} has a negative quantity"),
             "a negative quantity is not imported",
@@ -1833,7 +1813,8 @@ pub(crate) fn inventory_line(
     }
     out.dropped
         .extend(qty.note.iter().map(|n| format!("{what}: {n}")));
-    let rate = entry.rate.as_ref().ok_or_else(|| {
+    let nothing = billed::of_nothing(billed.as_ref());
+    let rate = entry.rate.as_ref().or(nothing.as_ref()).ok_or_else(|| {
         unsupported(
             format!("{label}: {what} has no rate"),
             "the rate is not guessed",
@@ -1841,9 +1822,11 @@ pub(crate) fn inventory_line(
     })?;
     let unit = qty.held_in(Some(rate), item, m);
     let rate = read_rate(rate, unit, item, m).map_err(|why| not_exact(&why))?;
-    let qty = qty
-        .in_unit(unit, item)
-        .ok_or_else(|| not_exact("its quantity is not exact in the unit of its rate"))?;
+    let inexact = || not_exact("its quantity is not exact in the unit of its rate");
+    let qty = qty.in_unit(unit, item).ok_or_else(inexact)?;
+    let billed = billed
+        .map(|b| billed::check(label, &what, entry, &b, unit, (item, m), &mut out.dropped))
+        .transpose()?;
     let amount = entry.amount.ok_or_else(|| {
         unsupported(
             format!("{label}: {what} has no amount"),
@@ -1863,7 +1846,10 @@ pub(crate) fn inventory_line(
         next_batch,
     )?;
     Ok(InventoryLine {
-        refs: ledgerly_model::LineRefs::default(),
+        refs: ledgerly_model::LineRefs {
+            billed,
+            ..ledgerly_model::LineRefs::default()
+        },
         item: item.id,
         qty: Qty(qty),
         unit,
@@ -1966,23 +1952,22 @@ fn allocation(
             ));
         }
     }
-    let qty = match (b.billed_qty.as_ref(), b.actual_qty.as_ref()) {
-        (None, None) if single => line_qty,
-        (billed, actual) => {
-            let written = one_qty(label, what, billed, actual)?;
-            read_qty(&written, item, m)
-                .and_then(|q| {
-                    q.in_unit(unit, item)
-                        .ok_or_else(|| "it is not exact in the unit of the line".to_owned())
-                })
-                .map(Qty)
-                .map_err(|why| {
-                    unsupported(
-                        format!("{label}: a godown quantity of {what} cannot be read: {why}"),
-                        "a quantity is converted only when the result is exact",
-                    )
-                })?
-        }
+    // The goods in the godown are the actual quantity (`crate::billed`).
+    let qty = match b.actual_qty.as_ref().or(b.billed_qty.as_ref()) {
+        None if single => line_qty,
+        None => return Err(billed::no_quantity(label, what)),
+        Some(written) => read_qty(written, item, m)
+            .and_then(|q| {
+                q.in_unit(unit, item)
+                    .ok_or_else(|| "it is not exact in the unit of the line".to_owned())
+            })
+            .map(Qty)
+            .map_err(|why| {
+                unsupported(
+                    format!("{label}: a godown quantity of {what} cannot be read: {why}"),
+                    "a quantity is converted only when the result is exact",
+                )
+            })?,
     };
     let amount = match b.amount {
         None if single => line_amount,

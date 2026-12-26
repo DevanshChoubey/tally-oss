@@ -62,6 +62,7 @@ mod acceptance;
 mod alloc_panel;
 mod allocation;
 mod alter;
+mod billed;
 mod compute;
 mod cost;
 mod create;
@@ -622,6 +623,8 @@ pub enum Field {
     Item(usize),
     /// Quantity of a line.
     Qty(usize),
+    /// Billed quantity of a line, beside the actual one.
+    Billed(usize),
     /// Rate of a line.
     Rate(usize),
     /// Discount percent of a line.
@@ -916,6 +919,7 @@ impl ItemInvoiceScreen {
             fy,
             draft: InvoiceDraft {
                 gst_enabled: books.company.features.gst,
+                actual_billed: books.company.features.actual_billed,
                 registration: crate::screens::gstin_choice::GstinChoice::of(&books.company),
                 ..InvoiceDraft::new(type_id, kind, manual, format_entry_date(today)).in_mode(mode)
             },
@@ -1671,7 +1675,7 @@ impl ItemInvoiceScreen {
         self.order = order::OrderState::default();
         // The party, the place of supply and the GSTIN (round s110) carry over, as the mock's saved state shows (a run of
         // invoices to one buyer); the lines, the number and the narration start empty.
-        let gst_enabled = self.draft.gst_enabled;
+        let (gst_enabled, actual_billed) = (self.draft.gst_enabled, self.draft.actual_billed);
         let registration = self.draft.registration.clone();
         // The next note does not state that it is on a customer's invoice until the user says so,
         // and a place of supply and tax ledgers chosen for such a note are not a return's.
@@ -1692,6 +1696,7 @@ impl ItemInvoiceScreen {
         )
         .in_mode(self.draft.mode);
         self.draft.gst_enabled = gst_enabled;
+        self.draft.actual_billed = actual_billed;
         self.draft.registration = registration;
         self.draft.party = party;
         self.draft.party_text = party_text;
@@ -1777,7 +1782,12 @@ impl ItemInvoiceScreen {
     fn step_item_itc(&mut self) {
         let on_item = matches!(
             self.focus,
-            Field::Item(_) | Field::Qty(_) | Field::Rate(_) | Field::Discount(_) | Field::Amount(_)
+            Field::Item(_)
+                | Field::Qty(_)
+                | Field::Billed(_)
+                | Field::Rate(_)
+                | Field::Discount(_)
+                | Field::Amount(_)
         );
         let Some((ledger, now)) = self.draft.item_itc_choice().filter(|_| on_item) else {
             return;
@@ -1858,6 +1868,7 @@ impl ItemInvoiceScreen {
         match self.focus {
             Field::Item(i)
             | Field::Qty(i)
+            | Field::Billed(i)
             | Field::Rate(i)
             | Field::Discount(i)
             | Field::Amount(i) => {
@@ -2038,6 +2049,7 @@ impl ItemInvoiceScreen {
                     Field::Account
                         | Field::Item(_)
                         | Field::Qty(_)
+                        | Field::Billed(_)
                         | Field::Rate(_)
                         | Field::Discount(_)
                         | Field::Amount(_)

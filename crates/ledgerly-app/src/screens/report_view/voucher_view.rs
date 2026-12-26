@@ -137,6 +137,8 @@ pub struct VoucherViewItem {
     pub name: String,
     /// The quantity, in `unit`.
     pub qty: Qty,
+    /// The quantity billed, when it is not `qty` (round s111).
+    pub billed: Option<Qty>,
     /// The unit's symbol.
     pub unit: String,
     /// The rate per `unit`, in rupees.
@@ -192,8 +194,14 @@ pub fn preclose_text(item: &VoucherViewItem, pre: &ItemPreclose) -> String {
 #[must_use]
 pub fn item_texts(item: &VoucherViewItem) -> (String, String, String) {
     let rate = item.rate.0.to_string();
+    let mut quantity = format!("{} {}", item.qty.0.normalize(), item.unit);
+    if let Some(billed) = item.billed {
+        let billed = billed.0.normalize().to_string();
+        let words = [("quantity", quantity.as_str()), ("billed", billed.as_str())];
+        quantity = crate::i18n::tf("voucher_view.quantity_billed", &words);
+    }
     (
-        format!("{} {}", item.qty.0.normalize(), item.unit),
+        quantity,
         crate::ui::format::grouped_text(&rate).unwrap_or(rate),
         format_inr(item.amount),
     )
@@ -359,6 +367,7 @@ fn item_of(
     Ok(VoucherViewItem {
         name,
         qty: line.qty,
+        billed: line.refs.billed,
         unit,
         rate: line.rate,
         amount: line.amount,

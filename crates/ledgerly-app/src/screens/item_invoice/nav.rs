@@ -89,15 +89,7 @@ impl ItemInvoiceScreen {
         order.extend(self.accepted_field());
         order.extend(self.delivery_fields());
         match self.draft.mode {
-            InvoiceMode::Item => {
-                let discount = self.discount_columns();
-                for i in 0..self.draft.rows.len() {
-                    order.extend([Field::Item(i), Field::Qty(i), Field::Rate(i)]);
-                    if discount {
-                        order.push(Field::Discount(i));
-                    }
-                }
-            }
+            InvoiceMode::Item => order.extend(self.item_fields()),
             InvoiceMode::Accounting | InvoiceMode::AsVoucher => {
                 for i in 0..self.draft.particulars.len() {
                     order.extend([Field::Ledger(i), Field::LedgerAmount(i)]);
@@ -161,6 +153,7 @@ impl ItemInvoiceScreen {
             | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
+            | Field::Billed(_)
             | Field::Rate(_)
             | Field::Discount(_)
             | Field::Ledger(_)
@@ -206,6 +199,7 @@ impl ItemInvoiceScreen {
             | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
+            | Field::Billed(_)
             | Field::Rate(_)
             | Field::Discount(_)
             | Field::Amount(_)
@@ -272,7 +266,11 @@ impl ItemInvoiceScreen {
             Field::Qty(i) if self.line_asks_allocations(masters, i) => {
                 self.open_allocation(masters, i)
             }
-            Field::Qty(i) | Field::Rate(i) | Field::Discount(i) | Field::Amount(i) => {
+            Field::Qty(i)
+            | Field::Billed(i)
+            | Field::Rate(i)
+            | Field::Discount(i)
+            | Field::Amount(i) => {
                 match self.submit_cell(i) {
                     // Round s47: the end of a line opens its cost centres when the ledger
                     // takes them.
@@ -362,6 +360,7 @@ impl ItemInvoiceScreen {
             | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
+            | Field::Billed(_)
             | Field::Rate(_)
             | Field::Discount(_)
             | Field::Amount(_)
@@ -643,6 +642,9 @@ impl ItemInvoiceScreen {
         };
         let check = match self.focus {
             Field::Qty(_) => parse_decimal(&row.qty_text).map(|_| ()),
+            Field::Billed(_) if !row.billed_text.trim().is_empty() => {
+                parse_decimal(&row.billed_text).map(|_| ())
+            }
             Field::Rate(_) => super::forex::parse_rate(&row.rate_text).map(|_| ()),
             Field::Discount(_) if !row.discount_text.trim().is_empty() => {
                 parse_decimal(&row.discount_text).map(|_| ())
@@ -664,6 +666,7 @@ impl ItemInvoiceScreen {
             | Field::DeliveryState
             | Field::Delivery(_)
             | Field::Item(_)
+            | Field::Billed(_)
             | Field::Discount(_)
             | Field::Amount(_)
             | Field::Ledger(_)

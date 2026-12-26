@@ -3485,17 +3485,22 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   imported, and is listed. Batches, cost categories and cost centres are matched by name.
 - **BUILT** (round s111) batch manufacturing and expiry dates, alternate units (when an opening or
   closing quantity shows both units), quantities in two or several units when exact, and stock
-  journals. **NOT BUILT** (pending) a billed quantity that differs from the actual one (a line
-  holds one quantity; the voucher is left out by name; the help settles amount = billed x rate and
-  stock by the actual quantity, not the HSN quantity or the e-way bill), an item line split across
-  ledgers, additional costs on an item line, GST taxability other than Taxable, and the stock
-  effect of debit note items with no tracking number, orders and physical stock; each is listed
-  where it occurs. Openings in batches that equal the ones held are accepted. A file import's
-  "Combine opening balance" for a stock item that exists, and "Modify with new data" for one whose
-  opening is in batches, are exceptions. The `CATEGORY` field on a cost-centre master was not seen
-  in a sample, so it is not read. **NOT VERIFIED** `LEDMAILINGDETAILS.LIST` and
-  `LEDGSTREGDETAILS.LIST` are read as dated lists since round s110; their spelling is derived from
-  the help's field names and was not seen in an export.
+  journals. **BUILT** (round s111) a billed quantity that differs from the actual one
+  (`ledgerly_model::billed`; <https://help.tallysolutions.com/sales-with-free-items/>, read
+  2026-12-25): stock by the actual quantity, amount = billed x rate, e-invoice Qty and FreeQty by
+  FORM GST INV-1. **NOT BUILT** (pending, no source) such a line under a tracking number or an
+  order, in GSTR-1 Table 12, on an e-way bill, or billed above the actual quantity on an e-invoice:
+  each is refused by name. **NOT BUILT** the two columns on the order and note screens, and one
+  such line over several godowns on entry. **NOT VERIFIED** last purchase cost takes the amount
+  over the actual quantity. **NOT BUILT** (pending) an item line split across ledgers, additional
+  costs on an item line, GST taxability other than Taxable, and the stock effect of debit note
+  items with no tracking number, orders and physical stock; each is listed where it occurs.
+  Openings in batches that equal the ones held are accepted. A file import's "Combine opening
+  balance" for a stock item that exists, and "Modify with new data" for one whose opening is in
+  batches, are exceptions. The `CATEGORY` field on a cost-centre master was not seen in a sample,
+  so it is not read. **NOT VERIFIED** `LEDMAILINGDETAILS.LIST` and `LEDGSTREGDETAILS.LIST` are read
+  as dated lists since round s110; their spelling is derived from the help's field names and was
+  not seen in an export.
 - **FIXED** (round s111) tracking numbers in the import and the pull, by one rule
   (`ledgerly_tally_bridge::tracked`): a note and its invoice under one number move the goods once,
   whatever other party has the same number. A line with several numbers becomes a line for each. An

@@ -99,6 +99,13 @@ pub(crate) fn in_own_unit(line: InventoryLine, item: Option<&StockItem>) -> Inve
             qty: Qty(line.qty.0.checked_mul(per)?),
             rate: Rate(exact_div(line.rate.0, per)?),
             godowns,
+            refs: ledgerly_model::LineRefs {
+                billed: match line.refs.billed {
+                    Some(b) => Some(Qty(b.0.checked_mul(per)?)),
+                    None => None,
+                },
+                ..line.refs.clone()
+            },
             ..line.clone()
         })
     });

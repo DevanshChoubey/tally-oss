@@ -288,7 +288,7 @@ impl ItemInvoiceScreen {
                 row.allocations.retain(|r| !r.is_blank());
                 row.qty_text = sum.normalize().to_string();
                 self.alloc = None;
-                Step::Goto(Field::Rate(panel.line))
+                Step::Goto(self.after_quantity(panel.line))
             }
         }
     }

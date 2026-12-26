@@ -283,6 +283,7 @@ impl ItemInvoiceScreen {
             | Field::DeliveryState
             | Field::Delivery(_)
             | Field::Qty(_)
+            | Field::Billed(_)
             | Field::Rate(_)
             | Field::Discount(_)
             | Field::Amount(_)

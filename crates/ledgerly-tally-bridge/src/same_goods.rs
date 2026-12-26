@@ -25,10 +25,11 @@ type Key = (
 /// A quantity and its amount.
 type Part = (Decimal, Paise);
 
-/// The lines of one [`Key`], in all and by godown and batch.
+/// The lines of one [`Key`], in all and by godown and batch, and the quantity they bill.
 #[derive(Default, PartialEq)]
 struct Goods {
     all: Part,
+    billed: Decimal,
     places: BTreeMap<(GodownId, Option<BatchId>), Part>,
 }
 
@@ -52,6 +53,7 @@ fn goods(m: &Masters, lines: &[InventoryLine]) -> Option<BTreeMap<Key, Goods>> {
         );
         let at = out.entry(key).or_default();
         add(&mut at.all, line.qty.0, line.amount)?;
+        at.billed = at.billed.checked_add(line.billed_qty().0)?;
         for g in &line.godowns {
             let place = at.places.entry((g.godown, g.batch)).or_default();
             add(place, g.qty.0, g.amount)?;

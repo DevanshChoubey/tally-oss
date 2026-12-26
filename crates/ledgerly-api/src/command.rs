@@ -448,6 +448,7 @@ fn delete_ledger(id: LedgerId, books: &Books) -> Result<Outcome<Vec<Event>>, Eng
 fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_manufacture(v, books)?;
     check_stock_journal(v, books)?;
+    check_billed(v, books)?;
     check_tracking(v, books)?;
     check_orders(v, books)?;
     check_counts_with(books, &lines_items(Some(v)), |vouchers| {
@@ -472,6 +473,7 @@ fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
 fn check_alter(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_manufacture(v, books)?;
     check_stock_journal(v, books)?;
+    check_billed(v, books)?;
     check_tracking(v, books)?;
     check_orders(v, books)?;
     check_orders_with(books, |vouchers| {
@@ -528,6 +530,16 @@ fn check_delete(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), Engin
         vouchers.remove(&id);
     })?;
     Ok(())
+}
+
+/// The model's check of billed quantities (round s111, `ledgerly_model::billed`), before the checks
+/// of tracking numbers and orders, so that a line both concern is refused for its billed quantity.
+fn check_billed(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    match books.masters.voucher_types.get(&v.type_id) {
+        Some(kind) => Ok(ledgerly_model::billed::check(v, kind.base)?),
+        // The engine refuses a voucher type that does not exist.
+        None => Ok(()),
+    }
 }
 
 /// Refuses a stock journal whose stock could not be valued (round s25,

@@ -3,6 +3,7 @@
 
 mod alt_unit;
 mod batch_dates;
+mod billed;
 mod customer_note;
 mod debit_note;
 pub mod discover;

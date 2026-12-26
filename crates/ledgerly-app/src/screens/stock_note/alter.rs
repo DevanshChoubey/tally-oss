@@ -63,6 +63,13 @@ pub(super) fn draft_of(
             .stock_items
             .get(&line.item)
             .ok_or_else(|| format!("line {n}: the item is not in the masters"))?;
+        if line.refs.billed.is_some() {
+            // Round s111: an import can bring one in; this screen has one quantity to a line.
+            return Err(format!(
+                "line {n} is billed for another quantity than its actual one, which this screen \
+                 does not show"
+            ));
+        }
         let mut row = NoteRow {
             item: Some(item.id),
             item_text: item.name.clone(),

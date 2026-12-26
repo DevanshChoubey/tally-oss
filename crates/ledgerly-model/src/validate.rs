@@ -70,6 +70,7 @@ pub fn validate_voucher(
     }
     check_ledgers_and_amounts(v, masters)?;
     check_sides(v, vtype.base)?;
+    crate::billed::check(v, vtype.base)?;
     check_customer_debit_note(v, vtype.base)?;
     check_acceptance_date(v, vtype.base)?;
     check_party(v, vtype.base, masters)?;

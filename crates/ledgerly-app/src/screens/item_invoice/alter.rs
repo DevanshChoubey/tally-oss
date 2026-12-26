@@ -150,6 +150,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     let mut draft =
         InvoiceDraft::new(v.type_id, kind, manual_number, format_entry_date(v.date)).in_mode(mode);
     draft.gst_enabled = books.company.features.gst;
+    draft.actual_billed = books.company.features.actual_billed;
     draft.registration = GstinChoice::recorded(&books.company, v);
     v.number
         .as_deref()
@@ -384,6 +385,7 @@ fn row_of(
         item: Some(item.id),
         item_text: item.name.clone(),
         qty_text: decimal_text(qty),
+        billed_text: billed_text(l),
         rate_text: decimal_text(rate),
         discount_text: discount.map_or_else(String::new, decimal_text),
         cost: cost_parts(&l.refs.cost, masters),
@@ -411,7 +413,7 @@ fn row_of(
                 item.name
             )
         })?;
-    } else if worked_out(qty, rate, discount) != Some(l.amount) {
+    } else if worked_out(l.billed_qty().0, rate, discount) != Some(l.amount) {
         // The amount is typed only when quantity x rate less discount does not give it.
         row.amount_text = plain(l.amount);
     }
@@ -446,6 +448,13 @@ fn row_of(
     Ok(row)
 }
 
+/// What the Billed box of a stored line holds: blank when the whole quantity is billed.
+fn billed_text(l: &InventoryLine) -> String {
+    l.refs
+        .billed
+        .map_or_else(String::new, |b| decimal_text(b.0))
+}
+
 /// The cost centres `cost` of a stored line, by name with their parts, each in its own category
 /// (round s47; the category kept since round s49, so a line allocated in parallel opens as saved).
 fn cost_parts(cost: &[ledgerly_model::CostAllocation], masters: &Masters) -> Vec<super::CostPart> {
@@ -461,13 +470,14 @@ fn cost_parts(cost: &[ledgerly_model::CostAllocation], masters: &Masters) -> Vec
         .collect()
 }
 
-/// `true` when `refs` carries nothing but a tracking number, an order number and cost centres
-/// (round s47).
+/// `true` when `refs` carries nothing but a tracking number, an order number, cost centres
+/// (round s47) and a billed quantity (round s111).
 fn only_tracking_and_order(refs: &ledgerly_model::LineRefs) -> bool {
     let bare = ledgerly_model::LineRefs {
         tracking: refs.tracking.clone(),
         order: refs.order.clone(),
         cost: refs.cost.clone(),
+        billed: refs.billed,
         ..ledgerly_model::LineRefs::default()
     };
     &bare == refs

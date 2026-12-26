@@ -999,12 +999,12 @@ fn item_of(
         return Err("cess is not mapped".to_owned());
     }
     let round = |d: Decimal| round_rupees_to_paise(d, RoundingRule::HalfUpToPaise);
+    let (quantity, free_quantity) = crate::billed::einvoice_quantities(inv, &item.name)?;
     let gross = if price_rise {
         line.taxable
     } else {
         round(
-            inv.qty
-                .0
+            quantity
                 .checked_mul(inv.rate.0)
                 .ok_or("the line amount overflows")?,
         )
@@ -1028,8 +1028,8 @@ fn item_of(
         description: Some(item.name.clone()),
         is_service,
         hsn,
-        quantity: (!(price_rise && is_service)).then_some(inv.qty.0),
-        free_quantity: None,
+        quantity: (!(price_rise && is_service)).then_some(quantity),
+        free_quantity,
         unit,
         unit_price: inv.rate.0,
         gross_amount: gross,

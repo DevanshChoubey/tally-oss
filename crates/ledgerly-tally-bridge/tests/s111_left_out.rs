@@ -392,7 +392,7 @@ fn objects(got: &ImportedTally) -> Vec<String> {
 
 // derived: one voucher names a ledger that is not there, one has no rate for its item, one holds an
 // amount in dollars that the reader does not read, one has no GUID to match it by, and one bills 8 of
-// the 10 it moves, which a line here cannot hold. Each is named;
+// the 10 of a delivery note's tracking number, where no page says which of the two counts. Each is named;
 // the sale of 3 beside them comes in, and is the only one that moves stock.
 #[test]
 fn each_voucher_that_cannot_be_taken_is_named_and_the_rest_comes_in() {
@@ -406,7 +406,8 @@ fn each_voucher_that_cannot_be_taken_is_named_and_the_rest_comes_in() {
         sale("S3").replace("<AMOUNT>-600.00</AMOUNT>", "<AMOUNT>$ 7.50</AMOUNT>"),
         sale("S4").replace("<GUID>v-S4</GUID>", ""),
         voucher("Sales", "S5", 3, &[(3, "")]),
-        sale("S6").replace("<BILLEDQTY> 10 Nos", "<BILLEDQTY> 8 Nos"),
+        voucher("Sales", "S6", 2, &[(10, "DN9")])
+            .replace("<BILLEDQTY> 10 Nos", "<BILLEDQTY> 8 Nos"),
     ];
     let (got, books) = first(&all);
     let mut named = objects(&got);

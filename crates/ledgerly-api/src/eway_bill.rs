@@ -241,6 +241,10 @@ pub(crate) fn bill_with(
                 i.description.as_deref().unwrap_or("")
             ));
         }
+        if i.free_quantity.is_some() {
+            let name = i.description.as_deref().unwrap_or("");
+            return Err(crate::billed::no_eway_quantity(name));
+        }
         let (Some(qty), Some(unit)) = (i.quantity, i.unit.clone()) else {
             return Err("an item has no quantity or unit (UQC)".to_owned());
         };
