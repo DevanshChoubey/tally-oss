@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **TDS and TCS statement files** (round s111): the Form 26Q and 27EQ files carried a deductee code,
   a reference number and a residence value that the official validation utility rejects. Write the
   file again if the utility refused one.
+- **ESI of the lowest paid** (round s111): pay of up to Rs 176 a day was exempt from the employee's
+  share in June to November 2026. No official text read settles that for those months, so they are
+  refused now. Look at what you posted for such employees.
 
 ### Added
 

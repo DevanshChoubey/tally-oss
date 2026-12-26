@@ -31,8 +31,15 @@
 //!   till end of Contribution Period, once the wages exceed ceiling limit"; FAQ 123, contribution is
 //!   payable on wages as the Code defines them (no limit to the ceiling is given).
 //!
-//! The Rs 176 of the exemption is ESIC's own page above; the notification under s.2(31) was not
-//! opened (esic.gov.in refused the connection on 2026-12-21).
+//! The Rs 176 of the exemption is ESIC's own page above, as it stood on 2026-11-30. An exempted
+//! employee is one whose wage the Central Government notifies (s.2(31)). The 1950 Rules, which held
+//! the exemption, are superseded by the Rules of 8-5-2026, which have none. The Ministry's
+//! "Additional FAQs on Four Labour Codes & Central Rules"
+//! (<https://www.labour.gov.in/static/uploads/2026/12/c04cb2d8b2c5c0cf867ffa37f23f7f43.pdf>, FAQ 3,
+//! read 2026-12-26) name a notification of 20-11-2026 for the ceiling, and search summaries one of
+//! the same day for the exemption, in force the day after. Neither was found on labour.gov.in, and
+//! no official text read says that the exemption held from 8-5-2026 to 20-11-2026. So those months
+//! are refused for pay that may be up to Rs 176 a day.
 //!
 //! Read 2026-12-25: S.O. 2351(E) of 8-5-2026
 //! (<https://www.labour.gov.in/static/uploads/2026/05/e10c5bf2f9ba640316b5190a6e7d9300.pdf>), an
@@ -42,7 +49,7 @@
 //! Not built (Unsupported): wage months before June 2026 (the first whole month under the 2026
 //! rules. The 1950 Rules on India Code, <https://indiacode.gov.in/handle/123456789/550565>, round
 //! each share to the next higher rupee, but that copy is older than the amendments of 2019, whose
-//! words were not read); low wages whose average daily
+//! words were not read); pay of up to Rs 176 a day before December 2026; low wages whose average daily
 //! wage cannot be told (piece rates, daily rates, variable pay); wages above the ceiling when
 //! nothing shows whether they were within it at the start of the contribution period.
 
@@ -54,6 +61,9 @@ use crate::error::PayrollError;
 
 /// First wage month Ledgerly works ESI for.
 pub const ESI_FROM: Date = date!(2026 - 06 - 01);
+
+/// First whole wage month after the exemption of the lowest paid was notified under the Code.
+const EXEMPT_FROM: Date = date!(2026 - 12 - 01);
 
 /// The ESI wage ceiling a month, higher for a person with disability.
 pub fn esi_ceiling(disabled: bool) -> Paise {
@@ -255,6 +265,12 @@ pub fn esi_shares(input: &EsiInput) -> Result<Outcome<EsiShares>, PayrollError> 
         Ok(e) => e,
         Err(reason) => return Ok(Outcome::unsupported(what, reason)),
     };
+    if exempt && input.from < EXEMPT_FROM {
+        return Ok(Outcome::unsupported(
+            what,
+            "the average daily wage is Rs 176 or less, and whether such an employee pays a share of their own is not settled for June to November 2026: the Rules of 8-5-2026 have no exemption, and it is reported to have been notified again on 20-11-2026; work this employee's ESI by hand",
+        ));
+    }
     let share = |rate: Decimal| {
         wages
             .checked_mul(rate)

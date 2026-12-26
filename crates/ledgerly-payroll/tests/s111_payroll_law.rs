@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 
 use common::*;
 use ledgerly_core::{Date, LedgerId, Outcome, Paise, StateCode};
+use ledgerly_payroll::esi::{EsiInput, EsiPay, esi_shares};
 use ledgerly_payroll::masters::{
     Calculation, ComputeOn, Employee, Gender, PayHead, PayHeadType, SalaryDetails, SalaryLine,
     SalaryOwner, StatutoryType,
@@ -285,4 +286,38 @@ fn salary(e: &Employee) -> Outcome<PayWorking> {
         process: Process::Salary,
     })
     .unwrap()
+}
+
+/// Pay of up to Rs 176 a day in the wage months June to November 2026: the Rules of 8-5-2026
+/// supersede the 1950 Rules, which held the exemption; an exempted employee is one the Central
+/// Government notifies (Code s.2(31)), and the notification the Ministry's FAQs of December 2026
+/// name is of 20-11-2026. 4,576 / 26 = 176.
+#[test]
+fn the_lowest_paid_are_refused_until_the_exemption_was_notified_again() {
+    let low = |from: Date, wages| {
+        esi_shares(&EsiInput {
+            wages: rs(wages),
+            full_wages: rs(wages),
+            from,
+            days: from.month().length(from.year()),
+            disabled: false,
+            registered: true,
+            pay: EsiPay::Monthly,
+            rates_since: date!(2026 - 04 - 01),
+            covered_earlier: None,
+        })
+        .unwrap()
+    };
+    for from in [date!(2026 - 06 - 01), date!(2026 - 11 - 01)] {
+        match low(from, 4_576) {
+            Outcome::Unsupported(u) => assert!(u.reason.contains("20-11-2026"), "{u:?}"),
+            Outcome::Value(v) => panic!("{from} worked: {v:?}"),
+        }
+        // Above it: 4,577 x 0.75% = 34.3275, so 35; x 3.25% = 148.7525, so 149.
+        let s = value(low(from, 4_577));
+        assert_eq!((s.employee, s.employer), (rs(35), rs(149)), "{from}");
+    }
+    // December: nil, and 4,576 x 3.25% = 148.72, so 149.
+    let s = value(low(date!(2026 - 12 - 01), 4_576));
+    assert_eq!((s.employee, s.employer), (Paise::ZERO, rs(149)));
 }

@@ -186,8 +186,8 @@ fn an_average_daily_wage_up_to_176_exempts_the_employees_share_only() {
     // provenance: derived: ESIC "Contribution" (up to Rs 176) and rule 2(h)(i) of the 2026
     // Rules: monthly rated wages ÷ 26; 176 × 26 = 4,576.
     // Employer 4,576 × 3.25% = 148.72 → 149. One rupee more: 4,577 × 0.75% = 34.3275 → 35 and
-    // × 3.25% = 148.7525 → 149.
-    let from = date!(2026 - 11 - 01);
+    // × 3.25% = 148.7525 → 149. December: the months before it are refused (round s111).
+    let from = date!(2026 - 12 - 01);
     let s = esi(&insured(rs(4_576), from));
     assert!(s.covered);
     assert_eq!((s.employee, s.employer), (Paise::ZERO, rs(149)));
@@ -199,14 +199,14 @@ fn an_average_daily_wage_up_to_176_exempts_the_employees_share_only() {
     part.full_wages = rs(16_000);
     let s = esi(&part);
     assert_eq!((s.employee, s.employer), (rs(39), rs(168)));
-    // Other pay: only wages over 176 × 30 = 5,280 are over it for any count of days.
-    let mut other = insured(rs(5_280), from);
+    // Other pay: only wages over 176 × 31 = 5,456 are over it for any count of days.
+    let mut other = insured(rs(5_456), from);
     other.pay = EsiPay::Other;
     assert!(esi_shares(&other).unwrap().is_unsupported());
-    // 5,281 × 0.75% = 39.6075 → 40.
-    other.wages = rs(5_281);
+    // 5,457 × 0.75% = 40.9275 → 41.
+    other.wages = rs(5_457);
     other.full_wages = other.wages;
-    assert_eq!(esi(&other).employee, rs(40));
+    assert_eq!(esi(&other).employee, rs(41));
 }
 
 #[test]
@@ -392,7 +392,7 @@ fn the_salary_exempts_a_low_flat_wage_from_the_employees_esi() {
         &ravi(),
         (rs(4_500), Paise::ZERO),
         Process::Salary,
-        (date!(2026 - 11 - 01), date!(2026 - 11 - 30)),
+        (date!(2026 - 12 - 01), date!(2026 - 12 - 31)),
     ));
     assert_eq!(w.amount_of(ESI_EE), Some(Paise::ZERO));
 }

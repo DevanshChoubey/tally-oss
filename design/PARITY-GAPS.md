@@ -6554,8 +6554,10 @@ native reader or government body has approved any of it.
 - **OPEN (round s111)** professional and technical fees together over Rs 50,000: ICAI's answer
   (tax year 2026-27) applies the limit to each; the app refuses. It also refuses an advance for
   goods over Rs 50 lakh or with GST in it, for which ICAI prints an answer.
-- **NOT VERIFIED (round s111)** the ESI exemption for wages up to Rs 176 a day between 8-5-2026 and
-  20-11-2026: the Rules of 8-5-2026 have none. The app exempts, which may be wrong for those months.
+- **REFUSED (round s111)** ESI for wages up to Rs 176 a day in June to November 2026: the Rules of
+  8-5-2026 supersede the 1950 Rules, which held the exemption, and no official text read says that it
+  held until the notification of 20-11-2026, itself seen only in search summaries. From December the
+  exemption rests on ESIC's page as read on 2026-11-30.
 - **NOT VERIFIED (round s111)** the Rs 50 lakh test of Rule 86B leaves out s.9(5) sales, and TCS is
   taken on the price with GST: no official text read settles either.
 - **NOT VERIFIED (round s111)** professional tax of every State but Maharashtra (its 2023 Act was
