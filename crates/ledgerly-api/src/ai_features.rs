@@ -20,6 +20,7 @@ use sha2::{Digest, Sha256};
 use crate::ai::AiTier;
 use crate::ai_cloud_bill::CloudBillConsent;
 use crate::ai_drafts::NewAiDraft;
+use crate::ai_purchase::EarlierRead;
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -54,6 +55,9 @@ pub enum BillRead {
     /// nothing is logged. A cancel that comes later is the provider's to honour; a draft read
     /// in full is stored and waits in the review queue.
     Cancelled,
+    /// The very same file was read before: its draft still waits, or became a voucher. Nothing ran
+    /// and nothing was logged; [`Api::read_bill_again`] reads it all the same.
+    ReadBefore(EarlierRead),
 }
 
 /// Whether a feature may run now, and if not, why.
@@ -206,6 +210,30 @@ impl Api {
         label: &str,
         cancel: &CancelToken,
     ) -> Result<BillRead, ApiError> {
+        self.read_bill_file(bytes, label, cancel, false)
+    }
+
+    /// [`Api::read_bill_photo`] for a file the person asks to read again after
+    /// [`BillRead::ReadBefore`]. It makes a second draft; the first is untouched.
+    ///
+    /// # Errors
+    /// As [`Api::read_bill_photo`].
+    pub fn read_bill_again(
+        &mut self,
+        bytes: &[u8],
+        label: &str,
+        cancel: &CancelToken,
+    ) -> Result<BillRead, ApiError> {
+        self.read_bill_file(bytes, label, cancel, true)
+    }
+
+    fn read_bill_file(
+        &mut self,
+        bytes: &[u8],
+        label: &str,
+        cancel: &CancelToken,
+        again: bool,
+    ) -> Result<BillRead, ApiError> {
         let info = match self.ai_gate(AiFeature::BillReading)? {
             AiGate::Ready(info) => info,
             refused @ (AiGate::NotChosen
@@ -218,6 +246,9 @@ impl Api {
             return Ok(BillRead::Cancelled);
         }
         let input_hash = hex(&Sha256::digest(bytes));
+        if !again && let Some(earlier) = self.earlier_read(&input_hash)? {
+            return Ok(BillRead::ReadBefore(earlier));
+        }
         match self.assistant().map(AiProvider::cloud_bill_client) {
             Some(Ok(Some(client))) => {
                 return Ok(BillRead::NeedsConsent(Box::new(self.cloud_bill_consent(

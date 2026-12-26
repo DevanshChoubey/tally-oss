@@ -10,6 +10,7 @@ mod ai_cloud_bill;
 mod ai_drafts;
 mod ai_explain;
 mod ai_features;
+mod ai_purchase;
 mod ai_settings;
 mod analysis;
 mod as_voucher;
@@ -154,6 +155,7 @@ pub use party_terms::PartyTerms;
 pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
 pub use ai_explain::{ExplainRead, ExplanationFigures, ExplanationView};
 pub use ai_features::{AiGate, BillRead, WordsRead};
+pub use ai_purchase::{BillCheck, BillEdits, EarlierRead, ProposedBill, SameBill};
 pub use ai_settings::{
     ANTHROPIC_MESSAGES_URL, AiSettings, CLOUD_FORMATS, CloudAssistant, CloudSettings,
     DEFAULT_BILL_MODEL, DEFAULT_WORDS_MODEL, KEY_SERVICE, KeyState, LOCAL_MODEL_FILE_KEY,
@@ -220,6 +222,7 @@ pub use ledgerly_assist::provider::{
 };
 pub use ledgerly_assist::review::{DraftField, NEEDS_REVIEW_PERMILLE, needs_review};
 pub use ledgerly_assist::validate::DraftCheck;
+pub use ledgerly_assist::validate::purchase::{EngineFigures, PrintedFigure};
 pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
     Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,

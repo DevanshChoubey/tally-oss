@@ -243,6 +243,7 @@ impl AiEntry {
             place_of_supply: None,
             line_ledgers: Vec::new(),
             confirmed: Vec::new(),
+            ..DraftEdits::default()
         };
         self.latest.start_asking(worker, move |api: &mut Api| {
             Reply::Accepted(
@@ -1058,6 +1059,7 @@ fn read(api: &mut Api, text: &str, today: Date) -> Result<ReadDone, ledgerly_api
         place_of_supply: None,
         line_ledgers: Vec::new(),
         confirmed: Vec::new(),
+        ..DraftEdits::default()
     };
     let check = api.check_ai_draft(id, &edits)?;
     let name_of = |id: LedgerId| -> Option<String> {

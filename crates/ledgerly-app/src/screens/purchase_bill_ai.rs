@@ -136,6 +136,8 @@ enum ReadDone {
     FileError(String, String),
     /// The person cancelled before the provider ran.
     Cancelled,
+    /// The very same file was read before (its name now, and the earlier read).
+    ReadBefore(String, ledgerly_api::EarlierRead),
     /// The provider is the user's cloud provider: the photo waits for the person's answer.
     NeedsConsent(Box<Photo>, Box<CloudBillConsent>),
 }
@@ -486,6 +488,7 @@ impl AiBill {
                     | ReadDone::Failed(..)
                     | ReadDone::FileError(..)
                     | ReadDone::Cancelled
+                    | ReadDone::ReadBefore(..)
                     | ReadDone::NeedsConsent(..),
                 )
                 | Err(_) => lit("Reading cancelled. Nothing was kept."),
@@ -504,6 +507,9 @@ impl AiBill {
             }
             Ok(ReadDone::Failed(file, reason) | ReadDone::FileError(file, reason)) => {
                 self.phase = Phase::Failed(file, reason);
+            }
+            Ok(ReadDone::ReadBefore(file, _)) => {
+                self.phase = Phase::Failed(file, lit("This file was read before."));
             }
             Ok(ReadDone::Cancelled) => {
                 self.notice = Some(lit("Reading cancelled. Nothing was kept."));
@@ -1620,6 +1626,7 @@ fn drafted(
         BillRead::Refused(gate) => return Ok(ReadDone::Refused(gate)),
         BillRead::Failed(reason) => return Ok(ReadDone::Failed(file, reason)),
         BillRead::Cancelled => return Ok(ReadDone::Cancelled),
+        BillRead::ReadBefore(earlier) => return Ok(ReadDone::ReadBefore(file, earlier)),
         BillRead::NeedsConsent(consent) => {
             return Ok(ReadDone::NeedsConsent(Box::new(photo), consent));
         }

@@ -12,13 +12,14 @@
 //! draft through `ledgerly_assist::validate` (the engine and GST crates recompute it). A draft the
 //! engine blocks has no amount; the block's reason is shown instead.
 
-use ledgerly_assist::Proposal;
 use ledgerly_assist::validate::{DraftCheck, validate_draft_with_place};
-use ledgerly_core::{Date, EventSeq, LedgerId, Outcome, StateCode, VoucherId};
-use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, Voucher};
+use ledgerly_assist::{Proposal, SourceRef, Transcribed, VoucherDraft};
+use ledgerly_core::{Date, DrCr, EventSeq, LedgerId, Outcome, StateCode, VoucherId};
+use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, BaseVoucherKind, Books, Voucher};
 use ledgerly_store::{AuditRecord, Event};
 use time::OffsetDateTime;
 
+use crate::ai_purchase::BillEdits;
 use crate::books_changed::BooksChange;
 use crate::command::Command;
 use crate::error::ApiError;
@@ -92,6 +93,8 @@ pub struct DraftEdits {
     /// (read by ocrs, which gives no confidence) is kept only once confirmed; while any such
     /// field is unconfirmed the draft is blocked on it. Logged as a human edit.
     pub confirmed: Vec<ledgerly_assist::review::DraftField>,
+    /// The rest of what a supplier's bill needs from the person (round s112).
+    pub bill: BillEdits,
 }
 
 /// One row of the AI activity log.
@@ -239,8 +242,8 @@ impl Api {
         proposal: &Proposal,
         edits: &DraftEdits,
     ) -> Result<Outcome<DraftCheck>, ApiError> {
-        let mut draft = match proposal {
-            Proposal::VoucherDraft(d) => d.as_ref().clone(),
+        let draft = match proposal {
+            Proposal::VoucherDraft(d) => d.as_ref(),
             Proposal::MatchSuggestion(_)
             | Proposal::ReportQuery(_)
             | Proposal::MappingSuggestion(_)
@@ -251,47 +254,83 @@ impl Api {
                 ));
             }
         };
-        if let Some(date) = edits.date {
-            draft.date = Some(ledgerly_assist::Transcribed {
-                value: date,
-                source: ledgerly_assist::SourceRef::Edited,
-                confidence_permille: 1000,
-            });
+        if self.is_bill_entry(draft)? {
+            return Ok(self.check_bill(draft, edits)?.outcome);
         }
+        self.check_as_read(draft, edits)
+    }
+
+    /// `draft` with the person's values in it: the ledgers chosen for its lines, the supplier's
+    /// ledger, and the fields confirmed. `Unsupported` for a value the draft has no place for.
+    pub(crate) fn with_edits(
+        &self,
+        draft: &VoucherDraft,
+        edits: &DraftEdits,
+        books: &Books,
+    ) -> Outcome<VoucherDraft> {
+        let mut draft = draft.clone();
         for &field in &edits.confirmed {
             if !ledgerly_assist::review::confirm(&mut draft, field) {
-                return Ok(Outcome::unsupported(
+                return Outcome::unsupported(
                     "a confirmed draft field",
                     format!("the draft has no {}", field.name()),
-                ));
+                );
             }
         }
+        if let Some(party) = edits.bill.party {
+            let was = draft.party;
+            draft.party = Some(party);
+            let name = ledger_words(books, party);
+            for line in &mut draft.lines {
+                let supplier =
+                    line.side == DrCr::Cr && (line.ledger.is_none() || line.ledger == was);
+                if supplier {
+                    line.ledger = Some(party);
+                    if let Some(name) = &name {
+                        line.ledger_name = name.clone();
+                    }
+                }
+            }
+            draft.party_name = name.or(draft.party_name);
+        }
+        for &(index, ledger) in &edits.line_ledgers {
+            let Some(line) = draft.lines.get_mut(index) else {
+                return Outcome::unsupported(
+                    "a ledger chosen for a draft line",
+                    format!("the draft has no line {index}"),
+                );
+            };
+            line.ledger = Some(ledger);
+            if let Some(name) = ledger_words(books, ledger) {
+                line.ledger_name = name;
+            }
+        }
+        Outcome::Value(draft)
+    }
+
+    /// The check of a draft whose lines post as they were read: every kind but the bills
+    /// [`Api::is_bill_entry`] sends through the purchase form's path.
+    pub(crate) fn check_as_read(
+        &self,
+        draft: &VoucherDraft,
+        edits: &DraftEdits,
+    ) -> Result<Outcome<DraftCheck>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        for &(index, ledger) in &edits.line_ledgers {
-            let Some(line) = draft.lines.get_mut(index) else {
-                return Ok(Outcome::unsupported(
-                    "a ledger chosen for a draft line",
-                    format!("the draft has no line {index}"),
-                ));
-            };
-            line.ledger = Some(ledger);
-            if let Some(master) = books.masters.ledgers.get(&ledger) {
-                line.ledger_name = ledgerly_assist::Transcribed {
-                    value: master.name.clone(),
-                    source: ledgerly_assist::SourceRef::Edited,
-                    confidence_permille: 1000,
-                };
-            }
+        let mut draft = match self.with_edits(draft, edits, books) {
+            Outcome::Value(draft) => draft,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let voucher_is_purchase = draft.kind == BaseVoucherKind::Purchase;
+        // The bill keeps its own date when the person enters it on another day.
+        let bill_date = draft.date.as_ref().map(|d| d.value).or(edits.date);
+        if let Some(date) = edits.date {
+            draft.date = Some(edited(date));
         }
-        let waiting = first_to_confirm(&draft);
-        if let Some(field) = waiting {
-            return Ok(Outcome::Value(DraftCheck::Blocked {
-                field: field.name(),
-                reason: "this value was read by the OCR reader and needs review: check it against the bill and confirm it".to_owned(),
-            }));
+        if let Some(blocked) = still_to_confirm(&draft) {
+            return Ok(Outcome::Value(blocked));
         }
         // With the reverse-charge classes: a bill from an unregistered supplier needs them (s75).
         let pack = crate::gst::bundled_pack()?;
@@ -312,6 +351,12 @@ impl Api {
         ) {
             // Tax at source is worked out here as on any saved voucher; one it would change is
             // refused before the person accepts it (round s110).
+            Ok(DraftCheck::Ok(voucher)) if voucher_is_purchase => {
+                match self.untaxed_at_source(voucher)? {
+                    Outcome::Value(v) => Ok(self.bill_as_read(v, bill_date, &draft, edits, books)),
+                    Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+                }
+            }
             Ok(DraftCheck::Ok(voucher)) => Ok(self.untaxed_at_source(voucher)?.map(DraftCheck::Ok)),
             Ok(check @ DraftCheck::Blocked { .. }) => Ok(Outcome::Value(check)),
             Err(ledgerly_assist::AssistError::Unsupported(u)) => Ok(Outcome::Unsupported(u)),
@@ -457,6 +502,32 @@ pub enum Accepted {
     },
 }
 
+/// A value the person typed or chose.
+pub(crate) fn edited<T>(value: T) -> Transcribed<T> {
+    Transcribed {
+        value,
+        source: SourceRef::Edited,
+        confidence_permille: 1000,
+    }
+}
+
+/// The name of a ledger the person chose, as their edit.
+fn ledger_words(books: &Books, ledger: LedgerId) -> Option<Transcribed<String>> {
+    books
+        .masters
+        .ledgers
+        .get(&ledger)
+        .map(|l| edited(l.name.clone()))
+}
+
+/// The block on the first value read from the document that the person has not confirmed.
+pub(crate) fn still_to_confirm(draft: &VoucherDraft) -> Option<DraftCheck> {
+    first_to_confirm(draft).map(|field| DraftCheck::Blocked {
+        field: field.name(),
+        reason: "this value was read by the OCR reader and needs review: check it against the bill and confirm it".to_owned(),
+    })
+}
+
 /// The assistant event of a record, if it is one.
 fn activity_of(record: AuditRecord) -> Option<AiActivityEntry> {
     match record.event {
@@ -529,6 +600,7 @@ fn edits_json(edits: &DraftEdits) -> Option<String> {
         && edits.place_of_supply.is_none()
         && edits.line_ledgers.is_empty()
         && edits.confirmed.is_empty()
+        && edits.bill == BillEdits::default()
     {
         return None;
     }
@@ -561,6 +633,7 @@ fn edits_json(edits: &DraftEdits) -> Option<String> {
             .collect();
         map.insert("confirmed".to_owned(), serde_json::Value::Array(names));
     }
+    edits.bill.log(&mut map);
     Some(serde_json::Value::Object(map).to_string())
 }
 

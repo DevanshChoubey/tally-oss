@@ -27,9 +27,9 @@
 //! # What is recomputed
 //!
 //! - The voucher must pass the store-free invariants of `ledgerly_model::validate`.
-//! - A purchase or debit note is supplied by the party. The engine takes the company's registration
-//!   state as the supplying state, so such a draft is `Unsupported` unless the party's state (its
-//!   state field, else its GSTIN's) is known and equal to every registration state of the company.
+//! - A purchase or debit note is supplied by the party. The engine reads the party's State and sets
+//!   it against the place of supply: CGST and SGST within one State, IGST between two (round s112).
+//!   A party ledger whose State and GSTIN disagree is refused, whatever its registration.
 //! - For a sales, purchase, credit-note or debit-note voucher in a GST company, the tax comes from
 //!   `ledgerly_gst::compute::compute_voucher_tax`. The tax-ledger lines of the draft must equal
 //!   each computed head exactly, sit on the side opposite the party line, and the party's lines
@@ -41,8 +41,9 @@
 //! # Not checked here
 //!
 //! The period lock, numbering, bill references against existing bills and stock rules belong to the
-//! engine's `post_voucher`, which runs when a person accepts the draft. A draft proposes no bill
-//! allocations, so a line on a bill-wise ledger is blocked. The place of supply is never guessed:
+//! engine's `post_voucher`, which runs when a person accepts the draft. A purchase opens one bill
+//! on a supplier kept bill by bill, named by the supplier's invoice number; no other draft proposes
+//! a bill reference, so its line on a bill-wise ledger is blocked. The place of supply is never guessed:
 //! the caller supplies it through [`validate_draft_with_place`] and without it a GST draft is
 //! `Unsupported`.
 
@@ -55,12 +56,14 @@ use ledgerly_gst::pack::RuleSet;
 use ledgerly_gst::posted_tax::charged_breakup;
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
-    BaseVoucherKind, Books, LedgerLine, TaxLedgerKind, Voucher, VoucherError, VoucherMode,
-    VoucherStatus, VoucherType, registrations_for,
+    BaseVoucherKind, BillAllocation, BillRefKind, Books, LedgerLine, TaxLedgerKind, Voucher,
+    VoucherError, VoucherMode, VoucherStatus, VoucherType,
 };
 
 use crate::proposal::{Transcribed, VoucherDraft};
 use crate::seam::AssistError;
+
+pub mod purchase;
 
 /// Highest valid confidence, in per-mille.
 const MAX_CONFIDENCE_PERMILLE: u16 = 1000;
@@ -456,6 +459,35 @@ fn build_lines(d: &VoucherDraft, books: &Books, threshold: u16) -> Step<Vec<Ledg
     Ok(lines)
 }
 
+/// One New Ref on the supplier's line of a purchase, for a supplier kept bill by bill: the
+/// supplier's invoice number, the line's amount and the credit period of the master (round s112).
+fn open_the_bill(
+    lines: &mut [LedgerLine],
+    party: Option<LedgerId>,
+    number: Option<&str>,
+    books: &Books,
+) {
+    let Some(config) = party
+        .and_then(|id| books.masters.ledgers.get(&id))
+        .and_then(|l| l.bill_wise)
+    else {
+        return;
+    };
+    for line in lines
+        .iter_mut()
+        .filter(|l| Some(l.ledger) == party && l.amount.side == DrCr::Cr)
+    {
+        line.bills = vec![BillAllocation {
+            kind: BillRefKind::New,
+            name: number.unwrap_or_default().to_owned(),
+            due_date: None,
+            credit_days: config.default_credit_days,
+            amount: line.amount,
+        }]
+        .into();
+    }
+}
+
 fn build_voucher(
     d: &VoucherDraft,
     books: &Books,
@@ -487,10 +519,13 @@ fn build_voucher(
     }
     let party = resolve_party(d, books, threshold)?;
     check_gstin(d, books, party, threshold)?;
-    let ledger_lines = build_lines(d, books, threshold)?;
+    let mut ledger_lines = build_lines(d, books, threshold)?;
     let reference = read(d.invoice_number.as_ref(), "invoice_number", threshold)?
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
+    if d.kind == BaseVoucherKind::Purchase {
+        open_the_bill(&mut ledger_lines, party, reference.as_deref(), books);
+    }
     let next_id = books
         .vouchers
         .keys()
@@ -531,56 +566,31 @@ fn debit_total(v: &Voucher) -> Result<Paise, MoneyError> {
     Ok(total)
 }
 
-/// On a purchase or debit note the party supplies. The assistant accepts such a draft only when
-/// the party is in the company's own registration state; any other supplier is `Unsupported`
-/// (rule A1). Card G4 now reads the supplier's state from the party ledger and computes IGST for
-/// an out-of-state supplier, so this check is stricter than the engine; relaxing it changes the
-/// A1 tests' expected outcomes and is a separate decision.
+/// On a purchase or debit note the party supplies, and the engine reads its State from its ledger
+/// (card G4): IGST for a supplier outside the place of supply. What is refused here is a ledger
+/// whose State and GSTIN name two States: neither is chosen (rule A1), not even for a supplier
+/// that charges no tax, since the returns place its supply by State. A State that is not on file
+/// is the engine's to refuse where the tax needs it.
 fn check_supplier_state(v: &Voucher, kind: BaseVoucherKind, books: &Books) -> Step<()> {
     if !matches!(supplier_is(kind), SupplierIs::Party) {
         return Ok(());
     }
-    let Some(party) = v.party else {
+    if v.party.is_none() {
         return Err(Halt::blocked("party", "a taxed voucher needs a party"));
-    };
-    let day = books.masters.supply_day(v);
-    let details = books
-        .masters
-        .ledgers
-        .get(&party)
-        .and_then(|l| l.party_on(day));
+    }
+    let details = books.masters.party_of_supply(v);
     let from_state = details.as_ref().and_then(|p| p.state);
     let from_gstin = details
         .as_ref()
         .and_then(|p| p.gstin.as_ref())
         .and_then(Gstin::state);
-    let party_state = match (from_state, from_gstin) {
-        (Some(a), Some(b)) if a != b => {
-            return Err(Halt::unsupported(
-                "GST on a supply from a party whose state is ambiguous",
-                "the party ledger's state and its GSTIN's state differ; correct the party ledger",
-            ));
-        }
-        (Some(a), _) | (None, Some(a)) => a,
-        (None, None) => {
-            return Err(Halt::unsupported(
-                "GST on a supply from a party of unknown state",
-                "the party ledger has neither a state nor a GSTIN; set the supplier's state on the \
-                 party ledger or enter this voucher in the voucher form",
-            ));
-        }
-    };
-    let own = registrations_for(&books.company, v)
-        .map_err(|e| Halt::unsupported("GST of a company with several GSTINs", e.to_string()))?;
-    if own.iter().all(|r| r.state == party_state) {
-        return Ok(());
+    match (from_state, from_gstin) {
+        (Some(a), Some(b)) if a != b => Err(Halt::unsupported(
+            "GST on a supply from a party whose state is ambiguous",
+            "the party ledger's state and its GSTIN's state differ; correct the party ledger",
+        )),
+        (Some(_) | None, Some(_) | None) => Ok(()),
     }
-    Err(Halt::unsupported(
-        "GST on a supply from a supplier outside the company's registration state",
-        "the engine takes the company's registration state as the supplier's state, which is \
-         wrong when the party supplies from another state (the tax would be IGST); enter this \
-         voucher in the voucher form",
-    ))
 }
 
 /// What the engine says the voucher's total and tax are.

@@ -1006,42 +1006,65 @@ fn is_unsupported(r: &Result<DraftCheck, AssistError>) -> bool {
     matches!(r, Err(AssistError::Unsupported(_)))
 }
 
-#[test]
-fn inter_state_purchase_is_unsupported_whichever_head_the_draft_carries() {
-    // provenance: derived — IGST Act s.5: a supply from another state is inter-state and taxed
-    // IGST. The party's GSTIN 07AAACL0000A1ZP begins 07 (Delhi), the company is in Karnataka, and
-    // the goods are delivered in Karnataka. The correct tax is IGST ₹1,800.00, but the engine
-    // (card G4) takes the company's own state as the supplier, so it would compute CGST + SGST.
-    // The validator must therefore neither accept the CGST + SGST draft nor block the IGST one on
-    // the engine's say-so: both are Unsupported.
-    let b = books();
-    let cgst_sgst = VoucherDraft {
+/// A purchase of 10,000.00 from the Delhi party (GSTIN 07...), delivered in Karnataka.
+fn delhi_purchase(tax: Vec<DraftLine>) -> VoucherDraft {
+    let mut lines = vec![
+        line("Acme Traders", Some(PARTY), DrCr::Cr, 1_180_000),
+        line("Purchases", Some(PURCHASE_LEDGER), DrCr::Dr, 1_000_000),
+    ];
+    lines.extend(tax);
+    VoucherDraft {
         party_name: Some(t("Acme Traders".to_owned(), HIGH)),
         party: Some(PARTY),
-        lines: vec![
-            line("Acme Traders", Some(PARTY), DrCr::Cr, 1_180_000),
-            line("Purchases", Some(PURCHASE_LEDGER), DrCr::Dr, 1_000_000),
-            line("CGST", Some(CGST), DrCr::Dr, 90_000),
-            line("SGST", Some(SGST), DrCr::Dr, 90_000),
-        ],
+        lines,
         ..purchase_draft()
-    };
-    let r = validate_draft_with_place(
-        &cgst_sgst,
-        &b,
-        &rules_on(VOUCHER_DATE),
-        THRESHOLD,
-        Some(state(KARNATAKA)),
-    );
+    }
+}
+
+#[test]
+fn an_inter_state_purchase_takes_igst_and_blocks_cgst_and_sgst_with_both_figures() {
+    // provenance: derived — IGST Act s.7(1) and s.5: the supplier is in Delhi (its GSTIN begins 07)
+    // and the place of supply is Karnataka, so the supply is inter-State and the tax is IGST:
+    // 10,000.00 x 18% = 1,800.00. No CGST is due, so a bill read with CGST 900.00 is blocked.
+    //
+    // Changed expectation (round s112, decided): until now both drafts were Unsupported, because
+    // card G4 took the company's State as the supplier's. G4 reads the supplier's State since.
+    let b = books();
+    let igst = delhi_purchase(vec![line("IGST", Some(IGST), DrCr::Dr, 180_000)]);
+    let v = ok(check_in(&igst, &b, Some(KARNATAKA)));
+    assert_eq!(v.place_of_supply, Some(state(KARNATAKA)));
+    let cgst_sgst = delhi_purchase(vec![
+        line("CGST", Some(CGST), DrCr::Dr, 90_000),
+        line("SGST", Some(SGST), DrCr::Dr, 90_000),
+    ]);
+    match check_in(&cgst_sgst, &b, Some(KARNATAKA)) {
+        DraftCheck::Blocked { field, reason } => {
+            assert_eq!(field, "lines.cgst");
+            assert!(reason.contains("900") && reason.contains(" 0"), "{reason}");
+        }
+        DraftCheck::Ok(v) => panic!("expected Blocked, got a voucher: {v:?}"),
+    }
+}
+
+#[test]
+fn an_inter_state_purchase_without_a_place_of_supply_is_unsupported_not_guessed() {
+    // provenance: derived — the place of supply decides the heads (IGST Act s.7, s.8); the bill's
+    // supplier is in another State, which does not say where the supply took place.
+    let b = books();
+    let igst = delhi_purchase(vec![line("IGST", Some(IGST), DrCr::Dr, 180_000)]);
+    let r = validate_draft(&igst, &b, &rules_on(VOUCHER_DATE), THRESHOLD);
     assert!(is_unsupported(&r), "got {r:?}");
-    let igst = VoucherDraft {
-        lines: vec![
-            line("Acme Traders", Some(PARTY), DrCr::Cr, 1_180_000),
-            line("Purchases", Some(PURCHASE_LEDGER), DrCr::Dr, 1_000_000),
-            line("IGST", Some(IGST), DrCr::Dr, 180_000),
-        ],
-        ..cgst_sgst
-    };
+}
+
+#[test]
+fn a_purchase_from_a_supplier_whose_state_and_gstin_disagree_is_still_refused() {
+    // provenance: derived — the first two digits of a GSTIN are the State of the registration
+    // (CGST Rules r.10(1)(a)); a ledger that says Maharashtra with a Delhi GSTIN gives two answers
+    // to which tax is due, and neither is chosen.
+    let mut b = books();
+    let party = b.masters.ledgers.get_mut(&PARTY).unwrap();
+    party.party.as_mut().unwrap().state = Some(state(MAHARASHTRA));
+    let igst = delhi_purchase(vec![line("IGST", Some(IGST), DrCr::Dr, 180_000)]);
     let r = validate_draft_with_place(
         &igst,
         &b,
@@ -1049,7 +1072,10 @@ fn inter_state_purchase_is_unsupported_whichever_head_the_draft_carries() {
         THRESHOLD,
         Some(state(KARNATAKA)),
     );
-    assert!(is_unsupported(&r), "got {r:?}");
+    match r {
+        Err(AssistError::Unsupported(u)) => assert!(u.reason.contains("differ"), "{u:?}"),
+        other => panic!("expected Unsupported, got {other:?}"),
+    }
 }
 
 #[test]
@@ -1079,11 +1105,13 @@ fn purchase_from_a_party_of_unknown_state_is_unsupported() {
 }
 
 #[test]
-fn debit_note_from_another_state_is_unsupported_and_from_the_same_state_is_accepted() {
-    // provenance: derived — as for a purchase, the party supplies a debit note's goods. From a
-    // Delhi party (GSTIN 07...) the tax is IGST, which the engine cannot place: Unsupported. From
-    // the Karnataka supplier, delivered in Karnataka, CGST 900.00 + SGST 900.00 on 10,000.00 as in
-    // the purchase case (CGST Act s.9), and the same sides apply.
+fn a_debit_note_takes_the_tax_of_the_partys_state() {
+    // provenance: derived — as for a purchase, the party supplies a debit note's goods. From the
+    // Karnataka supplier, delivered in Karnataka: CGST 900.00 + SGST 900.00 on 10,000.00 (CGST Act
+    // s.9). From the Delhi party the supply is inter-State: IGST 1,800.00, no CGST (IGST Act s.5).
+    //
+    // Changed expectation (round s112, decided): the Delhi note was Unsupported while the engine
+    // could not place the supplier.
     let b = books();
     let from_ka = VoucherDraft {
         kind: BaseVoucherKind::DebitNote,
@@ -1091,25 +1119,24 @@ fn debit_note_from_another_state_is_unsupported_and_from_the_same_state_is_accep
     };
     let v = ok(check_in(&from_ka, &b, Some(KARNATAKA)));
     assert_eq!(v.type_id, DEBIT_NOTE_TYPE);
-    let from_delhi = VoucherDraft {
-        party_name: Some(t("Acme Traders".to_owned(), HIGH)),
-        party: Some(PARTY),
-        lines: vec![
-            line("Acme Traders", Some(PARTY), DrCr::Cr, 1_180_000),
-            line("Purchases", Some(PURCHASE_LEDGER), DrCr::Dr, 1_000_000),
-            line("CGST", Some(CGST), DrCr::Dr, 90_000),
-            line("SGST", Some(SGST), DrCr::Dr, 90_000),
-        ],
-        ..from_ka
+    let from_delhi = |tax| VoucherDraft {
+        kind: BaseVoucherKind::DebitNote,
+        ..delhi_purchase(tax)
     };
-    let r = validate_draft_with_place(
-        &from_delhi,
+    let v = ok(check_in(
+        &from_delhi(vec![line("IGST", Some(IGST), DrCr::Dr, 180_000)]),
         &b,
-        &rules_on(VOUCHER_DATE),
-        THRESHOLD,
-        Some(state(KARNATAKA)),
+        Some(KARNATAKA),
+    ));
+    assert_eq!(v.type_id, DEBIT_NOTE_TYPE);
+    let wrong = from_delhi(vec![
+        line("CGST", Some(CGST), DrCr::Dr, 90_000),
+        line("SGST", Some(SGST), DrCr::Dr, 90_000),
+    ]);
+    assert_eq!(
+        blocked_field(check_in(&wrong, &b, Some(KARNATAKA))),
+        "lines.cgst"
     );
-    assert!(is_unsupported(&r), "got {r:?}");
 }
 
 #[test]

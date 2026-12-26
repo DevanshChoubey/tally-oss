@@ -235,6 +235,7 @@ fn the_check_is_the_engine_voucher_with_the_offered_date() {
         place_of_supply: None,
         line_ledgers: Vec::new(),
         confirmed: Vec::new(),
+        ..DraftEdits::default()
     };
     let Outcome::Value(DraftCheck::Ok(voucher)) = api.check_ai_draft(id, &edits).unwrap() else {
         panic!("the draft with a date should pass the engine's check");
@@ -266,6 +267,7 @@ fn accept_posts_the_voucher_and_records_the_accept_in_one_commit() {
         place_of_supply: None,
         line_ledgers: Vec::new(),
         confirmed: Vec::new(),
+        ..DraftEdits::default()
     };
     let Outcome::Value(Accepted::Posted(voucher)) = api.accept_ai_draft(id, &edits).unwrap() else {
         panic!("accept should post");
@@ -322,6 +324,7 @@ fn an_accepted_draft_shows_its_reader_as_the_day_book_origin() {
         place_of_supply: None,
         line_ledgers: Vec::new(),
         confirmed: Vec::new(),
+        ..DraftEdits::default()
     };
     let Outcome::Value(Accepted::Posted(voucher)) = api.accept_ai_draft(id, &edits).unwrap() else {
         panic!("accept should post");
