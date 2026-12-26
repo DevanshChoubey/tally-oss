@@ -89,7 +89,7 @@ pub(crate) fn ledger_tags(g: &GstClassification) -> Result<Vec<RawElement>, &'st
     Ok(out)
 }
 
-fn file_date(date: Date) -> String {
+pub(crate) fn file_date(date: Date) -> String {
     format!(
         "{:04}{:02}{:02}",
         date.year(),

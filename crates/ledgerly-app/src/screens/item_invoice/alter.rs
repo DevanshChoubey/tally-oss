@@ -36,12 +36,19 @@ use crate::screens::source_tags::is_harmless;
 use crate::screens::voucher_entry::format_entry_date;
 use crate::worker::Ticket;
 
-/// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34).
-const EXPORT_KEYS: [&str; 4] = [
+/// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34) and its
+/// address of delivery (round s111).
+const EXPORT_KEYS: [&str; 10] = [
     ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY,
     ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY,
     ledgerly_api::EXPORT_PORT_CODE_KEY,
     ledgerly_api::EXPORT_SERVICE_PLACE_KEY,
+    ledgerly_api::DELIVERY_ADDRESS_KEY,
+    ledgerly_api::DELIVERY_STATE_KEY,
+    ledgerly_api::DELIVERY_NAME_KEY,
+    ledgerly_api::DELIVERY_PLACE_KEY,
+    ledgerly_api::DELIVERY_PIN_KEY,
+    ledgerly_api::DELIVERY_GSTIN_KEY,
 ];
 
 /// What the refusals of [`draft_of`] are for.
@@ -144,6 +151,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     let mut draft =
         InvoiceDraft::new(v.type_id, kind, manual_number, format_entry_date(v.date)).in_mode(mode);
     draft.gst_enabled = books.company.features.gst;
+    draft.actual_billed = books.company.features.actual_billed;
     draft.registration = GstinChoice::recorded(&books.company, v);
     v.number
         .as_deref()
@@ -212,6 +220,22 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     Outcome::Value(draft)
 }
 
+/// The one tracking number the stock lines carry, if any does; a line may carry none (round s111).
+fn one_tracking(v: &Voucher) -> Result<Option<String>, String> {
+    let mut held: Option<&String> = None;
+    for number in v
+        .inventory_lines
+        .iter()
+        .filter_map(|l| l.refs.tracking.as_ref())
+    {
+        if held.is_some_and(|h| h != number) {
+            return Err("the stock lines carry different tracking numbers".to_owned());
+        }
+        held = Some(number);
+    }
+    Ok(held.cloned())
+}
+
 /// Fills the stock lines, the sales or purchase ledger and the tracking and order numbers of an
 /// item invoice.
 fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Result<(), String> {
@@ -240,17 +264,7 @@ fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resul
     draft.account = Some(account);
     draft.account_text.clone_from(&account_ledger.name);
     item_marks(draft, v, account)?;
-    let tracking: Vec<Option<&String>> = v
-        .inventory_lines
-        .iter()
-        .map(|l| l.refs.tracking.as_ref())
-        .collect();
-    if let Some(first) = tracking.first() {
-        if tracking.iter().any(|t| t != first) {
-            return Err("the stock lines carry different tracking numbers".to_owned());
-        }
-        draft.tracking = first.cloned();
-    }
+    draft.tracking = one_tracking(v)?;
     let orders: Vec<&String> = v
         .inventory_lines
         .iter()
@@ -292,7 +306,9 @@ fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resul
             let forex = u32::try_from(at)
                 .ok()
                 .and_then(|i| v.forex_for(ledgerly_model::ForexTarget::Item(i)));
-            row_of(l, masters, forex)
+            let mut row = row_of(l, masters, forex)?;
+            row.off_note = draft.tracking.is_some() && l.refs.tracking.is_none();
+            Ok(row)
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(())
@@ -371,6 +387,7 @@ fn row_of(
         item: Some(item.id),
         item_text: item.name.clone(),
         qty_text: decimal_text(qty),
+        billed_text: billed_text(l),
         rate_text: decimal_text(rate),
         discount_text: discount.map_or_else(String::new, decimal_text),
         cost: cost_parts(&l.refs.cost, masters),
@@ -398,7 +415,7 @@ fn row_of(
                 item.name
             )
         })?;
-    } else if worked_out(qty, rate, discount) != Some(l.amount) {
+    } else if worked_out(l.billed_qty().0, rate, discount) != Some(l.amount) {
         // The amount is typed only when quantity x rate less discount does not give it.
         row.amount_text = plain(l.amount);
     }
@@ -433,6 +450,13 @@ fn row_of(
     Ok(row)
 }
 
+/// What the Billed box of a stored line holds: blank when the whole quantity is billed.
+fn billed_text(l: &InventoryLine) -> String {
+    l.refs
+        .billed
+        .map_or_else(String::new, |b| decimal_text(b.0))
+}
+
 /// The cost centres `cost` of a stored line, by name with their parts, each in its own category
 /// (round s47; the category kept since round s49, so a line allocated in parallel opens as saved).
 fn cost_parts(cost: &[ledgerly_model::CostAllocation], masters: &Masters) -> Vec<super::CostPart> {
@@ -448,13 +472,14 @@ fn cost_parts(cost: &[ledgerly_model::CostAllocation], masters: &Masters) -> Vec
         .collect()
 }
 
-/// `true` when `refs` carries nothing but a tracking number, an order number and cost centres
-/// (round s47).
+/// `true` when `refs` carries nothing but a tracking number, an order number, cost centres
+/// (round s47) and a billed quantity (round s111).
 fn only_tracking_and_order(refs: &ledgerly_model::LineRefs) -> bool {
     let bare = ledgerly_model::LineRefs {
         tracking: refs.tracking.clone(),
         order: refs.order.clone(),
         cost: refs.cost.clone(),
+        billed: refs.billed,
         ..ledgerly_model::LineRefs::default()
     };
     &bare == refs
@@ -597,6 +622,7 @@ fn received_in(
 /// Fills the export details of a sale from its stored keys (round s34), as typed.
 fn export_of(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
     let get = |key: &str| v.rare.extra.get(key).cloned().unwrap_or_default();
+    draft.delivery = super::delivery::DeliveryDraft::of(v);
     draft.export.shipping_bill_no = get(ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY);
     draft.export.port_code = get(ledgerly_api::EXPORT_PORT_CODE_KEY);
     draft.export.service_place = v

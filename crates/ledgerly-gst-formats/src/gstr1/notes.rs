@@ -2,7 +2,7 @@
 
 use super::b2b::{gstin_json, inv_type_code};
 use super::emit::{
-    amt, date_str, doc_number, flag, items_json, kv, map_arr, obj, pos_str, require_some, text,
+    date_str, doc_number, flag, items_json, kv, map_arr, obj, pos_str, positive, require_some, text,
 };
 use super::{CdnrParty, CdnurNote, CdnurType, NoteKind};
 use crate::FormatError;
@@ -24,7 +24,7 @@ pub(super) fn cdnr_json(list: &[CdnrParty]) -> Result<String, FormatError> {
                 kv("ntty", &text(note_code(n.kind))?),
                 kv("nt_num", &doc_number(&format!("{p}.nt_num"), &n.num)?),
                 kv("nt_dt", &date_str(n.date)),
-                kv("val", &amt(n.value)),
+                kv("val", &positive(&format!("{p}.val"), n.value)?),
                 kv("pos", &pos_str(n.pos)),
                 kv("rchrg", flag(n.reverse_charge)),
                 kv("inv_typ", &text(inv_type_code(n.inv_type))?),
@@ -53,7 +53,7 @@ pub(super) fn cdnur_json(list: &[CdnurNote]) -> Result<String, FormatError> {
         f.push(kv("ntty", &text(note_code(n.kind))?));
         f.push(kv("nt_num", &doc_number(&format!("{p}.nt_num"), &n.num)?));
         f.push(kv("nt_dt", &date_str(n.date)));
-        f.push(kv("val", &amt(n.value)));
+        f.push(kv("val", &positive(&format!("{p}.val"), n.value)?));
         f.push(kv("itms", &items_json(&format!("{p}.itms"), &n.items)?));
         Ok(obj(&f))
     })

@@ -55,7 +55,8 @@ pub struct AllocRow {
     pub batch_text: String,
     /// The manufacturing date of a new batch, `DD-MM-YYYY`; empty for none.
     pub mfg_text: String,
-    /// The expiry date of a new batch, `DD-MM-YYYY`; empty for none.
+    /// The expiry date of a new batch, `DD-MM-YYYY`, or a period after its manufacturing date
+    /// (`3 months`); empty for none.
     pub expiry_text: String,
 }
 
@@ -313,7 +314,8 @@ pub fn planned_batches(masters: &Masters, rows: &[InvoiceRow]) -> Result<Vec<Bat
                 None
             };
             let expiry = if item.use_expiry_dates {
-                parse_full_date(&alloc.expiry_text).map_err(|e| bad(format!("Expiry date: {e}")))?
+                crate::screens::batch_expiry::expiry_date(&alloc.mfg_text, &alloc.expiry_text)
+                    .map_err(|e| bad(format!("Expiry date: {e}")))?
             } else {
                 None
             };
@@ -426,6 +428,12 @@ pub(super) fn line_allocations(
         return Err(bad(format!(
             "the {what} quantities add up to {sum} but the line quantity is {qty}"
         )));
+    }
+    if typed.len() > 1 && row.billed(qty).is_ok_and(|b| b.is_some()) {
+        return Err(bad(
+            "the quantity billed from each allocation is not known when the billed quantity is not the actual one; enter one line per allocation"
+                .to_owned(),
+        ));
     }
     let mut out = Vec::with_capacity(typed.len());
     for alloc in &typed {

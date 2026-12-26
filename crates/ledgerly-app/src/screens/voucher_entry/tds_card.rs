@@ -68,7 +68,7 @@ pub(crate) struct TdsCard {
 }
 
 fn working(api: &mut ledgerly_api::Api, voucher: &Voucher) -> Answer {
-    let w = match api.tds_workings(voucher) {
+    let w = match api.tds_workings_to_show(voucher) {
         Ok(Outcome::Value(all)) if !all.is_empty() => Working::Tds(all),
         Ok(Outcome::Value(_)) => match api.tcs_working(voucher) {
             Ok(Outcome::Value(Some(w))) => Working::Tcs(Box::new(w)),

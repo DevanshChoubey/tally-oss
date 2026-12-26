@@ -6,9 +6,11 @@
 //!
 //! 1. Missing/Invalid Information: the voucher does not map to the e-invoice schema (the reason);
 //! 2. Pending for Exchange with e-Invoice System: it maps and has no IRN yet;
-//! 3. Voucher Information Mismatch with QR Code: it was changed after its IRN;
-//! 4. IRN Generated;
-//! 5. IRN Cancelled.
+//! 3. Exported: it was exported for IRN generation and still reads as exported
+//!    (`einvoice_exported`, round s111);
+//! 4. Voucher Information Mismatch with QR Code: it was changed after its IRN;
+//! 5. IRN Generated;
+//! 6. IRN Cancelled.
 //!
 //! A sale to an unregistered buyer is outside e-invoicing (Notification 13/2020-Central Tax as
 //! amended; [`ledgerly_gst::einvoice_scope`]) and is not listed. Vouchers dated before the
@@ -24,6 +26,7 @@ use ledgerly_model::{BaseVoucherKind, Books, RegistrationType, Voucher, VoucherS
 use ledgerly_store::Event;
 use time::Date;
 
+use crate::einvoice_exported::waiting_section;
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -35,8 +38,10 @@ const APPLICABLE_FROM_KEY: &str = "einvoice.applicable_from";
 pub enum EInvoiceSection {
     /// The voucher does not map to the e-invoice schema.
     MissingInformation,
-    /// Mapped, no IRN yet.
+    /// Mapped, no IRN yet, and not exported as it now reads.
     Pending,
+    /// Exported for IRN generation as it now reads, no IRN yet.
+    Exported,
     /// Changed after its IRN.
     Mismatch,
     /// Has an active IRN.
@@ -52,6 +57,7 @@ impl EInvoiceSection {
         match self {
             Self::MissingInformation => "Missing/Invalid Information",
             Self::Pending => "Pending for Exchange with e-Invoice System",
+            Self::Exported => "Exported",
             Self::Mismatch => "Voucher Information Mismatch with QR Code",
             Self::IrnGenerated => "IRN Generated",
             Self::IrnCancelled => "IRN Cancelled",
@@ -59,9 +65,10 @@ impl EInvoiceSection {
     }
 
     /// Every section, in report order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::MissingInformation,
         Self::Pending,
+        Self::Exported,
         Self::Mismatch,
         Self::IrnGenerated,
         Self::IrnCancelled,
@@ -83,8 +90,8 @@ pub struct EInvoiceRow {
     pub doc_type: &'static str,
     /// The section.
     pub section: EInvoiceSection,
-    /// The reason (missing information), the IRN (generated, cancelled) or the mismatched
-    /// fields.
+    /// The reason (missing information), when and to which file it was exported (exported, or
+    /// pending again after a change), the IRN (generated, cancelled) or the mismatched fields.
     pub detail: String,
 }
 
@@ -257,7 +264,7 @@ impl Api {
                     continue;
                 }
                 (None, _) => match self.einvoice_document(v.id)? {
-                    Outcome::Value(_) => (EInvoiceSection::Pending, String::new()),
+                    Outcome::Value((_, json)) => waiting_section(&status, &json),
                     Outcome::Unsupported(u) => (EInvoiceSection::MissingInformation, u.reason),
                 },
             };

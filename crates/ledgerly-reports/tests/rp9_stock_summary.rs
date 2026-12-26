@@ -28,7 +28,8 @@ use ledgerly_model::{
     VoucherType,
 };
 use ledgerly_reports::stock_summary::{
-    RefusedValuation, godown_summary, stock_summary, stock_summary_by_item,
+    RefusedValuation, batch_summary_by_item, godown_summary, godown_summary_by_item, stock_summary,
+    stock_summary_by_item,
 };
 use ledgerly_reports::{
     Cell, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter, ReportKind,
@@ -1356,6 +1357,88 @@ fn refused_beside_good(filter: Vec<StockItemId>) -> Report {
         .unwrap()
         .value()
         .unwrap()
+}
+
+/// Widget (100 @ 10 and the April movements, closing 30) in Main godown with no closing value, and
+/// Gadget (10 @ 5 = 50.00, no movement) in Annexe; both kept in batches.
+fn refused_in_one_godown() -> (Books, Outcome<Vec<StockValuation>>, Vec<RefusedValuation>) {
+    let mut widget = item(1, "Widget", ValuationMethod::Fifo, &[(1, 100, 10)]);
+    let mut gadget = item(2, "Gadget", ValuationMethod::Fifo, &[(2, 10, 5)]);
+    widget.batches_enabled = true;
+    gadget.batches_enabled = true;
+    let on = date!(2026 - 04 - 30);
+    let refused = vec![RefusedValuation {
+        item: StockItemId(1),
+        as_of: on,
+        why: ledgerly_core::Unsupported {
+            what: "stock item 'Widget'".to_owned(),
+            reason: "debit note DN/1 returns goods at a rate other than their cost".to_owned(),
+        },
+    }];
+    let valued = Outcome::Value(vec![valuation(2, on, 10, rs(50))]);
+    (books(vec![widget, gadget], r3_moves()), valued, refused)
+}
+
+fn reason(c: &Cell) -> &str {
+    match c {
+        Cell::Unsupported(u) => &u.reason,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_godown_without_the_refused_item_keeps_its_figures() {
+    // provenance: derived (round s111). April: Widget closes with 100 + 50 - 120 = 30 and no value,
+    // in Main godown; Gadget closes with 10 for 50.00 in Annexe. Annexe's figures are Gadget's;
+    // Main godown's quantity is shown, its closing value would leave the Widget out, so it and the
+    // total say why there is none. The opening values, 1,000.00 and 50.00, are known: 1,050.00.
+    let (b, valued, refused) = refused_in_one_godown();
+    let p = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Detailed,
+    );
+    let r = godown_summary_by_item(&b, &p, &valued, &refused)
+        .unwrap()
+        .value()
+        .unwrap();
+    assert_eq!(row_of(&r, "Annexe").cells[7], amount(rs(50)));
+    assert_eq!(row_of(&r, "Gadget").cells[7], amount(rs(50)));
+    let main = row_of(&r, "Main godown");
+    assert_eq!(main.cells[6], qty(30));
+    assert_eq!(main.cells[1], amount(rs(1000)));
+    assert!(reason(&main.cells[7]).contains("Widget"));
+    let widget = row_of(&r, "Widget");
+    assert_eq!(widget.cells[6], qty(30));
+    assert!(reason(&widget.cells[7]).contains("debit note DN/1"));
+    assert_eq!(r.totals[1], amount(rs(1050)));
+    assert!(reason(&r.totals[7]).contains("Widget"));
+}
+
+#[test]
+fn the_batch_summary_shows_the_other_items_beside_a_refused_one() {
+    // provenance: derived (round s111), the books of the godown test: neither item has a batch
+    // name, so each has the one line "No batch" under it, with the item's own figures.
+    let (b, valued, refused) = refused_in_one_godown();
+    let p = ReportParams {
+        kind: ReportKind::BatchSummary,
+        ..params(date!(2026 - 04 - 01), date!(2026 - 04 - 30))
+    };
+    let r = batch_summary_by_item(&b, &p, &valued, &refused)
+        .unwrap()
+        .value()
+        .unwrap();
+    let labels: Vec<&str> = r.rows.iter().map(|x| x.label.as_str()).collect();
+    assert_eq!(labels, vec!["Widget", "No batch", "Gadget", "No batch"]);
+    for at in [0, 1] {
+        assert_eq!(r.rows[at].cells[6], qty(30));
+        assert!(reason(&r.rows[at].cells[7]).contains("debit note DN/1"));
+    }
+    for at in [2, 3] {
+        assert_eq!(r.rows[at].cells[6], qty(10));
+        assert_eq!(r.rows[at].cells[7], amount(rs(50)));
+    }
+    assert!(reason(&r.totals[7]).contains("Widget"));
 }
 
 #[test]

@@ -267,8 +267,9 @@ fn in_use(books: &Books, flag: Flag) -> bool {
         Flag::CostCentres => !m.cost_centres.is_empty(),
         Flag::BillWise => m.ledgers.values().any(|l| l.bill_wise.is_some()),
         Flag::Gst => books.vouchers.values().any(|v| v.gst.is_some()),
-        // The bank lines matched so far stay matched.
-        Flag::BankReconciliation => false,
+        // The bank lines matched so far stay matched, and a line that holds a billed quantity shows
+        // it whatever the switch says.
+        Flag::BankReconciliation | Flag::ActualBilled => false,
         Flag::OptionalVouchers => status(VoucherStatus::Optional),
         Flag::PostDated => status(VoucherStatus::PostDated),
     }

@@ -3,6 +3,7 @@
 //! Plain data with serde. Domain logic elsewhere is written as pure functions over [`Books`]
 //! (plan: "Architecture"). Store-free invariant checks live in [`validate`].
 
+pub mod billed;
 mod books;
 pub mod cash_buyer;
 mod company;
@@ -39,6 +40,7 @@ pub mod seed_groups;
 pub mod seed_ledgers;
 pub mod seed_voucher_types;
 pub mod shared_rows;
+pub mod shelf_life;
 pub mod thin_vec;
 pub mod validate;
 

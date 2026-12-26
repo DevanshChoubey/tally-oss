@@ -259,6 +259,7 @@ fn a_price_cut_comes_off_the_first_purchase_under_average_cost() {
     held.cuts.push(PriceCut {
         name: "debit note DN/2".to_owned(),
         amount: Paise::new(15_000),
+        on: None,
     });
     let moves = vec![mv(1, date!(2026 - 04 - 05), 10, 0, 100_000)];
     assert_eq!(
@@ -346,14 +347,18 @@ fn opening_stock_is_a_place_the_goods_can_have_come_from() {
 
 #[test]
 fn an_opening_row_with_no_exact_rate_after_the_return_refuses() {
-    // derived: opening 4 at 100.00 (400.00), 1 returned for 100.01. What is left is 3 pcs worth
-    // 299.99, a rate of 99.9966..., which is not exact, so the item is refused and not rounded.
+    // derived: opening 4 at 100.00 (400.00), 1 returned for 100.01. A: 3 x 100.00 = 300.00. B: 3
+    // pcs worth 400.00 - 100.01 = 299.99. One paisa apart, so the item is refused and not rounded.
+    // (Until round s111 it was refused before the two were compared, because 299.99 / 3 is no exact
+    // rate; the value left needs none.)
     let set = BTreeSet::new();
     let mut it = item(ValuationMethod::Fifo);
     it.opening = vec![opening(4, 100)];
     let moves = vec![mv(3, date!(2026 - 04 - 20), 0, 1, 10_001)];
     let err = run(&it, &moves, &returns(&set)).unwrap_err();
-    assert!(err.to_string().contains("no exact rate"), "{err}");
+    for part in ["debit note DN/1", "300.00", "299.99", "0.01 apart"] {
+        assert!(err.to_string().contains(part), "{part}: {err}");
+    }
 }
 
 #[test]
@@ -382,23 +387,27 @@ fn two_thousand_purchases_and_one_return_work() {
 }
 
 #[test]
-fn a_return_larger_than_every_purchase_is_refused_with_its_own_reason() {
+fn a_return_larger_than_every_purchase_is_valued_when_everything_has_one_price() {
     // derived: 10 at 100.00 twice, 15 returned for 1,500.00. No single purchase holds 15, though
-    // together they do: refused for FIFO with a reason that says so. Average cost has one pool, so
-    // its two readings agree: 5 x 100.00 = 500.00 both ways.
+    // together they do. However the 15 divide between the two, each purchase keeps goods at 100.00:
+    // 5 x 100.00 = 500.00 under FIFO, last purchase cost and average cost. (Refused under FIFO until
+    // round s111; `s111_return_values.rs` has the refusal, at two prices.)
     let set = purchases();
     let moves = vec![
         mv(1, date!(2026 - 04 - 05), 10, 0, 100_000),
         mv(2, date!(2026 - 04 - 10), 10, 0, 100_000),
         mv(3, date!(2026 - 04 - 20), 0, 15, 150_000),
     ];
-    let err = valued(ValuationMethod::Fifo, &moves, &returns(&set)).unwrap_err();
-    assert!(
-        err.to_string().contains("more than any one purchase holds"),
-        "{err}"
-    );
-    let avg = valued(ValuationMethod::AverageCost, &moves, &returns(&set)).unwrap();
-    assert_eq!(avg, Paise::new(50_000));
+    for method in [
+        ValuationMethod::Fifo,
+        ValuationMethod::LastPurchaseCost,
+        ValuationMethod::AverageCost,
+    ] {
+        assert_eq!(
+            valued(method, &moves, &returns(&set)).unwrap(),
+            Paise::new(50_000)
+        );
+    }
 }
 
 #[test]
@@ -412,6 +421,7 @@ fn a_price_cut_never_comes_off_a_purchase_after_the_date_valued() {
     held.cuts.push(PriceCut {
         name: "debit note DN/2".to_owned(),
         amount: Paise::new(15_000),
+        on: None,
     });
     let moves = vec![
         mv(1, date!(2026 - 04 - 05), 10, 0, 100_000),

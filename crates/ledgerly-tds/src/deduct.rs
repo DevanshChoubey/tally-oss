@@ -630,7 +630,7 @@ fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWork
             };
             if !same_version {
                 return Ok(Outcome::unsupported(
-                    format!("Catch-up on {} across a rule change", e.id),
+                    "Catch-up on an earlier bill across a rule change".to_owned(),
                     format!(
                         "The earlier bill of {} falls under a different version of {} than this \
                          one, so its deduction is not worked out. {TDS_BY_HAND} {LATER_BILLS}",
@@ -642,7 +642,7 @@ fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWork
                 && !c.covers(e.date)
             {
                 return Ok(Outcome::unsupported(
-                    format!("Catch-up on {} outside the certificate", e.id),
+                    "Catch-up on an earlier bill outside the certificate".to_owned(),
                     format!(
                         "The certificate {} does not cover the earlier bill of {}, so the \
                          tax on that one is not worked out. {TDS_BY_HAND} {LATER_BILLS}",

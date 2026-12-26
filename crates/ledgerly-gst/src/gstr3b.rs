@@ -966,6 +966,39 @@ pub fn build_gstr3b_with_facts(
     Ok(Outcome::Value(working))
 }
 
+/// Table 3.1(d) of `period` alone, for GSTR-9 row 4G. A month whose credit notes are more than its
+/// sales, or whose debit notes are more than its purchases, has no figure for 3.1(a) or 4(A)(5) and
+/// [`build_gstr3b_with_facts`] refuses it, but the reverse charge of that month does not depend on
+/// either.
+///
+/// # Errors
+/// As [`build_gstr3b`].
+pub(crate) fn reverse_charge_of_period(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    facts: &ReturnFacts,
+) -> Result<Outcome<InwardReverseCharge>, GstError> {
+    let view = supported!(registration_books(books, gstin)?);
+    let books = view.as_ref();
+    supported!(check_registration(books, gstin, period)?);
+    let scope = Scope {
+        books,
+        period,
+        pack,
+        facts,
+    };
+    let mut totals = Totals::default();
+    for voucher in books.vouchers.values() {
+        supported!(add_voucher(&scope, voucher, &mut totals)?);
+    }
+    Ok(match totals.rc_unsupported {
+        Some(u) => Outcome::Unsupported(u),
+        None => Outcome::Value(totals.inward_rc),
+    })
+}
+
 /// Table 3.2 from the sums by recipient kind and place of supply, or why it cannot be read.
 fn inter_state(
     unsupported: Option<Unsupported>,
@@ -1753,8 +1786,11 @@ fn customer_debit_refused<T>(v: &Voucher, why: &str) -> Result<Outcome<T>, GstEr
 /// tables 4, 5, 6C and 15 (GSTR-3B help,
 /// <https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>, read 2026-12-20); CGST Act
 /// s.34(4) has the note declared in the return of the month it is issued. It counts only where
-/// GSTR-1 places it (see [`check_notes_placed`]), so the two returns agree. A note with a line
-/// that is not taxable, on a sale through an operator, under reverse charge, or whose supply
+/// GSTR-1 places it (see [`check_notes_placed`]), so the two returns agree. Since round s111 one
+/// on a deemed export (table 6C) adds to 3.1(a) and one on an export or a supply to an SEZ (tables
+/// 6A and 6B) to 3.1(b): the help's rows for the two tables name "9B Credit/Debit Notes pertaining
+/// to invoices declared in" 6C and in 6A, 6B (read again 2026-12-25). A note with a line
+/// that is not taxable or with lines of two kinds, on a sale through an operator, under reverse charge, or whose supply
 /// date is not its date is `Unsupported`, naming the voucher.
 fn add_customer_debit_note(
     scope: &Scope<'_>,
@@ -1790,37 +1826,38 @@ fn add_customer_debit_note(
     let masters = &scope.books.masters;
     let mut taxable = Paise::ZERO;
     let mut heads = HeadSums::default();
+    let mut found: Option<SupplyKind> = None;
     for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
         let kind = supported!(classify_line(v, *position, masters, &priced.rules)?);
-        match kind {
-            SupplyKind::Taxable => {
-                if line_tax.taxability != Taxability::Taxable {
-                    return Err(disagree(v));
-                }
-                taxable = taxable.checked_add(line_tax.taxable)?;
-                heads.add_line(line_tax)?;
-            }
-            SupplyKind::DeemedExport
-            | SupplyKind::Exempt
-            | SupplyKind::NilRated
-            | SupplyKind::NonGst
-            | SupplyKind::SezWithPayment
-            | SupplyKind::SezUnderLut
-            | SupplyKind::ExportWithPayment
-            | SupplyKind::ExportUnderLut
-            | SupplyKind::Advance => {
-                return customer_debit_refused(
-                    v,
-                    "has a line that is not an ordinary taxable supply, and no source read places such a debit note",
-                );
-            }
+        if matches!(note_line(kind), NoteLine::Unplaced) {
+            return customer_debit_refused(
+                v,
+                "has an exempt, nil-rated, non-GST or advance line, and no source read places such a debit note",
+            );
         }
+        if found.is_some_and(|k| k != kind) {
+            return customer_debit_refused(
+                v,
+                "has lines of two kinds of supply; enter one debit note for each",
+            );
+        }
+        found = Some(kind);
+        if line_tax.taxability != Taxability::Taxable {
+            return Err(disagree(v));
+        }
+        taxable = taxable.checked_add(line_tax.taxable)?;
+        heads.add_line(line_tax)?;
     }
     if taxable.is_zero() {
         return customer_debit_refused(v, "has no taxed line");
     }
     totals.counted_notes.push(v.id);
-    add_taxable(scope, v, (taxable, &heads), &priced, totals)?;
+    match found.map(note_line) {
+        Some(NoteLine::ZeroRated(_)) => add_zero_rated(totals, v.id, taxable, &heads)?,
+        Some(NoteLine::Ordinary | NoteLine::Unplaced) | None => {
+            add_taxable(scope, v, (taxable, &heads), &priced, totals)?;
+        }
+    }
     Ok(Outcome::Value(()))
 }
 

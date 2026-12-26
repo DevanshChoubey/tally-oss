@@ -3,9 +3,9 @@
 //!
 //! # What it shows
 //!
-//! [`ledgerly_api::Api::einvoice_report`] for the GST return period: the five sections the
-//! accounting product's e-Invoice report has (Missing/Invalid Information, Pending for Exchange
-//! with e-Invoice System, Voucher Information Mismatch with QR Code, IRN Generated, IRN
+//! [`ledgerly_api::Api::einvoice_report`] for the GST return period: the sections of the
+//! accounting product's e-Invoice report that the records decide (Missing/Invalid Information,
+//! Pending for Exchange with e-Invoice System, Exported, Voucher Information Mismatch with QR Code, IRN Generated, IRN
 //! Cancelled; <https://help.tallysolutions.com/how-to-view-e-invoice-report/>, read 2026-11-27),
 //! each with its count and its vouchers, and how many sales were left out as not in scope. Beside
 //! them, the e-invoicing applicable-from date and the UPI address, which the product keeps in the
@@ -17,7 +17,7 @@
 //! # What it does
 //!
 //! Enter opens the voucher on the cursor. Space marks a pending invoice and Ctrl+E exports the
-//! marked ones (every pending one when none is marked) for the IRP's bulk upload, one JSON file
+//! marked ones (every pending one when none is marked; an exported one only when marked) for the IRP's bulk upload, one JSON file
 //! each, to a folder ([`crate::screens::einvoice_export`], mock `einvoice.export` and
 //! `einvoice.exported`). Ctrl+O reads the IRP's bulk-generation result file
 //! (the bulk tool's CSV) and records each row's IRN ([`ledgerly_api::Api::import_irp_bulk`]); a
@@ -39,7 +39,7 @@ use ledgerly_core::{Date, Outcome, Period, VoucherId};
 use crate::i18n::{t, tf};
 use crate::screen::{AppCtx, KeyHint, Screen, ScreenAction};
 use crate::screens::einvoice_export::{self, ExportForm, ExportView, Exported};
-use crate::screens::home::draw::{split, title};
+use crate::screens::home::draw::{split_from, title};
 use crate::screens::report_view::VoucherViewScreen;
 use crate::screens::report_view::parse_period_date;
 use crate::screens::wire::{Done, Latest, unsupported_text};
@@ -231,14 +231,15 @@ impl EInvoiceScreen {
         self.exported.as_ref()
     }
 
-    /// Space: marks or unmarks the invoice on the cursor, when it is pending generation or has
-    /// an IRN to cancel (IRN Generated, or a mismatch with its QR code; round s50).
+    /// Space: marks or unmarks the invoice on the cursor, when it is pending generation, exported
+    /// (its file is then written again) or has an IRN to cancel (IRN Generated, or a mismatch with its QR code; round s50).
     fn toggle_mark(&mut self) {
         let Some(row) = self.rows().get(self.selected) else {
             return;
         };
         let markable = match row.section {
             EInvoiceSection::Pending
+            | EInvoiceSection::Exported
             | EInvoiceSection::IrnGenerated
             | EInvoiceSection::Mismatch => true,
             EInvoiceSection::MissingInformation | EInvoiceSection::IrnCancelled => false,
@@ -260,8 +261,14 @@ impl EInvoiceScreen {
         let pending: Vec<(VoucherId, String)> = self
             .rows()
             .iter()
-            .filter(|r| r.section == EInvoiceSection::Pending)
-            .filter(|r| marked.is_empty() || marked.contains(&r.voucher))
+            .filter(|r| match r.section {
+                EInvoiceSection::Pending => marked.is_empty() || marked.contains(&r.voucher),
+                EInvoiceSection::Exported => marked.contains(&r.voucher),
+                EInvoiceSection::MissingInformation
+                | EInvoiceSection::Mismatch
+                | EInvoiceSection::IrnGenerated
+                | EInvoiceSection::IrnCancelled => false,
+            })
             .map(|r| (r.voucher, r.number.clone()))
             .collect();
         let cancels: Vec<(VoucherId, String)> = self
@@ -470,6 +477,8 @@ impl EInvoiceScreen {
         }
         if let Some(done) = self.export_job.poll() {
             self.finish_export(done);
+            // What was written is under Exported now (round s111).
+            self.start_load(worker);
         }
     }
 
@@ -818,8 +827,9 @@ impl EInvoiceScreen {
         let mut save_clicked = false;
         let mut close_clicked = false;
         let selected = self.selected;
-        split(
+        split_from(
             ui,
+            mock_table::least_width(&COLUMNS),
             |ui| opened = draw_left(ui, &state, selected, &marked),
             |ui| {
                 card(ui, |ui| {
@@ -873,6 +883,7 @@ fn section_label(section: EInvoiceSection) -> String {
     t(match section {
         EInvoiceSection::MissingInformation => "einvoice.section.missing",
         EInvoiceSection::Pending => "einvoice.section.pending",
+        EInvoiceSection::Exported => "einvoice.section.exported",
         EInvoiceSection::Mismatch => "einvoice.section.mismatch",
         EInvoiceSection::IrnGenerated => "einvoice.section.generated",
         EInvoiceSection::IrnCancelled => "einvoice.section.cancelled",

@@ -233,6 +233,8 @@ fn an_answer_on_a_buyer_in_india_is_not_written() {
     };
     assert_eq!(
         (dd_field(&f, 31), dd_field(&f, 32)),
+        // Form 27EQ takes no value here for a buyer with a PAN (corrected in round s111 from "N";
+        // FVU 9.5, T-FV-4339).
         (String::new(), String::new())
     );
 }

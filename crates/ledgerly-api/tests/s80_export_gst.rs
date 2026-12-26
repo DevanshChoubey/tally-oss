@@ -341,11 +341,7 @@ fn gst_details_of_ledgers_and_items_read_back_equal_and_the_rest_is_listed() {
         "{:?}",
         summary.left_out
     );
-    // derived: an item kept in batches is left out whole, by name.
-    assert!(item_named(&bb, "Batchy").is_none());
-    assert!(
-        listed("stock item 'Batchy'", "whole item"),
-        "{:?}",
-        summary.left_out
-    );
+    // derived: an item kept in batches goes out with that setting (round s111; left out whole before).
+    assert!(item_named(&bb, "Batchy").unwrap().batches_enabled);
+    assert!(!listed("stock item 'Batchy'", ""), "{:?}", summary.left_out);
 }

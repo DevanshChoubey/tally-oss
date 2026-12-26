@@ -148,7 +148,8 @@ fn a_central_government_office_by_book_entry_files_form_140() {
     );
     assert_eq!(
         fields(lines[2], &[13, 15, 17, 19, 23]),
-        ["B", "2400118", "00061", "04052026", ""]
+        // The last day of the month (corrected in round s111; FVU 1.2 and 9.5, T_FV_3157).
+        ["B", "2400118", "00061", "31052026", ""]
     );
 }
 
@@ -191,12 +192,13 @@ fn form_140_does_not_ask_a_central_office_for_pao_and_ddo_codes() {
         fields(lines[1], &[32, 55, 56, 57, 68]),
         ["A", "", "", "46", "1000234"]
     );
-    // CD 8 the tax, 9 the interest, 10 the fee, 12 their total 700 + 21 = 721; 19 the day paid; 21
+    // CD 8 the tax, 9 the interest, 10 the fee, 12 their total 700 + 21 = 721; 19 the last
+    // day of the month paid in (corrected in round s111; FVU 1.2 and 9.5, T_FV_3157); 21
     // the rows' tax; 24 repeats field 9. BH 47 is the total of the only challan.
     assert_eq!(
         fields(lines[2], &[8, 9, 10, 12, 19, 21, 24]),
         [
-            "700.00", "21.00", "0.00", "721.00", "05062026", "700.00", "21.00"
+            "700.00", "21.00", "0.00", "721.00", "30062026", "700.00", "21.00"
         ]
     );
     assert_eq!(fields(lines[1], &[47]), ["721.00"]);

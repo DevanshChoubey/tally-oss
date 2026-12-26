@@ -19,7 +19,9 @@ use ledgerly_gst::compute::LineSource;
 use ledgerly_gst::pack::load_pack;
 use ledgerly_gst_formats::einvoice::EInvItem;
 use ledgerly_model::{BaseVoucherKind, Books, DeliveryPurpose, Voucher, VoucherStatus};
-use ledgerly_print::pdf::{LineTaxes, PrintedDocument, render_challan_pages, render_order_pages};
+use ledgerly_print::pdf::{
+    LineTaxes, PrintedDocument, render_challan_pages, render_goods_pages, render_order_pages,
+};
 use ledgerly_print::setup::PrintSetup;
 use ledgerly_print::template::PrintError;
 
@@ -164,8 +166,8 @@ fn challan_taxes(books: &Books, v: &Voucher) -> Result<Vec<LineTaxes>, String> {
 }
 
 impl Api {
-    /// Renders delivery note, sales order or purchase order `v` of kind `kind` with the company's
-    /// own printed matter.
+    /// Renders delivery note, order, receipt note, rejection, stock journal or physical stock voucher
+    /// `v` of kind `kind` with the company's own printed matter.
     pub(crate) fn render_stock_document(
         &self,
         books: &Books,
@@ -174,12 +176,40 @@ impl Api {
         setup: &PrintSetup,
     ) -> Result<Result<PrintedDocument, PrintError>, ApiError> {
         let refuse = |reason| Ok(Err(PrintError::Unsupported { reason }));
+        if crate::delivery_address::is_recorded(v) {
+            return refuse(
+                "the voucher records an address of delivery, which this print has no place for"
+                    .to_owned(),
+            );
+        }
         let own = match self.letterhead(books, false)? {
             Ok(own) => own,
             Err(reason) => return refuse(reason),
         };
-        if kind != BaseVoucherKind::DeliveryNote {
-            return Ok(render_order_pages(v, books, &own, setup));
+        match kind {
+            BaseVoucherKind::DeliveryNote => {}
+            BaseVoucherKind::ReceiptNote
+            | BaseVoucherKind::RejectionIn
+            | BaseVoucherKind::RejectionOut
+            | BaseVoucherKind::StockJournal
+            | BaseVoucherKind::PhysicalStock => {
+                return Ok(render_goods_pages(v, books, &own, setup));
+            }
+            // An order, and any other kind, which the order's renderer refuses.
+            BaseVoucherKind::SalesOrder
+            | BaseVoucherKind::PurchaseOrder
+            | BaseVoucherKind::Contra
+            | BaseVoucherKind::Payment
+            | BaseVoucherKind::Receipt
+            | BaseVoucherKind::Journal
+            | BaseVoucherKind::Sales
+            | BaseVoucherKind::Purchase
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
+            | BaseVoucherKind::Memorandum
+            | BaseVoucherKind::ReversingJournal => {
+                return Ok(render_order_pages(v, books, &own, setup));
+            }
         }
         // A cancelled or optional note is refused by the renderer, before its tax matters.
         let taxes = match v.status {

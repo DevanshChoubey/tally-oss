@@ -313,7 +313,12 @@ impl GstScreen {
         );
         match std::fs::read_to_string(&path) {
             Ok(text) => self.run.queue.push_back(Op::Import(name, text)),
-            Err(e) => self.notice = Some(format!("The file could not be read: {e}.")),
+            Err(e) => {
+                self.notice = Some(format!(
+                    "The file could not be read: {}",
+                    crate::i18n::stopped(&e.to_string())
+                ));
+            }
         }
     }
 
@@ -1005,7 +1010,8 @@ fn rule_37_figures(t: &ItcTable4, rows: &mut Vec<FigureRow>, notes: &mut Vec<Str
                 Err(e) => {
                     tax_heads(rows, before, all(t.net_before_4b2));
                     notes.push(format!(
-                        "Table 4(C) after 4(B)(2) not worked out: {e}. The row shown is before 4(B)(2)."
+                        "Table 4(C) after 4(B)(2) not worked out: {} The row shown is before 4(B)(2).",
+                        crate::i18n::stopped(&e.to_string())
                     ));
                 }
             }

@@ -155,7 +155,13 @@ impl BomScreen {
                             (Look::Boxed, false),
                         );
                         if self.draft.item.is_none() && !with_boms.is_empty() {
-                            sheet::hint(ui, &format!("Items with a BOM: {}", with_boms.join(", ")));
+                            sheet::hint(
+                                ui,
+                                &crate::i18n::tf(
+                                    "s111.bom.items",
+                                    &[("items", &with_boms.join(", "))],
+                                ),
+                            );
                         }
                     },
                 );
@@ -320,14 +326,7 @@ impl BomScreen {
                 }
                 None => {}
             }
-            sheet::hint(
-                left,
-                &format!(
-                    "The quantities are for {what}. A co-product, by-product or scrap line takes \
-                     its Rate (%) of the cost; the item takes the rest. Saving puts the BOM on the \
-                     item."
-                ),
-            );
+            sheet::hint(left, &crate::i18n::tf("s111.bom.note", &[("what", &what)]));
         });
     }
 }

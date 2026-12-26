@@ -506,7 +506,23 @@ fn earlier_credits(
     Ok(out)
 }
 
-/// How a voucher is named in a working's catch-up lines.
+/// The voucher `id` as the Day Book lists it: its type and number (`Journal J/1`), its date when it
+/// has no number, and the id alone when the books do not hold it.
+#[must_use]
+pub fn shown_name(books: &Books, id: VoucherId) -> String {
+    let Some(v) = books.vouchers.get(&id) else {
+        return voucher_ref(id);
+    };
+    let kind = books.masters.voucher_types.get(&v.type_id);
+    let kind = kind.map_or("", |t| t.name.as_str());
+    match v.number.as_deref() {
+        Some(number) => format!("{kind} {number}"),
+        None => format!("{kind} of {}", v.date),
+    }
+}
+
+/// Which voucher a working's catch-up line is of: its id in the file, which no screen shows
+/// ([`Api::tds_workings_to_show`] names the bills).
 #[must_use]
 pub fn voucher_ref(id: VoucherId) -> String {
     id.0.to_string()
@@ -705,6 +721,32 @@ impl Api {
             );
         }
         Ok(Outcome::Value(workings.pop()))
+    }
+
+    /// As [`Api::tds_workings`], for a person to read: each earlier bill caught up is named by its
+    /// voucher type and number, as the Day Book lists it, in place of its id in the file (round
+    /// s111). Not for storing.
+    ///
+    /// # Errors
+    /// As [`Api::tds_workings`].
+    pub fn tds_workings_to_show(
+        &self,
+        voucher: &Voucher,
+    ) -> Result<Outcome<Vec<TdsWorking>>, ApiError> {
+        let mut all = match self.tds_workings(voucher)? {
+            Outcome::Value(all) => all,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        for c in all.iter_mut().flat_map(|w| &mut w.catch_up) {
+            if let Some(v) = books.vouchers.values().find(|v| voucher_ref(v.id) == c.id) {
+                c.id = shown_name(&books, v.id);
+            }
+        }
+        Ok(Outcome::Value(all))
     }
 
     /// The TDS workings for `voucher` as it stands, one for each nature of payment on it, in the
@@ -1194,8 +1236,8 @@ fn caught_up_under_certificate(
             })?;
             Some(Unsupported {
                 what: format!(
-                    "Catch-up on {} under certificate {}",
-                    earlier.id, c.certificate.number
+                    "Catch-up on an earlier bill under certificate {}",
+                    c.certificate.number
                 ),
                 reason: format!(
                     "The earlier bill of {} was within the limit and is taxed now, and the \

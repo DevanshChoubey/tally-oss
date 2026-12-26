@@ -60,7 +60,7 @@ use ledgerly_tally_xml::masters::{TallyMaster, parse_masters_text};
 use ledgerly_tally_xml::request::{
     MasterCollection, voucher_collection_name, voucher_fetch_fields,
 };
-use ledgerly_tally_xml::vouchers::{TVoucher, parse_vouchers_xml};
+use ledgerly_tally_xml::vouchers::{TVoucher, UnreadVoucher, read_vouchers};
 use ledgerly_tally_xml::{TallyXmlError, XmlWarning};
 use thiserror::Error;
 
@@ -161,6 +161,8 @@ pub struct PullResult {
     pub master_files: Vec<String>,
     /// Vouchers in date order (window order, document order within a window).
     pub vouchers: Vec<TVoucher>,
+    /// The vouchers that could not be read, in the same order (round s111).
+    pub unread: Vec<UnreadVoucher>,
     /// The accepted voucher windows, contiguous and in date order, covering `range` exactly.
     pub batches: Vec<VoucherBatch>,
     /// Parser warnings from every file.
@@ -433,6 +435,7 @@ pub fn pull_watched(
         masters: Vec::new(),
         master_files: Vec::new(),
         vouchers: Vec::new(),
+        unread: Vec::new(),
         batches: Vec::new(),
         warnings: Vec::new(),
         manifest: capture_dir.join(MANIFEST_FILE),
@@ -540,7 +543,8 @@ impl Puller<'_> {
             let window = Period::new(cursor, end).map_err(|_| PullError::DateRange)?;
             match self.fetch_window(window, plan, result)? {
                 WindowOutcome::Accepted => {
-                    let (windows, vouchers) = (result.batches.len(), result.vouchers.len());
+                    let windows = result.batches.len();
+                    let vouchers = result.vouchers.len().saturating_add(result.unread.len());
                     let done = end >= range.to();
                     self.watch.update(|counts| {
                         counts.windows = windows;
@@ -579,24 +583,29 @@ impl Puller<'_> {
         let raw = self.t.post(&request)?;
         self.capture.store_raw(&file, &raw)?;
         check_envelope(&raw, &file)?;
-        let (vouchers, warnings) =
-            parse_vouchers_xml(&raw).map_err(|error| PullError::Vouchers {
-                file: file.clone(),
-                error,
-            })?;
-        if let Some(stray) = vouchers.iter().find(|v| !window.contains(v.date)) {
+        let read = read_vouchers(&raw).map_err(|error| PullError::Vouchers {
+            file: file.clone(),
+            error,
+        })?;
+        let unread = read
+            .unread
+            .iter()
+            .filter_map(|v| Some((v.date?, &v.number)));
+        let mut dated = read
+            .vouchers
+            .iter()
+            .map(|v| (v.date, &v.number))
+            .chain(unread);
+        if let Some((date, number)) = dated.find(|(d, _)| !window.contains(*d)) {
             return Err(PullError::VoucherOutsideWindow {
+                number: number.clone().unwrap_or_else(|| "(no number)".to_owned()),
                 file,
-                number: stray
-                    .number
-                    .clone()
-                    .unwrap_or_else(|| "(no number)".to_owned()),
-                date: stray.date,
+                date,
                 from,
                 to,
             });
         }
-        let count = vouchers.len();
+        let count = read.vouchers.len().saturating_add(read.unread.len());
         let line = |kind: &str| format!("{kind}\t{file}\t{}\t{}\t{count}", ymd(from), ymd(to));
         if count > plan.max_vouchers() {
             self.capture.record(line("oversize"))?;
@@ -613,11 +622,12 @@ impl Puller<'_> {
         self.capture.record(line("vouchers"))?;
         result
             .warnings
-            .extend(warnings.into_iter().map(|warning| PullWarning {
+            .extend(read.warnings.into_iter().map(|warning| PullWarning {
                 file: file.clone(),
                 warning,
             }));
-        result.vouchers.extend(vouchers);
+        result.vouchers.extend(read.vouchers);
+        result.unread.extend(read.unread);
         result.batches.push(VoucherBatch {
             window,
             file,

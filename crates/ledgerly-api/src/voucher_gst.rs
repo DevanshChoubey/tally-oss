@@ -550,7 +550,10 @@ fn refused(reason: String) -> EngineError {
 }
 
 /// The ledger lines of `v` that post to a GST tax ledger, with the ledger.
-fn typed_tax_lines<'v>(v: &'v Voucher, books: &Books) -> Vec<(&'v LedgerLine, TaxLedger)> {
+pub(crate) fn typed_tax_lines<'v>(
+    v: &'v Voucher,
+    books: &Books,
+) -> Vec<(&'v LedgerLine, TaxLedger)> {
     v.ledger_lines
         .iter()
         .filter_map(|line| {

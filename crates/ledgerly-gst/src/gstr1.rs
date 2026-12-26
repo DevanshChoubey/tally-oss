@@ -2060,6 +2060,19 @@ fn hsn_facts(c: &Ctx<'_>, line: &LineTax) -> Step<(Hsn, String, Decimal)> {
                     unit.symbol
                 ))));
             };
+            // The form asks for a "Total quantity" (FORM GSTR-1 Table 12) and no source read says
+            // which it is for goods billed for less, or more, than moved (round s111; the CGST
+            // Rules' forms at <https://cbic-gst.gov.in/pdf/18052021-CGST-Rules-2017-Part-B-Forms.pdf>
+            // and <https://help.tallysolutions.com/gstr-1-report/>, read 2026-12-25).
+            if inv.refs.billed.is_some() {
+                return Ok(Err(needs(format!(
+                    "unsupported: item `{}` is billed for {} and {} moved; no source read says \
+                     which quantity Table 12 reports",
+                    item.name,
+                    inv.billed_qty().0.normalize(),
+                    inv.qty.0.normalize()
+                ))));
+            }
             Ok(Ok((hsn, uqc, inv.qty.0)))
         }
         LineSource::Ledger { ledger } => {

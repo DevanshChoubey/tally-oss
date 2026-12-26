@@ -19,6 +19,7 @@ mod cancellation;
 mod cheques;
 mod cmp08;
 mod cost_centres;
+mod create_company;
 mod edoc;
 mod forex;
 mod gst_facts;
@@ -29,8 +30,10 @@ mod msme;
 mod paid_from;
 mod party_docs;
 mod payroll;
+mod post;
 mod printing;
 mod rcm;
+mod repair;
 mod rule42;
 mod statements;
 mod stock;
@@ -58,7 +61,8 @@ use ledgerly_store::StoreError;
 const EXIT_CHECK_FAILED: u8 = 1;
 /// Exit code of a command that could not run.
 const EXIT_COULD_NOT_RUN: u8 = 2;
-/// Exit code of an export that was written with parts of it not worked out.
+/// Exit code of an export that was written with parts of it not worked out, or an import that left
+/// vouchers out.
 const EXIT_PARTLY_DONE: u8 = 3;
 
 /// The command line.
@@ -161,6 +165,8 @@ fn credentials() -> &'static Credentials {
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Import a company from a running TallyPrime (HTTP XML port) into a company file.
+    /// Exit 3 when vouchers were left out: they are listed with the reason, and the books are
+    /// not complete without them.
     ImportTally(ImportTallyArgs),
     /// Check a company file's closing balances against a masters file the other program
     /// exported with "Export closing balance as opening balance". Exit 1 when a figure differs.
@@ -207,6 +213,18 @@ enum Cmd {
         /// The company file.
         file: PathBuf,
     },
+    /// Repair a company whose stored tables (masters, vouchers, postings) or company record do not
+    /// agree with its event log: they are built again from the log, after a checked copy of the
+    /// file as it is, and one entry is added to the log that says so. Every difference is printed
+    /// first. A sound file is left alone. A file whose log is damaged, cut or altered is refused
+    /// and not changed, and so is one whose tables may be newer than its log, unless --trust-log
+    /// is given. Exit 0 when sound or repaired, 1 when refused, 2 when the command could not run.
+    Repair(repair::RepairArgs),
+    /// Create a new company file, as the setup screen does.
+    CreateCompany(create_company::CreateCompanyArgs),
+    /// Create ledgers and groups and post vouchers written as JSON, all of them or none. The
+    /// saved number of each voucher is printed. `ledgerly post --format` prints the input's form.
+    Post(post::PostArgs),
     /// Run the golden conformance cases and check the pass-list ratchet (rule A6).
     Conformance(ConformanceArgs),
     /// E-invoice and e-way bill files and records (offline: upload on the portals, then record
@@ -620,6 +638,9 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         }),
         Cmd::Export { what } => in_span("export", || export(what)),
         Cmd::RebuildCheck { file } => in_span("rebuild-check", || rebuild_check(file)),
+        Cmd::Repair(args) => in_span("repair", || repair::run(args)),
+        Cmd::CreateCompany(args) => in_span("create-company", || create_company::run(args)),
+        Cmd::Post(args) => in_span("post", || post::run(args)),
         Cmd::Conformance(args) => in_span("conformance", || conformance(args)),
         Cmd::Edoc { what } => in_span("edoc", || edoc::run(what)),
         Cmd::GstFacts { what } => in_span("gst-facts", || gst_facts::run(what)),
@@ -711,6 +732,8 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
 fn open_company_for_changes(file: &Path) -> anyhow::Result<Api> {
     ensure_company_file(file)?;
     let mut api = open_company(file)?;
+    api.may_save()
+        .with_context(|| format!("cannot change the company file {}", file.display()))?;
     let upgrade = match api.upgrade() {
         // The command goes on: whether this user may do what it does is asked of its own change.
         Err(ledgerly_api::ApiError::AccessDenied(why)) => {
@@ -754,7 +777,15 @@ fn import_tally(args: &ImportTallyArgs) -> anyhow::Result<ExitCode> {
     match outcome {
         Outcome::Value(summary) => {
             println!("{summary}");
-            Ok(ExitCode::SUCCESS)
+            if summary.left_out.is_empty() {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                eprintln!(
+                    "not complete: {} voucher(s) were left out",
+                    summary.left_out.len()
+                );
+                Ok(ExitCode::from(EXIT_PARTLY_DONE))
+            }
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);

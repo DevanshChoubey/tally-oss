@@ -78,17 +78,7 @@ pub(super) struct VoucherQuestion {
 
 /// The engine's reason as a sentence: a capital first and a full stop last.
 fn sentence(why: &str) -> String {
-    let mut chars = why.chars();
-    let mut out: String = chars
-        .next()
-        .into_iter()
-        .flat_map(char::to_uppercase)
-        .collect();
-    out.push_str(chars.as_str());
-    if !out.ends_with('.') {
-        out.push('.');
-    }
-    out
+    crate::i18n::sentence(why)
 }
 
 impl VoucherQuestion {

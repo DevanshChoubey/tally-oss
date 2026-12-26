@@ -70,10 +70,7 @@ enum LogoAsk {
 
 /// `words` as a sentence: a capital first, and a full stop.
 fn sentence(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map_or_else(String::new, |first| {
-        format!("{}{}.", first.to_uppercase(), chars.as_str())
-    })
+    crate::i18n::sentence(words)
 }
 
 /// What is in force.
@@ -395,6 +392,13 @@ impl Screen for InvoicePrintingScreen {
                 draw_bank_and_signatory(ui, draft, ctx.books.as_ref());
                 ui.add_space(FIELD_GAP_Y);
                 draw_terms(ui, &mut draft.terms);
+                ui.add_space(FIELD_GAP_Y);
+                crate::screens::print_preview::switch_row(
+                    ui,
+                    &mut draft.declaration,
+                    &crate::i18n::t("invoice_print.declaration"),
+                );
+                hint(ui, "invoice_print.declaration_hint");
             });
             ui.add_space(FIELD_GAP_Y);
             card(ui, |ui| {

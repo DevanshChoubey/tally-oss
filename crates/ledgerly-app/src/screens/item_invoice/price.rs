@@ -29,7 +29,7 @@ use crate::screens::voucher_sheet as sheet;
 use crate::worker::{Poll, Ticket};
 
 /// The engine's answer for one line.
-type PriceReply = Result<Outcome<Option<ListedPrice>>, String>;
+pub(super) type PriceReply = Result<Outcome<Option<ListedPrice>>, String>;
 
 /// The invoice's party as the Price Level was taken from it (`PartySeen(None)`: no party yet).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,9 +71,11 @@ fn takes_level(kind: InvoiceKind, mode: InvoiceMode) -> bool {
 fn key_of(row: &InvoiceRow, level: Option<&str>, date: Date) -> Option<PriceKey> {
     let item = row.item?;
     let qty = super::parse_decimal(&row.qty_text).ok()?;
+    let billed = row.billed(qty).ok()?;
     (qty > Decimal::ZERO).then(|| PriceKey {
         item,
         qty,
+        billed,
         level: level.map(str::to_owned),
         date,
     })
@@ -279,13 +281,10 @@ impl ItemInvoiceScreen {
             if let Some((at, key)) = wanted {
                 let asked = key.clone();
                 let ticket = worker.run(move |api: &mut ledgerly_api::Api| {
-                    api.price_for(
-                        asked.item,
-                        asked.level.as_deref(),
-                        asked.date,
-                        ledgerly_core::Qty(asked.qty),
-                    )
-                    .map_err(|e| e.to_string())
+                    super::billed::price(&asked, |qty| {
+                        api.price_for(asked.item, asked.level.as_deref(), asked.date, qty)
+                            .map_err(|e| e.to_string())
+                    })
                 });
                 self.prices.ticket = Some((at, key, ticket));
                 busy = true;

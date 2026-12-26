@@ -20,11 +20,15 @@
 //! fills is the engine's Nett Balance, copied as text; saving goes through
 //! [`ledgerly_api::Api::preclose_orders`] and the list is read again. Mock states
 //! `order-outstanding.preclose` and `.preclosed`.
+//!
+//! Round s111: under the table, the selected row's rate and value as the engine gives them
+//! ([`ledgerly_api::Api::order_terms`]), or why it has no value. The outstandings page shows the
+//! "quantity, rate and value of the pending orders" (read 2026-12-25).
 
 use std::collections::BTreeSet;
 
 use egui::{Frame, Rect, Sense, Ui, vec2};
-use ledgerly_api::{Api, OrderOutstanding, PrecloseRequest, TrackingSide};
+use ledgerly_api::{Api, OrderOutstanding, OrderTerms, PrecloseRequest, TrackingSide};
 use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Qty, StockItemId};
 use ledgerly_model::Books;
 
@@ -84,6 +88,25 @@ pub enum OrderFeed {
     Failed(String),
 }
 
+/// The list and, when there is one, the rate and value of its rows.
+fn fetch_all(api: &mut Api, side: TrackingSide, on: Date) -> (OrderFeed, Vec<OrderTerms>) {
+    let feed = fetch(api, side, on);
+    let listed = match &feed {
+        OrderFeed::Rows(_) => true,
+        OrderFeed::Loading | OrderFeed::Unsupported(_) | OrderFeed::Failed(_) => false,
+    };
+    let terms = if listed {
+        match api.order_terms(side, on) {
+            Ok(Outcome::Value(terms)) => terms,
+            // The list stands without them; no value is shown.
+            Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
+    (feed, terms)
+}
+
 fn fetch(api: &mut Api, side: TrackingSide, on: Date) -> OrderFeed {
     // Voucher entry asks for the same list, so the report asks its own permission here.
     let allowed = api.allow_report(
@@ -102,7 +125,9 @@ pub struct OrderOutstandingScreen {
     side: TrackingSide,
     on: Date,
     feed: OrderFeed,
-    call: Latest<OrderFeed>,
+    /// The rate and value of the rows, from the same answer.
+    terms: Vec<OrderTerms>,
+    call: Latest<(OrderFeed, Vec<OrderTerms>)>,
     wanted: bool,
     selected: usize,
     marked: BTreeSet<usize>,
@@ -122,6 +147,7 @@ impl OrderOutstandingScreen {
             side,
             on,
             feed: OrderFeed::Loading,
+            terms: Vec::new(),
             call: Latest::default(),
             wanted: true,
             selected: 0,
@@ -145,6 +171,57 @@ impl OrderOutstandingScreen {
     pub fn set_feed(&mut self, feed: OrderFeed) {
         self.feed = feed;
         self.wanted = false;
+    }
+
+    /// Sets the rate and value of the rows (as its answer does; for tests without a worker).
+    pub fn set_terms(&mut self, terms: Vec<OrderTerms>) {
+        self.terms = terms;
+    }
+
+    /// The line under the table: the selected row's quantity pending at the order's rate and its
+    /// value, or why there is none. `None` with no row, or before the engine has answered.
+    #[must_use]
+    pub fn value_line(&self, books: Option<&Books>) -> Option<String> {
+        let OrderFeed::Rows(rows) = &self.feed else {
+            return None;
+        };
+        let row = rows.get(self.selected)?;
+        let terms = self
+            .terms
+            .iter()
+            .find(|t| t.order == row.order && t.party == row.party && t.item == row.item)?;
+        let unit = books
+            .and_then(|b| {
+                let item = b.masters.stock_items.get(&row.item)?;
+                b.masters.units.get(&item.unit)
+            })
+            .map_or("", |u| u.symbol.as_str());
+        let reason = match (&terms.value, terms.rate) {
+            (Outcome::Value(value), Some(rate)) => {
+                let discount = terms.discount_percent.map_or_else(String::new, |d| {
+                    self.tr.tf(
+                        "s111.order_discount",
+                        &[("percent", &d.0.normalize().to_string())],
+                    )
+                });
+                return Some(self.tr.tf(
+                    "s111.order_value",
+                    &[
+                        ("order", &row.order),
+                        ("qty", &qty_text(row.pending, unit)),
+                        ("rate", &rate.0.normalize().to_string()),
+                        ("discount", &discount),
+                        ("value", &crate::ui::format::amount(*value)),
+                    ],
+                ));
+            }
+            (Outcome::Unsupported(u), _) => u.reason.clone(),
+            (Outcome::Value(_), None) => return None,
+        };
+        Some(self.tr.tf(
+            "s111.order_no_value",
+            &[("order", &row.order), ("reason", &reason)],
+        ))
     }
 
     /// The selected row, from 0.
@@ -308,10 +385,13 @@ impl OrderOutstandingScreen {
         {
             self.wanted = false;
             let (side, on) = (self.side, self.on);
-            self.call.start(worker, move |api| fetch(api, side, on));
+            self.call.start(worker, move |api| fetch_all(api, side, on));
         }
         match self.call.poll() {
-            Some(Done::Ready(feed)) => self.feed = feed,
+            Some(Done::Ready((feed, terms))) => {
+                self.feed = feed;
+                self.terms = terms;
+            }
             Some(Done::Lost) => {
                 self.feed = OrderFeed::Failed(self.tr.lit("The list was lost. Open it again."));
             }
@@ -392,6 +472,7 @@ impl OrderOutstandingScreen {
         let action = self.read_keys(ui);
         let title = self.tr.lit(self.title_text());
         let subtitle = self.subtitle_text(&self.tr);
+        let value_line = self.value_line(books);
         crate::ui::page_head::page_head(ui, &title, Some(&subtitle), |_| {});
         egui::ScrollArea::vertical()
             .id_salt("order-outstanding-body")
@@ -411,6 +492,7 @@ impl OrderOutstandingScreen {
                 }
                 OrderFeed::Rows(rows) => {
                     draw_table(ui, rows, books, self.selected, &self.marked, &self.tr);
+                    draw_value_line(ui, value_line.as_deref());
                     if let Some(r) = rows.get(self.selected)
                         && !r.reasons.is_empty()
                     {
@@ -613,6 +695,14 @@ fn draw_table(
                 }
             }
         });
+}
+
+/// The selected row's rate and value under the table (round s111).
+fn draw_value_line(ui: &mut Ui, text: Option<&str>) {
+    if let Some(text) = text {
+        ui.add_space(8.0);
+        para(ui, text, TEXT_META, tokens(ui).text_2);
+    }
 }
 
 /// What a click in the pre-close panel asks for.

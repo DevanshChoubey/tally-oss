@@ -28,6 +28,7 @@
 )]
 
 mod s111;
+mod s111_tds;
 mod s30;
 
 use std::collections::VecDeque;
@@ -780,6 +781,10 @@ enum Fixture {
     /// The sample company with the mock's two saved bank rules ([`godavari_bank_rules_file`]):
     /// the mock's `bank.rules` and `bank.rule-voucher` (round s48).
     GodavariBankRules,
+    /// The sample company with a second GSTIN (round s111).
+    GodavariTwoGstins,
+    /// The sample company with a payment that a line of its statement may stand for (round s111).
+    GodavariInBooks,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -1047,6 +1052,8 @@ impl Fixture {
             Fixture::GodavariExplain => Some(godavari_explain_file(dir)),
             Fixture::GodavariBankAi => Some(godavari_bank_ai_file(dir)),
             Fixture::GodavariBankRules => Some(godavari_bank_rules_file(dir)),
+            Fixture::GodavariTwoGstins => Some(s111::two_gstins_file(dir)),
+            Fixture::GodavariInBooks => Some(s111::in_books_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -1070,9 +1077,9 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
-            Fixture::TdsAdvance => Some(s111::tds_bill_wise_file(dir)),
-            Fixture::TdsImported => Some(s111::tds_imported_file(dir)),
-            Fixture::PayrollBookEntry => Some(s111::payroll_book_entry_file(dir)),
+            Fixture::TdsAdvance => Some(s111_tds::tds_bill_wise_file(dir)),
+            Fixture::TdsImported => Some(s111_tds::tds_imported_file(dir)),
+            Fixture::PayrollBookEntry => Some(s111_tds::payroll_book_entry_file(dir)),
             Fixture::TdsAbroad => {
                 let path = dir.join("snapshot-tds-abroad.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -1311,6 +1318,8 @@ impl Fixture {
                     | Fixture::GodavariExplain
                     | Fixture::GodavariBankAi
                     | Fixture::GodavariBankRules
+                    | Fixture::GodavariTwoGstins
+                    | Fixture::GodavariInBooks
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -1501,6 +1510,8 @@ impl Fixture {
             | Fixture::GodavariExplain
             | Fixture::GodavariBankAi
             | Fixture::GodavariBankRules
+            | Fixture::GodavariTwoGstins
+            | Fixture::GodavariInBooks
             | Fixture::GodavariOcrReady
             | Fixture::GodavariOcrHeld
             | Fixture::Main
@@ -4950,12 +4961,12 @@ impl SaveTarget {
                 path
             }
             SaveTarget::TdsStatement => {
-                let path = dir.join("PNEI04521K_140_Q2_2026-27.txt");
+                let path = dir.join("140Q226.txt");
                 let _removed = std::fs::remove_file(&path);
                 path
             }
             SaveTarget::Form138 => {
-                let path = dir.join("PNEK07788D_138_Q3_2026-27.txt");
+                let path = dir.join("138Q326.txt");
                 let _removed = std::fs::remove_file(&path);
                 path
             }
@@ -6170,6 +6181,7 @@ fn shots() -> Vec<Shot> {
     light.extend(s13_shots());
     light.extend(s30::shots());
     light.extend(s111::shots());
+    light.extend(s111_tds::shots());
     light.extend(hindi_shots(&light));
     light.extend(small_shots(&light));
     light.extend(wide_shots(&light));

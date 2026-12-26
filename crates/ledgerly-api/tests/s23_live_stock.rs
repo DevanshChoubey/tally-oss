@@ -428,14 +428,16 @@ fn the_pull_imports_an_item_invoice_and_a_purchase_into_a_new_batch() {
 }
 
 #[test]
-fn a_sale_from_a_batch_never_received_refuses_the_pull_and_commits_nothing() {
+fn a_sale_from_a_batch_never_received_is_left_out_by_name() {
     let (_dir, mut api) = setup();
     let fake = fake(vec![("20260501", invoice("Jun2026"))]);
-    match api.import_tally_with(&fake, "Test Traders", &CancelToken::new()) {
-        Ok(Outcome::Unsupported(u)) => assert!(u.what.contains("Jun2026"), "{u:?}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-    assert!(books(&api).masters.stock_items.is_empty());
+    // derived (round s111; the whole pull was refused before): the masters come in, the sale does not.
+    let summary = committed(api.import_tally_with(&fake, "Test Traders", &CancelToken::new()));
+    assert_eq!(summary.left_out.len(), 1, "{summary}");
+    assert!(summary.left_out[0].reason.contains("Jun2026"), "{summary}");
+    let b = books(&api);
+    assert!(!b.masters.stock_items.is_empty());
+    assert!(b.vouchers.is_empty());
 }
 
 /// A cancelled item invoice: the books give a cancelled voucher no quantity and no value (round

@@ -109,7 +109,7 @@ fn salary_tax_is_paid_reconciled_and_filed() {
     assert_eq!(
         printed,
         format!(
-            "form\tForm 138\nfile\t{}\nsuggested name\tPNEF12345C_138_Q1_2026-27.txt\n\
+            "form\tForm 138\nfile\t{}\nsuggested name\t138Q126.txt\n\
              left out\tRavi Patil\n",
             out.display()
         )

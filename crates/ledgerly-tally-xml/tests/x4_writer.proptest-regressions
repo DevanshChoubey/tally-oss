@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5af6ce1fac2dbd3e8763450890a2a01c65cc790f996c6785be9c97164f8c144c # shrinks to vouchers = [TVoucher { guid: None, alter_id: None, voucher_type: ">", date: 2000-01-01, number: None, party: None, narration: None, attrs: [], ledger_entries: [], inventory_entries: [TInventoryEntry { stock_item: "<", is_deemed_positive: None, rate: None, billed_qty: None, actual_qty: None, amount: None, batches: [TBatchAllocation { godown: None, batch: None, amount: None, billed_qty: None, actual_qty: None, extra: [] }], extra: [] }], extra: [] }]

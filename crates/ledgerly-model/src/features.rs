@@ -25,7 +25,7 @@ use thiserror::Error;
 use crate::company::{Company, Features, Flag};
 
 /// Every flag, in declaration order. Validation reports the first violation in this order.
-const ALL_FLAGS: [Flag; 9] = [
+const ALL_FLAGS: [Flag; 10] = [
     Flag::Inventory,
     Flag::Godowns,
     Flag::Batches,
@@ -35,6 +35,7 @@ const ALL_FLAGS: [Flag; 9] = [
     Flag::BankReconciliation,
     Flag::OptionalVouchers,
     Flag::PostDated,
+    Flag::ActualBilled,
 ];
 
 /// A feature combination that cannot be used.
@@ -69,6 +70,7 @@ impl Features {
             Flag::BankReconciliation => self.bank_reconciliation,
             Flag::OptionalVouchers => self.optional_vouchers,
             Flag::PostDated => self.post_dated,
+            Flag::ActualBilled => self.actual_billed,
         }
     }
 
@@ -110,7 +112,8 @@ impl Features {
             | Flag::Gst
             | Flag::BankReconciliation
             | Flag::OptionalVouchers
-            | Flag::PostDated => Vec::new(),
+            | Flag::PostDated
+            | Flag::ActualBilled => Vec::new(),
         }
     }
 }

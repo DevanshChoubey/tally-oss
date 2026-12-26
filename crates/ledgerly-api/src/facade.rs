@@ -76,6 +76,8 @@ const FOLLOWED_AT_ONCE: usize = 1000;
 pub struct Api {
     /// The company file.
     store: SqliteStore,
+    /// Why nothing can be saved, when the file is open for reading only (`read_only.rs`).
+    pub(crate) read_only: Option<String>,
     /// Source of the audit timestamps.
     clock: Clock,
     /// Who is making the changes.
@@ -172,6 +174,7 @@ impl Api {
         }
         let mut api = Self {
             store,
+            read_only: None,
             clock,
             actor,
             cache: Cache::Stale,
@@ -256,8 +259,12 @@ impl Api {
     /// An `Api` over an opened store (plain or encrypted), with the books loaded.
     pub(crate) fn from_store(mut store: SqliteStore) -> Result<Self, ApiError> {
         store.keep_checkpoints();
+        let read_only = store
+            .is_read_only()?
+            .then(|| crate::read_only::READ_ONLY.to_owned());
         let mut api = Self {
             store,
+            read_only,
             clock: Clock::System,
             actor: default_actor(),
             cache: Cache::Stale,

@@ -95,10 +95,9 @@ pub fn table_rows(
         return lay_out(ui, widths, head, rows, selected, room);
     }
     let salt = ("mock-table", ui.next_auto_id());
-    egui::ScrollArea::horizontal()
-        .id_salt(salt)
-        .show(ui, |ui| lay_out(ui, widths, head, rows, selected, need))
-        .inner
+    super::sideways::table(ui, salt, |ui| {
+        lay_out(ui, widths, head, rows, selected, need)
+    })
 }
 
 /// The narrowest a [`Width::Rest`] column is drawn: a name of a few words wraps in it by words, not
@@ -108,7 +107,7 @@ const REST_MIN: f32 = 90.0;
 /// The width a table needs: its fixed columns, and [`REST_MIN`] for each of the others. A table
 /// with less room than this scrolls sideways (round s110: before, its flexible columns shrank to
 /// one letter and the fixed ones ran over them).
-fn least_width(widths: &[Width]) -> f32 {
+pub(crate) fn least_width(widths: &[Width]) -> f32 {
     widths
         .iter()
         .map(|w| match w {

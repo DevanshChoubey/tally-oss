@@ -353,7 +353,7 @@ fn a_company_with_a_ledger_is_refused_before_tally_is_contacted() {
 }
 
 #[test]
-fn an_inventory_line_refuses_the_whole_import_and_commits_nothing() {
+fn a_voucher_with_an_unknown_effect_on_stock_is_left_out_and_the_rest_comes_in() {
     let (_dir, _path, mut api) = setup();
     let mut tally = FakeTally::standard();
     let with_stock = "<VOUCHER VCHTYPE=\"Journal\" ACTION=\"Create\"><GUID>v-stock</GUID>\
@@ -365,15 +365,24 @@ fn an_inventory_line_refuses_the_whole_import_and_commits_nothing() {
          <ISPOSTDATED>No</ISPOSTDATED><ISINVOICE>No</ISINVOICE></VOUCHER>";
     tally.vouchers.push(("20260410", with_stock.to_owned()));
 
-    let out = api
-        .import_tally_with(&tally, "Test Traders", &CancelToken::new())
-        .unwrap();
-    assert!(matches!(out, Outcome::Unsupported(_)), "{out:?}");
-    // provenance: derived — the mapping refuses the whole import on the first inventory line, so
-    // none of the ledger postings in the fixture are committed.
+    let summary = committed(api.import_tally_with(&tally, "Test Traders", &CancelToken::new()));
+    // provenance: derived — a journal moves no stock, so what its item does is not known: it is
+    // left out by name (round s111; the whole import was refused before), and the ledger postings
+    // of the fixture's other vouchers are committed.
+    assert_eq!(summary.left_out.len(), 1, "{summary}");
+    assert_eq!(
+        summary.left_out[0].object(),
+        "Journal voucher J-9 dated 2026-04-10"
+    );
+    assert!(
+        summary
+            .to_string()
+            .starts_with("NOT COMPLETE: 1 voucher(s)"),
+        "{summary}"
+    );
     let tb = trial_balance(&api);
-    assert_eq!(row_cells(&tb, "Rent"), None);
-    assert_eq!(row_cells(&tb, "Cash"), None);
+    assert!(row_cells(&tb, "Rent").is_some());
+    assert!(row_cells(&tb, "Cash").is_some());
 }
 
 #[test]
@@ -668,7 +677,7 @@ fn a_prepared_import_is_refused_when_the_books_changed_before_its_commit() {
 }
 
 #[test]
-fn a_refusal_is_known_at_the_map_step_before_anything_is_written() {
+fn a_voucher_left_out_is_known_at_the_map_step_before_anything_is_written() {
     let (_dir, _path, mut api) = setup();
     let mut tally = FakeTally::standard();
     let with_stock = "<VOUCHER VCHTYPE=\"Journal\" ACTION=\"Create\"><GUID>v-stock</GUID>\
@@ -682,7 +691,10 @@ fn a_refusal_is_known_at_the_map_step_before_anything_is_written() {
     let out = api
         .prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new())
         .unwrap();
-    assert!(matches!(out, Outcome::Unsupported(_)), "{out:?}");
+    let Outcome::Value(prepared) = out else {
+        panic!("expected a prepared import, got {out:?}");
+    };
+    assert_eq!(prepared.preview().left_out.len(), 1);
     assert_eq!(row_cells(&trial_balance(&api), "Cash"), None);
 }
 

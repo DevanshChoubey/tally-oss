@@ -300,15 +300,47 @@ fn books_of(worker: &ApiWorker) -> Books {
     panic!("the books did not load");
 }
 
+fn sales_type() -> ledgerly_core::VoucherTypeId {
+    default_voucher_types()
+        .into_iter()
+        .find(|t| t.base == BaseVoucherKind::Sales)
+        .unwrap()
+        .id
+}
+
+/// The file voucher `id` is recorded as exported to, once the view's frames have recorded it.
+fn recorded_file(
+    ctx: &egui::Context,
+    view: &mut VoucherViewScreen,
+    app: &mut AppCtx,
+    id: ledgerly_core::VoucherId,
+) -> String {
+    for _ in 0..2000 {
+        let o = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _stay = view.ui(ui, app);
+        });
+        o.drop_without_applying_deltas();
+        let mut ticket =
+            app.api
+                .as_ref()
+                .unwrap()
+                .run(move |api: &mut Api| match api.edoc_status(id) {
+                    Ok(Outcome::Value(s)) => s.exported.map(|e| e.file),
+                    Ok(Outcome::Unsupported(_)) | Err(_) => None,
+                });
+        std::thread::sleep(Duration::from_millis(5));
+        if let ledgerly_app::worker::Poll::Ready(Some(file)) = ticket.poll() {
+            return file;
+        }
+    }
+    panic!("the export was not recorded");
+}
+
 #[test]
 fn ctrl_e_on_a_saved_sales_invoice_writes_its_json_and_says_where() {
     let (worker, books) = setup("s18_export", true);
     let fy = FinancialYear::april(2026).unwrap();
-    let sales = default_voucher_types()
-        .into_iter()
-        .find(|t| t.base == BaseVoucherKind::Sales)
-        .unwrap()
-        .id;
+    let sales = sales_type();
     let Outcome::Value(mut screen) =
         ItemInvoiceScreen::open(&books, sales, fy, date!(2026 - 10 - 05)).unwrap()
     else {
@@ -387,4 +419,10 @@ fn ctrl_e_on_a_saved_sales_invoice_writes_its_json_and_says_where() {
     assert!(json.starts_with("[{\"Version\":"), "{json}");
     assert!(json.ends_with("}]"), "{json}");
     assert_eq!(json.matches("\"DocDtls\"").count(), 1, "{json}");
+
+    // Round s111: the written file is recorded on the voucher, by its name, a moment later.
+    assert_eq!(
+        recorded_file(&ctx, &mut view, &mut app, id),
+        "s18_export.json"
+    );
 }

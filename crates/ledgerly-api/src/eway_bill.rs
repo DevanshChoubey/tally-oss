@@ -12,6 +12,12 @@
 //! rate split of an intra-state line is half the GST rate each for CGST and SGST. A service line
 //! is refused: an e-way bill is for the movement of goods.
 //!
+//! Goods delivered to another address than the buyer's (round s111): with the IRN, the e-invoice's
+//! `ShipDtls` say where they go, and the portal works out the transaction type itself ("the Transaction
+//! Type is determined by the NIC system, based on the Buyer and Consignee addresses",
+//! <https://help.tallysolutions.com/e-invoice-faq/>, read 2026-12-25). The e-way bill JSON on its own is
+//! refused, for the reason in `delivery_address`.
+//!
 //! Records (master codes and rules from the API pages, read 2026-11-27):
 //! * cancel (`cancelRsnCode` 1 Duplicate, 2 Order Cancelled, 3 Data Entry mistake, 4 Others;
 //!   `cancelRmrk` up to 50 characters) only within 24 hours of generation;
@@ -235,6 +241,10 @@ pub(crate) fn bill_with(
                 i.description.as_deref().unwrap_or("")
             ));
         }
+        if i.free_quantity.is_some() {
+            let name = i.description.as_deref().unwrap_or("");
+            return Err(crate::billed::no_eway_quantity(name));
+        }
         let (Some(qty), Some(unit)) = (i.quantity, i.unit.clone()) else {
             return Err("an item has no quantity or unit (UQC)".to_owned());
         };
@@ -350,6 +360,9 @@ impl Api {
                 "the company issues e-invoices for this invoice, so its e-way bill is generated \
                  with the IRN: export the e-invoice with the transport details (EwbDtls)",
             ));
+        }
+        if let Some(why) = self.ships_elsewhere(id)? {
+            return Ok(Outcome::unsupported("e-way bill", why));
         }
         let e = match self.ewb_document(id)? {
             Outcome::Value(e) => e,

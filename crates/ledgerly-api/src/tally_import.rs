@@ -23,6 +23,13 @@
 //! export pulled twice commits nothing. A backup of the company is taken first, into the
 //! `Backups` folder beside the company file, when there is anything to commit. Books with no
 //! GUID (never pulled) are refused before the other program is contacted.
+//!
+//! # Vouchers left out
+//!
+//! A voucher that cannot be taken does not stop an import or a pull again (round s111): it is in
+//! [`ImportSummary::left_out`] with its reason, and the summary says first that the books are not
+//! complete. `ledgerly_tally_bridge::left_out` has the rules. The check against the other program's
+//! figures compares its balances with these books as they are, so it shows what is missing.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -43,6 +50,7 @@ use ledgerly_tally_bridge::import::{
     ImportCounts, ImportError, ImportWarning, ImportedTally, Onto, import_company_watched,
     import_export_file_above, import_range_through, repull_company_watched, repull_export_file,
 };
+use ledgerly_tally_bridge::left_out::LeftOutVoucher;
 use ledgerly_tally_bridge::pull::{PullError, PullWatch};
 use ledgerly_tally_bridge::repull::{books_after, holds_guids};
 use ledgerly_tally_bridge::transport::HttpTransport;
@@ -71,7 +79,10 @@ pub struct ImportSummary {
     pub voucher_windows: usize,
     /// Events committed to the company file.
     pub events: usize,
-    /// Each thing in Tally's export that was not imported, as `place: message`.
+    /// The vouchers left out, each with why (round s111). When there is one the books are not
+    /// complete: their balances and stock differ from the other program's.
+    pub left_out: Vec<LeftOutVoucher>,
+    /// Each other thing in Tally's export that was not imported, as `place: message`.
     pub warnings: Vec<String>,
     /// The backup taken before a pull again committed anything ([`Api::repull_tally_http`]).
     pub backup: Option<PathBuf>,
@@ -82,8 +93,53 @@ pub struct ImportSummary {
     pub from_file: bool,
 }
 
+impl ImportSummary {
+    /// "NOT COMPLETE" and what it means, when vouchers were left out: said before anything else.
+    fn write_left_out(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.left_out.is_empty() {
+            return Ok(());
+        }
+        writeln!(
+            f,
+            "NOT COMPLETE: {} voucher(s) of the other program were left out. The balances and \
+             stock they change are different here until they are in:",
+            self.left_out.len()
+        )?;
+        for voucher in &self.left_out {
+            writeln!(f, "  {voucher}")?;
+        }
+        writeln!(
+            f,
+            "Correct them in the other program and pull again, or enter them here. Do not do both. \
+             Check the books against the other program's figures before you use them."
+        )
+    }
+}
+
 impl fmt::Display for ImportSummary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_left_out(f)?;
+        self.write_rest(f)
+    }
+}
+
+/// [`ImportSummary::rest`] as it is written.
+struct Rest<'a>(&'a ImportSummary);
+
+impl fmt::Display for Rest<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.write_rest(f)
+    }
+}
+
+impl ImportSummary {
+    /// The summary without the vouchers left out, for a screen that lists those in words of its own.
+    #[must_use]
+    pub fn rest(&self) -> String {
+        Rest(self).to_string()
+    }
+
+    fn write_rest(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.from_file {
             writeln!(
                 f,
@@ -139,7 +195,9 @@ impl fmt::Display for ImportSummary {
             writeln!(f, "  {count} {voucher_type} voucher(s)")?;
         }
         if self.warnings.is_empty() {
-            writeln!(f, "No warnings.")?;
+            if self.left_out.is_empty() {
+                writeln!(f, "No warnings.")?;
+            }
         } else if self.pulled_again {
             writeln!(f, "{} warning(s):", self.warnings.len())?;
             for warning in &self.warnings {
@@ -988,6 +1046,7 @@ fn summary(company: &str, period: Period, imported: ImportedTally) -> ImportSumm
         vouchers,
         voucher_windows,
         events: imported.events.len(),
+        left_out: imported.left_out,
         warnings: imported
             .warnings
             .into_iter()

@@ -291,7 +291,10 @@ fn paint_heading(ui: &Ui, cols: &[Col], rect: Rect, response: &egui::Response) {
         } else {
             CellPlace::Left(table::CELL_PAD_X)
         };
-        let label_rect = if let Some(text) = col.tag {
+        let label_rect = if let Some(text) = col
+            .tag
+            .filter(|tag| tag_fits(ui, &col.label, &crate::i18n::lit(tag), &font, r.width()))
+        {
             let tag = paint_engine_tag(ui, r, &crate::i18n::lit(text));
             // `CellPlace::Right` keeps the cell's right padding, so give it back here: the label
             // then ends `TAG_GAP` before the tag.
@@ -317,6 +320,20 @@ fn paint_heading(ui: &Ui, cols: &[Col], rect: Rect, response: &egui::Response) {
             response.clone().on_hover_text(hint);
         }
     }
+}
+
+/// Whether a heading and its tag stand side by side in `room` points. Where they do not, the
+/// heading is drawn whole without the tag (round s111: "Closing..." on a 1024 window).
+fn tag_fits(ui: &Ui, label: &str, tag: &str, font: &egui::FontId, room: f32) -> bool {
+    let wide = |text: &str| {
+        let ink = tokens(ui).text;
+        let laid = ui
+            .painter()
+            .layout_no_wrap(text.to_owned(), font.clone(), ink);
+        laid.size().x
+    };
+    // The cell's padding on both sides, and the tag's.
+    wide(label) + TAG_GAP + wide(tag) + 4.0 * table::CELL_PAD_X <= room
 }
 
 /// Paints an engine provenance tag reading `text` at the right of a heading cell `r` (`.prov`:

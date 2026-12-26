@@ -258,6 +258,12 @@ fn plain_items(books: &Books, v: &Voucher, who: &str) -> Result<Vec<EInvItem>, S
             .get(&inv.unit)
             .and_then(|u| u.uqc.clone())
             .ok_or_else(|| format!("{who}: the unit of item {} has no UQC code", item.name))?;
+        if inv.refs.billed.is_some() {
+            return Err(format!(
+                "{who}: {}",
+                crate::billed::no_eway_quantity(&item.name)
+            ));
+        }
         items.push(EInvItem {
             description: Some(item.name.clone()),
             is_service: hsn.as_str().starts_with("99"),
@@ -397,6 +403,9 @@ fn note_json(
         }
         VoucherStatus::Regular | VoucherStatus::PostDated => {}
     }
+    if let Some(why) = crate::delivery_address::no_eway_json(books, v) {
+        return Err(format!("{who}: {why}"));
+    }
     let desc = description_of(movement, &who)?;
     let (seller, buyer) = note_parties(books, v, &who)?;
     let same_state = seller.state == buyer.state;
@@ -417,6 +426,7 @@ fn note_json(
         doc_no: number.to_owned(),
         doc_date: v.date,
         place_of_supply: buyer.state,
+        ship_to: None,
         seller,
         buyer,
         items,

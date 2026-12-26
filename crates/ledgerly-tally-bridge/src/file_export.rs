@@ -30,11 +30,10 @@
 //!
 //! Each of these is listed in [`XmlExport::left_out`] with the object and the reason; nothing is
 //! dropped silently:
-//! - batches, cost categories and cost centres, and vouchers with inventory lines: the S22
-//!   import does not read them yet, so a file holding them would not read back (pending). Units,
-//!   stock groups, godowns and stock items are written (round s80, see
-//!   `file_export_stock`); an item in batches, or valued at standard cost, is left out
-//!   whole;
+//! - cost categories and cost centres, and vouchers with inventory lines other than stock journals:
+//!   these are not written yet (pending). Units, stock groups, godowns and stock items are (round s80,
+//!   see `file_export_stock`), and stock journals (round s111, see `file_export_journal`). A batch
+//!   goes with the opening stock or the stock journal it is in; one in neither is listed;
 //! - party and bank details of a ledger (and the tax details of an other duty ledger; a GST duty
 //!   ledger is written with its head and rate, a TDS or TCS one with its type of duty; a TDS or
 //!   TCS role is not written, since the import does not read it), the cost-centre and bank allocations
@@ -56,6 +55,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::file_export_journal::WrittenBatches;
 use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef, VoucherId};
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
@@ -119,7 +119,7 @@ pub(crate) fn leaf(name: &str, text: impl Into<String>) -> RawElement {
     }
 }
 
-fn node(name: &str, text: &str) -> RawNode {
+pub(crate) fn node(name: &str, text: &str) -> RawNode {
     RawNode {
         name: name.to_owned(),
         attrs: Vec::new(),
@@ -393,7 +393,15 @@ fn file_signed(amount: SignedAmount) -> Paise {
 /// What a voucher holds that the import form has no field for.
 fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     let mut lost = Vec::new();
-    if v.rare.extra.keys().any(|k| crate::kept_here::is_working(k)) {
+    let mut kept = v
+        .rare
+        .extra
+        .keys()
+        .filter(|k| crate::kept_here::is_working(k));
+    if kept.clone().any(|k| crate::kept_here::is_fact(k)) {
+        lost.push("address of delivery, or the details of its advance");
+    }
+    if kept.any(|k| !crate::kept_here::is_fact(k)) {
         lost.push("the working kept with it (TDS, TCS, payroll, input credit or a challan)");
     }
     if v.rare.price_level.is_some() {
@@ -470,6 +478,7 @@ fn voucher_out(
     books: &Books,
     v: &Voucher,
     identity: Option<&String>,
+    batches: &mut WrittenBatches,
     left_out: &mut Vec<LeftOut>,
 ) -> Option<TVoucher> {
     let type_name = books
@@ -489,15 +498,17 @@ fn voucher_out(
         });
         return None;
     };
-    if !v.inventory_lines.is_empty() || v.mode == VoucherMode::ItemInvoice {
-        left_out.push(LeftOut {
-            object,
-            reason: "it has inventory lines, which the file import does not read back yet \
-                     (pending); the whole voucher is left out so no figure is half-exported"
-                .to_owned(),
-        });
-        return None;
-    }
+    let inventory_entries = match crate::file_export_journal::entries(books, v, batches) {
+        Ok(entries) => entries,
+        Err(reason) => {
+            let whole = "the whole voucher is left out so no figure is half-exported";
+            left_out.push(LeftOut {
+                object,
+                reason: format!("{reason}; {whole}"),
+            });
+            return None;
+        }
+    };
     let mut lost = voucher_details_lost(v);
     let mut ledger_entries = Vec::with_capacity(v.ledger_lines.len());
     for line in &v.ledger_lines {
@@ -544,7 +555,7 @@ fn voucher_out(
             ("ACTION".to_owned(), "Create".to_owned()),
         ],
         ledger_entries,
-        inventory_entries: Vec::new(),
+        inventory_entries,
         extra: voucher_flags(v, &flag),
     })
 }
@@ -556,7 +567,10 @@ fn voucher_flags(v: &Voucher, flag: &dyn Fn(VoucherStatus) -> &'static str) -> V
     let mut out = vec![
         node(
             "ISINVOICE",
-            yes_no(v.mode == VoucherMode::AccountingInvoice),
+            yes_no(matches!(
+                v.mode,
+                VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice
+            )),
         ),
         node("ISCANCELLED", flag(VoucherStatus::Cancelled)),
         node("ISOPTIONAL", flag(VoucherStatus::Optional)),
@@ -624,7 +638,6 @@ pub fn export_books_as(books: &Books, identities: &BTreeMap<VoucherId, String>) 
     }
     crate::file_export_stock::inventory_masters(books, &mut out.masters, &mut out.left_out);
     let not_read = [
-        ("batch", m.batches.len()),
         ("cost category", m.cost_categories.len()),
         ("cost centre", m.cost_centres.len()),
         ("currency", m.currencies.len()),
@@ -640,11 +653,14 @@ pub fn export_books_as(books: &Books, identities: &BTreeMap<VoucherId, String>) 
     }
     let mut vouchers: Vec<&Voucher> = books.vouchers.values().collect();
     vouchers.sort_by_key(|v| (v.date, v.id));
+    let mut batches = WrittenBatches::of_openings(m);
     for v in vouchers {
-        if let Some(t) = voucher_out(books, v, identities.get(&v.id), &mut out.left_out) {
+        let identity = identities.get(&v.id);
+        if let Some(t) = voucher_out(books, v, identity, &mut batches, &mut out.left_out) {
             out.vouchers.push(t);
         }
     }
+    batches.left_out(m, &mut out.left_out);
     kept_tags_lost(books, &mut out.left_out);
     out
 }

@@ -780,3 +780,57 @@ fn a_service_without_its_place_is_refused_and_a_wrong_word_stays() {
         )
     );
 }
+
+// Round s111. provenance: observed: the Port Codes master (as above) lists INABG1 as "Alibag" and
+// holds no code that starts with INZZZ. Typing a port's name lists it under the field, below the
+// text as typed; Down and Enter write its code. Enter alone keeps what was typed.
+#[test]
+fn a_port_is_picked_from_the_list_by_its_name_and_typed_text_stays_otherwise() {
+    let (worker, books) = setup("port_list");
+    let mut screen = sales_screen(&books);
+    let m = books.masters.clone();
+    screen.set_party_text("pacific");
+    screen.submit(&m);
+    screen.set_account_text("exports lut");
+    for _ in 0..4 {
+        screen.submit(&m);
+    }
+    assert_eq!(screen.focus(), Field::Export(ExportField::PortCode));
+    "alibag".clone_into(&mut screen.draft_mut().export.port_code);
+    let mut app = app(books, worker);
+    let ctx = egui::Context::default();
+    let step = |screen: &mut ItemInvoiceScreen, app: &mut AppCtx, key: Option<egui::Key>| {
+        let input = egui::RawInput {
+            events: key
+                .map(|key| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                })
+                .into_iter()
+                .collect(),
+            ..egui::RawInput::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            let _stay = screen.ui(ui, app);
+        });
+        out.drop_without_applying_deltas();
+    };
+    // The field takes the keyboard, then Down leaves the typed text for the first port.
+    step(&mut screen, &mut app, None);
+    step(&mut screen, &mut app, None);
+    step(&mut screen, &mut app, Some(egui::Key::ArrowDown));
+    step(&mut screen, &mut app, Some(egui::Key::Enter));
+    assert_eq!(screen.draft().export.port_code, "INABG1");
+    assert_eq!(screen.focus(), Field::Export(ExportField::ServicePlace));
+
+    // Back on the field, a code the list does not hold is kept as typed.
+    screen.step_back();
+    assert_eq!(screen.focus(), Field::Export(ExportField::PortCode));
+    "inabg".clone_into(&mut screen.draft_mut().export.port_code);
+    screen.submit(&m);
+    assert_eq!(screen.draft().export.port_code, "inabg");
+    assert_eq!(screen.focus(), Field::Export(ExportField::ServicePlace));
+}

@@ -12,14 +12,28 @@
 //! End of List. Neither page says how several orders are picked: here Enter on an order picks it,
 //! and adds a line for each item the engine lists as pending on it, with its Order No. and the
 //! tracking number a typed line takes; Enter on it again unpicks it, and its lines with nothing
-//! typed go. End of List leaves the list for the first line. The quantity and rate stay to be
-//! typed: the pages do not say whether the ordered or the pending quantity is meant, so the screen
-//! fills no figure. The per-line Order No. pick stays as it was.
+//! typed go. End of List leaves the list for the first line. The per-line Order No. pick stays as
+//! it was.
+//!
+//! The rate and quantity (round s111). Read 2026-12-25: "The Quantity and Rate will be filled based
+//! on the purchase order number" (<https://help.tallysolutions.com/receipt-notes/>), and "The
+//! quantity and rate will be filled based on the sales order number", then "Enter the Quantity
+//! delivered" (<https://help.tallysolutions.com/pre-close-sales-order/>). A line filled from an
+//! order, or whose Order No. is picked while its quantity and rate are blank, takes:
+//!
+//! - the order's **rate**, when the order has one rate for the item and no discount, which a note's
+//!   line has no box for (an order number holds an item once, so it has one rate);
+//! - the **quantity** when nothing of the order has moved or been pre-closed: ordered and pending
+//!   are then one figure. No page says which of the two is filled once they differ, so the
+//!   quantity of a part-delivered order stays to be typed; the list shows what is pending.
+//!
+//! Both are the engine's figures (`Api::order_terms`), and stay open to change.
 //!
 //! An alteration shows the orders its stored lines are against and keeps them: the engine's
 //! pending list already counts the note being altered (as the invoice's head pick, round s33).
 
-use ledgerly_api::OrderOutstanding;
+use ledgerly_api::{OrderOutstanding, OrderTerms};
+use ledgerly_core::StockItemId;
 use ledgerly_model::Masters;
 
 use super::{NoteField, NoteRow, StockNoteScreen, draft};
@@ -64,10 +78,10 @@ impl StockNoteScreen {
 
     /// Forgets the picked party, the orders picked for it and their lines with nothing typed.
     pub fn forget_party(&mut self) {
-        self.draft.party = None;
         for number in std::mem::take(&mut self.order_nos) {
             self.drop_untouched(&number);
         }
+        self.draft.party = None;
         self.draft.keep_tail();
     }
 
@@ -81,6 +95,70 @@ impl StockNoteScreen {
                 o.party == party && o.pending.0.is_sign_positive() && !o.pending.0.is_zero()
             })
             .collect()
+    }
+
+    /// Sets the engine's rate and value of the pending orders (as its answer does; for tests
+    /// without a worker).
+    pub fn set_order_terms(&mut self, terms: Vec<OrderTerms>) {
+        self.order_terms = terms;
+    }
+
+    /// The quantity and rate texts a line of `item` against order `number` is filled with; empty
+    /// where the order does not settle one (module docs).
+    fn order_fill(&self, number: &str, item: StockItemId) -> (String, String) {
+        let mut out = (String::new(), String::new());
+        let Some(party) = self.draft.party else {
+            return out;
+        };
+        if let Some(o) = self
+            .party_orders()
+            .into_iter()
+            .find(|o| o.order == number && o.item == item)
+            && o.pending == o.ordered
+        {
+            out.0 = o.pending.0.normalize().to_string();
+        }
+        if let Some(t) = self
+            .order_terms
+            .iter()
+            .find(|t| t.party == party && t.order == number && t.item == item)
+            && t.discount_percent.is_none_or(|d| d.0.is_zero())
+            && let Some(rate) = t.rate
+        {
+            out.1 = rate.0.normalize().to_string();
+        }
+        out
+    }
+
+    /// Fills row `i` of a new note from the order it is against, when nothing is typed in its
+    /// quantity and rate. An alteration keeps its lines as stored.
+    pub(super) fn fill_from_order(&mut self, i: usize) {
+        if self.alteration.is_some() || !self.draft.kind.fulfils_orders() {
+            return;
+        }
+        let Some(row) = self.draft.rows.get(i) else {
+            return;
+        };
+        let (Some(item), Some(number)) = (row.item, draft::order_of(&row.order_text)) else {
+            return;
+        };
+        if !row.qty_text.trim().is_empty() || !row.rate_text.trim().is_empty() {
+            return;
+        }
+        let (mut qty, rate) = self.order_fill(&number, item);
+        // A second line of the item against the order: the first already has the quantity.
+        let elsewhere = self.draft.rows.iter().enumerate().any(|(j, r)| {
+            j != i
+                && r.item == Some(item)
+                && draft::order_of(&r.order_text).as_deref() == Some(number.as_str())
+        });
+        if elsewhere {
+            qty.clear();
+        }
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            row.qty_text = qty;
+            row.rate_text = rate;
+        }
     }
 
     /// The list's labels: an order's number, whether it is picked, and each item the engine lists
@@ -196,16 +274,29 @@ impl StockNoteScreen {
             );
             // The tracking number a typed line takes.
             self.fill_own_number(at);
+            self.fill_from_order(at);
         }
         self.draft.keep_tail();
     }
 
     /// Drops the lines against `number` that have nothing typed beyond what picking it filled.
     fn drop_untouched(&mut self, number: &str) {
+        let fills: Vec<(String, String)> = self
+            .draft
+            .rows
+            .iter()
+            .map(|r| {
+                r.item
+                    .map_or_else(Default::default, |item| self.order_fill(number, item))
+            })
+            .collect();
+        let mut fills = fills.into_iter();
         self.draft.rows.retain(|r| {
+            let (qty, rate) = fills.next().unwrap_or_default();
+            let as_filled = |text: &str, filled: &str| text.trim().is_empty() || text == filled;
             let filled_only = draft::order_of(&r.order_text).as_deref() == Some(number)
-                && r.qty_text.trim().is_empty()
-                && r.rate_text.trim().is_empty()
+                && as_filled(&r.qty_text, &qty)
+                && as_filled(&r.rate_text, &rate)
                 && r.godown.is_none()
                 && r.godown_text.trim().is_empty()
                 && r.batch.is_none()

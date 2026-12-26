@@ -383,7 +383,7 @@ const STOCK_ITEM_FIELDS: [(&str, bool); 11] = [
 ];
 
 /// The fields of an inventory vouchers mapping.
-const INVENTORY_FIELDS: [(&str, bool); 10] = [
+const INVENTORY_FIELDS: [(&str, bool); 11] = [
     ("Date", true),
     ("Voucher type", true),
     ("Voucher number", false),
@@ -394,6 +394,7 @@ const INVENTORY_FIELDS: [(&str, bool); 10] = [
     ("Amount", false),
     ("Godown", false),
     ("Narration", false),
+    ("Side (stock journal)", false),
 ];
 
 /// What the sheet holds.
@@ -407,7 +408,7 @@ pub enum SheetKind {
     Groups,
     /// Stock items with their opening stock.
     StockItems,
-    /// Receipt notes, delivery notes and rejections, line by line.
+    /// Receipt notes, delivery notes, rejections and stock journals, line by line.
     Inventory,
 }
 
@@ -818,6 +819,7 @@ impl SheetImportScreen {
                 amount: at(7),
                 godown: at(8),
                 narration: at(9),
+                side: at(10),
             }),
         };
         let sheet = self.worksheet.trim();
@@ -955,6 +957,7 @@ impl SheetImportScreen {
                     c.amount.as_ref(),
                     c.godown.as_ref(),
                     c.narration.as_ref(),
+                    c.side.as_ref(),
                 ],
             ),
         };
@@ -1040,9 +1043,10 @@ impl SheetImportScreen {
                 SheetJob::Preview => {
                     let plan = api
                         .preview_sheet_import(&template, &file)
-                        .map_err(|e| format!("{e}."))
+                        .map_err(|e| i18n::sentence(&e.to_string()))
                         .and_then(value)?;
-                    let sheets = ledgerly_api::sheet_names(&file).map_err(|e| format!("{e}."))?;
+                    let sheets = ledgerly_api::sheet_names(&file)
+                        .map_err(|e| i18n::sentence(&e.to_string()))?;
                     Ok(SheetAnswer::Preview(
                         plan,
                         sheets,
@@ -1080,7 +1084,9 @@ impl SheetImportScreen {
             let ran = import(api);
             api.set_import_watch(None);
             let part = matches!(ran, Err(ledgerly_api::ApiError::ImportStopped { .. }));
-            let done = ran.map_err(|e| format!("{e}.")).and_then(value);
+            let done = ran
+                .map_err(|e| i18n::sentence(&e.to_string()))
+                .and_then(value);
             if done.is_ok() || part {
                 // Also when the screen was left: the shell reads the books again.
                 crate::shell::submit::note_changed();

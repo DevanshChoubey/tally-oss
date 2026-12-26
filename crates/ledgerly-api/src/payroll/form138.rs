@@ -20,7 +20,7 @@ use ledgerly_payroll::income_tax::TAX_YEAR;
 use ledgerly_payroll::masters::{EmployeeId, PanEntry, PayHeadType, StatutoryType, TaxComponent};
 use ledgerly_tds::statement::{
     RowReason, SALARY_OTHER_THAN_GOVERNMENT, StatementChallan, StatementForm, StatementRow,
-    government_salary_section, write_statement,
+    government_salary_section, statement_file_name, write_statement,
 };
 use serde::{Deserialize, Serialize};
 use time::Month;
@@ -276,6 +276,15 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] for a challan
     /// this build cannot read.
     pub fn pending_salary_tax(&self) -> Result<Outcome<Vec<PendingSalaryTax>>, ApiError> {
+        self.pending_salary_tax_paid_by(None)
+    }
+
+    /// As [`Api::pending_salary_tax`], counting only the payments dated on or before
+    /// `paid_until`, when it is given.
+    pub(crate) fn pending_salary_tax_paid_by(
+        &self,
+        paid_until: Option<Date>,
+    ) -> Result<Outcome<Vec<PendingSalaryTax>>, ApiError> {
         if let Outcome::Unsupported(u) = self.payroll_gate("Salary tax", Needs::Statutory)? {
             return Ok(Outcome::Unsupported(u));
         }
@@ -288,7 +297,8 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let mut paid: BTreeMap<(VoucherId, EmployeeId), Paise> = BTreeMap::new();
-        for p in &payments {
+        let in_time = |date: Date| paid_until.is_none_or(|day| date <= day);
+        for p in payments.iter().filter(|p| in_time(p.date)) {
             for c in &p.challan.covers {
                 let e = paid.entry((c.voucher, c.employee)).or_insert(Paise::ZERO);
                 *e = add(*e, c.amount)?;
@@ -848,7 +858,7 @@ impl Api {
             address_changed: false,
             responsible_address_changed: false,
         };
-        let (header, details) = match self.statement_header(TaxKind::Tds, &input)? {
+        let (header, _) = match self.statement_header(TaxKind::Tds, &input)? {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -884,7 +894,7 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         Ok(Outcome::Value(Form138File {
-            file_name: format!("{}_138_Q{quarter}_2026-27.txt", details.tan),
+            file_name: statement_file_name(StatementForm::Form138, 2026, quarter),
             text,
             left_out,
         }))

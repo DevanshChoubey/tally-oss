@@ -9,14 +9,19 @@
 //! The bills are typed one a line: name, date, amount, Dr or Cr, for example
 //! `EXP/101, 10-02-2026, $1000 @ 74.16, Dr`. The amount may itself hold commas (`1,000.50` or
 //! `$1,000 @ 74.16`), so the name and date are the first two parts and the side the last, or the
-//! last but one when a due date follows it.
+//! last but one when a due date follows it. A name with a comma stands in double quotes, a quote
+//! inside it written twice, as in a CSV file (round s111): `"Rent, March", 10-02-2026, 500, Dr`.
 //!
 //! The due date is optional (round s110) and may be given as credit days, as the product asks for
 //! it on each bill of an opening balance: "give the credit period or the date when the bill is due
 //! for Due date (or credit days)"
 //! (<https://help.tallysolutions.com/docs/te9rel65/Creating_Masters/Accounts_Info/Creating_a_Party_Ledger.htm>,
-//! read 2026-12-21). Days count from the bill's date, as in a voucher; the page's weeks, months
-//! and years are not read. With nothing typed a bill keeps the due date held for its name, and `-`
+//! read 2026-12-21). Days count from the bill's date, as in a voucher. "By default, the credit
+//! period is specified in days. You can also use w, m, or y to indicate weeks, months, or years"
+//! (<https://help.tallysolutions.com/set-up-receivables-and-payables-tracking-in-tallyprime/>, read
+//! 2026-12-25), so `2 w`, `3 m` and `1 y` are read too (round s111). A month or year is a calendar
+//! one: the same day of the later month. No page says which day a bill of the 31st is due in a
+//! month without one, so that is refused and the due date is asked for. With nothing typed a bill keeps the due date held for its name, and `-`
 //! takes that away. Naming a ledger that has opening bills fills the empty box with them.
 //!
 //! The bills saved replace the ledger's opening bills, and the engine sets its opening balance to
@@ -111,9 +116,36 @@ fn line_of(books: &ledgerly_model::Books, bill: &OpeningBill) -> String {
         .map_or_else(String::new, |d| format!(", {}", format_entry_date(d)));
     format!(
         "{}, {}, {amount}, {side}{due}",
-        bill.name,
+        shown_name(&bill.name),
         format_entry_date(bill.date)
     )
+}
+
+/// `name` as typed: in double quotes when it could not be read back without them.
+fn shown_name(name: &str) -> String {
+    if name.contains(',') || name.starts_with('"') {
+        format!("\"{}\"", name.replace('"', "\"\""))
+    } else {
+        name.to_owned()
+    }
+}
+
+/// The name in double quotes that `line` begins with, and the rest of the line after its comma;
+/// `None` when the line does not begin so (a quote left open, or text after the closing one, is
+/// part of a plain name).
+fn quoted_name(line: &str) -> Option<(String, &str)> {
+    let mut rest = line.trim_start().strip_prefix('"')?;
+    let mut name = String::new();
+    loop {
+        let (part, after) = rest.split_once('"')?;
+        name.push_str(part);
+        if let Some(more) = after.strip_prefix('"') {
+            name.push('"');
+            rest = more;
+        } else {
+            return Some((name, after.trim_start().strip_prefix(',')?));
+        }
+    }
 }
 
 /// One bill as read from its line, before its currency is looked up.
@@ -167,10 +199,15 @@ pub(super) fn parse_bills(text: &str, fy: FinancialYear) -> Result<Vec<TypedBill
 }
 
 fn parse_line(line: &str, fy: FinancialYear) -> Result<TypedBill, String> {
-    let mut head = line.splitn(3, ',');
-    let (Some(name), Some(date), Some(rest)) = (head.next(), head.next(), head.next()) else {
-        return Err(t("currencies.err.bill_parts"));
+    let parts = || t("currencies.err.bill_parts");
+    let (name, rest) = match quoted_name(line) {
+        Some(quoted) => quoted,
+        None => line
+            .split_once(',')
+            .map(|(name, rest)| (name.to_owned(), rest))
+            .ok_or_else(parts)?,
     };
+    let (date, rest) = rest.split_once(',').ok_or_else(parts)?;
     let Some((amount, last)) = rest.rsplit_once(',') else {
         return Err(t("currencies.err.bill_parts"));
     };
@@ -209,7 +246,71 @@ fn side_of(text: &str) -> Option<DrCr> {
     }
 }
 
-/// Reads the due date of a bill dated `date`: a date, or credit days (`30` or `30 days`).
+/// The unit a credit period is given in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PeriodUnit {
+    Days,
+    Weeks,
+    Months,
+    Years,
+}
+
+/// Reads a credit period: a whole number alone or before `w`, `m`, `y` or the word for the unit,
+/// in small or capital letters. `None` when `text` is not one.
+fn credit_period(text: &str) -> Option<(u32, PeriodUnit)> {
+    let split = text.find(|c: char| !c.is_ascii_digit());
+    let (number, unit) = split.map_or((text, ""), |at| text.split_at(at));
+    let unit = match unit.trim().to_ascii_lowercase().as_str() {
+        "" | "day" | "days" => PeriodUnit::Days,
+        "w" | "week" | "weeks" => PeriodUnit::Weeks,
+        "m" | "month" | "months" => PeriodUnit::Months,
+        "y" | "year" | "years" => PeriodUnit::Years,
+        _other => return None,
+    };
+    Some((number.parse().ok()?, unit))
+}
+
+/// The day a credit period of `count` `unit`s from `date` ends: `Ok(None)` when it is beyond the
+/// calendar.
+///
+/// # Errors
+/// The reason when the later month has no such day.
+fn period_end(date: Date, count: u32, unit: PeriodUnit) -> Result<Option<Date>, String> {
+    let count = i64::from(count);
+    let months = match unit {
+        PeriodUnit::Days => return Ok(date.checked_add(time::Duration::days(count))),
+        PeriodUnit::Weeks => return Ok(date.checked_add(time::Duration::weeks(count))),
+        PeriodUnit::Months => Some(count),
+        PeriodUnit::Years => count.checked_mul(12),
+    };
+    let first = i64::from(date.year())
+        .checked_mul(12)
+        .and_then(|m| m.checked_add(i64::from(u8::from(date.month())) - 1))
+        .zip(months)
+        .and_then(|(from, more)| from.checked_add(more));
+    let Some(at) = first else { return Ok(None) };
+    let year = i32::try_from(at.div_euclid(12)).ok();
+    let month = u8::try_from(at.rem_euclid(12) + 1)
+        .ok()
+        .and_then(|m| time::Month::try_from(m).ok());
+    let (Some(year), Some(month)) = (year, month) else {
+        return Ok(None);
+    };
+    if Date::from_calendar_date(year, month, 1).is_err() {
+        return Ok(None);
+    }
+    Date::from_calendar_date(year, month, date.day())
+        .map(Some)
+        .map_err(|_| {
+            tf(
+                "currencies.err.bill_due_no_day",
+                &[("day", &date.day().to_string())],
+            )
+        })
+}
+
+/// Reads the due date of a bill dated `date`: a date, or a credit period (`30`, `30 days`, `2 w`,
+/// `3 m`, `1 y`).
 fn parse_due(text: &str, date: Date, fy: FinancialYear) -> Result<TypedDue, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -219,15 +320,8 @@ fn parse_due(text: &str, date: Date, fy: FinancialYear) -> Result<TypedDue, Stri
         return Ok(TypedDue::None);
     }
     let bad = || tf("currencies.err.bill_due", &[("text", text)]);
-    let number = text
-        .strip_suffix("days")
-        .or_else(|| text.strip_suffix("day"))
-        .unwrap_or(text)
-        .trim();
-    let due = if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) {
-        let days: u32 = number.parse().map_err(|_| bad())?;
-        date.checked_add(time::Duration::days(i64::from(days)))
-            .ok_or_else(bad)?
+    let due = if let Some((count, unit)) = credit_period(text) {
+        period_end(date, count, unit)?.ok_or_else(bad)?
     } else {
         parse_entry_date(text, fy).map_err(|_| bad())?
     };
@@ -420,6 +514,95 @@ mod tests {
         // The amount keeps its commas.
         let bills = parse_bills("OB/1, 15-03-2026, 1,000.50, Dr, 30", fy()).unwrap();
         assert_eq!(bills[0].amount, TypedAmount::Rupees(Paise::new(100_050)));
+    }
+
+    #[test]
+    fn a_credit_period_may_be_in_weeks_months_or_years() {
+        let due = |day: &str, period: &str| {
+            parse_bills(&format!("OB/1, {day}, 1,000, Dr, {period}"), fy()).map(|b| b[0].due)
+        };
+        let on = |d| Ok(TypedDue::On(d));
+        // derived: 15 March 2026 and 5 weeks, 35 days, is 19 April (16 left in March, 19 more).
+        for text in ["5 w", "5W", "5 Weeks", "35"] {
+            assert_eq!(due("15-03-2026", text), on(date!(2026 - 04 - 19)), "{text}");
+        }
+        // derived: the same day 5 months on; 11 months on is in the next year.
+        for text in ["5 M", "5m", "5 months"] {
+            assert_eq!(due("15-03-2026", text), on(date!(2026 - 08 - 15)), "{text}");
+        }
+        assert_eq!(due("15-03-2026", "11 m"), on(date!(2027 - 02 - 15)));
+        for text in ["1 y", "1 Year", "12 m"] {
+            assert_eq!(due("15-03-2026", text), on(date!(2027 - 03 - 15)), "{text}");
+        }
+        // derived: February 2026 and April 2026 have no 31st, and 2025 no 29 February.
+        for (day, text) in [
+            ("31-01-2026", "1 m"),
+            ("31-03-2026", "1 m"),
+            ("29-02-2024", "1 y"),
+        ] {
+            let why = due(day, text).unwrap_err();
+            assert!(why.contains(&day[..2]), "{why}");
+        }
+        assert_eq!(due("29-02-2024", "2 y"), due("29-02-2024", "24 m"));
+        for text in ["5 q", "w", "2 w 3", "-2 w", "99999999 y", "4294967295 y"] {
+            assert!(due("15-03-2026", text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_quote_that_is_not_round_the_whole_name_is_part_of_it() {
+        // derived: read as they were before names could stand in quotes.
+        for name in ["\"Old\" INV 1", "\"INV 1"] {
+            let bills = parse_bills(&format!("{name}, 1-3-2026, 500, Dr"), fy()).unwrap();
+            assert_eq!(bills[0].name, name);
+        }
+    }
+
+    #[test]
+    fn a_bill_whose_name_has_a_comma_is_shown_so_that_it_saves_again() {
+        // derived: an import gives the names below as they are; the lines the form shows for
+        // them must read back as the same three bills, not as other names, dates or amounts.
+        let dir = tempfile::tempdir().unwrap();
+        let clock = ledgerly_core::Clock::Fixed(time::OffsetDateTime::UNIX_EPOCH);
+        let mut api =
+            ledgerly_sample::forex::create_with_forex(&dir.path().join("f.ledgerly"), clock)
+                .unwrap();
+        let held = |api: &Api| {
+            let Ok(Outcome::Value(books)) = api.books() else {
+                panic!("no books");
+            };
+            let ledgers = &books.masters.ledgers;
+            let party = ledgers.values().find(|l| l.name == "Gulf Agro Imports");
+            let party = party.unwrap().id;
+            let bills = books.masters.opening_bills.get(&party);
+            let lines = held_lines(&books);
+            let lines = lines.into_iter().find(|(l, _)| l == "Gulf Agro Imports");
+            (
+                party,
+                bills.map(|b| b.bills.clone()),
+                lines.map(|(_, text)| text),
+            )
+        };
+        let bills: Vec<OpeningBill> = ["Rent, March", "\"Old\", 1-3-2026", "INV 7\""]
+            .iter()
+            .map(|name| OpeningBill {
+                name: (*name).to_owned(),
+                date: date!(2026 - 03 - 15),
+                due_date: None,
+                amount: SignedAmount::dr(Paise::new(100_050)),
+                forex: None,
+            })
+            .collect();
+        let ledger = held(&api).0;
+        let saved = Command::Currency(CurrencyCommand::SetOpeningBills {
+            ledger,
+            bills: bills.clone(),
+        });
+        refusal(api.execute(saved)).unwrap();
+        let shown = held(&api).2.unwrap();
+        let typed = parse_bills(&shown, fy()).unwrap_or_else(|e| panic!("{e}\n{shown}"));
+        set_opening_bills(&mut api, "Gulf Agro Imports", &typed).unwrap();
+        assert_eq!(held(&api).1.unwrap(), bills, "{shown}");
     }
 
     #[test]

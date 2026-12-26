@@ -520,16 +520,18 @@ impl VoucherEntryScreen {
         // The mark belongs to the kind of voucher it was filled for: the type may have been
         // switched after Fill the lines.
         let marks = [self.stat_mark.as_ref(), self.stat_extra.as_ref()];
-        let advance = self.advance_mark();
+        let advance = self.advance_marks();
         let advance_tds = self.advance_tds_mark();
         Ok(match out {
             Outcome::Value(mut v) => {
                 // An altered receipt starts from the stored one: details the card no longer holds
                 // whole are taken off, so an old pick never stays behind a half-typed new one.
                 if self.draft.kind == super::kind::EntryKind::Receipt {
-                    v.rare.extra.remove(ledgerly_api::ADVANCE_KEY);
+                    for key in ledgerly_api::ADVANCE_KEYS {
+                        v.rare.extra.remove(key);
+                    }
                 }
-                if let Some((key, value)) = advance {
+                for (key, value) in advance {
                     v.rare.extra.insert(key, value);
                 }
                 // The same for an altered payment's answers about tax on its advance.
@@ -1350,7 +1352,7 @@ impl VoucherEntryScreen {
         let i = panel.row;
         let amount = match self.draft.line_amount(i) {
             Ok(Some(amount)) => amount,
-            Ok(None) => return self.fail("Type an amount."),
+            Ok(None) => return self.fail(self.tr.t("voucher.type_amount")),
             Err(e) => return self.fail(e.to_string()),
         };
         let mut settled = ledgerly_core::Paise::ZERO;
@@ -1367,7 +1369,10 @@ impl VoucherEntryScreen {
                 Err(e) => return self.fail(format!("{}: {e}", bill.name)),
             };
             if part.is_zero() {
-                return self.fail(format!("{}: an amount of zero settles nothing.", bill.name));
+                return self.fail(crate::i18n::tf(
+                    "s111.refs.zero_bill",
+                    &[("name", &bill.name)],
+                ));
             }
             settled = match settled.checked_add(part) {
                 Ok(sum) => sum,
@@ -1395,10 +1400,12 @@ impl VoucherEntryScreen {
             };
         }
         if !(typed.is_empty() && refs.is_empty()) && settled != amount {
-            return self.fail(format!(
-                "The bills settle {} of {}. Make them add up to the line, or clear them to leave it On Account.",
-                crate::ui::format::amount(settled),
-                crate::ui::format::amount(amount),
+            return self.fail(crate::i18n::tf(
+                "s111.refs.sum",
+                &[
+                    ("part", &crate::ui::format::amount(settled)),
+                    ("whole", &crate::ui::format::amount(amount)),
+                ],
             ));
         }
         if let Some(row) = self.draft.rows.get_mut(i) {

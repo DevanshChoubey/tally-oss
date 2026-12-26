@@ -557,6 +557,9 @@ fn describe(rec: &AuditRecord, books: &Books) -> (ObjectKey, String, String) {
 /// The row of an e-invoice or e-way bill event: it is about its voucher.
 fn edoc_row(e: &EDocEvent, books: &Books) -> (ObjectKey, String, String) {
     let action = match e {
+        EDocEvent::IrnExported { file, .. } => {
+            format!("Exported the e-invoice for IRN generation to {file}")
+        }
         EDocEvent::IrnRecorded { record, .. } => {
             format!("Recorded IRN {} (Ack No. {})", record.irn, record.ack_no)
         }

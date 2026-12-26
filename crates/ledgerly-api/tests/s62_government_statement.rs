@@ -115,7 +115,8 @@ fn paid_file(details: &DeductorDetails) -> (tempfile::TempDir, Api) {
         api.set_deposit(VoucherId(2), &answered).unwrap(),
         Outcome::Value(())
     );
-    api.set_clock(Clock::Fixed(datetime!(2025-11-10 10:00 UTC)));
+    // After 30 November, the date the file gives a transfer voucher of that month (round s111).
+    api.set_clock(Clock::Fixed(datetime!(2025-12-02 10:00 UTC)));
     (dir, api)
 }
 
@@ -165,7 +166,8 @@ fn a_central_government_office_by_book_entry_files_its_transfer_voucher() {
     );
     assert_eq!(
         fields(&got[2], &[12, 14, 16, 18, 37, 40]),
-        ["", "00061", "2400118", "05112025", "Y", ""]
+        // The last day of the month (corrected in round s111; FVU 1.2 and 9.5, T_FV_3157).
+        ["", "00061", "2400118", "30112025", "Y", ""]
     );
 }
 

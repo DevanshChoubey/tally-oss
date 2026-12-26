@@ -10,13 +10,15 @@
 //! `ledgerly_bank::cheques::check_leaf` counts leaves; a debit line holds a cheque received, from
 //! someone else's book. Each issued cheque falls in one column, tried in this order:
 //!
-//! 1. **Out of Period** when its date (the instrument date, or the voucher's date when the
-//!    instrument has none) is outside `params.period`. The page does not say which date decides;
-//!    the cheque's own date is our choice.
+//! 1. **Out of Period** when its date is outside `params.period`. Its date is the instrument date,
+//!    or the voucher's when that is later (the cheque is not in the books before it) or the
+//!    instrument has none. The page does not say which date decides; this is our choice.
 //! 2. **Cancelled** when its voucher is cancelled. The page's Cancelled cheques are "voided"; a
 //!    leaf voided without a voucher is not stored, so that part is not built.
-//! 3. **Reconciled** when the bank has cleared it (a bank date, set only by a confirmed match).
-//! 4. **Unreconciled** otherwise.
+//! 3. **Reconciled** when the bank has cleared it by the period's last day (a bank date, set only by
+//!    a confirmed match).
+//! 4. **Unreconciled** otherwise. A cheque cleared later is unreconciled on that day, as in the bank
+//!    reconciliation as at it (round s111).
 //!
 //! A cheque on an optional voucher is in no column, but its leaf is used.
 //!
@@ -219,7 +221,7 @@ fn count_cheques(
                     }
                 }
             }
-            let on = bank.instrument_date.unwrap_or(v.date);
+            let on = bank.instrument_date.map_or(v.date, |on| on.max(v.date));
             let in_period = params.period.from() <= on && on <= params.period.to();
             match v.status {
                 VoucherStatus::Optional => {}
@@ -230,7 +232,7 @@ fn count_cheques(
                 }
                 VoucherStatus::Cancelled => add(&mut c.cancelled)?,
                 VoucherStatus::Regular | VoucherStatus::PostDated => {
-                    if bank.bank_date.is_some() {
+                    if bank.bank_date.is_some_and(|day| day <= params.period.to()) {
                         add(&mut c.reconciled)?;
                     } else {
                         add(&mut c.unreconciled)?;

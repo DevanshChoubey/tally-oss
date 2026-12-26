@@ -654,6 +654,17 @@ fn fits(what: &str, value: &str, size: usize) -> Result<(), Outcome<String>> {
             format!("{what} contains a character the file cannot hold (^ or a line break)"),
         ));
     }
+    // General note 1: "File should be generated in ASCII Format". The validation utility refuses
+    // a name in another script (FVU 1.2, T-FV-2035, round s111).
+    if !value.chars().all(|c| c.is_ascii_graphic() || c == ' ') {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{what} \"{value}\" has a character other than the plain English letters, digits \
+                 and signs the file may hold (it is an ASCII file); enter it in English letters"
+            ),
+        ));
+    }
     if value.chars().count() > size {
         return Err(Outcome::unsupported(
             "Statement file",
@@ -822,6 +833,18 @@ pub fn write_statement_with_nil(
     Ok(Outcome::Value(out))
 }
 
+/// The name of the statement file: the form, the quarter and the last two digits of the year it
+/// starts in, as `140Q126.txt` for Form 140 of quarter 1 of 2026-27.
+///
+/// The validation utility takes a name of at most 12 characters with its extension and no special
+/// characters, and stops at a longer one: "Invalid Input File Name. Length of Input File Name
+/// cannot be more than 12 characters (including extension)" (FVU 1.2, 25 December 2026; its
+/// "Read me" says the same).
+#[must_use]
+pub fn statement_file_name(form: StatementForm, year: i32, quarter: u8) -> String {
+    format!("{}Q{quarter}{:02}.txt", form.number(), year.rem_euclid(100))
+}
+
 /// The last day of the header's quarter.
 #[must_use]
 pub fn quarter_end(year: i32, quarter: u8) -> Option<Date> {
@@ -972,17 +995,7 @@ fn check(
     if let Some(g) = &h.gstin {
         fits("GSTIN", g, 15)?;
     }
-    match (h.earlier_regular, &h.previous_token) {
-        (true, Some(t)) => need("Token number of the previous statement", t, 15)?,
-        (true, None) => {
-            return Err(Outcome::unsupported(
-                "Statement file",
-                "a regular statement was filed for an earlier period, so its 15-digit token \
-                 number is needed",
-            ));
-        }
-        (false, _) => {}
-    }
+    check_previous_token(h)?;
     if h.form == StatementForm::Form138 {
         check_salary(h, challans)?;
     }
@@ -998,7 +1011,55 @@ fn check(
         ));
     }
     check_challans(h.form, challans, book_entry)?;
+    if book_entry {
+        check_voucher_dates(h, challans)?;
+    }
     nil.map_or(Ok(()), |c| check_rows(h.form, &c.rows))
+}
+
+/// The token number of the earlier regular statement: "valid 15 digit" (FVU 9.5, `T-FV-2232`).
+fn check_previous_token(h: &StatementHeader) -> Result<(), Outcome<String>> {
+    match (h.earlier_regular, &h.previous_token) {
+        (true, Some(t)) if t.len() == 15 && t.bytes().all(|b| b.is_ascii_digit()) => {}
+        (true, Some(t)) => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!("the token number of the previous statement is 15 digits, not \"{t}\""),
+            ));
+        }
+        (true, None) => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                "a regular statement was filed for an earlier period, so its 15-digit token \
+                 number is needed",
+            ));
+        }
+        (false, _) => {}
+    }
+    Ok(())
+}
+
+/// A transfer voucher's date in the file, the last day of its month, may not be to come.
+fn check_voucher_dates(
+    h: &StatementHeader,
+    challans: &[StatementChallan],
+) -> Result<(), Outcome<String>> {
+    // "No date should be a future date" (general note 7 or 8).
+    if let Some(c) = challans
+        .iter()
+        .find(|c| deposit_date(c.date, true) > h.created)
+    {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "the transfer voucher {} is dated in the file on the last day of its month, {}, \
+                 which has not come yet; make the file after it.",
+                c.challan_number,
+                deposit_date(c.date, true)
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// A Government deductor's batch header fields against its category (Forms 26Q, 27Q and 27EQ
@@ -1075,6 +1136,18 @@ fn writes_ain(g: &GovernmentHeader) -> bool {
             g.category,
             GovernmentCategory::Central | GovernmentCategory::State
         )
+}
+
+/// The date of a deposit as the file writes it: a challan's own; for tax deposited by book entry
+/// the last day of the transfer voucher's month. "In case TDS/TCS is deposited through Transfer
+/// voucher then, 'Date of deposit of TDS/TCS' must be last date of the month" (the validation
+/// utility, FVU 1.2 and 9.5, `T_FV_3157`, round s111).
+fn deposit_date(d: Date, book_entry: bool) -> Date {
+    if book_entry {
+        d.replace_day(d.month().length(d.year())).unwrap_or(d)
+    } else {
+        d
+    }
 }
 
 /// The first day of quarter `q` (1 to 4) of the tax year starting in April of `year`.
@@ -1610,6 +1683,12 @@ fn batch_header(h: &StatementHeader, challans: usize, total: Paise) -> Record {
         bh.set(43, p.country.as_str());
         bh.set(44, p.phone_country.as_str());
         bh.set(45, p.mobile.as_str());
+        if h.form == StatementForm::Form138 {
+            // Count of Salary Details Records: the format's remark is "No value should be
+            // specified", but its published sample file (138RQ1.txt) has 0 and the validation
+            // utility refuses an empty field (FVU 1.2, T-FV-2127, round s111).
+            bh.set(49, "0");
+        }
     } else {
         bh.set(20, h.branch.as_str());
         bh.set(31, yn(h.address_changed));
@@ -1617,12 +1696,6 @@ fn batch_header(h: &StatementHeader, challans: usize, total: Paise) -> Record {
         bh.set(46, yn(h.responsible_address_changed));
         // AO approval: "Value should be N".
         bh.set(51, "N");
-    }
-    if h.form == StatementForm::Form138 {
-        // "Count of Salary Details Records", which only quarter 4 has. The sheet asks for no
-        // value, but the File Validation Utility 1.2 answers an empty field with T-FV-2127 and
-        // takes 0, as Protean's sample `138RQ1.txt` has it (2026-12-25).
-        bh.set(49, "0");
     }
     bh
 }
@@ -1655,7 +1728,7 @@ fn challan_record(
         cd.set(13, if book_entry { "B" } else { "C" });
         cd.set(15, c.bsr_code.as_str());
         cd.set(17, c.challan_number.as_str());
-        cd.set(19, ddmmyyyy(c.date));
+        cd.set(19, ddmmyyyy(deposit_date(c.date, book_entry)));
         cd.set(21, amount(rows));
         cd.set(22, amount(rows));
         if !book_entry {
@@ -1680,7 +1753,7 @@ fn challan_record(
             cd.set(12, c.challan_number.as_str());
         }
         cd.set(16, c.bsr_code.as_str());
-        cd.set(18, ddmmyyyy(c.date));
+        cd.set(18, ddmmyyyy(deposit_date(c.date, book_entry)));
         // Form 27Q: the challan's own split (CD 22 to 24); the other forms deposit TDS on
         // residents, which carries no surcharge or cess.
         // A Form 27Q challan without its split is refused by `check_challans`.
@@ -1753,6 +1826,17 @@ fn tax_date(r: &StatementRow) -> String {
         String::new()
     } else {
         ddmmyyyy(r.tax_date)
+    }
+}
+
+/// The party's reference number, ten characters: the validation utility refuses a shorter one
+/// (FVU 9.5, `T_FV_4325`; it took `0000000017` and refused `19` and `REF19`, round s111), so zeros
+/// are put before it.
+fn reference(r: &StatementRow) -> String {
+    if r.reference.is_empty() {
+        String::new()
+    } else {
+        format!("{:0>10}", r.reference)
     }
 }
 
@@ -1858,7 +1942,7 @@ fn row_record(
             dd.set(6, "O");
             dd.set(8, r.party_code.as_str());
             dd.set(10, r.pan.as_str());
-            dd.set(12, r.reference.as_str());
+            dd.set(12, reference(r));
             dd.set(13, r.name.as_str());
             dd.set(14, amount(income_tax));
             dd.set(15, amount(surcharge));
@@ -1888,21 +1972,16 @@ fn row_record(
     }
 }
 
-/// The fields only Form 27EQ's collectee record has: the total value of purchase (21), whether
-/// the collectee is not resident (31) and has a permanent establishment in India (32), and the
-/// opt-out of the new regime (49).
+/// The fields only Form 27EQ's collectee record has: the total value of purchase (21) and the
+/// opt-out of the new regime (49); and, with remark C alone (no PAN), whether the collectee is
+/// not resident (31) and has a permanent establishment in India (32).
 ///
-/// The sheet asks fields 31 and 32 of every row, but the File Validation Utility takes them only
-/// beside a missing PAN, where s.206CC asks which collectees they are. Run on 2026-12-25 with
-/// version 9.5: hand-written files, of rows with tax under a Government office's book entry and rows
-/// with none under a nil challan, in which any value beside a PAN was answered with T-FV-4339, "No
-/// value to be provided under this field", and no value beside a missing PAN with T-FV-4351; and
-/// then the engine's own files of 2023-24, 2024-25 and 2025-26, laid out as here, which it found
-/// valid (kept in `tests/fvu/`). Rows under a bank challan it does not read without the
-/// department's challan (.csi) file.
+/// The format marks field 31 optional and does not say when it is left out. The validation utility
+/// (FVU 9.5, round s111) asks Y or N there with remark C (T-FV-4351) and refuses any value with no
+/// remark, A or I (T-FV-4339, "No value to be provided under this field"); so for field 32.
 fn set_27eq_fields(dd: &mut Record, r: &StatementRow) {
     dd.set(21, amount(r.amount));
-    if matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID") {
+    if r.reason == RowReason::NoPan {
         dd.set(31, yn(r.non_resident));
         dd.set(32, r.permanent_establishment.map_or("", yn));
     }
@@ -2420,10 +2499,10 @@ pub fn party_code(
         }
     };
     match form {
-        // F26Q field 8 is one character, and its remark "01 for Companies / 02 for other than
-        // companies"; the File Validation Utility 9.5 takes 1 and answers 01 with T-FV-4056
-        // (2026-12-25).
         StatementForm::Form26Q => Outcome::Value(match kind {
+            // One character: the format's column says CHAR 1, its remark "01 for Companies / 02
+            // for other than companies", its published sample file has "2", and the validation
+            // utility refuses "01" and "02" (FVU 9.5, T-FV-4056, round s111).
             DeducteeType::Company => "1",
             DeducteeType::IndividualHuf | DeducteeType::Firm | DeducteeType::Other => "2",
         }),

@@ -9,12 +9,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Check after upgrading
 
+- **TDS and TCS outstanding on a past day** (round s111): the list left out tax that was paid after
+  the day. If you used it for a year end, look at it again.
+- **Imported stock** (round s111): in books made from an XML file or a pull, an invoice against a
+  delivery or receipt note moved the goods a second time, and so did a credit note beside a
+  Rejections In under the same tracking number. Closing stock and profit can be wrong: compare
+  stock with the other program. Pull again, or import the file again with overwrite.
+- **Rule 42 reversal** (round s111): with sales through an e-commerce operator that pays the tax
+  under section 9(5) and exempt sales, too much credit was shown for reversal. Check months already
+  reversed.
 - **TDS and TCS statement files** (round s111): the Form 26Q and 27EQ files carried a deductee code,
   a reference number and a residence value that the official validation utility rejects. Write the
   file again if the utility refused one.
 
 ### Added
 
+- **e-Invoice: Exported section** (round s111): an invoice exported for IRN generation moves from
+  Pending to Exported until its IRN is recorded, and back to Pending if its e-invoice changes.
+  `ledgerly edoc export` writes the bulk files; `edoc einvoice --out FILE --record` records a single
+  one. Exporting now needs the right to create GST return records.
+- **Customer debit notes on exports, SEZ supplies and deemed exports** (round s111) are placed in
+  GSTR-1 and GSTR-3B and have an e-invoice.
+- **Port code list** (round s111): an export's port can be picked by code or name; a typed code still
+  works.
+- **GST receipt and refund vouchers** (round s111): a receipt that takes an advance prints as a
+  receipt voucher (rule 50) and a payment set against it as a refund voucher (rule 51). Choose it in
+  the print card or with `print-voucher --advance-voucher`. A missing particular is named; enter it
+  with Alt+J on the receipt.
+- **Address of delivery** (round s111): a sale can record one in More details and it prints on the
+  invoice. With the name, place, PIN code and GSTIN (or URP) entered, the e-invoice JSON carries it as
+  the ship-to details, also with Part B; without them the e-invoice is refused and the missing one
+  named. The separate e-way bill JSON is refused for such a sale or delivery note.
+- **Imported consignee and dispatch details** (round s111): an e-invoice or e-way bill JSON is refused,
+  naming the detail, when an imported voucher gives another place than the buyer's or the company's.
+- **Rule 46(s) declaration** (round s111): printed on tax invoices that e-invoicing does not cover
+  once its date is set, or on every tax invoice that is not an e-invoice if the company chooses.
+- **More vouchers print** (round s111): receipt notes, rejections in and out, stock and manufacturing
+  journals and physical stock.
+- **Tracking No. and Order No. on one line** (round s111): an invoice line can carry both; the order
+  counts the goods once.
+- **Bill part of a note** (round s111): an invoice can bill a delivery or receipt note and other
+  goods: clear a line's tick to take it off the tracking number.
+- **Rate and quantity from an order** (round s111): picking an order on a delivery or receipt note
+  fills its rate, and its quantity when nothing of it has moved yet.
+- **Value of a pending order** (round s111): the order outstandings show the rate and value of the
+  selected row, when the value is exact to the paisa.
+- **Physical counts** (round s111): a count can share a date with sales and purchases entered before
+  it, and can be above the book for items at last purchase cost or standard cost.
+- **Debit note after a rejection out** (round s111): it can carry the receipt note's tracking number
+  and moves no stock. The rejection out, bill or receipt note it rests on can no longer be changed,
+  cancelled or deleted from under it.
+- **Moving in with stock** (round s111): the import brings in quantities in two units,
+  alternate units, batch manufacturing and expiry dates, price lists, standard rates, a party's price
+  level and stock journals. A quantity or rate that is not exact is reported, never rounded.
+- **Prices on importing again** (round s111): prices entered here stay. New lists and dates are
+  added, and each difference is named.
+- **Stock journals** (round s111) come in from a workbook with a Side column (Consumption or
+  Production), and go out in the XML export, with batches and prices.
+- **Batches** (round s111): the expiry can be typed as "3 months" after the Mfg date. A sale or
+  delivery note from a batch past its recorded expiry says the date and is not blocked.
+- **Stock value with goods returned to suppliers** (round s111): it is shown whenever every reading
+  of where the goods came from gives one figure, worked out exactly over any number of purchases
+  (before: at most 2,500 combinations). Goods bought and returned at one price, and goods all sold
+  since, are valued however many returns there are.
+- **Debit notes with an amount only** (round s111): under FIFO and last purchase cost they no longer
+  hide the item's value when the goods they can be for are all sold, or a later purchase sets the
+  rate.
+- **Godown and batch summaries** (round s111): an item that cannot be valued no longer stops the
+  report; its values and the totals that include it say why.
+- **Actual and billed quantity** (round s111): an item line can be billed for another quantity than was
+  supplied (free goods, a short bill). The stock moves by the actual quantity and the rate is for the
+  billed one. Turn the two columns on in the company's features. The import brings in both, prints
+  show both, and the e-invoice gives the free quantity. GSTR-1's HSN summary and the e-way bill refuse
+  such a line by name, since no official source says which quantity they take.
+- **Debit notes with items in the import** (round s111): a purchase return with stock lines comes in
+  from a file and from the live pull. Goods on a sales ledger are still refused.
+- **Closing stock value in the check** (round s111): after a live pull, each item's closing value is
+  compared with the other program's when its answer has one. A year whose answer has none is named.
+- **Credit periods on opening bills** (round s111): type weeks, months or years, such as 2 w, 3 m or
+  1 y.
+- **Repair a company** (round s111): `ledgerly repair` builds the stored tables again from the event
+  log, after a checked copy of the file. It lists every difference first, and adds one entry to the
+  log that says who repaired it, when, what differed, and the name and SHA-256 of the copy. A file
+  whose log is damaged, cut or altered is refused and not changed. One whose tables may be newer
+  than its log is refused too, unless you give `--trust-log`: a log whose newest entries were cut
+  off looks the same, so compare the entries listed with your papers and backups first.
+- **New company from the command line** (round s111): `ledgerly create-company` makes a company file
+  as the setup screen does.
+- **Post from the command line** (round s111): `ledgerly post` saves groups, ledgers and vouchers
+  written as JSON, all or none, and prints the voucher numbers. Stock lines are not taken.
+- **Open for reading only** (round s111): the app opens a company it cannot write, says so above
+  every screen, and refuses changes with the reason.
+- **Wide tables by keyboard** (round s111): Alt+PgDn and Alt+PgUp scroll them sideways, also
+  while typing. The keys are in the keyboard map.
+- **A long ledger says that its card is under the table** (round s111): a click on the line goes to
+  the card.
 - **TDS on advances** (round s111): an advance for services with GST in it (type the GST the agreement
   shows separately, and tax is worked without it), an advance for goods above Rs 50 lakh in the year
   and the bill set against it, and bills that part-use two taxed advances with one reference. An
@@ -42,6 +131,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A pull no longer stops for one voucher** (round s111): the rest comes in, and each voucher left
+  out is listed first with its type, number, date and reason, under "NOT COMPLETE". Pull again once
+  it is corrected. `import-tally` then exits with 3.
 - **PF at 58 and 60** (round s111): the month of the birthday is refused unless the employee is shown
   to be outside EPS.
 - **A pay head in use** (round s111): whether it is taxed cannot change while posted payroll vouchers
@@ -52,6 +144,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   company file already holds is kept until it is changed.
 - **An advance is refused** (round s111) while it is not clear which of the party's other advances with
   one reference a bill used; such an advance was counted twice towards the year's limit.
+
+### Fixed
+
+- **E-invoice of a deemed export** (round s111) had supply type B2B; it is now DEXP. Check any
+  already uploaded.
+- **Imports that stopped on stock items** (round s111): the costing method "Avg. Cost", an empty stock
+  list on a voucher and a quantity in two units no longer stop a whole pull.
+- **Delivery and receipt notes in an import** (round s111): a note and its invoice with one tracking
+  number move the goods once, not twice. An invoice whose note is missing is named. Pull again to
+  correct earlier pulls.
+- **Pulling again after tracking numbers** (round s111): a locked period, foreign currency amounts or
+  an address of delivery no longer stop the pull. Stored GST and an Order No. entered here are kept,
+  and what cannot be kept is named.
+- **Debit notes with a tracking number** (round s111) are imported when they fit the receipt note.
+- **Rejections In and Rejections Out in the import** (round s111): voucher types under these names,
+  which our own export writes, were refused. They come in now.
+- **Opening bills with a comma in the name** (round s111): they can be saved again. Put such a name
+  in double quotes.
+- **TDS and TCS outstanding on a past day** (round s111): tax paid after the day is shown as
+  outstanding on it, salary tax too. It was left out, so the tax of March paid in April was missing
+  on 31 March.
+- **GSTR-9 rows 4G and 4H** (round s111): a month whose credit notes are more than its sales no
+  longer holds them back.
+- **Refusals name the voucher** (round s111): when a bill cannot be changed because another voucher
+  settles it, that voucher is named by type, number and date. The TDS working names earlier bills by
+  type and number.
+- **TDS lists and refusals name the voucher** (round s111): `ledgerly tds` lists end each row with
+  its type and number, and the return and statement file name payments the same way.
+- **Assistant answers** (round s111): an answer in several parts, or after the model's thinking, is
+  read. One that was cut off or declined is not used, and the message says so. The assistant stays
+  off unless you turn it on.
+- **Cheque Register** (round s111): a cheque the bank cleared after the period's last day is shown as
+  unreconciled, as the bank reconciliation of that day has it. A cheque dated before its voucher
+  counts from the voucher's date.
+- **Words and columns are whole on a 1024 window** (round s111): the count of open bills, the day
+  book's Origin column, CMP-08's rows, the bank lines' card and a ledger's open bills.
+- **More of the app is in Hindi** (round s111): GSTR-1 table names, the bill and cost centre boxes,
+  the import steps, the audit card and the totals of a voucher.
+- **A message ends with one full stop** (round s111): a reason that brought its own no longer gets a
+  second.
+- **TDS and TCS statement files** (round s111): the official File Validation Utility refused every
+  Form 26Q file for the deductee code, Forms 26Q, 27Q and 27EQ for a short party number, Form 27EQ
+  for the residence fields, Form 138 for an empty count and book-entry deposits for their date. All
+  are corrected, and the suggested file name is short enough for the utility to open. A name not in
+  plain English letters, or a previous token number that is not 15 digits, is refused with the field
+  named.
+- **GSTR-1 file** (round s111): Table 12 no longer has the total value, which GSTN's published
+  schema refuses beside a rate, and its quantities have two decimals. Document, shipping bill, port
+  and operator numbers and negative amounts that the schema refuses are refused with the field named.
+- **E-invoice** (round s111): a round-off of 100 rupees or more is refused.
+- **XML import** (round s111): a voucher the file asks to delete, cancel or alter, and a master it
+  deletes, are listed and no longer added. An opening balance given only under another name is listed,
+  not taken as nil. Items costed at "Avg. Cost", bills rounded down and sales that name their party
+  only on its line come in. One voucher that cannot be read no longer stops a voucher file. Masters
+  among vouchers, and vouchers among masters, are said.
+- **Hindi** (round s111): 392 strings corrected, about 40 of them in meaning, such as the credit
+  column, reversed credit, receivables and closing stock. "e-Invoice" is ई-बीजक, not ई-चालान. No
+  native reader has checked them.
+- **docs/signing.md** (round s111): Apple's requirements added; the SignPath steps are marked as not
+  checked against current pages.
 
 ## [1.1.0] - 2026-12-22
 

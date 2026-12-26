@@ -27,6 +27,8 @@ pub struct ApiWorker {
     thread: Option<JoinHandle<()>>,
     /// This worker's number, unique in the process ([`ApiWorker::serial`]).
     serial: u64,
+    /// Whether the company is open for reading only ([`Api::is_read_only`]).
+    read_only: bool,
     /// What the company's last imports did ([`ApiWorker::kept`]).
     kept: crate::screens::kept_import::KeptImports,
 }
@@ -86,6 +88,7 @@ impl ApiWorker {
     /// The operating system error when the thread cannot be started.
     pub fn spawn(api: Api) -> std::io::Result<Self> {
         let (tx, rx) = mpsc::channel::<Job>();
+        let read_only = api.is_read_only();
         // The company's own change count: the jobs on the worker's thread and the screens on
         // the calling (UI) thread note and read changes in it, and no other company's.
         let domain = ChangeDomain::new();
@@ -104,6 +107,7 @@ impl ApiWorker {
             jobs: Door(Arc::new(Mutex::new(Some(tx)))),
             thread: Some(thread),
             serial: NEXT_SERIAL.fetch_add(1, Ordering::Relaxed),
+            read_only,
             kept: crate::screens::kept_import::KeptImports::default(),
         })
     }
@@ -119,6 +123,13 @@ impl ApiWorker {
     #[must_use]
     pub fn kept(&self) -> &crate::screens::kept_import::KeptImports {
         &self.kept
+    }
+
+    /// Whether the company is open for reading only, because its file or folder cannot be written
+    /// (round s111). Every change is then refused with the reason.
+    #[must_use]
+    pub fn read_only(&self) -> bool {
+        self.read_only
     }
 
     /// This worker's number: unique among the workers this process started, never 0. Every
@@ -159,6 +170,9 @@ impl ApiWorker {
         let tr = crate::i18n::current();
         let boxed: Job = Box::new(move |api: &mut Api| {
             crate::i18n::set_current(&tr);
+            if api.is_read_only() {
+                api.say_read_only(&tr.t("readonly.refused"));
+            }
             // The screen may have dropped its ticket; then the result is not wanted.
             let _unwanted = tx.send(job(api));
         });

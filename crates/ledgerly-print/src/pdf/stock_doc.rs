@@ -47,15 +47,24 @@ pub struct LineTaxes {
 }
 
 /// A voucher being printed, with the books it is read against.
-struct Doc<'a> {
-    books: &'a Books,
-    v: &'a Voucher,
+pub(super) struct Doc<'a> {
+    pub(super) books: &'a Books,
+    pub(super) v: &'a Voucher,
     /// "voucher DN/1", for a refusal.
-    label: String,
+    pub(super) label: String,
 }
 
 impl<'a> Doc<'a> {
-    fn new(books: &'a Books, v: &'a Voucher) -> Result<Self, PrintError> {
+    pub(super) fn new(books: &'a Books, v: &'a Voucher) -> Result<Self, PrintError> {
+        let doc = Self::open(books, v)?;
+        if v.inventory_lines.is_empty() {
+            return Err(unsupported(format!("{}: it has no item lines", doc.label)));
+        }
+        Ok(doc)
+    }
+
+    /// As [`Doc::new`], for a voucher that need not have item lines.
+    pub(super) fn open(books: &'a Books, v: &'a Voucher) -> Result<Self, PrintError> {
         let label = v.number.as_deref().map_or_else(
             || format!("voucher id {}", v.id.0),
             |n| format!("voucher {n}"),
@@ -68,33 +77,30 @@ impl<'a> Doc<'a> {
                 )));
             }
         }
-        if v.inventory_lines.is_empty() {
-            return Err(unsupported(format!("{label}: it has no item lines")));
-        }
         Ok(Self { books, v, label })
     }
 
-    fn kind(&self) -> Option<BaseVoucherKind> {
+    pub(super) fn kind(&self) -> Option<BaseVoucherKind> {
         let types = &self.books.masters.voucher_types;
         types.get(&self.v.type_id).map(|t| t.base)
     }
 
-    fn lacks(&self, what: &str) -> PrintError {
+    pub(super) fn lacks(&self, what: &str) -> PrintError {
         missing(format!("{}: {what}", self.label))
     }
 
-    fn number(&self) -> Result<&'a str, PrintError> {
+    pub(super) fn number(&self) -> Result<&'a str, PrintError> {
         let number = self.v.number.as_deref();
         number.ok_or_else(|| self.lacks("it has no number yet"))
     }
 
-    fn company_name(&self) -> &'a str {
+    pub(super) fn company_name(&self) -> &'a str {
         let company = &self.books.company;
         company.mailing_name.as_deref().unwrap_or(&company.name)
     }
 
     /// The registration the voucher belongs to, when it is in force on the voucher's date.
-    fn registration(&self) -> Result<Option<&'a GstRegistration>, RegistrationError> {
+    pub(super) fn registration(&self) -> Result<Option<&'a GstRegistration>, RegistrationError> {
         let own = registrations_for(&self.books.company, self.v)?;
         Ok(own.first().filter(|r| r.effective_from <= self.v.date))
     }
@@ -106,19 +112,39 @@ impl<'a> Doc<'a> {
             .ok_or_else(|| self.lacks("it has no party in the books"))
     }
 
-    fn item(&self, line: &InventoryLine) -> Result<(&'a StockItem, &'a Unit), PrintError> {
+    /// The registration the document names as the issuer's, refused when the company's address on
+    /// record is another's: the company keeps one address, of its first GSTIN.
+    pub(super) fn issuer(&self) -> Result<Option<&'a GstRegistration>, PrintError> {
+        let own = self
+            .registration()
+            .map_err(|e| unsupported(e.to_string()))?;
+        let first = self.books.company.registrations.first();
+        if let Some(other) = own.filter(|r| Some(*r) != first) {
+            return Err(unsupported(format!(
+                "{}: the company's address on record is of its first GSTIN; the address of {} is \
+                 not kept, and the document must show it",
+                self.label, other.gstin
+            )));
+        }
+        Ok(own)
+    }
+
+    pub(super) fn item(
+        &self,
+        line: &InventoryLine,
+    ) -> Result<(&'a StockItem, &'a Unit), PrintError> {
         let masters = &self.books.masters;
         let item = masters.stock_items.get(&line.item);
         item.zip(masters.units.get(&line.unit))
             .ok_or_else(|| self.lacks("a stock item or its unit is not in the books"))
     }
 
-    fn items_total(&self) -> Result<Paise, PrintError> {
+    pub(super) fn items_total(&self) -> Result<Paise, PrintError> {
         sum(self.v.inventory_lines.iter().map(|l| l.amount))
     }
 
     /// The company, its address and GSTIN, the document's title, its number and its date.
-    fn head(
+    pub(super) fn head(
         &self,
         canvas: &mut Canvas,
         own: &Letterhead,
@@ -138,7 +164,7 @@ impl<'a> Doc<'a> {
         canvas.paragraph(&format!("Date: {}", date_text(self.v.date)), BODY, false)
     }
 
-    fn narration(&self, canvas: &mut Canvas) -> Result<(), PrintError> {
+    pub(super) fn narration(&self, canvas: &mut Canvas) -> Result<(), PrintError> {
         let words = self.v.narration.trim();
         if words.is_empty() {
             return Ok(());
@@ -148,7 +174,7 @@ impl<'a> Doc<'a> {
     }
 }
 
-fn canvas(setup: &PrintSetup) -> Result<Canvas, PrintError> {
+pub(super) fn canvas(setup: &PrintSetup) -> Result<Canvas, PrintError> {
     setup.check()?;
     let (width, height) = setup.paper.unwrap_or(Paper::A4).millimetres();
     Ok(Canvas::new(mm_to_points(width), mm_to_points(height)))
@@ -185,6 +211,14 @@ fn consignee_state(doc: &Doc<'_>) -> Result<StateCode, PrintError> {
 
 /// The name of a tax column and the amount of a line it holds.
 type TaxHead = (&'static str, fn(&LineTaxes) -> Paise);
+
+/// Whether a line is billed for another quantity than its actual one (round s111).
+fn bills_apart(doc: &Doc<'_>) -> bool {
+    doc.v
+        .inventory_lines
+        .iter()
+        .any(|l| l.refs.billed.is_some())
+}
 
 /// The item table of a challan and, under it, its totals. `taxes` has one entry per line, or none
 /// when the challan charges no tax.
@@ -223,6 +257,11 @@ fn challan_items(
         column("Rate", 10, Align::Right),
         column("Taxable value", 13, Align::Right),
     ];
+    // The rate multiplies the billed quantity, so a line that has its own shows both (round s111).
+    let billed = bills_apart(doc);
+    if billed {
+        cols.insert(4, column("Billed qty", 8, Align::Right));
+    }
     if !taxes.is_empty() {
         cols.push(column("GST", 6, Align::Right));
     }
@@ -247,6 +286,9 @@ fn challan_items(
             two_places(line.rate.0),
             format_inr(line.amount),
         ];
+        if billed {
+            row.insert(4, plain(line.billed_qty().0));
+        }
         if let Some(tax) = taxes.get(at) {
             row.push(percent(tax.rate));
             row.extend(charged.iter().map(|(_, of, _)| format_inr(of(tax))));
@@ -300,17 +342,8 @@ pub fn render_challan_pages(
     if !taxes.is_empty() && !fits {
         return Err(doc.lacks("the tax worked out does not fit its item lines"));
     }
-    // A challan has its consigner's name, address and GSTIN (Rule 55(1)); the company keeps one
-    // address, of its first GSTIN.
-    let registration = doc.registration().map_err(|e| unsupported(e.to_string()))?;
-    let first = books.company.registrations.first();
-    if let Some(other) = registration.filter(|r| Some(*r) != first) {
-        return Err(unsupported(format!(
-            "{}: the company's address on record is of its first GSTIN; the address of {} is not \
-             kept, and the challan must show it",
-            doc.label, other.gstin
-        )));
-    }
+    // A challan has its consigner's name, address and GSTIN (Rule 55(1)).
+    let registration = doc.issuer()?;
     let marks = copies::chosen(
         setup.copy_labels.as_deref().unwrap_or(CHALLAN_COPIES),
         CHALLAN_COPIES,

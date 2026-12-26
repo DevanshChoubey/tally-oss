@@ -15,7 +15,7 @@ use super::extras::BalanceShown;
 use super::keys::{Prompt, read_keys};
 use super::with_engine_lines;
 use super::{
-    EInvoiceState, Field, GstBlock, GstResult, GstStatus, InvoiceKind, InvoiceMode,
+    DeliveryPart, EInvoiceState, Field, GstBlock, GstResult, GstStatus, InvoiceKind, InvoiceMode,
     ItemInvoiceScreen, Notice, UiEvent, place_label,
 };
 use crate::i18n::Tr;
@@ -81,8 +81,9 @@ const PLAIN_ACCOUNTING_SUBTITLE: &str = "Accounting invoice · ledgers under Par
 /// debit note have no Unit (index.html:1999, 2020); a company without GST has no HSN or GST
 /// (index.html, `sales-invoice.no-gst`). The discount and typed-amount columns Alt+D brings in sit
 /// between Rate and GST; they are live inputs the mock has no column for, so they are hidden until
-/// asked for. `draw_lines` draws the columns that apply.
-const LINE_COLS_DISCOUNT: [Col; 10] = [
+/// asked for. The last one, the billed quantity (round s111), is drawn after the quantity, whose
+/// heading is then Actual. `draw_lines` draws the columns that apply.
+const LINE_COLS_DISCOUNT: [Col; 11] = [
     Col::text("#", 36.0),
     Col::rest("Item"),
     Col::text("HSN", 70.0),
@@ -93,7 +94,13 @@ const LINE_COLS_DISCOUNT: [Col; 10] = [
     Col::num("Typed amount", 108.0),
     Col::num("GST", 60.0),
     Col::num("Amount", 140.0),
+    Col::num("Billed", 90.0),
 ];
+
+/// The billed quantity in [`LINE_COLS_DISCOUNT`].
+const BILLED_COL: usize = 10;
+/// The quantity's heading beside the billed one.
+const ACTUAL_COL: Col = Col::num("Actual", 90.0);
 
 /// The width the narration's caption and its hint need on one line.
 const NARRATION_HINT_W: f32 = 370.0;
@@ -238,9 +245,12 @@ fn export_spec(field: ExportField) -> (&'static str, &'static str, &'static str)
 
 fn row_of(field: Field) -> Option<usize> {
     match field {
-        Field::Item(i) | Field::Qty(i) | Field::Rate(i) | Field::Discount(i) | Field::Amount(i) => {
-            Some(i)
-        }
+        Field::Item(i)
+        | Field::Qty(i)
+        | Field::Billed(i)
+        | Field::Rate(i)
+        | Field::Discount(i)
+        | Field::Amount(i) => Some(i),
         Field::Date
         | Field::Number
         | Field::ReceivedIn
@@ -251,6 +261,9 @@ fn row_of(field: Field) -> Option<usize> {
         | Field::ReferenceDate
         | Field::SupplyDate
         | Field::Accepted
+        | Field::DeliveryAddress
+        | Field::DeliveryState
+        | Field::Delivery(_)
         | Field::Ledger(_)
         | Field::LedgerAmount(_)
         | Field::BillKind(_)
@@ -883,6 +896,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         Field::Party => "Parties",
         Field::Item(_) => "Stock items",
         Field::Account | Field::Ledger(_) => "Ledgers",
+        Field::Export(ExportField::PortCode) => "Port codes",
         Field::Date
         | Field::Number
         | Field::ReceivedIn
@@ -891,7 +905,11 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         | Field::ReferenceDate
         | Field::SupplyDate
         | Field::Accepted
+        | Field::DeliveryAddress
+        | Field::DeliveryState
+        | Field::Delivery(_)
         | Field::Qty(_)
+        | Field::Billed(_)
         | Field::Rate(_)
         | Field::Discount(_)
         | Field::Amount(_)
@@ -1879,7 +1897,12 @@ impl ItemInvoiceScreen {
         // The columns drawn, as their numbers in the widest table: Unit only on a sale, the two
         // extra columns only when asked for, HSN and GST only in a company with GST (round s27).
         let gst = self.draft.gst_enabled;
-        let mut logical: Vec<usize> = (0..LINE_COLS_DISCOUNT.len())
+        let billed = self.billed_column();
+        let col = |c: usize| match c {
+            3 if billed => Some(ACTUAL_COL),
+            _ => LINE_COLS_DISCOUNT.get(c).copied(),
+        };
+        let mut logical: Vec<usize> = (0..BILLED_COL)
             .filter(|&c| match c {
                 2 | 8 => gst,
                 4 => unit,
@@ -1887,22 +1910,19 @@ impl ItemInvoiceScreen {
                 _ => true,
             })
             .collect();
+        if billed && let Some(at) = logical.iter().position(|&c| c == 3) {
+            logical.insert(at.saturating_add(1), BILLED_COL);
+        }
         // In a narrow window the columns that only repeat the item's own details give way, in this
         // order (Unit, HSN, the GST rate), so that every amount stays in the window.
         let room = ui.available_width().min(ui.clip_rect().width()) + 2.0;
         for extra in [4, 2, 8] {
-            let cols: Vec<Col> = logical
-                .iter()
-                .filter_map(|&c| LINE_COLS_DISCOUNT.get(c).copied())
-                .collect();
+            let cols: Vec<Col> = logical.iter().filter_map(|&c| col(c)).collect();
             if sheet::least_width(&cols) > room {
                 logical.retain(|&c| c != extra);
             }
         }
-        let cols: Vec<Col> = logical
-            .iter()
-            .filter_map(|&c| LINE_COLS_DISCOUNT.get(c).copied())
-            .collect();
+        let cols: Vec<Col> = logical.iter().filter_map(|&c| col(c)).collect();
         let rows = &mut self.draft.rows;
         let rects = sheet::lines(
             ui,
@@ -1973,6 +1993,10 @@ impl ItemInvoiceScreen {
                     }
                     8 => cell_text(ui, &line.gst, false),
                     9 => cell_text(ui, &line.amount, true),
+                    BILLED_COL => {
+                        let s = spec("billed", "Billed", Field::Billed(r));
+                        text_field(ui, cx, &s, &mut cells.billed_text, CELL_NUM);
+                    }
                     _ => {}
                 }
             },
@@ -2002,8 +2026,12 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
+            | Field::Billed(_)
             | Field::Rate(_)
             | Field::Discount(_)
             | Field::Amount(_)
@@ -2109,8 +2137,12 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::Item(_)
             | Field::Qty(_)
+            | Field::Billed(_)
             | Field::Rate(_)
             | Field::Discount(_)
             | Field::Amount(_)
@@ -2224,6 +2256,7 @@ impl ItemInvoiceScreen {
                         self.focus,
                         Field::Item(_)
                             | Field::Qty(_)
+                            | Field::Billed(_)
                             | Field::Rate(_)
                             | Field::Discount(_)
                             | Field::Amount(_)
@@ -2706,6 +2739,10 @@ impl ItemInvoiceScreen {
             if self.draft.takes_acceptance() {
                 sheet::head_row(ui, |ui| self.draw_accepted(ui, base, total, cx));
             }
+            if self.draft.takes_delivery() {
+                sheet::head_row(ui, |ui| self.draw_delivery(ui, base, total, cx));
+                sheet::head_row(ui, |ui| self.draw_delivery_parts(ui, base, total, cx));
+            }
         });
     }
 
@@ -2728,6 +2765,70 @@ impl ItemInvoiceScreen {
                 sheet::hint(ui, &tr.t("invoice.accepted.hint"));
             },
         );
+    }
+
+    /// The address of delivery of a sale and its State, in More details (round s111, `delivery`).
+    fn draw_delivery(&mut self, ui: &mut Ui, base: Id, total: f32, cx: &mut Cx<'_>) {
+        let tr = crate::i18n::current();
+        let address = FieldSpec {
+            id: base.with("delivery-address"),
+            field: Field::DeliveryAddress,
+            name: "Address of delivery",
+            hint: "the buyer's address",
+        };
+        sheet::fld(
+            ui,
+            total,
+            3,
+            |ui| sheet::caption(ui, &tr.lit("Address of delivery"), None),
+            |ui| {
+                text_field(ui, cx, &address, &mut self.draft.delivery.address, BOXED);
+                sheet::hint(ui, &tr.t("invoice.delivery.hint"));
+            },
+        );
+        let state = FieldSpec {
+            id: base.with("delivery-state"),
+            field: Field::DeliveryState,
+            name: "State of delivery",
+            hint: "state code or name",
+        };
+        sheet::fld(
+            ui,
+            total,
+            1,
+            |ui| sheet::caption(ui, &tr.lit("State of delivery"), None),
+            |ui| {
+                text_field(ui, cx, &state, &mut self.draft.delivery.state_text, BOXED);
+            },
+        );
+    }
+
+    /// The particulars of the address of delivery that an e-invoice asks for besides, in More details
+    /// (round s111, `delivery`).
+    fn draw_delivery_parts(&mut self, ui: &mut Ui, base: Id, total: f32, cx: &mut Cx<'_>) {
+        let tr = crate::i18n::current();
+        for part in DeliveryPart::ALL {
+            let (name, hint) = part.words();
+            let spec = FieldSpec {
+                id: base.with(("delivery", part)),
+                field: Field::Delivery(part),
+                name,
+                hint,
+            };
+            sheet::fld(
+                ui,
+                total,
+                1,
+                |ui| sheet::caption(ui, &tr.lit(name), None),
+                |ui| {
+                    let text = self.draft.delivery.part_mut(part);
+                    text_field(ui, cx, &spec, text, BOXED);
+                    if part == DeliveryPart::Name {
+                        sheet::hint(ui, &tr.t("invoice.delivery.einvoice_hint"));
+                    }
+                },
+            );
+        }
     }
 
     /// Reads this frame's keys and runs them. Returns whether any key came in, and whether one

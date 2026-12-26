@@ -3,7 +3,7 @@
 //! [`Api::check_tally_http`] asks the other program, for every financial year from the start of
 //! the books through the current one (or the last year chosen for the import,
 //! [`Api::set_import_last_year`]), for its Trial Balance, every ledger's closing balance and
-//! every stock item's closing quantity, keeps each raw answer in the capture folder beside the
+//! every stock item's closing quantity and value, keeps each raw answer in the capture folder beside the
 //! company file, and compares them with the books (`ledgerly_tally_bridge::migration_check` has
 //! the sources and the rules). Nothing is changed in the books. [`Api::print_migration_check`]
 //! prints the result, every line with both figures, and what is not compared with the reason.
@@ -11,15 +11,17 @@
 use std::io::Read;
 
 use ledgerly_core::{CancelToken, Outcome};
+use ledgerly_model::Books;
 use ledgerly_print::pdf::{
     ColumnAlign, PrintedDocument, ReportPage, RowStyle, render_report_pages_with,
 };
 use ledgerly_print::setup::PrintSetup;
 use ledgerly_print::template::PrintError;
+use ledgerly_stock::{ProvisionalReason, ValuationStatus};
 use ledgerly_tally_bridge::TallyTransport;
 use ledgerly_tally_bridge::import::import_range_through;
 use ledgerly_tally_bridge::migration_check::{
-    CheckError, FileCheck, MigrationCheck, NOT_COMPARED, PeriodCheck, amount_text,
+    CheckError, FileCheck, MigrationCheck, OurStockValues, PeriodCheck, amount_text,
     check_masters_file, check_period, check_periods, fetch_figures, line_status_text, qty_text,
     section_incomplete_text, section_status_text, stock_status_text,
 };
@@ -69,7 +71,9 @@ impl Api {
         let mut periods = Vec::new();
         for period in check_periods(range.from(), range.to())? {
             let theirs = fetch_figures(transport, company, period, &capture, cancel)?;
-            periods.push(check_period(&books, &theirs, period));
+            let check = check_period(&books, &theirs, period);
+            let values = stock_values(&books, period.to());
+            periods.push(check.with_stock_values(&books, &theirs, &values));
         }
         Ok(Outcome::Value(MigrationCheck {
             company: company.to_owned(),
@@ -136,6 +140,26 @@ impl Api {
             Err(other) => Err(ApiError::Print(other)),
         }
     }
+}
+
+/// Our closing value of every stock item on `as_of`, as the stock summary shows it.
+fn stock_values(books: &Books, as_of: ledgerly_core::Date) -> OurStockValues {
+    crate::report::valuations_by_item(books, as_of).map(|all| {
+        let refused = all
+            .refused
+            .into_iter()
+            .map(|(id, why)| (id, Err(why.reason)));
+        let valued = all.valued.into_iter().map(|v| {
+            let value = match v.status {
+                ValuationStatus::Final => Ok(v.value),
+                ValuationStatus::Provisional(ProvisionalReason::NegativeStock { .. }) => {
+                    Err("our value is provisional: the item's stock went below zero".to_owned())
+                }
+            };
+            (v.item, value)
+        });
+        refused.chain(valued).collect()
+    })
 }
 
 /// How much of a file is read between two looks at the cancel token.
@@ -223,7 +247,8 @@ fn check_page(check: &MigrationCheck) -> ReportPage {
         }
         (None, _) | (_, None) => String::new(),
     };
-    let mut notes: Vec<String> = NOT_COMPARED
+    let mut notes: Vec<String> = check
+        .not_compared()
         .iter()
         .map(|(what, why)| format!("{what}: not compared, because {why}."))
         .collect();

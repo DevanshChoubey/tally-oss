@@ -26,8 +26,11 @@ pub struct InvoiceRow {
     pub item: Option<StockItemId>,
     /// The text in the item field (the query, or the picked item's name).
     pub item_text: String,
-    /// Quantity in the item's unit.
+    /// Quantity in the item's unit: the actual one, when the line has a billed one too.
     pub qty_text: String,
+    /// The quantity billed, when it is not the actual one (round s111, `billed`); empty bills the
+    /// whole quantity.
+    pub billed_text: String,
     /// Rate per unit, in rupees, or in a foreign currency with its rate of exchange (`$10 @ 82`).
     pub rate_text: String,
     /// Discount in percent; empty for none.
@@ -43,6 +46,9 @@ pub struct InvoiceRow {
     /// The line's cost centres as typed (round s47, the `cost` module), when the sales or
     /// purchase ledger takes them.
     pub cost: Vec<super::CostPart>,
+    /// The line is not under the invoice's tracking number (round s111): it bills goods the note
+    /// did not move, so it moves its own stock.
+    pub off_note: bool,
 }
 
 /// What the engine gave for a line ([`ledgerly_api::Api::price_for`]), and the text it put in the
@@ -73,6 +79,8 @@ pub struct PriceKey {
     pub item: StockItemId,
     /// The quantity, in the item's unit.
     pub qty: Decimal,
+    /// The quantity billed, when it is another (round s111).
+    pub billed: Option<Decimal>,
     /// The price level; `None` takes the standard selling price.
     pub level: Option<String>,
     /// The voucher date.
@@ -84,6 +92,7 @@ impl InvoiceRow {
         self.item.is_none()
             && self.item_text.trim().is_empty()
             && self.qty_text.trim().is_empty()
+            && self.billed_text.trim().is_empty()
             && self.rate_text.trim().is_empty()
             && self.discount_text.trim().is_empty()
             && self.amount_text.trim().is_empty()
@@ -321,12 +330,18 @@ fn line_value(
     if qty.is_zero() {
         return Err(bad("quantity must be more than zero".to_owned()));
     }
-    if qty.normalize().scale() > u32::from(unit.decimals) {
+    let too_fine = |q: Decimal| q.normalize().scale() > u32::from(unit.decimals);
+    // The rate is for the billed quantity (`ledgerly_model::billed`).
+    let billed = row
+        .billed(qty)
+        .map_err(|e| bad(format!("billed quantity: {e}")))?;
+    if too_fine(qty) || billed.is_some_and(too_fine) {
         return Err(bad(format!(
             "unit '{}' allows {} decimal places",
             unit.symbol, unit.decimals
         )));
     }
+    let qty = billed.unwrap_or(qty);
     let rate = parse_rate(&row.rate_text).map_err(|e| bad(format!("rate: {e}")))?;
     let discount = if row.discount_text.trim().is_empty() {
         Decimal::ZERO
@@ -373,6 +388,10 @@ fn line_value(
 
 /// An invoice being entered, as typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing of the invoice, independent of the others"
+)]
 pub struct InvoiceDraft {
     /// The voucher type.
     pub type_id: VoucherTypeId,
@@ -438,8 +457,11 @@ pub struct InvoiceDraft {
     /// The day the goods or services of a purchase bill were accepted, as typed (round s110,
     /// `acceptance`); empty when it is the invoice date.
     pub acceptance_text: String,
+    /// The address of delivery of a sale, where it is not the buyer's (round s111, `delivery`).
+    pub delivery: super::delivery::DeliveryDraft,
     /// The tracking number of a delivery or receipt note the invoice bills (round s25,
-    /// `tracking`): every stock line carries it and so moves no stock, the note moved it.
+    /// `tracking`): every stock line carries it and so moves no stock, the note moved it, except
+    /// a line marked [`InvoiceRow::off_note`].
     pub tracking: Option<String>,
     /// The sales or purchase order the invoice bills, with the items the engine lists as pending
     /// on it (round s25, `order`): the stock lines of those items carry its Order No.
@@ -454,6 +476,9 @@ pub struct InvoiceDraft {
     /// (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>,
     /// read 2026-11-30). `true` for a new draft; the screen sets it from the company.
     pub gst_enabled: bool,
+    /// Whether the company uses separate Actual and Billed quantity columns (round s111,
+    /// `billed`). `false` for a new draft; the screen sets it from the company.
+    pub actual_billed: bool,
     /// The cash or bank ledger the invoice value was received (or paid) in, when the party is
     /// the buyer (or supplier) and not the ledger the value is on: a cash sale entered with Cash
     /// as the Party A/c name and the buyer in Party Details
@@ -529,10 +554,12 @@ impl InvoiceDraft {
             reverse_charge: None,
             supply_date_text: String::new(),
             acceptance_text: String::new(),
+            delivery: super::delivery::DeliveryDraft::default(),
             tracking: None,
             order: None,
             price_level: None,
             gst_enabled: true,
+            actual_billed: false,
             received_in: None,
             received_text: None,
             itc_marks: BTreeMap::new(),
@@ -580,6 +607,7 @@ impl InvoiceDraft {
             && self.particulars.iter().all(ParticularRow::is_blank)
             && self.bills.iter().all(BillRow::is_blank)
             && self.export.is_blank()
+            && self.delivery.is_blank()
             && self.ecommerce.is_blank()
             && !self.customer_debit_note
     }
@@ -898,7 +926,11 @@ impl InvoiceDraft {
         // read one (IGST Act s.7(5)).
         let place = self.place(zero_rated)?;
         let extra = match self.kind {
-            InvoiceKind::Sales => self.export.extra(zero_rated, fy)?,
+            InvoiceKind::Sales => {
+                let mut extra = self.export.extra(zero_rated, fy)?;
+                extra.extend(self.delivery.extra()?);
+                extra
+            }
             InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
                 BTreeMap::new()
             }
@@ -1167,7 +1199,9 @@ impl InvoiceDraft {
                             Err(e) => return Err(e),
                         }
                     }
-                    line.refs.tracking.clone_from(&self.tracking);
+                    if !row.off_note {
+                        line.refs.tracking.clone_from(&self.tracking);
+                    }
                     if let Some(pick) = self.order.as_ref().filter(|p| p.items.contains(&line.item))
                     {
                         line.refs.order = Some(pick.number.clone());
@@ -1208,6 +1242,10 @@ fn inventory_line(
         })
     };
     let qty = number("quantity", &row.qty_text)?;
+    let billed = row.billed(qty).map_err(|reason| InvoiceError::Line {
+        line,
+        reason: format!("billed quantity: {reason}"),
+    })?;
     let rate = match foreign {
         Some(f) => f.rupee_rate,
         None => number("rate", &row.rate_text)?,
@@ -1229,7 +1267,10 @@ fn inventory_line(
         amount,
     )?;
     let line = InventoryLine {
-        refs: ledgerly_model::LineRefs::default(),
+        refs: ledgerly_model::LineRefs {
+            billed: billed.map(Qty),
+            ..ledgerly_model::LineRefs::default()
+        },
         item: item.id,
         qty: Qty(qty),
         unit: item.unit,

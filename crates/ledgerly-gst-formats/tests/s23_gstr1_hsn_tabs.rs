@@ -8,8 +8,10 @@
 //!   and "The save request payload is changed for Table 12 which would now consist of `hsn_b2b`
 //!   and `hsn_b2c` list".
 //! - **Rows.** The note names only the two lists. Each list entry here keeps the attributes of the
-//!   combined Table 12 entry (`num`, `hsn_sc`, `desc`, `uqc`, `qty`, `val`, `txval`, the four tax
-//!   amounts, `rt`), which are `pending` as in `f1_gstr1_json.rs`. `num` counts within each list.
+//!   combined Table 12 entry (`num`, `hsn_sc`, `desc`, `uqc`, `qty`, `txval`, the four tax
+//!   amounts, `rt`), checked in `s111_gstr1_schema.rs`. `num` counts within each list. Corrected
+//!   in round s111: the entries expected here also had `val`, the total value; GSTN's request
+//!   schema v4.1 (developer.gst.gov.in, read 2026-12-25) allows no value but 0 there beside `rt`.
 //! - **Amounts.** Worked by hand next to each row.
 
 #![allow(
@@ -76,12 +78,12 @@ fn table_12_is_written_as_the_hsn_b2b_and_hsn_b2c_lists() {
     let json = gstr1_to_json_with_hsn_tabs(&ret(), &b2b, &b2c).unwrap();
     let expected = concat!(
         r#"{"gstin":"29ABCDE1234F1ZW","fp":"112026","hsn":{"hsn_b2b":["#,
-        r#"{"num":1,"hsn_sc":"8413","desc":"Pumps","uqc":"NOS","qty":2,"val":11800.00,"#,
+        r#"{"num":1,"hsn_sc":"8413","desc":"Pumps","uqc":"NOS","qty":2,"#,
         r#""txval":10000.00,"iamt":1800.00,"camt":0.00,"samt":0.00,"csamt":0.00,"rt":18}],"#,
         r#""hsn_b2c":["#,
-        r#"{"num":1,"hsn_sc":"8424","desc":"Sprayers","uqc":"NOS","qty":2,"val":1180.00,"#,
+        r#"{"num":1,"hsn_sc":"8424","desc":"Sprayers","uqc":"NOS","qty":2,"#,
         r#""txval":1000.00,"iamt":180.00,"camt":0.00,"samt":0.00,"csamt":0.00,"rt":18},"#,
-        r#"{"num":2,"hsn_sc":"8471","desc":"Computers","uqc":"NOS","qty":2,"val":590.00,"#,
+        r#"{"num":2,"hsn_sc":"8471","desc":"Computers","uqc":"NOS","qty":2,"#,
         r#""txval":500.00,"iamt":90.00,"camt":0.00,"samt":0.00,"csamt":0.00,"rt":18}]}}"#,
     );
     assert_eq!(json, expected);

@@ -213,7 +213,10 @@ impl VoucherEntryScreen {
             let labels = self.cost_category_labels(masters);
             let Some(name) = labels.get(self.pick_index).or_else(|| labels.first()) else {
                 let typed = self.cost_category_text.clone().unwrap_or_default();
-                return self.fail(format!("No cost category '{}'.", typed.trim()));
+                return self.fail(crate::i18n::tf(
+                    "s111.cost.no_category",
+                    &[("name", typed.trim())],
+                ));
             };
             masters
                 .cost_categories
@@ -227,7 +230,7 @@ impl VoucherEntryScreen {
                 .map(|c| c.id)
         };
         let Some(id) = chosen else {
-            return self.fail("The company has no cost category. Create one in the masters first.");
+            return self.fail(crate::i18n::t("s111.cost.none"));
         };
         if let Some(part) = self.cost_part_mut(k) {
             part.category = Some(id);
@@ -284,10 +287,13 @@ impl VoucherEntryScreen {
             .and_then(|i| self.draft.rows.get(i))
             .and_then(|r| part_category(masters, r, k));
         let Some(category) = category else {
-            return self.fail("The company has no cost category. Create one in the masters first.");
+            return self.fail(crate::i18n::t("s111.cost.none"));
         };
         let Some(centre) = find_centre(masters, category, &typed) else {
-            return self.fail(format!("No cost centre '{typed}' in {}.", category.name));
+            return self.fail(crate::i18n::tf(
+                "s111.cost.no_centre",
+                &[("name", typed.as_ref()), ("category", &category.name)],
+            ));
         };
         let name = centre.name.clone();
         if let Some(part) = self.cost_part_mut(k) {
@@ -306,7 +312,7 @@ impl VoucherEntryScreen {
             Err(e) => return self.fail(e.to_string()),
         };
         if amount.is_zero() {
-            return self.fail("An amount of zero allocates nothing.");
+            return self.fail(crate::i18n::lit("An amount of zero allocates nothing."));
         }
         if let Some(part) = self.cost_part_mut(k) {
             part.amount_text = amount.to_rupees().to_string();
@@ -329,7 +335,10 @@ impl VoucherEntryScreen {
                 .find(|c| !c.centre_text.trim().is_empty() && c.amount_text.trim().is_empty())
         {
             let name = part.centre_text.clone();
-            return self.fail(format!("Type the part of the line for {name}."));
+            return self.fail(crate::i18n::tf(
+                "s111.cost.type_part",
+                &[("name", name.as_ref())],
+            ));
         }
         let none = self
             .draft
@@ -344,8 +353,9 @@ impl VoucherEntryScreen {
                 .ok()
                 .flatten()
                 .map_or_else(String::new, format_amount);
-            return self.fail(format!(
-                "Give the line to at least one cost centre; the parts must add up to {line}."
+            return self.fail(crate::i18n::tf(
+                "s111.cost.at_least_one",
+                &[("line", line.as_ref())],
             ));
         }
         if let Some(r) = self.draft.rows.get_mut(i) {
@@ -417,9 +427,12 @@ impl VoucherEntryScreen {
                         ui.set_width(WIDTH - 28.0);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(format!("Cost centres for {name}"))
-                                    .font(bold_font(ui, TEXT_BODY + 1.0))
-                                    .color(t.text),
+                                RichText::new(crate::i18n::tf(
+                                    "s111.cost.title",
+                                    &[("name", &name)],
+                                ))
+                                .font(bold_font(ui, TEXT_BODY + 1.0))
+                                .color(t.text),
                             );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -433,9 +446,9 @@ impl VoucherEntryScreen {
                             );
                         });
                         ui.label(para_text(
-                            &format!(
-                                "Opened because this ledger takes cost centres. The parts must add up to the line, {}. Enter on an empty centre accepts.",
-                                line.map_or_else(String::new, format_amount)
+                            &crate::i18n::tf(
+                                "s111.cost.why",
+                                &[("line", &line.map_or_else(String::new, format_amount))],
                             ),
                             TEXT_CAP,
                             t.text_3,

@@ -21,8 +21,10 @@
 //! with no `Qty` and `Unit`, `UnitPrice` 0 and `TotAmt` equal to the taxable value. A goods line
 //! is written with `Qty` 0 (the schema's minimum), its unit code in `Unit` (mandatory for goods),
 //! `UnitPrice` 0 and the same `TotAmt`. The portal's own acceptance of either is not observed.
-//! An export, SEZ, deemed export, reverse-charge or e-commerce operator note is refused, as no
-//! source read settles them. An e-way bill for a debit note is refused: no goods move. So is a
+//! Since round s111 a note on an export, on a supply to an SEZ or on a deemed export is a `DBN` of
+//! its invoice's supply type, as GSTR-1 places it (`gstr1/debit.rs`). An exempt, nil-rated,
+//! non-GST, reverse-charge or e-commerce operator note is refused, as no source read settles
+//! them. An e-way bill for a debit note is refused: no goods move. So is a
 //! note GSTR-1 leaves out (`ledgerly_gst::gstr1::customer_debit_invoice`, the return's own
 //! check): one that names no single invoice in the books, or that differs from its invoice in
 //! place of supply, tax heads or rate. An IRN for it would name a document neither return holds.
@@ -37,6 +39,9 @@
 //! `ExpDtls` comes from the voucher's export keys ([`EXPORT_SHIPPING_BILL_NO_KEY`] and the
 //! others); the shipping bill number, its date and the port code go together, as the product
 //! sends them only when all three are given.
+//!
+//! An address of delivery the voucher records is written to `ShipDtls` (round s111), or the document is
+//! refused with the particulars it lacks (`delivery_address`).
 
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{
@@ -304,21 +309,17 @@ fn debit_note_early(books: &Books, v: &Voucher) -> Option<String> {
     }
 }
 
-/// Why a debit note to a buyer of `kind` is not mapped: only a registered regular buyer is.
+/// Why a debit note to a buyer of `kind` is not mapped. One to an SEZ or on an export is a `DBN` of
+/// its supply type, as a credit note is a `CRN` of it (round s111): the schema page's supply types
+/// and document types are independent lists, and the GSTN manual says that Table 9B's notes to
+/// registered and to unregistered persons, export notes among the latter, are both filled from
+/// e-invoices (section C; read 2026-12-25). The invoice it raises decides through GSTR-1.
 fn debit_note_buyer(v: &Voucher, kind: BuyerKind) -> Option<String> {
-    let who = note_name(v);
     match kind {
-        BuyerKind::Regular => None,
-        BuyerKind::Sez => Some(format!(
-            "{who} is to an SEZ unit or developer, which no source read settles for a debit \
-             note; report it on the portal"
-        )),
-        BuyerKind::Overseas => Some(format!(
-            "{who} is to a party outside India (an export), which no source read settles for a \
-             debit note; report it on the portal"
-        )),
+        BuyerKind::Regular | BuyerKind::Sez | BuyerKind::Overseas => None,
         BuyerKind::Unregistered => Some(format!(
-            "{who} is to an unregistered buyer, who gets no e-invoice"
+            "{} is to an unregistered buyer, who gets no e-invoice",
+            note_name(v)
         )),
     }
 }
@@ -369,6 +370,17 @@ impl Api {
             == Some(BaseVoucherKind::DebitNote)
             && v.rare.customer_debit_note;
         Ok(is_note.then(|| format!("{} moves no goods, so it has no e-way bill", note_name(v))))
+    }
+
+    /// Why no e-way bill JSON is written for voucher `id` when its goods go to, or start from, another
+    /// place than the parties' own (round s111, [`crate::delivery_address::no_eway_json`]). A bill made
+    /// on the portal can still be recorded.
+    pub(crate) fn ships_elsewhere(&self, id: VoucherId) -> Result<Option<String>, ApiError> {
+        let Some(books) = self.cached_books()?.value() else {
+            return Ok(None);
+        };
+        let voucher = books.vouchers.get(&id);
+        Ok(voucher.and_then(|v| crate::delivery_address::no_eway_json(books, v)))
     }
 }
 
@@ -496,15 +508,17 @@ fn parties(
     Ok((seller, buyer_block, EInvState::State(pos), kind))
 }
 
-/// The `TranDtls.SupTyp` of a voucher to a buyer of `kind`: `B2B` for a regular buyer, else the
-/// one zero-rated kind every item line classifies as (see the module docs).
+/// The `TranDtls.SupTyp` of a voucher to a buyer of `kind`: for a regular buyer `B2B`, or `DEXP`
+/// when every line is a deemed export (round s111: it was written as `B2B`, which GSTR-1 reads as
+/// Table 4 and not 6C), else the one zero-rated kind every item line classifies as (see the module
+/// docs).
 fn supply_type_of(
     books: &Books,
     v: &Voucher,
     kind: BuyerKind,
     pack: &RulePack,
 ) -> Result<Outcome<SupplyType>, ApiError> {
-    if matches!(kind, BuyerKind::Regular | BuyerKind::Unregistered) {
+    if kind == BuyerKind::Unregistered {
         // An unregistered buyer is mapped only for an e-way bill, which does not write the
         // e-invoice supply type.
         return Ok(Outcome::Value(SupplyType::B2b));
@@ -520,7 +534,17 @@ fn supply_type_of(
             Outcome::Value(k) => k,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        let regular = kind == BuyerKind::Regular;
         let this = match class {
+            SupplyKind::DeemedExport if regular => SupplyType::Dexp,
+            SupplyKind::Taxable
+            | SupplyKind::Exempt
+            | SupplyKind::NilRated
+            | SupplyKind::NonGst
+                if regular =>
+            {
+                SupplyType::B2b
+            }
             SupplyKind::ExportWithPayment => SupplyType::Expwp,
             SupplyKind::ExportUnderLut => SupplyType::Expwop,
             SupplyKind::SezWithPayment => SupplyType::Sezwp,
@@ -685,6 +709,19 @@ fn operator_for(books: &Books, v: &Voucher) -> Result<Option<Gstin>, String> {
     }
 }
 
+/// The `ExpDtls` and the `ShipDtls` of the document, each `None` when the voucher records nothing for
+/// it.
+fn optional_blocks(
+    books: &Books,
+    v: &Voucher,
+    supply_type: SupplyType,
+) -> Result<(Option<ExportDetails>, Option<EInvParty>), String> {
+    Ok((
+        export_details(books, v, supply_type)?,
+        crate::delivery_address::ship_to(books, v)?,
+    ))
+}
+
 fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result<Mapped, ApiError> {
     let doc_type = match doc_type_of(books, v) {
         Ok(t) => t,
@@ -714,8 +751,8 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
         Outcome::Value(t) => t,
         Outcome::Unsupported(u) => return Ok(Mapped(Outcome::Unsupported(u))),
     };
-    let export = match export_details(books, v, supply_type) {
-        Ok(x) => x,
+    let (export, ship_to) = match optional_blocks(books, v, supply_type) {
+        Ok(blocks) => blocks,
         Err(why) => return Ok(no(why)),
     };
     let (items, preceding) = match (
@@ -758,6 +795,7 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
         seller,
         buyer,
         place_of_supply,
+        ship_to,
         items,
         totals,
         preceding,
@@ -961,12 +999,12 @@ fn item_of(
         return Err("cess is not mapped".to_owned());
     }
     let round = |d: Decimal| round_rupees_to_paise(d, RoundingRule::HalfUpToPaise);
+    let (quantity, free_quantity) = crate::billed::einvoice_quantities(inv, &item.name)?;
     let gross = if price_rise {
         line.taxable
     } else {
         round(
-            inv.qty
-                .0
+            quantity
                 .checked_mul(inv.rate.0)
                 .ok_or("the line amount overflows")?,
         )
@@ -990,8 +1028,8 @@ fn item_of(
         description: Some(item.name.clone()),
         is_service,
         hsn,
-        quantity: (!(price_rise && is_service)).then_some(inv.qty.0),
-        free_quantity: None,
+        quantity: (!(price_rise && is_service)).then_some(quantity),
+        free_quantity,
         unit,
         unit_price: inv.rate.0,
         gross_amount: gross,

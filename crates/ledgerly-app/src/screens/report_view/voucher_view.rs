@@ -137,6 +137,8 @@ pub struct VoucherViewItem {
     pub name: String,
     /// The quantity, in `unit`.
     pub qty: Qty,
+    /// The quantity billed, when it is not `qty` (round s111).
+    pub billed: Option<Qty>,
     /// The unit's symbol.
     pub unit: String,
     /// The rate per `unit`, in rupees.
@@ -192,8 +194,14 @@ pub fn preclose_text(item: &VoucherViewItem, pre: &ItemPreclose) -> String {
 #[must_use]
 pub fn item_texts(item: &VoucherViewItem) -> (String, String, String) {
     let rate = item.rate.0.to_string();
+    let mut quantity = format!("{} {}", item.qty.0.normalize(), item.unit);
+    if let Some(billed) = item.billed {
+        let billed = billed.0.normalize().to_string();
+        let words = [("quantity", quantity.as_str()), ("billed", billed.as_str())];
+        quantity = crate::i18n::tf("voucher_view.quantity_billed", &words);
+    }
     (
-        format!("{} {}", item.qty.0.normalize(), item.unit),
+        quantity,
         crate::ui::format::grouped_text(&rate).unwrap_or(rate),
         format_inr(item.amount),
     )
@@ -210,60 +218,50 @@ pub fn item_label(item: &VoucherViewItem) -> String {
     crate::i18n::tf(key, &[("item", &item.name)])
 }
 
-/// `text` ended with one full stop: a name such as "Ananya K." already ends with one.
-fn sentence(mut text: String) -> String {
-    if !text.ends_with('.') {
-        text.push('.');
-    }
-    text
-}
-
 /// The Audit card's bullets for a voucher (index.html:1629): who created it and how, what changed
 /// it since, whether the period is locked, then the log record. Every fact is the audit log's.
 #[must_use]
 pub fn audit_lines(detail: &VoucherDetail) -> Vec<String> {
-    let lock = if detail.period_locked() {
+    let lock = crate::i18n::lit(if detail.period_locked() {
         "Period locked."
     } else {
         "Alter is allowed: the period is open."
-    };
+    });
     let Some(audit) = &detail.audit else {
         return vec![
             crate::i18n::lit("The audit log holds no record of who entered this voucher."),
-            lock.to_owned(),
+            lock,
         ];
     };
     let day = crate::ui::format::date(audit.posted_at.date());
     let by = &audit.entered_by;
-    let created = match audit.origin {
-        EntryOrigin::Typed => format!("Created {day} by {by}, typed by hand."),
-        EntryOrigin::AiDraft | EntryOrigin::AcceptedDraft(_) => {
-            sentence(format!("Created {day} from an AI draft, accepted by {by}"))
-        }
-        EntryOrigin::Imported => format!("Created {day} by {by}, through an import."),
-        EntryOrigin::BankRule => {
-            format!("Created {day} by {by}, from a bank line by a saved rule.")
-        }
+    let how = match audit.origin {
+        EntryOrigin::Typed => "s111.audit.typed",
+        EntryOrigin::AiDraft | EntryOrigin::AcceptedDraft(_) => "s111.audit.draft",
+        EntryOrigin::Imported => "s111.audit.imported",
+        EntryOrigin::BankRule => "s111.audit.bank_rule",
     };
+    let created = crate::i18n::tf(how, &[("day", &day), ("by", by)]);
     let mut lines = vec![created];
     if audit.changes.is_empty() {
-        lines.push(format!("Not altered since. {lock}"));
+        lines.push(format!("{} {lock}", crate::i18n::lit("Not altered since.")));
     } else {
         for change in &audit.changes {
-            let word = match change.kind {
-                ChangeKind::Altered => "Altered",
-                ChangeKind::Cancelled => "Cancelled",
+            let what = match change.kind {
+                ChangeKind::Altered => "s111.audit.altered",
+                ChangeKind::Cancelled => "s111.audit.cancelled",
             };
-            lines.push(sentence(format!(
-                "{word} {} by {}",
-                crate::ui::format::date(change.at.date()),
-                change.by
-            )));
+            let day = crate::ui::format::date(change.at.date());
+            lines.push(crate::i18n::tf(what, &[("day", &day), ("by", &change.by)]));
         }
-        lines.push(lock.to_owned());
+        lines.push(lock);
     }
     let short: String = audit.hash.chars().take(12).collect();
-    lines.push(format!("Audit log entry {}, hash {short}.", audit.event.0));
+    let entry = audit.event.0.to_string();
+    lines.push(crate::i18n::tf(
+        "s111.audit.entry",
+        &[("entry", &entry), ("hash", &short)],
+    ));
     lines
 }
 
@@ -369,6 +367,7 @@ fn item_of(
     Ok(VoucherViewItem {
         name,
         qty: line.qty,
+        billed: line.refs.billed,
         unit,
         rate: line.rate,
         amount: line.amount,
@@ -566,10 +565,14 @@ impl VoucherViewScreen {
                     // invoice objects (`EINVOICE_SCHEMA.xlsx`, sheet "Sample JSON"), as the
                     // e-Invoice list's export writes it: one invoice is a one-element array.
                     Some(path) => match std::fs::write(&path, format!("[{json}]")) {
-                        Ok(()) => Notice::Info(crate::i18n::tf(
-                            "voucher_view.exported",
-                            &[("path", &crate::ui::shown_path::shown_path(&path))],
-                        )),
+                        Ok(()) => {
+                            let shown = crate::ui::shown_path::shown_path(&path);
+                            self.edoc.exported(json, path);
+                            Notice::Info(crate::i18n::tf(
+                                "voucher_view.exported",
+                                &[("path", &shown)],
+                            ))
+                        }
                         Err(e) => Notice::Error(crate::i18n::tf(
                             "voucher_view.not_saved",
                             &[
@@ -1202,6 +1205,10 @@ impl VoucherViewScreen {
                         .zip(voucher)
                         .map_or_default(|(b, v)| ledgerly_api::copy_choices(b, v));
                     self.print.form_mut().offer_copies(copies);
+                    self.print.form_mut().advance_voucher = books
+                        .zip(voucher)
+                        .and_then(|(b, v)| ledgerly_api::advance_voucher_choice(b, v))
+                        .map(|kind| (kind, false));
                     if foreign {
                         self.print.form_mut().base_and_foreign_total = Some(false);
                     }

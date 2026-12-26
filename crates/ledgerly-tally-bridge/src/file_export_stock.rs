@@ -3,22 +3,27 @@
 //! [`crate::file_import`]. The tags are the ones `stock::unit`, `stock::stock_group`,
 //! `stock::godown` and `stock::stock_item` read (sources in that module's docs).
 //!
-//! An item is left out whole, with the reason, when a number would not read back: opening stock
-//! in a batch, an item kept in batches, standard-cost valuation, or an opening in a godown the
-//! books do not hold. What an item holds beyond that and the form cannot carry (alternate unit,
-//! standard costs, price lists, standard selling prices, bills of materials, the ineligible-ITC
-//! setting, manufacturing and expiry tracking) is listed by name, as for a ledger.
+//! An item is left out whole, with the reason, when a number would not read back: an opening in a
+//! godown or a batch the books do not hold. Since round s111 an item kept in batches goes out with its
+//! settings, its openings in batches and their dates, and an item with its price lists, standard
+//! costs and standard selling prices. An alternate unit goes out when an opening quantity can be
+//! written exactly in both units, which is how the import tells which way its conversion goes
+//! ([`crate::alt_unit`]); otherwise it is listed. What the form cannot carry (bills of materials,
+//! the ineligible-ITC setting) is listed by name, as for a ledger.
 
 use std::collections::BTreeSet;
 
 use ledgerly_core::{StockGroupId, UnitId};
 use ledgerly_model::{
-    Books, Godown, Masters, StockGroup, StockItem, Unit, UnitKind, ValuationMethod,
+    Batch, Books, Godown, Masters, OpeningStock, StandardCost, StockGroup, StockItem, Unit,
+    UnitKind, ValuationMethod,
 };
 use ledgerly_tally_xml::masters::{RawElement, TallyMaster};
 
-use crate::file_export::{LeftOut, leaf, record, reference};
-use crate::file_export_gst::item_tags;
+use crate::batch_dates::{EXPIRY_TAG, MFG_TAG};
+use crate::file_export::{LeftOut, leaf, record, reference, yes_no};
+use crate::file_export_gst::{file_date, item_tags};
+use crate::quantity::exact_div;
 
 fn branch(name: &str, children: Vec<RawElement>) -> RawElement {
     RawElement {
@@ -144,24 +149,7 @@ fn godowns_parents_first(m: &Masters) -> Vec<&Godown> {
 }
 
 /// What stops an item being written whole, if anything.
-fn item_blocker(m: &Masters, item: &StockItem) -> Option<String> {
-    if item.batches_enabled || item.opening.iter().any(|o| o.batch.is_some()) {
-        return Some(
-            "it is kept in batches, which the file import does not read back yet (pending)"
-                .to_owned(),
-        );
-    }
-    match item.valuation {
-        ValuationMethod::StandardCost => {
-            return Some(
-                "its valuation is standard cost, whose dated costs the file import does not read"
-                    .to_owned(),
-            );
-        }
-        ValuationMethod::AverageCost
-        | ValuationMethod::Fifo
-        | ValuationMethod::LastPurchaseCost => {}
-    }
+pub(crate) fn item_blocker(m: &Masters, item: &StockItem) -> Option<String> {
     if item
         .opening
         .iter()
@@ -169,85 +157,171 @@ fn item_blocker(m: &Masters, item: &StockItem) -> Option<String> {
     {
         return Some("its opening stock is in a godown that is not in the books".to_owned());
     }
-    None
+    if item
+        .opening
+        .iter()
+        .any(|o| o.batch.is_some_and(|b| !m.batches.contains_key(&b)))
+    {
+        return Some("its opening stock is in a batch that is not in the books".to_owned());
+    }
+    (!m.units.contains_key(&item.unit)).then(|| "its unit is not in the books".to_owned())
 }
 
-fn costing_method(v: ValuationMethod) -> Option<&'static str> {
+fn costing_method(v: ValuationMethod) -> &'static str {
     match v {
-        ValuationMethod::AverageCost => Some("Average Cost"),
-        ValuationMethod::Fifo => Some("FIFO"),
-        ValuationMethod::LastPurchaseCost => Some("Last Purchase Cost"),
-        ValuationMethod::StandardCost => None,
+        ValuationMethod::AverageCost => crate::stock::AVG_COST,
+        ValuationMethod::Fifo => "FIFO",
+        ValuationMethod::LastPurchaseCost => "Last Purchase Cost",
+        ValuationMethod::StandardCost => "Std. Cost",
     }
 }
 
 /// What an item holds that the form has no field for.
 fn item_lost(item: &StockItem) -> Vec<&'static str> {
     let mut lost = Vec::new();
-    if item.alt_unit.is_some() {
-        lost.push("alternate unit");
-    }
-    if !item.standard_costs.is_empty() {
-        lost.push("standard costs");
-    }
-    if !item.prices.is_empty() || !item.standard_prices.is_empty() {
-        lost.push("price lists and standard selling prices");
-    }
     if !item.boms.is_empty() {
         lost.push("bills of materials");
     }
     if item.ineligible_itc.is_some() {
         lost.push("the ineligible-ITC setting");
     }
-    if item.track_mfg_date || item.use_expiry_dates {
-        lost.push("manufacturing and expiry date tracking");
-    }
     lost
 }
 
-fn opening_blocks(m: &Masters, item: &StockItem, unit: &str) -> Vec<RawElement> {
+/// The manufacturing and expiry dates of `batch`, as (tag, date) pairs.
+pub(crate) fn batch_dates(batch: &Batch) -> Vec<(&'static str, String)> {
+    [(MFG_TAG, batch.mfg), (EXPIRY_TAG, batch.expiry)]
+        .into_iter()
+        .filter_map(|(tag, date)| date.map(|d| (tag, file_date(d))))
+        .collect()
+}
+
+/// The symbol of an item's alternate unit and how many of the item's own make one.
+fn alternate(m: &Masters, item: &StockItem) -> Option<(String, ledgerly_core::Decimal)> {
+    let alt = item.alt_unit?;
+    Some((symbol_of(m, alt.unit)?, alt.base_per_alt))
+}
+
+/// An opening quantity in the item's own unit, and in the alternate unit as well when that is
+/// exact.
+fn opening_text(
+    o: &OpeningStock,
+    unit: &str,
+    alt: Option<&(String, ledgerly_core::Decimal)>,
+) -> String {
+    let own = format!("{} {unit}", o.qty.0);
+    match alt.and_then(|(name, per)| Some((name, exact_div(o.qty.0, *per)?))) {
+        Some((name, qty)) => format!("{own} = {qty} {name}"),
+        None => own,
+    }
+}
+
+fn opening_blocks(
+    m: &Masters,
+    item: &StockItem,
+    unit: &str,
+    alt: Option<&(String, ledgerly_core::Decimal)>,
+) -> Vec<RawElement> {
     let mut out = Vec::new();
     for o in &item.opening {
         let Some(godown) = m.godowns.get(&o.godown) else {
             continue;
         };
-        out.push(branch(
-            "BATCHALLOCATIONS.LIST",
-            vec![
-                leaf("GODOWNNAME", godown.name.as_str()),
-                leaf("OPENINGBALANCE", format!("{} {unit}", o.qty.0)),
-                leaf("OPENINGRATE", format!("{}/{unit}", o.rate.0)),
-            ],
-        ));
+        let mut fields = vec![leaf("GODOWNNAME", godown.name.as_str())];
+        if let Some(batch) = o.batch.and_then(|b| m.batches.get(&b)) {
+            fields.push(leaf("BATCHNAME", batch.name.as_str()));
+            fields.extend(batch_dates(batch).into_iter().map(|(tag, d)| leaf(tag, d)));
+        }
+        fields.push(leaf("OPENINGBALANCE", opening_text(o, unit, alt)));
+        fields.push(leaf("OPENINGRATE", format!("{}/{unit}", o.rate.0)));
+        out.push(branch("BATCHALLOCATIONS.LIST", fields));
     }
+    out
+}
+
+fn dated_rates(tag: &str, rates: &[StandardCost], unit: &str) -> Vec<RawElement> {
+    rates
+        .iter()
+        .map(|c| {
+            branch(
+                tag,
+                vec![
+                    leaf("DATE", file_date(c.from)),
+                    leaf("RATE", format!("{}/{unit}", c.rate.0)),
+                ],
+            )
+        })
+        .collect()
+}
+
+/// The price lists, standard selling prices and standard costs, as [`crate::prices`] reads them.
+fn price_blocks(item: &StockItem, unit: &str) -> Vec<RawElement> {
+    let [lists, prices, costs] = crate::prices::FIELDS;
+    let mut out = Vec::new();
+    for list in &item.prices {
+        let mut fields = vec![
+            leaf("DATE", file_date(list.applicable_from)),
+            leaf(crate::prices::LEVEL_TAG, list.level.trim()),
+        ];
+        for slab in &list.slabs {
+            let bound = |q: Option<ledgerly_core::Qty>| q.map(|q| format!("{} {unit}", q.0));
+            let mut one = Vec::new();
+            one.extend(bound(slab.from).map(|t| leaf("STARTINGFROM", t)));
+            one.extend(bound(slab.less_than).map(|t| leaf("ENDINGAT", t)));
+            one.push(leaf("RATE", format!("{}/{unit}", slab.rate.0)));
+            one.extend(
+                slab.discount_percent
+                    .map(|d| leaf("DISCOUNT", d.0.to_string())),
+            );
+            fields.push(branch(crate::prices::REPEATED, one));
+        }
+        out.push(branch(lists, fields));
+    }
+    out.extend(dated_rates(prices, &item.standard_prices, unit));
+    out.extend(dated_rates(costs, &item.standard_costs, unit));
     out
 }
 
 fn item_master(m: &Masters, item: &StockItem, left_out: &mut Vec<LeftOut>) -> Option<TallyMaster> {
     let object = format!("stock item '{}'", item.name);
-    let unit = symbol_of(m, item.unit);
-    let method = costing_method(item.valuation);
-    let blocker = item_blocker(m, item);
-    let reason = match (&unit, method, &blocker) {
-        (_, _, Some(why)) => Some(why.clone()),
-        (None, _, None) => Some("its unit is not in the books".to_owned()),
-        (Some(_), None, None) => Some("its costing method cannot be written".to_owned()),
-        (Some(_), Some(_), None) => None,
-    };
-    if let Some(reason) = reason {
+    let (Some(unit), None) = (symbol_of(m, item.unit), item_blocker(m, item)) else {
+        let reason =
+            item_blocker(m, item).unwrap_or_else(|| "its unit is not in the books".to_owned());
         left_out.push(LeftOut {
             object,
             reason: format!("the whole item is left out: {reason}"),
         });
         return None;
-    }
-    let (Some(unit), Some(method)) = (unit, method) else {
-        return None;
     };
     let mut extra = vec![
         leaf("BASEUNITS", unit.as_str()),
-        leaf("COSTINGMETHOD", method),
+        leaf("COSTINGMETHOD", costing_method(item.valuation)),
     ];
+    let mut lost = Vec::new();
+    // Without a quantity in both units the import cannot tell which way the conversion goes.
+    let alt = alternate(m, item).filter(|(_, per)| {
+        *per == ledgerly_core::Decimal::ONE
+            || item
+                .opening
+                .iter()
+                .any(|o| !o.qty.0.is_zero() && exact_div(o.qty.0, *per).is_some())
+    });
+    match &alt {
+        Some((name, per)) => {
+            extra.push(leaf("ADDITIONALUNITS", name.as_str()));
+            extra.push(leaf("DENOMINATOR", "1"));
+            extra.push(leaf("CONVERSION", per.to_string()));
+        }
+        None if item.alt_unit.is_some() => {
+            lost.push("alternate unit (no opening quantity is exact in both of its units)");
+        }
+        None => {}
+    }
+    if item.batches_enabled {
+        extra.push(leaf("ISBATCHWISEON", "Yes"));
+        extra.push(leaf("HASMFGDATE", yes_no(item.track_mfg_date)));
+        extra.push(leaf("ISPERISHABLEON", yes_no(item.use_expiry_dates)));
+    }
     if !item.aliases.is_empty() {
         let names = item
             .aliases
@@ -256,9 +330,11 @@ fn item_master(m: &Masters, item: &StockItem, left_out: &mut Vec<LeftOut>) -> Op
             .collect();
         extra.push(branch("NAME.LIST", names));
     }
-    extra.extend(opening_blocks(m, item, &unit));
-    let (gst, mut lost) = item_tags(item);
+    extra.extend(opening_blocks(m, item, &unit, alt.as_ref()));
+    extra.extend(price_blocks(item, &unit));
+    let (gst, gst_lost) = item_tags(item);
     extra.extend(gst);
+    lost.extend(gst_lost);
     lost.extend(item_lost(item));
     if !lost.is_empty() {
         left_out.push(LeftOut {

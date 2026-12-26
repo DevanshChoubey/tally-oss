@@ -62,10 +62,12 @@ mod acceptance;
 mod alloc_panel;
 mod allocation;
 mod alter;
+mod billed;
 mod compute;
 mod cost;
 mod create;
 mod customer_debit;
+mod delivery;
 mod draft;
 mod draw;
 mod ecommerce;
@@ -78,6 +80,7 @@ mod nav;
 mod order;
 mod party_registration;
 mod picker;
+mod port_list;
 mod price;
 mod tax_ledger;
 mod tax_missing;
@@ -110,6 +113,7 @@ pub use self::allocation::{
     asks_godowns, planned_batches, search_batches, search_godowns,
 };
 pub use self::cost::{CostBox, CostPanel, CostPart};
+pub use self::delivery::{DeliveryDraft, DeliveryPart};
 pub use self::draft::{
     BillRow, InvoiceDraft, InvoiceRow, ItcChoice, ListedFill, OrderPick, ParticularRow, PriceKey,
 };
@@ -252,6 +256,9 @@ pub enum InvoiceError {
     /// The day of acceptance text is not a date.
     #[error("accepted on: {0}")]
     AcceptanceDate(String),
+    /// The address of delivery is typed in part, or its State is not one.
+    #[error("address of delivery: {0}")]
+    Delivery(String),
     /// The place of supply text is not a state or union territory.
     #[error("place of supply: {0}")]
     Place(String),
@@ -606,10 +613,18 @@ pub enum Field {
     SupplyDate,
     /// The day a purchase bill's goods or services were accepted (More details).
     Accepted,
+    /// The address of delivery of a sale, in More details (round s111).
+    DeliveryAddress,
+    /// The State of the address of delivery.
+    DeliveryState,
+    /// Another particular of the address of delivery, which an e-invoice asks for.
+    Delivery(DeliveryPart),
     /// Item of a line.
     Item(usize),
     /// Quantity of a line.
     Qty(usize),
+    /// Billed quantity of a line, beside the actual one.
+    Billed(usize),
     /// Rate of a line.
     Rate(usize),
     /// Discount percent of a line.
@@ -904,6 +919,7 @@ impl ItemInvoiceScreen {
             fy,
             draft: InvoiceDraft {
                 gst_enabled: books.company.features.gst,
+                actual_billed: books.company.features.actual_billed,
                 registration: crate::screens::gstin_choice::GstinChoice::of(&books.company),
                 ..InvoiceDraft::new(type_id, kind, manual, format_entry_date(today)).in_mode(mode)
             },
@@ -1659,7 +1675,7 @@ impl ItemInvoiceScreen {
         self.order = order::OrderState::default();
         // The party, the place of supply and the GSTIN (round s110) carry over, as the mock's saved state shows (a run of
         // invoices to one buyer); the lines, the number and the narration start empty.
-        let gst_enabled = self.draft.gst_enabled;
+        let (gst_enabled, actual_billed) = (self.draft.gst_enabled, self.draft.actual_billed);
         let registration = self.draft.registration.clone();
         // The next note does not state that it is on a customer's invoice until the user says so,
         // and a place of supply and tax ledgers chosen for such a note are not a return's.
@@ -1680,6 +1696,7 @@ impl ItemInvoiceScreen {
         )
         .in_mode(self.draft.mode);
         self.draft.gst_enabled = gst_enabled;
+        self.draft.actual_billed = actual_billed;
         self.draft.registration = registration;
         self.draft.party = party;
         self.draft.party_text = party_text;
@@ -1765,7 +1782,12 @@ impl ItemInvoiceScreen {
     fn step_item_itc(&mut self) {
         let on_item = matches!(
             self.focus,
-            Field::Item(_) | Field::Qty(_) | Field::Rate(_) | Field::Discount(_) | Field::Amount(_)
+            Field::Item(_)
+                | Field::Qty(_)
+                | Field::Billed(_)
+                | Field::Rate(_)
+                | Field::Discount(_)
+                | Field::Amount(_)
         );
         let Some((ledger, now)) = self.draft.item_itc_choice().filter(|_| on_item) else {
             return;
@@ -1819,7 +1841,13 @@ impl ItemInvoiceScreen {
             }
         } else if matches!(
             self.focus,
-            Field::BillKind(_) | Field::BillName(_) | Field::BillAmount(_) | Field::Accepted
+            Field::BillKind(_)
+                | Field::BillName(_)
+                | Field::BillAmount(_)
+                | Field::Accepted
+                | Field::DeliveryAddress
+                | Field::DeliveryState
+                | Field::Delivery(_)
         ) {
             self.move_to(Field::Narration);
         }
@@ -1840,6 +1868,7 @@ impl ItemInvoiceScreen {
         match self.focus {
             Field::Item(i)
             | Field::Qty(i)
+            | Field::Billed(i)
             | Field::Rate(i)
             | Field::Discount(i)
             | Field::Amount(i) => {
@@ -1876,6 +1905,9 @@ impl ItemInvoiceScreen {
             | Field::ReferenceDate
             | Field::SupplyDate
             | Field::Accepted
+            | Field::DeliveryAddress
+            | Field::DeliveryState
+            | Field::Delivery(_)
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
@@ -2017,6 +2049,7 @@ impl ItemInvoiceScreen {
                     Field::Account
                         | Field::Item(_)
                         | Field::Qty(_)
+                        | Field::Billed(_)
                         | Field::Rate(_)
                         | Field::Discount(_)
                         | Field::Amount(_)

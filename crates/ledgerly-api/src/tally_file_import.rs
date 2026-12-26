@@ -37,7 +37,7 @@
 //! before the import (`crate::repeats`) is left out and listed in [`FileImportSummary::repeats`],
 //! and [`Api::bring_in_repeats`] posts those the user says are separate vouchers.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -48,7 +48,7 @@ use ledgerly_tally_bridge::file_import::TVoucher;
 use ledgerly_tally_bridge::file_import::{
     Exception, ImportMaster, ImportMasterKind, MasterBehaviour, MasterStep, StockItemPlan,
     VoucherPlan, keep_what_the_file_lacks, master_label, master_step, read_masters, read_vouchers,
-    voucher_object, voucher_step,
+    voucher_object, voucher_step, without_note,
 };
 use ledgerly_tally_bridge::own_gstin::OwnGstins;
 
@@ -315,7 +315,10 @@ impl Api {
                             .into_iter()
                             .map(|w| ImportNote::new(format!("offset {}", w.offset), w.message)),
                     );
-                    total = c.items.len();
+                    total = c.items.len().saturating_add(c.unread.len());
+                    for e in c.unread {
+                        summary.bridge_exception(e);
+                    }
                     self.import_vouchers(&c.items, behaviour, true, &mut summary)
                 })
             }
@@ -593,13 +596,26 @@ impl Api {
             Outcome::Value(b) if look_for_repeats => Repeats::of(&b, |v| v.tally.is_none()),
             Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
         };
+        let held: BTreeSet<VoucherId> = match self.books()? {
+            Outcome::Value(b) => b.vouchers.keys().copied().collect(),
+            Outcome::Unsupported(_) => BTreeSet::new(),
+        };
         let before = self.without_gstin()?;
         self.import_begins(vouchers.len());
         let mut gstins = OwnGstins::default();
-        for v in vouchers {
+        let untold = self.cached_books()?.value().map_or_default(|b| {
+            ledgerly_tally_bridge::file_import::untold_movements(vouchers, &b.masters)
+        });
+        for (at, v) in vouchers.iter().enumerate() {
+            if let Some(why) = untold.get(&at) {
+                summary.exception(voucher_object(v), why.clone());
+                self.import_steps();
+                continue;
+            }
             self.import_voucher(v, behaviour, &own, (&mut repeats, &mut gstins), summary)?;
             self.import_steps();
         }
+        self.note_without_notes(vouchers, &held, summary)?;
         let notes = gstins.warnings().into_iter();
         summary
             .warnings
@@ -607,6 +623,30 @@ impl Api {
         let unsaid = self.note_without_gstin(before)?;
         let unsaid = unsaid.map(|note| ImportNote::new("GSTIN".to_owned(), note));
         summary.warnings.extend(unsaid);
+        Ok(())
+    }
+
+    /// Names each invoice of the file whose tracking number no note in the books has, once every
+    /// voucher of the file is in: it moves no stock (round s111). `held` are the vouchers there
+    /// before.
+    fn note_without_notes(
+        &mut self,
+        file: &[TVoucher],
+        held: &BTreeSet<VoucherId>,
+        summary: &mut FileImportSummary,
+    ) -> Result<(), ApiError> {
+        let Outcome::Value(books) = self.books()? else {
+            return Ok(());
+        };
+        let guids: BTreeSet<&str> = file.iter().filter_map(|v| v.guid.as_deref()).collect();
+        let of_file = |v: &Voucher| {
+            let guid = v.tally.as_ref().map(|t| t.guid.as_str());
+            !held.contains(&v.id) || guid.is_some_and(|g| guids.contains(g))
+        };
+        let said = without_note(&books.masters, &books.vouchers, of_file);
+        summary
+            .warnings
+            .extend(said.into_iter().map(|(o, n)| ImportNote::new(o, n)));
         Ok(())
     }
 

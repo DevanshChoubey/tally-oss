@@ -8,6 +8,7 @@ use egui::{Context, FocusDirection, Id, Key, Modifiers, Rect};
 
 use super::{Shell, in_area};
 use crate::keymap::Action;
+use crate::ui::sideways::{self, Side};
 
 /// A part of the window the keyboard can be in. The key bar has nothing to focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +91,14 @@ impl Shell {
             || self.credit_question.is_some()
         {
             return;
+        }
+        for (action, side) in [
+            (Action::ScrollLeft, Side::Left),
+            (Action::ScrollRight, Side::Right),
+        ] {
+            if ctx.input_mut(|i| self.keymap.consume_action(i, action)) {
+                sideways::ask(ctx, side);
+            }
         }
         if ctx.input_mut(|i| self.keymap.consume_action(i, Action::NextRegion)) {
             match self.regions.focused(ctx) {

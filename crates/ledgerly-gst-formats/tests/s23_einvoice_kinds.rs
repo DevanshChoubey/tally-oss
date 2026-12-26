@@ -110,6 +110,7 @@ fn credit_note() -> EInvoice {
         seller: party(Some("27AAAAA0000A1Z"), state(27), 400_001),
         buyer: party(Some("27BBBBB1111B1Z"), state(27), 400_001),
         place_of_supply: state(27),
+        ship_to: None,
         items: vec![item(9_000, 9_000, 0)],
         totals: totals(9_000, 9_000, 0),
         preceding: vec![PrecedingDoc {
@@ -129,6 +130,7 @@ fn export_wop() -> EInvoice {
         doc_no: "EX/0001".to_owned(),
         buyer: party(None, EInvState::OtherCountry, 999_999),
         place_of_supply: EInvState::OtherCountry,
+        ship_to: None,
         items: vec![item(0, 0, 0)],
         totals: totals(0, 0, 0),
         preceding: Vec::new(),

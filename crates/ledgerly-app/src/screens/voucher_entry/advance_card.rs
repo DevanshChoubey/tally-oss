@@ -8,11 +8,19 @@
 //! advance (<https://help.tallysolutions.com/advances-received/>, "Advance Amount, which includes
 //! GST"). Nothing is worked out here: GSTR-1 and GSTR-3B do that from what is kept.
 //!
+//! Round s111: the card also asks what the receipt voucher of rule 50 prints and nothing else needs:
+//! the description of the goods or services, and for an advance that bears no tax on receipt the rate
+//! of the goods and the place of supply. All are optional here; the voucher does not print without
+//! them and names the one missing.
+//!
 //! With no details entered, the card (and a line under the narration when it is shut) says what is
 //! missing and what it means for the return; the receipt can still be saved.
 
 use egui::Ui;
-use ledgerly_api::{ADVANCE_KEY, AdvanceDetails, AdvanceRate};
+use ledgerly_api::{
+    ADVANCE_DESCRIPTION_KEY, ADVANCE_GOODS_RATE_KEY, ADVANCE_KEY, ADVANCE_PLACE_KEY,
+    AdvanceDetails, AdvanceRate,
+};
 use ledgerly_core::{Decimal, StateCode};
 use ledgerly_model::Voucher;
 
@@ -51,6 +59,8 @@ pub(crate) struct AdvanceCard {
     tax: AdvanceTaxChoice,
     rate_text: String,
     place_text: String,
+    /// The description of the goods or services (round s111).
+    description: String,
 }
 
 /// A place of supply typed as a state name or as its code.
@@ -98,8 +108,56 @@ impl AdvanceCard {
         })
     }
 
+    /// What is typed for the receipt voucher alone and cannot be read, as an i18n key.
+    fn unread(&self) -> Option<&'static str> {
+        let typed = |text: &str| !text.trim().is_empty();
+        match self.details() {
+            Ok(AdvanceDetails::Goods)
+                if typed(&self.rate_text) && read_rate(&self.rate_text).is_none() =>
+            {
+                Some("voucher.advance.bad_rate")
+            }
+            Ok(AdvanceDetails::Goods | AdvanceDetails::NotTaxable)
+                if typed(&self.place_text) && read_place(&self.place_text).is_none() =>
+            {
+                Some("voucher.advance.bad_place")
+            }
+            Ok(_) | Err(_) => None,
+        }
+    }
+
+    /// The extra fields the receipt keeps for whole details: the details themselves, and what the
+    /// receipt voucher prints besides. A blank field is not kept.
+    fn marks(&self) -> Vec<(String, String)> {
+        let Ok(details) = self.details() else {
+            return Vec::new();
+        };
+        let mut out = vec![(ADVANCE_KEY.to_owned(), details.to_text())];
+        let description = self.description.split_whitespace().collect::<Vec<_>>();
+        if !description.is_empty() {
+            out.push((ADVANCE_DESCRIPTION_KEY.to_owned(), description.join(" ")));
+        }
+        let goods = details == AdvanceDetails::Goods;
+        if let Some(rate) = read_rate(&self.rate_text).filter(|_| goods) {
+            out.push((
+                ADVANCE_GOODS_RATE_KEY.to_owned(),
+                rate.normalize().to_string(),
+            ));
+        }
+        let untaxed = goods || details == AdvanceDetails::NotTaxable;
+        if let Some(place) = read_place(&self.place_text).filter(|_| untaxed) {
+            out.push((ADVANCE_PLACE_KEY.to_owned(), place.get().to_string()));
+        }
+        out
+    }
+
     /// Takes the details a saved receipt keeps, so an alteration shows them.
     pub(crate) fn load(&mut self, stored: &Voucher) {
+        let kept = |key: &str| stored.rare.extra.get(key).cloned().unwrap_or_default();
+        self.description = kept(ADVANCE_DESCRIPTION_KEY);
+        self.rate_text = kept(ADVANCE_GOODS_RATE_KEY);
+        let place = kept(ADVANCE_PLACE_KEY);
+        self.place_text = read_place(&place).map_or(place, |s| s.name().to_owned());
         let Some(text) = stored.rare.extra.get(ADVANCE_KEY) else {
             return;
         };
@@ -141,8 +199,16 @@ impl AdvanceCard {
                 tr.t("voucher.advance.goods"),
             );
         });
+        ui.horizontal(|ui| {
+            let label = tr.t("voucher.advance.description");
+            ui.label(para_text(&label, TEXT_BODY, t.text_2));
+            let edit = egui::TextEdit::singleline(&mut self.description);
+            let _description = crate::ui::a11y::text_edit(ui, &label, edit);
+        });
         if self.supply == AdvanceSupply::Goods {
             let _help = para(ui, &tr.t("voucher.advance.help_goods"), TEXT_META, t.text_2);
+            self.draw_rate(ui, tr);
+            self.draw_place(ui, tr);
             return;
         }
         ui.horizontal(|ui| {
@@ -156,16 +222,7 @@ impl AdvanceCard {
             }
         });
         match self.tax {
-            AdvanceTaxChoice::AtRate => {
-                ui.horizontal(|ui| {
-                    ui.label(para_text(
-                        &tr.t("voucher.advance.rate"),
-                        TEXT_BODY,
-                        t.text_2,
-                    ));
-                    let _rate = ui.text_edit_singleline(&mut self.rate_text);
-                });
-            }
+            AdvanceTaxChoice::AtRate => self.draw_rate(ui, tr),
             AdvanceTaxChoice::NotKnown => {
                 let _help = para(
                     ui,
@@ -176,9 +233,25 @@ impl AdvanceCard {
             }
             AdvanceTaxChoice::NotTaxable => {
                 let _help = para(ui, &tr.t("voucher.advance.help_none"), TEXT_META, t.text_2);
-                return;
             }
         }
+        self.draw_place(ui, tr);
+    }
+
+    fn draw_rate(&mut self, ui: &mut Ui, tr: &Tr) {
+        let t = tokens(ui);
+        ui.horizontal(|ui| {
+            ui.label(para_text(
+                &tr.t("voucher.advance.rate"),
+                TEXT_BODY,
+                t.text_2,
+            ));
+            let _rate = ui.text_edit_singleline(&mut self.rate_text);
+        });
+    }
+
+    fn draw_place(&mut self, ui: &mut Ui, tr: &Tr) {
+        let t = tokens(ui);
         ui.horizontal(|ui| {
             ui.label(para_text(
                 &tr.t("voucher.advance.place"),
@@ -216,6 +289,10 @@ impl AdvanceCard {
             self.draw_fields(ui, tr);
             ui.add_space(6.0);
             let _includes = para(ui, &tr.t("voucher.advance.includes"), TEXT_META, t.text_2);
+            let _prints = para(ui, &tr.t("voucher.advance.prints"), TEXT_META, t.text_2);
+            if let Some(key) = self.unread() {
+                crate::ui::note::note(ui, crate::ui::note::NoteKind::Warn, &tr.t(key));
+            }
             if !has_advance {
                 crate::ui::note::note(
                     ui,
@@ -253,14 +330,13 @@ impl VoucherEntryScreen {
         })
     }
 
-    /// The extra field the receipt keeps: its name and the details text, when this is a receipt
-    /// with an advance and the card holds whole details.
-    pub(super) fn advance_mark(&self) -> Option<(String, String)> {
+    /// The extra fields the receipt keeps, each its name and text, when this is a receipt with an
+    /// advance and the card holds whole details.
+    pub(super) fn advance_marks(&self) -> Vec<(String, String)> {
         if self.draft.kind != super::kind::EntryKind::Receipt || !self.has_advance_ref() {
-            return None;
+            return Vec::new();
         }
-        let details = self.advance_card.details().ok()?;
-        Some((ADVANCE_KEY.to_owned(), details.to_text()))
+        self.advance_card.marks()
     }
 
     /// Alt+J on a receipt: shows or hides the card.
@@ -285,8 +361,103 @@ impl VoucherEntryScreen {
         text.clone_into(&mut self.advance_card.rate_text);
     }
 
+    /// Types the description of the goods or services the advance is for.
+    pub fn set_advance_description(&mut self, text: &str) {
+        text.clone_into(&mut self.advance_card.description);
+    }
+
     /// Types the place of supply of the advance: a state name or its code.
     pub fn set_advance_place_text(&mut self, text: &str) {
         text.clone_into(&mut self.advance_card.place_text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AdvanceCard, AdvanceSupply, AdvanceTaxChoice};
+
+    fn card(supply: AdvanceSupply, tax: AdvanceTaxChoice, rate: &str, place: &str) -> AdvanceCard {
+        AdvanceCard {
+            open: true,
+            supply,
+            tax,
+            rate_text: rate.to_owned(),
+            place_text: place.to_owned(),
+            description: " Steel  rods ".to_owned(),
+        }
+    }
+
+    fn pairs(of: &[(&str, &str)]) -> Vec<(String, String)> {
+        of.iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    // derived: rule 50 of the CGST Rules asks a receipt voucher for the description, the rate and the
+    // place of supply; an advance for services keeps the last two in its own details, and a supply
+    // that is not taxable has no rate. Karnataka is State 29.
+    #[test]
+    fn the_receipt_keeps_what_its_receipt_voucher_prints() {
+        let goods = card(
+            AdvanceSupply::Goods,
+            AdvanceTaxChoice::AtRate,
+            "18",
+            "Karnataka",
+        );
+        assert_eq!(
+            goods.marks(),
+            pairs(&[
+                ("gst.advance", "goods"),
+                ("gst.advance.description", "Steel rods"),
+                ("gst.advance.goods_rate", "18"),
+                ("gst.advance.place", "29"),
+            ])
+        );
+        let services = card(
+            AdvanceSupply::Services,
+            AdvanceTaxChoice::AtRate,
+            "18",
+            "29",
+        );
+        assert_eq!(
+            services.marks(),
+            pairs(&[
+                ("gst.advance", "services;18;29"),
+                ("gst.advance.description", "Steel rods"),
+            ])
+        );
+        let exempt = card(
+            AdvanceSupply::Services,
+            AdvanceTaxChoice::NotTaxable,
+            "18",
+            "29",
+        );
+        assert_eq!(
+            exempt.marks(),
+            pairs(&[
+                ("gst.advance", "none"),
+                ("gst.advance.description", "Steel rods"),
+                ("gst.advance.place", "29"),
+            ])
+        );
+    }
+
+    // derived: the return needs only that the advance is for goods, so a rate or place that cannot be
+    // read is said and does not stop the receipt being marked.
+    #[test]
+    fn a_rate_of_goods_that_cannot_be_read_is_said_and_not_kept() {
+        let goods = card(AdvanceSupply::Goods, AdvanceTaxChoice::AtRate, "x", "");
+        assert_eq!(goods.unread(), Some("voucher.advance.bad_rate"));
+        assert_eq!(
+            goods.marks(),
+            pairs(&[
+                ("gst.advance", "goods"),
+                ("gst.advance.description", "Steel rods"),
+            ])
+        );
+        assert_eq!(
+            card(AdvanceSupply::Goods, AdvanceTaxChoice::AtRate, "", "").unread(),
+            None
+        );
     }
 }

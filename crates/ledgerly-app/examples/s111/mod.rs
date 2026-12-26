@@ -1,208 +1,200 @@
-//! The states of round s111: TDS on an advance with its GST, the bank line's TDS questions, the
-//! imported vouchers' button, and the payroll forms' new sections.
+//! The states of round s111: the GSTINs of a company and the row that asks for one on a voucher, a
+//! bank line that may be in the books already, and the statements and letters of a party.
 
-use ledgerly_api::Command;
-use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::rules::DeductorOffice;
-use ledgerly_core::SignedAmount;
-use ledgerly_model::BillWiseConfig;
-use ledgerly_sample::tds::{CONTRACT_CHARGES, CONTRACTOR, TDS_ON_CONTRACTS};
-use time::macros::date;
+use ledgerly_api::{Api, Command};
+use ledgerly_app::screens::voucher_entry::UNASSIGNED_VOUCHER_ID;
+use ledgerly_core::{Outcome, Paise, SignedAmount};
+use ledgerly_model::{BankAllocation, BaseVoucherKind, InstrumentKind};
 
 use super::{
-    Api, BaseVoucherKind, Fixture, Key, Modifiers, NONE, Paise, Path, Shot, line, ok,
-    payroll_filed_file, run, shot, tds_file, voucher,
+    Fixture, Key, Modifiers, NONE, Path, SI_NARRATION, Shot, date, debtors_ledger,
+    godavari_company_file, godavari_invoice, gstin, run, shot, three_lines,
 };
 
+/// The company's second GSTIN in the mock (`GSTIN2`), in Karnataka.
+const SECOND: &str = "29ZZZZZ0000Z1ZM";
+/// The first with the Karnataka code's check character wrong, as the mock's `refused` types it.
+const REFUSED: &str = "29ZZZZZ0000Z1ZA";
+
 const PALETTE: (Key, Modifiers) = (Key::K, Modifiers::COMMAND);
-const ENTER: (Key, Modifiers) = (Key::Enter, NONE);
-
-/// The TDS sample with Deccan Civil Contractors kept bill by bill.
-pub(super) fn tds_bill_wise_file(dir: &Path) -> Api {
-    let mut api = tds_file(dir, true);
-    let books = ok(api.books().unwrap());
-    let mut party = books.masters.ledgers.get(&CONTRACTOR).unwrap().clone();
-    party.bill_wise = Some(BillWiseConfig {
-        default_credit_days: None,
-    });
-    run(&mut api, Command::AlterLedger(party));
-    api
-}
-
-/// The TDS sample with two journals of September 2026 posted as an import posts them, with no
-/// working: one whose tax is 2% of its bill, and one whose tax is not.
-pub(super) fn tds_imported_file(dir: &Path) -> Api {
-    let mut api = tds_file(dir, true);
-    let rupees = |n: i64| Paise::new(n * 100);
-    for (id, day, gross, tax) in [
-        (101, date!(2026 - 09 - 21), 50_000, 1_000),
-        (102, date!(2026 - 09 - 24), 60_000, 900),
-    ] {
-        let lines = vec![
-            line(CONTRACT_CHARGES, SignedAmount::dr(rupees(gross))),
-            line(TDS_ON_CONTRACTS, SignedAmount::cr(rupees(tax))),
-            line(CONTRACTOR, SignedAmount::cr(rupees(gross - tax))),
-        ];
-        run(
-            &mut api,
-            Command::PostVoucher(voucher(id, BaseVoucherKind::Journal, day, lines)),
-        );
-    }
-    api
-}
-
-/// The payroll sample with its tax paid, its office a Government one depositing by book entry.
-pub(super) fn payroll_book_entry_file(dir: &Path) -> Api {
-    let mut api = payroll_filed_file(dir);
-    let mut details = api.deductor_details(TaxKind::Tds).unwrap().unwrap();
-    details.office = DeductorOffice::Government;
-    details.government_challan = Some(false);
-    ok(api
-        .set_deductor_details(TaxKind::Tds, Some(&details))
-        .unwrap());
-    api
-}
+const TAB: (Key, Modifiers) = (Key::Tab, NONE);
+const BANK_TITLE: &str = "Bank reconciliation: Saptagiri Commercial Bank A/c";
 
 pub(super) fn shots() -> Vec<Shot> {
-    let mut all = advances();
-    all.extend(bank_line());
-    all.extend(tds());
-    all.extend(payroll());
+    let mut all = gstins();
+    all.push(in_books());
+    all.extend(gstin_rows());
+    all.extend(letters());
     all
 }
 
-/// The mock's payment: `rupees` from the Bhima account to Deccan Civil Contractors on the Advance
-/// reference ADV-1, the Alt+J card open with contractors chosen.
-fn advance(state: &'static str, rupees: &'static str) -> Shot {
-    shot(state, &[(Key::F5, NONE)])
-        .on(Fixture::TdsAdvance)
-        .type_text("Bhima")
-        .press(&[ENTER])
-        .type_text("Deccan")
-        .press(&[ENTER])
-        .type_text(rupees)
-        .press(&[ENTER])
-        .wait(60)
-        .type_text("Advance")
-        .press(&[ENTER])
-        .type_text("ADV-1")
-        .press(&[ENTER; 3])
-        .wait(20)
-        .press(&[(Key::J, Modifiers::ALT)])
-        .wait(20)
-        .click_named("Payments to contractors")
+/// The sample company with a second GSTIN in force from 1 Nov 2026, locked to its first day only, so
+/// the GSTIN can be recorded on the vouchers of April to October.
+pub(super) fn two_gstins_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    run(&mut api, Command::LockPeriod(date!(2026 - 04 - 01)));
+    match api.add_gst_registration(&gstin("29ZZZZZ0000Z1Z"), date!(2026 - 11 - 01), false) {
+        Ok(Outcome::Value(())) => api,
+        other => panic!("the second GSTIN is not added: {other:?}"),
+    }
 }
 
-/// Alt+J on a payment with an Advance reference (rounds s98 and s111).
-fn advances() -> Vec<Shot> {
+/// The sample company with a payment of 2,340.00 to Staff welfare on 16 Nov 2026 whose bank date
+/// was given by hand: the amount and the day of the statement's ANNAPURNA CANTEEN line.
+pub(super) fn in_books_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("the sample's books are read")
+    };
+    let named = |name: &str| {
+        let mut ledgers = books.masters.ledgers.values();
+        ledgers.find(|l| l.name == name).unwrap().id
+    };
+    let (bank, welfare) = (
+        named("Saptagiri Commercial Bank A/c"),
+        named("Staff welfare"),
+    );
+    let types = &books.masters.voucher_types;
+    let payment = |v: &&ledgerly_model::Voucher| {
+        types.get(&v.type_id).map(|t| t.base) == Some(BaseVoucherKind::Payment)
+            && v.ledger_lines.len() == 2
+            && v.ledger_lines.iter().any(|l| l.ledger == bank)
+    };
+    let mut voucher = books.vouchers.values().find(payment).unwrap().clone();
+    let on = date!(2026 - 11 - 16);
+    voucher.id = UNASSIGNED_VOUCHER_ID;
+    voucher.number = None;
+    voucher.date = on;
+    voucher.party = None;
+    voucher.narration = "Canteen, Annapurna".into();
+    for line in &mut voucher.ledger_lines {
+        line.bills = Vec::new().into();
+        line.cost = Vec::new().into();
+        if line.ledger == bank {
+            line.amount = SignedAmount::cr(Paise::new(234_000));
+            line.rare.bank = Some(BankAllocation {
+                instrument: InstrumentKind::Upi,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: Some(on),
+                favouring: None,
+            });
+        } else {
+            line.ledger = welfare;
+            line.amount = SignedAmount::dr(Paise::new(234_000));
+        }
+    }
+    run(&mut api, Command::PostVoucher(voucher));
+    api
+}
+
+/// The GSTINs of the company, from Company details.
+fn gstins() -> Vec<Shot> {
+    const TITLE: &str = "GSTINs of the company";
+    let open = |id| {
+        shot(id, &[(Key::K, Modifiers::ALT)])
+            .wait(30)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(30)
+            .expect(TITLE, None)
+    };
+    let typed = |id, number| {
+        open(id)
+            .click_named("GSTIN")
+            .type_text(number)
+            .press(&[TAB])
+            .type_text("1 Nov 2026")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .expect(TITLE, None)
+    };
+    let counted = |id| {
+        open(id)
+            .on(Fixture::GodavariTwoGstins)
+            .click_named("From")
+            .type_text("1 Apr 2026")
+            .press(&[TAB])
+            .type_text("31 Oct 2026")
+            .press(&[TAB])
+            .type_text("27")
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(60)
+    };
     vec![
-        advance("payment.advance-tds", "50000").click_named("Without GST"),
-        advance("payment.advance-tds-below", "20000").click_named("Without GST"),
-        // 59,000.00 with 9,000.00 of GST in it: the tax is on 50,000.00.
-        advance("payment.advance-tds-gst", "59000")
-            .click_named("With GST in it")
-            .click_named("GST in it, as the agreement shows separately")
-            .type_text("9000"),
-        advance("payment.advance-tds-gst-missing", "59000").click_named("With GST in it"),
+        open("gst-registrations.one"),
+        typed("gst-registrations.refused", REFUSED),
+        typed("gst-registrations.added", SECOND),
+        counted("gst-registrations.counted").expect(TITLE, None),
+        counted("gst-registrations.recorded")
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(120)
+            .expect(TITLE, None),
     ]
 }
 
-/// The dialog of `bank.create-voucher` with its TDS box ticked.
-fn bank_tds(state: &'static str) -> Shot {
-    let bank = "Bank reconciliation: Saptagiri Commercial Bank A/c";
-    shot(state, &[PALETTE])
+/// Alt+C on the ANNAPURNA CANTEEN line, which a voucher given its bank date by hand may stand for.
+fn in_books() -> Shot {
+    shot("bank.in-books", &[PALETTE])
         .query("Bank Reconciliation")
-        .then(&[ENTER])
+        .then(&[(Key::Enter, NONE)])
         .seek("Saptagiri Commercial Bank A/c")
-        .press(&[ENTER])
+        .press(&[(Key::Enter, NONE)])
         .wait(30)
-        .expect(bank, None)
+        .expect(BANK_TITLE, None)
         .press(&[(Key::J, NONE); 4])
         .press(&[(Key::C, Modifiers::ALT)])
         .wait(5)
         .type_text("Staff welfare")
-        .click_named("TDS was deducted from this payment, made before the bill")
-        .wait(10)
+        .on(Fixture::GodavariInBooks)
 }
 
-fn bank_line() -> Vec<Shot> {
+/// The row under a voucher's head that asks which GSTIN it belongs to.
+fn gstin_rows() -> Vec<Shot> {
+    let sale = |id| {
+        three_lines(godavari_invoice(id, "Shree Ganesh", "27", "SGT/PO/1131"))
+            .press(&[(Key::Enter, NONE)])
+            .type_text(SI_NARRATION)
+            .on(Fixture::GodavariTwoGstins)
+    };
     vec![
-        bank_tds("bank.create-voucher-tds"),
-        bank_tds("bank.create-voucher-tds-refused")
-            .click_named("Payments to contractors")
-            .click_named("With GST in it")
-            .wait(5)
-            .press(&[(Key::A, Modifiers::COMMAND)])
+        sale("sales-invoice.gstin-choose"),
+        sale("sales-invoice.gstin-chosen")
+            .press(&[(Key::F3, Modifiers::ALT)])
             .wait(30),
+        shot("payment.gstin-choose", &[(Key::F5, NONE)])
+            .type_text("Saptagiri")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("NEFT")
+            .press(&[(Key::Enter, NONE); 3])
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("6500")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Freight, Vardhaman Logistics, LR 4471")
+            .on(Fixture::GodavariTwoGstins),
     ]
 }
 
-/// The TDS sample's screen on the tab of `key`.
-fn tds_tab(state: &'static str, on: Fixture, key: Key) -> Shot {
-    shot(state, &[PALETTE])
-        .on(on)
-        .query("TDS and TCS")
-        .then(&[ENTER])
-        .wait(30)
-        .press(&[(key, NONE)])
-        .wait(30)
-}
-
-fn tds() -> Vec<Shot> {
+/// The statements and letters, from the vouchers of a customer.
+fn letters() -> Vec<Shot> {
+    const TITLE: &str = "Statements and letters";
+    let open = |id| {
+        debtors_ledger(id)
+            .wait(30)
+            .press(&[(Key::L, Modifiers::ALT)])
+            .wait(30)
+            .expect(TITLE, None)
+    };
+    let reminder = |id| open(id).press(&[(Key::Num2, NONE)]).wait(10);
     vec![
-        // The quarter's two imported journals have no working: the button works it out.
-        tds_tab("tds.return-imported", Fixture::TdsImported, Key::Num3),
-        // One is stored; the other's tax is not as worked out and is named.
-        tds_tab("tds.return-imported-done", Fixture::TdsImported, Key::Num3)
-            .click_named("Work out tax on imported vouchers")
-            .wait(60),
-    ]
-}
-
-/// The payroll sample's employee creation, the name typed.
-fn employee(state: &'static str) -> Shot {
-    let mut s = shot(state, &[PALETTE])
-        .on(Fixture::Payroll)
-        .query("Payroll")
-        .then(&[ENTER])
-        .wait(30)
-        .press(&[(Key::Num7, NONE)])
-        .wait(30);
-    for _ in 0..4 {
-        s = s.press(&[(Key::ArrowRight, Modifiers::ALT)]).wait(10);
-    }
-    s.press(&[(Key::C, Modifiers::ALT)])
-        .wait(10)
-        .type_text("Sunita Kale")
-}
-
-fn payroll() -> Vec<Shot> {
-    vec![
-        employee("payroll.employee-previous")
-            .click_named_scrolling("1. Tax year (as 2026-27)", "Under")
-            .type_text("2026-27")
-            .press(&[(Key::Tab, NONE)])
-            .type_text("360000")
-            .press(&[(Key::Tab, NONE)])
-            .type_text("12000")
-            .scroll_until_shown("1. Monthly rent", 1, "1. Tax deducted"),
-        employee("payroll.employee-claims")
-            .click_named_scrolling("1. Place of residence", "Under")
+        open("party-docs.statement"),
+        reminder("party-docs.reminder"),
+        reminder("party-docs.wording")
+            .press(&[(Key::W, Modifiers::ALT)])
             .wait(10),
-        shot("payroll.salary-challan-book-entry", &[PALETTE])
-            .on(Fixture::PayrollBookEntry)
-            .query("Payroll")
-            .then(&[ENTER])
-            .wait(30)
-            .press(&[(Key::Num6, NONE)])
-            .wait(30)
-            .press(&[(Key::Q, NONE)])
-            .wait(30)
-            .press(&[(Key::C, Modifiers::ALT)])
-            .wait(60)
+        open("party-docs.done")
             .press(&[(Key::A, Modifiers::COMMAND)])
-            .wait(60)
-            .press(&[ENTER])
-            .wait(10),
+            .wait(120),
     ]
 }

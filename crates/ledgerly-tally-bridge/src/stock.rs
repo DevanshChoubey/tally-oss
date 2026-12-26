@@ -46,7 +46,15 @@
 //!   with details that cannot be imported is refused.
 //! - Costing method: Average Cost "is the default costing method"
 //!   (<https://help.tallysolutions.com/costing-methods/>), so an item without `COSTINGMETHOD` is
-//!   valued at average cost; the names on that page are the values read.
+//!   valued at average cost. The names on that page are read, and (round s111) the values the
+//!   import sheet's Read Me lists, which an export writes: "At Zero Cost, Avg. Cost, FIFO, FIFO
+//!   Perpetual, Last Purchase Cost, LIFO Annual, LIFO Perpetual, Monthly Avg. Cost, Std. Cost"
+//!   (<https://help.tallysolutions.com/download-sample-excel-files-with-data-for-import/>, "Stock
+//!   Item with Standard Price and Standard Cost", read 2026-12-25; `Avg. Cost` is also in that
+//!   site's sample stock item for JSON). Those with no method here are refused.
+//! - Alternate units and batch settings: [`crate::alt_unit`]; batch dates: [`crate::batch_dates`];
+//!   price lists and standard rates: [`crate::prices`]; quantities: [`crate::quantity`]; stock
+//!   journals: [`crate::journal`] (round s111).
 //! - Cost centres: a voucher line's `CATEGORYALLOCATIONS.LIST` holds `CATEGORY` and
 //!   `COSTCENTREALLOCATIONS.LIST` entries with `NAME` and `AMOUNT` (TDL reference appendix,
 //!   <https://help.tallysolutions.com/developer-reference/tally-definition-language/appendix/>).
@@ -75,11 +83,16 @@ use ledgerly_model::{
 };
 use ledgerly_tally_xml::masters::RawElement;
 use ledgerly_tally_xml::vouchers::{
-    RawNode, TBatchAllocation, TInventoryEntry, TLedgerEntry, TQty, TVoucher, inventory_entry_of,
+    RawNode, TBatchAllocation, TInventoryEntry, TLedgerEntry, TVoucher, inventory_entry_of,
     ledger_entry_of, parse_amount, parse_quantity, parse_rate_text, parse_tally_date,
 };
 
+use crate::alt_unit::{self, says_nothing};
+use crate::batch_dates::{self, BatchDates};
+use crate::billed;
 use crate::mapping::{MapError, extra_text, normalize_parent, parse_yes_no};
+use crate::quantity::{read_qty, read_rate};
+use crate::tracked;
 
 /// The godown every company has (sample-xml: "the default value in masters and transactions").
 pub(crate) const MAIN_LOCATION_NAME: &str = "Main Location";
@@ -133,11 +146,11 @@ pub(crate) struct Built<T> {
     pub(crate) dropped: Vec<String>,
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
-fn unknown(object: &str, kind: &'static str, name: &str) -> MapError {
+pub(crate) fn unknown(object: &str, kind: &'static str, name: &str) -> MapError {
     MapError::UnknownMaster {
         object: object.to_owned(),
         kind,
@@ -154,7 +167,7 @@ fn bad(object: &str, tag: &str, value: &str, reason: &str) -> MapError {
     }
 }
 
-fn unsupported(what: String, reason: &str) -> MapError {
+pub(crate) fn unsupported(what: String, reason: &str) -> MapError {
     MapError::Unsupported {
         what,
         reason: reason.to_owned(),
@@ -166,7 +179,7 @@ pub(crate) fn parse_from(object: &str, text: &str) -> Result<ledgerly_core::Date
     parse_tally_date(text).map_err(|e| read(object, &e))
 }
 
-fn read(object: &str, e: &ledgerly_tally_xml::TallyXmlError) -> MapError {
+pub(crate) fn read(object: &str, e: &ledgerly_tally_xml::TallyXmlError) -> MapError {
     MapError::Read {
         object: object.to_owned(),
         reason: e.to_string(),
@@ -266,6 +279,11 @@ const UNIT_FIELDS: [&str; 8] = [
 /// (`NOS-NUMBERS`). Both are pending an observed capture.
 const UNIT_CODE_LIST: &str = "REPORTINGUQCDETAILS.LIST";
 const UNIT_CODE_NAME: &str = "REPORTINGUQCNAME";
+
+/// How a stock item says Average Cost: the native stock item sample on
+/// <https://help.tallysolutions.com/tally-prime-integration-using-json-1/> (read 2026-12-25) has
+/// "costing method": "Avg. Cost".
+pub(crate) const AVG_COST: &str = "Avg. Cost";
 
 /// The GST unit code the export gives a unit, and what of it was not imported. The books hold one
 /// undated code, so dated codes that differ are not chosen between.
@@ -497,6 +515,8 @@ pub(crate) struct BatchOpening {
     pub(crate) godown: GodownId,
     pub(crate) qty: Qty,
     pub(crate) rate: Rate,
+    /// The batch's dates (round s111).
+    pub(crate) dates: BatchDates,
 }
 
 /// A stock item, its openings outside batches already in `item.opening`, and its openings in
@@ -553,15 +573,18 @@ impl ItemPlan {
         let mut out: Vec<Batch> = Vec::new();
         let mut next = first;
         for o in &self.batch_openings {
-            if out.iter().any(|b| same(&b.name, &o.batch)) {
+            // One batch in several godowns: the first allocation that has a date gives it.
+            if let Some(b) = out.iter_mut().find(|b| same(&b.name, &o.batch)) {
+                b.mfg = b.mfg.or(o.dates.mfg);
+                b.expiry = b.expiry.or(o.dates.expiry);
                 continue;
             }
             out.push(Batch {
                 id: BatchId(next),
                 item,
                 name: o.batch.clone(),
-                mfg: None,
-                expiry: None,
+                mfg: o.dates.mfg,
+                expiry: o.dates.expiry,
             });
             next = next
                 .checked_add(1)
@@ -589,7 +612,7 @@ impl ItemPlan {
     }
 }
 
-const ITEM_FIELDS: [&str; 13] = [
+const ITEM_FIELDS: [&str; 24] = [
     "BASEUNITS",
     "OPENINGBALANCE",
     "OPENINGRATE",
@@ -603,7 +626,67 @@ const ITEM_FIELDS: [&str; 13] = [
     "NAME.LIST",
     "LANGUAGENAME.LIST",
     "RESERVEDNAME",
+    alt_unit::FIELDS[0],
+    alt_unit::FIELDS[1],
+    alt_unit::FIELDS[2],
+    alt_unit::FIELDS[3],
+    alt_unit::FIELDS[4],
+    alt_unit::FIELDS[5],
+    alt_unit::FIELDS[6],
+    crate::prices::FIELDS[0],
+    crate::prices::FIELDS[1],
+    crate::prices::FIELDS[2],
+    crate::prices::REPEATED,
 ];
+
+/// The valuation method an export names (module sources).
+fn costing_method(object: &str, extra: &[RawElement]) -> Result<ValuationMethod, MapError> {
+    match extra_text(extra, "COSTINGMETHOD").map(clean).as_deref() {
+        None | Some("Average Cost" | AVG_COST) => Ok(ValuationMethod::AverageCost),
+        Some("FIFO") => Ok(ValuationMethod::Fifo),
+        Some("Last Purchase Cost") => Ok(ValuationMethod::LastPurchaseCost),
+        Some("Standard Cost" | "Std. Cost") => Ok(ValuationMethod::StandardCost),
+        Some(other) => Err(unsupported(
+            format!("{object} has costing method '{other}'"),
+            "only Average Cost, FIFO, Last Purchase Cost and Standard Cost are imported",
+        )),
+    }
+}
+
+/// Gives `item`, whose units are set, its openings outside batches, batch settings, prices and
+/// standard rates, and returns its openings in batches. What is not taken goes to `dropped`.
+fn stock_and_prices(
+    object: &str,
+    extra: &[RawElement],
+    m: &Masters,
+    batch_names_used: bool,
+    item: &mut StockItem,
+    dropped: &mut Vec<String>,
+) -> Result<Vec<BatchOpening>, MapError> {
+    let flags = alt_unit::batch_settings(object, extra)?;
+    let (opening, in_batches) = item_openings(object, extra, m, item)?;
+    dropped.extend(in_batches.iter().flat_map(|b| b.dates.notes.clone()));
+    item.opening = opening;
+    let batches = flags.batches || batch_names_used || !in_batches.is_empty();
+    item.batches_enabled = batches;
+    item.track_mfg_date =
+        batches && (flags.mfg || in_batches.iter().any(|b| b.dates.mfg.is_some()));
+    item.use_expiry_dates =
+        batches && (flags.expiry || in_batches.iter().any(|b| b.dates.expiry.is_some()));
+    let given = crate::prices::read(extra, item, m);
+    dropped.extend(given.notes);
+    item.prices = given.lists;
+    item.standard_prices = given.standard_prices;
+    item.standard_costs = given.standard_costs;
+    if item.valuation == ValuationMethod::StandardCost && item.standard_costs.is_empty() {
+        dropped.push(
+            "it is valued at standard cost and the export has no standard cost for it, so its \
+             stock has no value here until one is set"
+                .to_owned(),
+        );
+    }
+    Ok(in_batches)
+}
 
 /// A stock item. `batch_names_used` says whether vouchers name a batch of it (the live pull
 /// looks ahead), which marks the item as kept in batches as a named opening batch does.
@@ -620,10 +703,6 @@ pub(crate) fn stock_item(
         )
     })?;
     let unit_id = unit_named(m, unit_name).ok_or_else(|| unknown(&object, "unit", unit_name))?;
-    let unit_symbol = m
-        .units
-        .get(&unit_id)
-        .map_or_else(String::new, |u| u.symbol.clone());
     let group = match normalize_parent(f.parent) {
         None => None,
         Some(p) => Some(
@@ -635,22 +714,12 @@ pub(crate) fn stock_item(
         ),
     };
     let mut dropped = f.dropped(&ITEM_FIELDS);
-    let (opening, batch_openings) = item_openings(&object, f.extra, m, &unit_symbol)?;
+    let (alt_unit, alt_note) = alt_unit::alternate(&object, f.extra, m, unit_id)?;
+    dropped.extend(alt_note);
     let rates = gst_history(&object, f.extra)?;
     dropped.extend(rates.dropped);
     let gst_history = rates.taken;
-    let valuation = match extra_text(f.extra, "COSTINGMETHOD").map(clean).as_deref() {
-        None | Some("Average Cost") => ValuationMethod::AverageCost,
-        Some("FIFO") => ValuationMethod::Fifo,
-        Some("Last Purchase Cost") => ValuationMethod::LastPurchaseCost,
-        Some(other) => {
-            return Err(unsupported(
-                format!("{object} has costing method '{other}'"),
-                "only Average Cost, FIFO and Last Purchase Cost are imported (standard costs are \
-                 not read from the export)",
-            ));
-        }
-    };
+    let valuation = costing_method(&object, f.extra)?;
     let aliases = item_aliases(f);
     let reverse_charge = reverse_charge_said(&object, f.extra)?;
     let priced = !gst_history.is_empty();
@@ -661,29 +730,38 @@ pub(crate) fn stock_item(
                 .to_owned(),
         );
     }
+    let mut item = StockItem {
+        id: StockItemId(0),
+        name: f.name.trim().to_owned(),
+        aliases,
+        group,
+        unit: unit_id,
+        alt_unit,
+        hsn: item_hsn(&object, f.extra)?,
+        gst_history,
+        valuation,
+        batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
+        reverse_charge: reverse_charge.unwrap_or(false),
+        opening: Vec::new(),
+        standard_costs: Vec::new(),
+        ineligible_itc: None,
+        tally: f.tally.clone(),
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
+    };
+    let batch_openings = stock_and_prices(
+        &object,
+        f.extra,
+        m,
+        batch_names_used,
+        &mut item,
+        &mut dropped,
+    )?;
     Ok(ItemPlan {
-        item: StockItem {
-            id: StockItemId(0),
-            name: f.name.trim().to_owned(),
-            aliases,
-            group,
-            unit: unit_id,
-            alt_unit: None,
-            hsn: item_hsn(&object, f.extra)?,
-            gst_history,
-            valuation,
-            batches_enabled: batch_names_used || !batch_openings.is_empty(),
-            track_mfg_date: false,
-            use_expiry_dates: false,
-            reverse_charge: reverse_charge.unwrap_or(false),
-            opening,
-            standard_costs: Vec::new(),
-            ineligible_itc: None,
-            tally: f.tally.clone(),
-            prices: Vec::new(),
-            standard_prices: Vec::new(),
-            boms: Vec::new(),
-        },
+        item,
         batch_openings,
         dropped,
         reverse_charge,
@@ -1033,7 +1111,7 @@ fn item_openings(
     object: &str,
     extra: &[RawElement],
     m: &Masters,
-    unit_symbol: &str,
+    item: &StockItem,
 ) -> Result<(Vec<OpeningStock>, Vec<BatchOpening>), MapError> {
     let mut plain = Vec::new();
     let mut batched = Vec::new();
@@ -1047,7 +1125,7 @@ fn item_openings(
             .collect()
     };
     for (fields, godown_tag, batch_tag) in sources {
-        let Some(line) = opening_line(object, fields, unit_symbol)? else {
+        let Some(line) = opening_line(object, fields, item, m)? else {
             continue;
         };
         let godown_name =
@@ -1057,6 +1135,11 @@ fn item_openings(
         let (qty, rate) = line;
         match extra_text(fields, batch_tag).map(clean) {
             Some(b) if !same(&b, PRIMARY_BATCH) => batched.push(BatchOpening {
+                dates: batch_dates::read(
+                    &b,
+                    extra_text(fields, batch_dates::MFG_TAG),
+                    extra_text(fields, batch_dates::EXPIRY_TAG),
+                ),
                 batch: b,
                 godown,
                 qty,
@@ -1077,17 +1160,26 @@ fn item_openings(
 fn opening_line(
     object: &str,
     fields: &[RawElement],
-    unit_symbol: &str,
+    item: &StockItem,
+    m: &Masters,
 ) -> Result<Option<(Qty, Rate)>, MapError> {
     let Some(qty_text) = extra_text(fields, "OPENINGBALANCE") else {
         return Ok(None);
     };
-    let qty = parse_quantity("OPENINGBALANCE", qty_text).map_err(|e| read(object, &e))?;
-    check_unit(object, "OPENINGBALANCE", &qty.unit, unit_symbol)?;
-    if qty.qty.0.is_zero() {
+    let written = parse_quantity("OPENINGBALANCE", qty_text).map_err(|e| read(object, &e))?;
+    let refused = |tag: &str, why: &str| {
+        unsupported(
+            format!("{object}: <{tag}> cannot be read in the item's unit: {why}"),
+            "a quantity or rate is converted only when the result is exact",
+        )
+    };
+    let qty = read_qty(&written, item, m)
+        .map_err(|why| refused("OPENINGBALANCE", &why))?
+        .base;
+    if qty.is_zero() {
         return Ok(None);
     }
-    if qty.qty.0.is_sign_negative() {
+    if qty.is_sign_negative() {
         return Err(unsupported(
             format!("{object} has a negative opening quantity {qty_text}"),
             "negative opening stock is not imported",
@@ -1097,8 +1189,7 @@ fn opening_line(
         None => None,
         Some(t) => {
             let r = parse_rate_text("OPENINGRATE", t).map_err(|e| read(object, &e))?;
-            check_unit(object, "OPENINGRATE", &r.unit, unit_symbol)?;
-            Some(r.rate)
+            Some(read_rate(&r, item.unit, item, m).map_err(|why| refused("OPENINGRATE", &why))?)
         }
     };
     let value = match extra_text(fields, "OPENINGVALUE") {
@@ -1124,14 +1215,14 @@ fn opening_line(
         (Some(v), given) => {
             let value = Decimal::new(v.get(), 2);
             let derived = value
-                .checked_div(qty.qty.0)
-                .filter(|r| r.checked_mul(qty.qty.0).is_some_and(|back| back == value));
+                .checked_div(qty)
+                .filter(|r| r.checked_mul(qty).is_some_and(|back| back == value));
             match (derived, given) {
                 (Some(d), Some(g)) if d != g.0 => {
                     return Err(unsupported(
                         format!(
-                            "{object}: opening value {value} is not quantity {} × rate {}",
-                            qty.qty.0, g.0
+                            "{object}: opening value {value} is not quantity {qty} × rate {}",
+                            g.0
                         ),
                         "only quantity and rate are kept, so a value that differs from them would \
                          change the stock value",
@@ -1141,8 +1232,7 @@ fn opening_line(
                 (None, _) => {
                     return Err(unsupported(
                         format!(
-                            "{object}: opening value {value} for quantity {} has no exact rate",
-                            qty.qty.0
+                            "{object}: opening value {value} for quantity {qty} has no exact rate"
                         ),
                         "only quantity and rate are kept, so a rounded rate would change the \
                          stock value",
@@ -1151,19 +1241,7 @@ fn opening_line(
             }
         }
     };
-    Ok(Some((Qty(qty.qty.0), rate)))
-}
-
-/// A unit written with a quantity or rate must be the item's unit (or none).
-fn check_unit(object: &str, tag: &str, written: &str, unit_symbol: &str) -> Result<(), MapError> {
-    if written.trim().is_empty() || same(written, unit_symbol) {
-        Ok(())
-    } else {
-        Err(unsupported(
-            format!("{object}: <{tag}> is in '{written}', not the unit '{unit_symbol}'"),
-            "quantities in another unit are not converted",
-        ))
-    }
+    Ok(Some((Qty(qty), rate)))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1320,6 +1398,11 @@ fn node_text<'a>(node: &'a RawNode, tag: &str) -> Option<&'a str> {
         .filter(|t| !t.is_empty())
 }
 
+/// Whether a list has an entry: one the other program writes empty says nothing.
+fn holds_something(node: &RawNode) -> bool {
+    !node.children.is_empty() || !node.text.trim().is_empty()
+}
+
 /// The cost-centre allocations of a ledger line. Each category's centres must total the line in
 /// the line's sign (debit negative), and each centre must be in its category.
 pub(crate) fn line_cost(
@@ -1339,7 +1422,7 @@ pub(crate) fn line_cost(
     for cat in entry
         .extra
         .iter()
-        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST")
+        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST" && holds_something(n))
     {
         let name =
             node_text(cat, "CATEGORY").map_or_else(|| PRIMARY_COST_CATEGORY.to_owned(), clean);
@@ -1349,7 +1432,7 @@ pub(crate) fn line_cost(
         for alloc in cat
             .children
             .iter()
-            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST")
+            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST" && holds_something(c))
         {
             let centre_name = node_text(alloc, "NAME").ok_or_else(|| {
                 unsupported(
@@ -1425,11 +1508,13 @@ pub(crate) struct VoucherStock {
     pub(crate) enable_batches: Vec<StockItemId>,
     /// Fields read but not imported.
     pub(crate) dropped: Vec<String>,
+    /// The tracking numbers of a credit note's lines ([`crate::tracked`]).
+    pub(crate) credit_tracking: Vec<String>,
 }
 
 /// Inward or outward stock.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Way {
+pub(crate) enum Way {
     In,
     Out,
 }
@@ -1440,16 +1525,17 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::CreditNote => Ok(Way::In),
-        BaseVoucherKind::Sales | BaseVoucherKind::DeliveryNote | BaseVoucherKind::RejectionOut => {
-            Ok(Way::Out)
-        }
+        // A debit note sends goods back to the supplier (round s111, `crate::debit_note`).
+        BaseVoucherKind::Sales
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::DebitNote => Ok(Way::Out),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
         | BaseVoucherKind::Journal
         | BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::DebitNote
         | BaseVoucherKind::StockJournal
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
@@ -1465,7 +1551,10 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
 fn needs_ledger(kind: BaseVoucherKind) -> bool {
     matches!(
         kind,
-        BaseVoucherKind::Sales | BaseVoucherKind::Purchase | BaseVoucherKind::CreditNote
+        BaseVoucherKind::Sales
+            | BaseVoucherKind::Purchase
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
     )
 }
 
@@ -1477,7 +1566,7 @@ fn needs_ledger(kind: BaseVoucherKind) -> bool {
 pub(crate) fn voucher_stock(
     label: &str,
     v: &TVoucher,
-    kind: BaseVoucherKind,
+    (kind, party): (BaseVoucherKind, Option<&str>),
     m: &Masters,
     ledger_of: &dyn Fn(&str) -> Result<LedgerId, MapError>,
     first_batch: u64,
@@ -1489,20 +1578,35 @@ pub(crate) fn voucher_stock(
         .flat_map(|e| {
             e.extra
                 .iter()
-                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST")
+                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST" && holds_something(n))
                 .map(move |n| (e, n))
         })
         .collect();
+    if kind == BaseVoucherKind::StockJournal {
+        crate::journal::read(label, v, m, first_batch, &mut out)?;
+        billed::refuse(label, kind, m, &out.inventory)?;
+        return Ok(out);
+    }
+    if v.extra
+        .iter()
+        .any(|n| crate::journal::is_side_list(&n.name))
+    {
+        out.dropped.push(
+            "its consumption and production lines are not imported: only a stock journal has them"
+                .to_owned(),
+        );
+    }
     if v.inventory_entries.is_empty() && voucher_mode.is_empty() {
         return Ok(out);
     }
     let way = way_of(label, kind)?;
+    let party_named = party.is_some_and(|p| !p.trim().is_empty());
     let mut next_batch = first_batch;
     for entry in &v.inventory_entries {
         let allocations: Vec<&RawNode> = entry
             .extra
             .iter()
-            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST")
+            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST" && holds_something(n))
             .collect();
         let mut item_cost = Vec::new();
         let ledger = match allocations.as_slice() {
@@ -1582,25 +1686,26 @@ pub(crate) fn voucher_stock(
                 ));
             }
         };
-        for node in entry
-            .extra
-            .iter()
-            .filter(|n| n.name != "ACCOUNTINGALLOCATIONS.LIST")
-        {
+        for node in entry.extra.iter().filter(|n| {
+            n.name != "ACCOUNTINGALLOCATIONS.LIST" && n.name != tracked::TAG && !is_blank(n)
+        }) {
             out.dropped.push(format!(
                 "<{}> on stock item '{}' is not imported",
                 node.name, entry.stock_item
             ));
         }
         let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
+        check_debit_note(label, kind, m, entry, &line)?;
         // The item keeps its own cost centres: its ledger line may hold those of other items too.
         line.refs.cost = item_cost.into();
-        out.inventory.push(line);
+        let lines = tracked::with_numbers(label, (kind, party_named), entry, line, m, &mut out)?;
+        out.inventory.extend(lines);
     }
     for (ledger_entry, node) in voucher_mode {
         let entry = inventory_entry_of(node).map_err(|e| read(label, &e))?;
         let ledger = ledger_of(&ledger_entry.ledger_name)?;
-        for extra in &entry.extra {
+        let unread = |n: &&RawNode| n.name != tracked::TAG && !is_blank(n);
+        for extra in entry.extra.iter().filter(unread) {
             out.dropped.push(format!(
                 "<{}> on stock item '{}' is not imported",
                 extra.name, entry.stock_item
@@ -1615,32 +1720,38 @@ pub(crate) fn voucher_stock(
             &mut out,
             &mut next_batch,
         )?;
-        out.inventory.push(line);
+        check_debit_note(label, kind, m, &entry, &line)?;
+        let lines = tracked::with_numbers(label, (kind, party_named), &entry, line, m, &mut out)?;
+        out.inventory.extend(lines);
     }
+    billed::refuse(label, kind, m, &out.inventory)?;
     Ok(out)
 }
 
-/// One quantity from `BILLEDQTY` and `ACTUALQTY`: they must agree when both are written.
-fn one_qty(
+/// Refuses a stock line of a debit note that is not read ([`crate::debit_note::refusal`]).
+fn check_debit_note(
     label: &str,
-    what: &str,
-    billed: Option<&TQty>,
-    actual: Option<&TQty>,
-) -> Result<TQty, MapError> {
-    match (billed, actual) {
-        (Some(b), Some(a)) if b.qty.0 != a.qty.0 || !same(&b.unit, &a.unit) => Err(unsupported(
-            format!(
-                "{label}: {what} has billed quantity {} and actual quantity {}",
-                b.qty.0, a.qty.0
-            ),
-            "a billed quantity that differs from the actual one is not imported (pending)",
-        )),
-        (Some(q), _) | (None, Some(q)) => Ok(q.clone()),
-        (None, None) => Err(unsupported(
-            format!("{label}: {what} has no quantity"),
-            "the quantity is not guessed",
+    kind: BaseVoucherKind,
+    m: &Masters,
+    entry: &TInventoryEntry,
+    line: &InventoryLine,
+) -> Result<(), MapError> {
+    if kind != BaseVoucherKind::DebitNote {
+        return Ok(());
+    }
+    match crate::debit_note::refusal(m, line) {
+        None => Ok(()),
+        Some(reason) => Err(unsupported(
+            format!("{label}: stock item '{}'", entry.stock_item),
+            reason,
         )),
     }
+}
+
+/// Whether an element says nothing: an export writes every field a line could have, the unset ones
+/// empty or `Not Applicable` (the captures of [`crate::batch_dates`]).
+pub(crate) fn is_blank(node: &RawNode) -> bool {
+    node.children.is_empty() && says_nothing(&node.text)
 }
 
 fn magnitude(label: &str, what: &str, amount: Paise, way: Way) -> Result<Paise, MapError> {
@@ -1661,7 +1772,7 @@ fn magnitude(label: &str, what: &str, amount: Paise, way: Way) -> Result<Paise, 
     })
 }
 
-fn inventory_line(
+pub(crate) fn inventory_line(
     label: &str,
     entry: &TInventoryEntry,
     way: Way,
@@ -1680,35 +1791,42 @@ fn inventory_line(
             "a stock line against the voucher's direction is not imported",
         ));
     }
-    let qty = one_qty(
-        label,
-        &what,
-        entry.billed_qty.as_ref(),
-        entry.actual_qty.as_ref(),
-    )?;
-    if qty.qty.0.is_sign_negative() {
+    let not_exact = |why: &str| {
+        unsupported(
+            format!("{label}: {what} cannot be read in the item's units: {why}"),
+            "a quantity or rate is converted only when the result is exact",
+        )
+    };
+    let written = billed::Written::of(label, &what, entry)?;
+    let qty = read_qty(written.actual, item, m).map_err(|why| not_exact(&why))?;
+    let billed = written
+        .billed
+        .map(|b| read_qty(b, item, m))
+        .transpose()
+        .map_err(|why| not_exact(&why))?
+        .filter(|b| b.base != qty.base);
+    if qty.base.is_sign_negative() || billed.as_ref().is_some_and(|b| b.base.is_sign_negative()) {
         return Err(unsupported(
             format!("{label}: {what} has a negative quantity"),
             "a negative quantity is not imported",
         ));
     }
-    let unit = line_unit(label, &what, item, &qty.unit, m)?;
-    let rate = entry.rate.as_ref().ok_or_else(|| {
+    out.dropped
+        .extend(qty.note.iter().map(|n| format!("{what}: {n}")));
+    let nothing = billed::of_nothing(billed.as_ref());
+    let rate = entry.rate.as_ref().or(nothing.as_ref()).ok_or_else(|| {
         unsupported(
             format!("{label}: {what} has no rate"),
             "the rate is not guessed",
         )
     })?;
-    let unit_symbol = m.units.get(&unit).map_or("", |u| u.symbol.as_str());
-    if !rate.unit.trim().is_empty() && !same(&rate.unit, unit_symbol) {
-        return Err(unsupported(
-            format!(
-                "{label}: the rate of {what} is per '{}', not per '{unit_symbol}'",
-                rate.unit
-            ),
-            "a rate in another unit is not converted",
-        ));
-    }
+    let unit = qty.held_in(Some(rate), item, m);
+    let rate = read_rate(rate, unit, item, m).map_err(|why| not_exact(&why))?;
+    let inexact = || not_exact("its quantity is not exact in the unit of its rate");
+    let qty = qty.in_unit(unit, item).ok_or_else(inexact)?;
+    let billed = billed
+        .map(|b| billed::check(label, &what, entry, &b, unit, (item, m), &mut out.dropped))
+        .transpose()?;
     let amount = entry.amount.ok_or_else(|| {
         unsupported(
             format!("{label}: {what} has no amount"),
@@ -1722,49 +1840,25 @@ fn inventory_line(
         entry,
         item,
         way,
-        (qty.qty, amount),
+        (Qty(qty), unit, amount),
         m,
         out,
         next_batch,
     )?;
     Ok(InventoryLine {
-        refs: ledgerly_model::LineRefs::default(),
+        refs: ledgerly_model::LineRefs {
+            billed,
+            ..ledgerly_model::LineRefs::default()
+        },
         item: item.id,
-        qty: Qty(qty.qty.0),
+        qty: Qty(qty),
         unit,
-        rate: Rate(rate.rate.0),
+        rate,
         discount_percent: None,
         amount,
         ledger,
         godowns,
     })
-}
-
-fn line_unit(
-    label: &str,
-    what: &str,
-    item: &StockItem,
-    written: &str,
-    m: &Masters,
-) -> Result<UnitId, MapError> {
-    if written.trim().is_empty() {
-        return Ok(item.unit);
-    }
-    let base = m.units.get(&item.unit);
-    if base.is_some_and(|u| same(&u.symbol, written)) {
-        return Ok(item.unit);
-    }
-    if let Some(alt) = item.alt_unit
-        && m.units
-            .get(&alt.unit)
-            .is_some_and(|u| same(&u.symbol, written))
-    {
-        return Ok(alt.unit);
-    }
-    Err(unsupported(
-        format!("{label}: {what} is in '{written}', which is not its unit"),
-        "quantities in another unit are not converted",
-    ))
 }
 
 #[allow(clippy::too_many_arguments, reason = "one call site per voucher path")]
@@ -1774,7 +1868,7 @@ fn allocations(
     entry: &TInventoryEntry,
     item: &StockItem,
     way: Way,
-    (line_qty, line_amount): (Qty, Paise),
+    (line_qty, unit, line_amount): (Qty, UnitId, Paise),
     m: &Masters,
     out: &mut VoucherStock,
     next_batch: &mut u64,
@@ -1799,7 +1893,7 @@ fn allocations(
             item,
             way,
             single,
-            (line_qty, line_amount),
+            (line_qty, unit, line_amount),
             m,
             out,
             next_batch,
@@ -1830,7 +1924,7 @@ fn allocation(
     item: &StockItem,
     way: Way,
     single: bool,
-    (line_qty, line_amount): (Qty, Paise),
+    (line_qty, unit, line_amount): (Qty, UnitId, Paise),
     m: &Masters,
     out: &mut VoucherStock,
     next_batch: &mut u64,
@@ -1842,18 +1936,38 @@ fn allocation(
     let godown =
         godown_named(m, &godown_name).ok_or_else(|| unknown(label, "godown", &godown_name))?;
     for node in &b.extra {
-        let same_destination =
-            node.name == "DESTINATIONGODOWNNAME" && same(&node.text, &godown_name);
-        if !same_destination {
+        // A transfer's other godown (the same godown on every other line): the line of that godown is
+        // a line of its own, so nothing is lost.
+        let read = [
+            "DESTINATIONGODOWNNAME",
+            batch_dates::MFG_TAG,
+            batch_dates::EXPIRY_TAG,
+            tracked::TAG,
+        ]
+        .contains(&node.name.as_str());
+        if !read && !is_blank(node) {
             out.dropped.push(format!(
                 "<{}> on the godown allocation of {what} is not imported",
                 node.name
             ));
         }
     }
-    let qty = match (b.billed_qty.as_ref(), b.actual_qty.as_ref()) {
-        (None, None) if single => line_qty,
-        (billed, actual) => Qty(one_qty(label, what, billed, actual)?.qty.0),
+    // The goods in the godown are the actual quantity (`crate::billed`).
+    let qty = match b.actual_qty.as_ref().or(b.billed_qty.as_ref()) {
+        None if single => line_qty,
+        None => return Err(billed::no_quantity(label, what)),
+        Some(written) => read_qty(written, item, m)
+            .and_then(|q| {
+                q.in_unit(unit, item)
+                    .ok_or_else(|| "it is not exact in the unit of the line".to_owned())
+            })
+            .map(Qty)
+            .map_err(|why| {
+                unsupported(
+                    format!("{label}: a godown quantity of {what} cannot be read: {why}"),
+                    "a quantity is converted only when the result is exact",
+                )
+            })?,
     };
     let amount = match b.amount {
         None if single => line_amount,
@@ -1868,7 +1982,16 @@ fn allocation(
     let batch = match b.batch.as_deref().map(clean) {
         None => None,
         Some(name) if same(&name, PRIMARY_BATCH) => None,
-        Some(name) => Some(batch_id(label, what, item, &name, way, m, out, next_batch)?),
+        Some(name) => {
+            let dates = batch_dates::read(
+                &name,
+                node_field(b, batch_dates::MFG_TAG),
+                node_field(b, batch_dates::EXPIRY_TAG),
+            );
+            Some(batch_id(
+                label, what, item, &name, dates, way, m, out, next_batch,
+            )?)
+        }
     };
     Ok(GodownAllocation {
         godown,
@@ -1878,26 +2001,37 @@ fn allocation(
     })
 }
 
+/// The text of a field of a batch allocation that the reader keeps as it is.
+fn node_field<'a>(b: &'a TBatchAllocation, tag: &str) -> Option<&'a str> {
+    b.extra
+        .iter()
+        .find(|n| n.name == tag)
+        .map(|n| n.text.as_str())
+}
+
 #[allow(clippy::too_many_arguments, reason = "one call site")]
 fn batch_id(
     label: &str,
     what: &str,
     item: &StockItem,
     name: &str,
+    dates: BatchDates,
     way: Way,
     m: &Masters,
     out: &mut VoucherStock,
     next_batch: &mut u64,
 ) -> Result<BatchId, MapError> {
-    if let Some(id) = batch_named(m, item.id, name) {
+    let held = batch_named(m, item.id, name)
+        .and_then(|id| m.batches.get(&id))
+        .or_else(|| {
+            out.new_batches
+                .iter()
+                .find(|b| b.item == item.id && same(&b.name, name))
+        });
+    if let Some(b) = held {
+        let id = b.id;
+        out.dropped.extend(batch_dates::differs(b, &dates));
         return Ok(id);
-    }
-    if let Some(b) = out
-        .new_batches
-        .iter()
-        .find(|b| b.item == item.id && same(&b.name, name))
-    {
-        return Ok(b.id);
     }
     if way == Way::Out {
         return Err(unsupported(
@@ -1913,9 +2047,10 @@ fn batch_id(
         id,
         item: item.id,
         name: name.to_owned(),
-        mfg: None,
-        expiry: None,
+        mfg: dates.mfg,
+        expiry: dates.expiry,
     });
+    out.dropped.extend(dates.notes);
     if !item.batches_enabled && !out.enable_batches.contains(&item.id) {
         out.enable_batches.push(item.id);
     }

@@ -162,7 +162,10 @@ impl Api {
             Err(e) if is_refusal(&e) => return Ok(Outcome::Value(Err(e.to_string()))),
             Err(e) => return Err(e),
         };
-        match self.guard_change(&events, self.actor()) {
+        match self
+            .may_save()
+            .and_then(|()| self.guard_change(&events, self.actor()))
+        {
             Ok(()) => {
                 let refused = match self.stock_refusal(&events)? {
                     Some(why) => Some(why),
@@ -195,6 +198,7 @@ fn is_refusal(e: &ApiError) -> bool {
         ApiError::Engine(_)
             | ApiError::DeletedLedger { .. }
             | ApiError::AccessDenied(_)
+            | ApiError::ReadOnly(_)
             | ApiError::SignInRequired
             | ApiError::Gst(_)
             | ApiError::Tds(_)
