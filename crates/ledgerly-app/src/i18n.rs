@@ -21,6 +21,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::engine_words::EngineWords;
+
 /// The language every key must exist in, and the fallback for every other language.
 pub const FALLBACK: &str = "en";
 
@@ -29,6 +31,10 @@ const BUILTIN: [(&str, &str); 2] = [
     ("en", include_str!("../assets/i18n/en.toml")),
     ("hi", include_str!("../assets/i18n/hi.toml")),
 ];
+
+/// The engine's sentences in the built-in languages other than English ([`crate::engine_words`]).
+const BUILTIN_ENGINE: [(&str, &str); 1] =
+    [("hi", include_str!("../assets/i18n/engine-hi.toml"))];
 
 /// Folder name, next to the executable, that holds community translation files.
 pub const EXTERNAL_DIR: &str = "i18n";
@@ -65,6 +71,8 @@ pub struct LangInfo {
 struct Language {
     name: String,
     strings: BTreeMap<String, String>,
+    /// The engine's sentences in this language; empty for English.
+    engine: Arc<EngineWords>,
 }
 
 /// Every loaded language. Build it once at start-up and hand [`Tr`] values out of it.
@@ -83,6 +91,9 @@ impl Catalog {
         let mut catalog = Self::default();
         for (code, text) in BUILTIN {
             catalog.add_source(code, text)?;
+        }
+        for (code, text) in BUILTIN_ENGINE {
+            catalog.add_engine_words(code, text)?;
         }
         Ok(catalog)
     }
@@ -123,8 +134,40 @@ impl Catalog {
                 .ok_or_else(|| parse_err(format!("key `{key}` is not text")))?;
             strings.insert(key.clone(), text.to_owned());
         }
-        self.langs
-            .insert(code.to_owned(), Language { name, strings });
+        // A file that replaces a language and has no engine table keeps the one there is.
+        let engine = match table.get("engine") {
+            Some(_) => read_engine_words(&table).map_err(parse_err)?,
+            None => self
+                .langs
+                .get(code)
+                .map(|lang| Arc::clone(&lang.engine))
+                .unwrap_or_default(),
+        };
+        self.langs.insert(
+            code.to_owned(),
+            Language {
+                name,
+                strings,
+                engine,
+            },
+        );
+        Ok(())
+    }
+
+    /// Gives the loaded language `code` its engine sentences, from TOML `text` with an `[engine]`
+    /// table of English sentence to translation.
+    fn add_engine_words(&mut self, code: &str, text: &str) -> Result<(), I18nError> {
+        let parse_err = |reason: String| I18nError::Parse {
+            code: code.to_owned(),
+            reason,
+        };
+        let table: toml::Table = text
+            .parse()
+            .map_err(|e: toml::de::Error| parse_err(e.to_string()))?;
+        let words = read_engine_words(&table).map_err(parse_err)?;
+        if let Some(lang) = self.langs.get_mut(code) {
+            lang.engine = words;
+        }
         Ok(())
     }
 
@@ -202,6 +245,22 @@ impl Catalog {
     }
 }
 
+/// The `[engine]` table of a translation file.
+fn read_engine_words(table: &toml::Table) -> Result<Arc<EngineWords>, String> {
+    let engine = table
+        .get("engine")
+        .and_then(toml::Value::as_table)
+        .ok_or_else(|| "[engine] is not a table".to_owned())?;
+    let mut pairs = Vec::with_capacity(engine.len());
+    for (english, says) in engine {
+        let says = says
+            .as_str()
+            .ok_or_else(|| format!("the engine sentence `{english}` is not text"))?;
+        pairs.push((english.as_str(), says));
+    }
+    EngineWords::new(pairs.into_iter()).map(Arc::new)
+}
+
 /// Whether `code` is a usable language code: lowercase ASCII letters, digits and `-`, not empty.
 fn valid_code(code: &str) -> bool {
     !code.is_empty()
@@ -241,11 +300,14 @@ impl Tr {
 
     /// The text of `key` with each `{name}` replaced by the value paired with it in `args`. A value
     /// that ends in a full stop loses it where the text puts one straight after it, so a reason
-    /// shows one stop whether or not it was written as a sentence.
+    /// shows one stop whether or not it was written as a sentence. A value that is a sentence of
+    /// the engine ([`REASONS`]) is said in this language ([`Tr::say`]).
     #[must_use]
     pub fn tf(&self, key: &str, args: &[(&str, &str)]) -> String {
         let mut text = self.t(key);
         for (name, value) in args {
+            let said = REASONS.contains(name).then(|| self.say(value));
+            let value = said.as_deref().unwrap_or(value);
             let place = format!("{{{name}}}");
             for stop in STOPS {
                 text = text.replace(
@@ -266,8 +328,20 @@ impl Tr {
     pub fn lit(&self, english: &str) -> String {
         match phrase_key(english) {
             Some(key) => self.t(key),
-            None => english.to_owned(),
+            None => self.say(english),
         }
+    }
+
+    /// A sentence of the engine (a reason, a refusal, an error) in this language, with every value
+    /// in it as the engine wrote it. A sentence this language does not have comes back whole and
+    /// unchanged ([`crate::engine_words`]).
+    #[must_use]
+    pub fn say(&self, english: &str) -> String {
+        self.catalog
+            .langs
+            .get(&self.code)
+            .and_then(|lang| lang.engine.say(english))
+            .unwrap_or_else(|| english.to_owned())
     }
 
     fn lookup(&self, key: &str) -> Option<&str> {
@@ -285,6 +359,11 @@ impl Tr {
         .map(String::as_str)
     }
 }
+
+/// The places of [`Tr::tf`] that hold a sentence of the engine, never a name or a figure alone.
+pub const REASONS: [&str; 9] = [
+    "reason", "error", "why", "message", "fault", "what", "e", "cause", "problem",
+];
 
 /// The full stops of the languages the app is in.
 const STOPS: [char; 2] = ['.', '\u{964}'];
@@ -383,4 +462,10 @@ pub fn tf(key: &str, args: &[(&str, &str)]) -> String {
 #[must_use]
 pub fn lit(english: &str) -> String {
     current().lit(english)
+}
+
+/// A sentence of the engine in the current language ([`Tr::say`]).
+#[must_use]
+pub fn say(english: &str) -> String {
+    current().say(english)
 }

@@ -8,6 +8,7 @@
 
 mod screen;
 
+pub mod engine_words;
 pub mod i18n;
 pub mod keymap;
 pub mod language_pref;
