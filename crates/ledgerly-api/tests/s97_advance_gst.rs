@@ -227,16 +227,26 @@ fn an_advance_with_no_details_is_named_and_the_return_is_incomplete() {
 }
 
 #[test]
-fn an_invoice_in_another_state_than_the_advance_would_make_3_1_a_negative_and_is_refused() {
+fn an_invoice_in_another_state_than_the_advance_makes_3_1_a_negative_with_its_sign() {
     // derived: the advance's place of supply is Maharashtra (27): IGST 1,180,000 x 18 / 118 =
-    // 180,000, none central or state. The sale in November is intra-State (CGST + SGST, no IGST),
-    // so 11B would take 180,000 of IGST off a head that holds none: IGST would be -180,000. The
-    // working refuses rather than show a negative figure.
+    // 180,000, none central or state, on a value of 1,000,000. The sale in November is intra-State:
+    // value 1,000,000, CGST and SGST 90,000 each, no IGST. FORM GSTR-3B, instruction 1, takes
+    // "value of advances adjusted against invoices" off, so the value is 1,000,000 - 1,000,000 = 0
+    // and IGST is 0 - 180,000. The month is after September 2024, from when table 3.1 takes negative
+    // values (portal manual "Create and Submit GSTR-3B",
+    // <https://tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm>, read 2026-12-25).
+    // Before that page was read for advances, this test asserted a refusal.
     let (_dir, mut api) = file();
     post_advance(&mut api, 2, 1_180_000, "services;18;27");
     post_invoice(&mut api, 3);
-    match api.gstr3b(&gstin_of(COMPANY), november()).unwrap() {
-        Outcome::Unsupported(u) => assert!(u.reason.contains("below zero"), "{}", u.reason),
-        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
-    }
+    let w = ok(api.gstr3b(&gstin_of(COMPANY), november()));
+    assert_eq!(w.outward_taxable_value, Paise::ZERO);
+    let t = w.outward_tax;
+    assert_eq!(t.integrated, Paise::new(-180_000));
+    assert_eq!(
+        (t.central, t.state_ut),
+        (Paise::new(90_000), Paise::new(90_000))
+    );
+    // The payment of tax of such a month stays refused by name.
+    assert!(w.outward_below_zero());
 }

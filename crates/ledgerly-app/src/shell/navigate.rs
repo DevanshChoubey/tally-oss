@@ -1311,6 +1311,17 @@ fn payroll_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> 
     }
 }
 
+/// The currencies screen, for the opening bills with their form open.
+fn currencies(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    use crate::screens::currencies::CurrenciesScreen;
+    if key == OPENING_BILLS_KEY {
+        company_open(ctx, "Opening bills of a party")?;
+        return Ok(Box::new(CurrenciesScreen::at_opening_bills()));
+    }
+    company_open(ctx, "Currencies")?;
+    Ok(Box::new(CurrenciesScreen::new()))
+}
+
 /// The screen a non-report key names, or `None` when `key` is not one of them.
 pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
     let built: Result<Box<dyn Screen>, NavError> = match key {
@@ -1343,13 +1354,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
         MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
-        CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
-            Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
-        }),
-        OPENING_BILLS_KEY => company_open(ctx, "Opening bills of a party").map(|()| {
-            Box::new(crate::screens::currencies::CurrenciesScreen::at_opening_bills())
-                as Box<dyn Screen>
-        }),
+        CURRENCIES_KEY | OPENING_BILLS_KEY => currencies(key, ctx),
         IMPORT_KEY => ImportScreen::new(today())
             .map(|s| Box::new(s) as Box<dyn Screen>)
             .map_err(NavError::from),

@@ -133,7 +133,10 @@ fn rates_of(items: &[LineItem]) -> Vec<Decimal> {
 /// taxable invoice of the three the note can sit on.
 fn basis_of(placement: &Placement) -> Result<Basis, &'static str> {
     match placement {
-        Placement::B2b(RecipientId::Gstin(_), inv) if inv.inv_type == B2bInvoiceType::Regular => {
+        // Table 4A holds a UIN holder's invoice under its UIN.
+        Placement::B2b(RecipientId::Gstin(_) | RecipientId::Uin(_), inv)
+            if inv.inv_type == B2bInvoiceType::Regular =>
+        {
             inter_of(&inv.items)
                 .map(|inter| Basis {
                     table: Table::B2b,

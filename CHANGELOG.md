@@ -109,6 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns, less what the GSTR-3B of their own month already had, and says so on the screen and in
   the export; it is refused while that is not known.
 - (round s111) `ledgerly export gstr1a`: the GSTR-1A of a period, from its GSTR-1 recorded as filed.
+- (round s111) "Opening bills of a party" is found with Ctrl+K, also in a company that keeps only
+  rupees.
+- (round s111) CMP-08 and the GST returns lead to each other: choosing a GSTIN of the other kind
+  opens its returns.
 
 ### Changed
 
@@ -131,6 +135,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mismatch in GSTR-1 and is named by GSTR-3B; before, the returns showed the tax worked out although
   the books held none. The reason says what to enter, also for a bill from before the books began
   and for a commercial credit note (CBIC Circular 92/11/2019-GST).
+- (round s111) The list of ledgers no longer covers the reverse-charge, input credit, tax payment
+  and advance cards of a voucher.
+- (round s111) The sample company's four open sales bills state their tax.
 
 ## [1.1.0] - 2026-12-22
 

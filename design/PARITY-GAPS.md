@@ -1145,17 +1145,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   name.
 - **NOT BUILT** (round s111) marking GSTR-3B as filed from the command line (the GST screen does
   it), and carrying a negative liability of one month to the payment of the next.
-- **OPEN** (round s111) a company with a composition GSTIN and a regular one, even cancelled, opens
-  CMP-08 from the GST menu; the earlier GSTR-1 and GSTR-3B of the regular one are reached from the
-  command line only.
+- **BUILT** (round s111) a company with a composition GSTIN and a regular one opens CMP-08 from the
+  GST menu. Its list has every GSTIN, and choosing a regular one there opens its GSTR-1 and GSTR-3B;
+  choosing the composition one there leads back.
 - **DELIBERATE** (round s110) GSTR-3B refuses a voucher whose saved tax differs from what its
   masters now give, naming it. A head's tax shared over several rates goes by the largest fraction,
   and a note is taxed at the rates of its original document's date; no source read settles the
   first.
 - **FIXED** (round s111) a sale, credit note or customer debit note on a taxable item saved with no
   tax line is a GSTR-1 mismatch and refuses GSTR-3B by name (`untaxed_supply.rs`). The sample
-  company's four opening sales bills (SI/0350, SI/0372, SI/0381, SI/0390, August to October 2026)
-  are such sales, so its returns of those months now name them. **OPEN** a purchase with no tax line
+  company's four open sales bills (SI/0350, SI/0372, SI/0381, SI/0390) state their tax within the
+  mock's totals, and every balance of 1 November is as before. **OPEN** a purchase with no tax line
   is not checked the same way, and the date of a reverse-charge supply under s.14 is not checked at
   a change of rate.
 - **DELIBERATE** GSTR-9 is worked out for tables 4, 5 and 17 only, in the engine
@@ -6440,8 +6440,8 @@ What fits no section above.
   GSTINs whose categories are under different sub-sections, s.10(1) and s.10(2A).
 - **DELIBERATE** Rule 42 marks and the composition category kept before a second GSTIN was added
   stay the first GSTIN's; another GSTIN is asked for its own.
-- **NOT BUILT** the CMP-08 screen lists the GSTINs only while all are on composition today; a
-  quarter before a withdrawal is read from the command line.
+- **NOT BUILT** the GST menu goes by the type of today: a quarter before a withdrawal from
+  composition is read from the command line.
 - **NOT VERIFIED** rule 28 was read in the CBIC copy of 1 June 2021; its later amendment on
   corporate guarantees was not read.
 - **OPEN** the profit and loss account shows an invoice between own GSTINs as a sale and a purchase,

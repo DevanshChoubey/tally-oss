@@ -321,7 +321,7 @@ fn a_note_to_a_uin_holder_is_a_9b_note_under_its_uin() {
     let _ = post(&mut api, "DN/0001", customer_note(UIN_HOLDER, 27, 100_000));
     let gstin = gstin_of(COMPANY);
     let nov = ok(api.gstr1(&gstin, november()));
-    assert_eq!(nov.gstr1.cdnr.len(), 1);
+    assert_eq!(nov.gstr1.cdnr.len(), 1, "{:?}", nov.buckets);
     assert_eq!(nov.gstr1.cdnr[0].ctin.as_str(), "2724XYZ00123UN2");
     let note = &nov.gstr1.cdnr[0].notes[0];
     assert_eq!(note.value, Paise::new(118_000));
