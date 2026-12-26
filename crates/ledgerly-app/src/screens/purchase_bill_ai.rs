@@ -14,8 +14,9 @@
 use egui::{Color32, Frame, Key, Margin, Modifiers, RichText, Stroke, TextEdit, Ui};
 use ledgerly_api::{
     Accepted, AiDecision, AiGate, Api, BillCheck, BillRead, CloudBillChoice, CloudBillConsent,
-    DraftCheck, DraftEdits, DraftField, EarlierRead, NEEDS_REVIEW_PERMILLE, Proposal,
-    ProviderPlace, RejectedField, Transcribed, VoucherDraft, needs_review, printed_head,
+    DraftCheck, DraftEdits, DraftField, EarlierRead, NEEDS_REVIEW_PERMILLE, PrintedFigure,
+    Proposal, ProviderPlace, RejectedField, SourceRef, Transcribed, VoucherDraft, needs_review,
+    printed_head,
 };
 use ledgerly_core::{CancelToken, Date, DrCr, EventSeq, LedgerId, Outcome, Paise, VoucherId};
 
@@ -26,7 +27,7 @@ use crate::screens::ai_gate;
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::purchase_bill_answers::{self as answers, Bill, Lists, Pick, Texts};
 use crate::screens::purchase_bill_cloud as cloud;
-use crate::screens::purchase_bill_photo::{Photo, PhotoView, boxes_of};
+use crate::screens::purchase_bill_photo::{Cuts, Photo, PhotoView};
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_H2, TEXT_META, border_width};
 use crate::ui::button::{ButtonKind, button};
@@ -118,15 +119,48 @@ struct BillView {
 }
 
 impl BillView {
-    /// Whether an amount was read surely: a PDF's own words are, and nothing of an OCR reader is.
+    /// Whether the draft has a value for `field`, a name the reader gives: what it said of the
+    /// field is then a doubt, and not why it is left out.
+    fn keeps(&self, field: &str) -> bool {
+        let d = &self.draft;
+        match field {
+            "document_total" => d.document_total.is_some(),
+            "document_tax" => d.document_tax.is_some(),
+            "place_of_supply" => d.place_of_supply.is_some(),
+            "date" => d.date.is_some(),
+            "round_off" => d.round_off.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Whether so little was read that the bill is better typed: fewer than three of its number,
+    /// its date, its supplier, a value and its total.
+    fn little_read(&self) -> bool {
+        let d = &self.draft;
+        let read = [
+            d.invoice_number.is_some(),
+            d.date.is_some(),
+            d.party_name.is_some() || d.supplier_gstin.is_some(),
+            !d.items.is_empty() || d.lines.iter().any(|l| l.side == DrCr::Dr),
+            d.document_total.is_some(),
+        ];
+        read.into_iter().filter(|read| *read).count() < 3
+    }
+
+    /// Whether anything was read surely: a PDF's own words are, and nothing of an OCR reader is.
     fn some_sure(&self) -> bool {
-        let sure = |a: &Transcribed<Paise>| a.confidence_permille > NEEDS_REVIEW_PERMILLE;
-        self.draft.lines.iter().any(|l| sure(&l.amount))
+        fn sure<T>(read: Option<&Transcribed<T>>) -> bool {
+            read.is_some_and(|r| r.confidence_permille > NEEDS_REVIEW_PERMILLE)
+        }
+        sure(self.draft.invoice_number.as_ref())
+            || sure(self.draft.date.as_ref())
+            || self.draft.lines.iter().any(|l| sure(Some(&l.amount)))
     }
 
     /// The bill as the questions of the card see it.
-    fn bill(&self, open: bool) -> Bill<'_> {
+    fn bill<'a>(&'a self, cuts: &'a Cuts, open: bool) -> Bill<'a> {
         Bill {
+            cuts,
             id: self.id.0,
             draft: &self.draft,
             edits: &self.edits,
@@ -281,6 +315,8 @@ enum Ask {
     Settings,
     /// Read another bill.
     Another,
+    /// Open the draft in the purchase form.
+    Form,
     /// Read the typed path.
     Read,
     /// Read the same file again, though it was read before.
@@ -571,8 +607,9 @@ impl AiBill {
         match done {
             Ok(ReadDone::Drafted(photo, view)) => {
                 self.texts = Texts::of(&view.edits);
+                // With little to confirm, Enter goes to the purchase form at once.
+                self.arrived = !view.little_read();
                 self.phase = Phase::Draft(photo, view);
-                self.arrived = true;
             }
             Ok(ReadDone::NeedsConsent(photo, consent)) => {
                 let choice = consent.default;
@@ -722,6 +759,7 @@ impl AiBill {
                 }
                 ScreenAction::Stay
             }
+            Ask::Form => self.open_form(ctx),
             Ask::Read => {
                 self.read_now(ctx, false);
                 ScreenAction::Stay
@@ -795,7 +833,8 @@ impl AiBill {
             &view.edits,
         );
         match form {
-            Ok(form) => {
+            Ok(mut form) => {
+                form.note_not_used(&view.rejected);
                 self.phase = Phase::InForm(photo.clone(), view.clone());
                 ScreenAction::Push(Box::new(form))
             }
@@ -958,10 +997,10 @@ impl AiBill {
 
     /// Alt+C: the supplier when it has no ledger, else the first row with no item.
     fn create_missing(&mut self) {
-        let Phase::Draft(_, view) = &self.phase else {
+        let Phase::Draft(photo, view) = &self.phase else {
             return;
         };
-        let bill = view.bill(true);
+        let bill = view.bill(&photo.cuts, true);
         if bill.party().is_none() {
             self.create_supplier();
         } else if let Some(row) = bill.row_without_item().filter(|_| bill.by_items()) {
@@ -1075,7 +1114,10 @@ impl AiBill {
             (Some(Ok(_)), Phase::InForm(..)) => {}
             (Some(Ok(_)), Phase::ReadBefore(_, earlier)) => asked = before_note(ui, earlier),
             (Some(Ok(_)), Phase::Draft(photo, view)) => {
-                let note = answers::same_bill_note(ui, &view.bill(true), tr);
+                if view.little_read() {
+                    asked = little_note(ui, photo.is_picture());
+                }
+                let note = answers::same_bill_note(ui, &view.bill(&photo.cuts, true), tr);
                 (action, chose) = bill_card(
                     ui,
                     photo,
@@ -1212,10 +1254,24 @@ fn reading_card(ui: &mut Ui) {
     });
 }
 
+/// The note over a bill of which little was read: the purchase form is the way on.
+fn little_note(ui: &mut Ui, picture: bool) -> Ask {
+    let mut words = t("s112.little_read");
+    if picture {
+        words = format!("{words}\n{}", t("s112.hindi_typed"));
+    }
+    note(ui, NoteKind::Warn, &words);
+    ui.add_space(8.0);
+    let open = button(ui, &t("s112.open_form"), Some("Enter"), ButtonKind::Primary).clicked();
+    ui.add_space(10.0);
+    if open { Ask::Form } else { Ask::Nothing }
+}
+
 /// The note for a file that could not be read (mock `purchase-bill.error`). Returns what its
 /// buttons asked for.
 fn failed_note(ui: &mut Ui, file: &str, reason: &str) -> Ask {
     let mut asked = Ask::Nothing;
+    let picture = !file.to_ascii_lowercase().ends_with(".pdf");
     note(
         ui,
         NoteKind::Bad,
@@ -1225,6 +1281,11 @@ fn failed_note(ui: &mut Ui, file: &str, reason: &str) -> Ask {
             lit("Nothing was stored except the file name in the AI log, when the assistant ran.")
         ),
     );
+    if picture {
+        ui.add_space(6.0);
+        let faint = tokens(ui).text_2;
+        ui.add(egui::Label::new(para_text(&t("s112.hindi_typed"), TEXT_META, faint)).wrap());
+    }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         if button(

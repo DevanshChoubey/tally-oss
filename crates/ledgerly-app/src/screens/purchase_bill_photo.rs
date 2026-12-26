@@ -5,15 +5,15 @@
 //! turned upright, a PDF page as its text layer has it. A page of words is drawn on plain paper
 //! and the screen says that the PDF's lines and pictures are not shown.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use egui::{
     Align2, Color32, ColorImage, FontId, Rect, RichText, Stroke, StrokeKind, TextureHandle,
     TextureOptions, Ui, vec2,
 };
 use ledgerly_api::{
-    BillFileError, BillPage, DraftField, MAX_FILE_BYTES, MAX_PDF_PAGES, OcrLine, PageContent,
-    SourceRef, VoucherDraft, open_bill,
+    BillFileError, BillPage, DraftField, MAX_FILE_BYTES, MAX_PDF_PAGES, NEEDS_REVIEW_PERMILLE,
+    OcrLine, PageContent, SourceRef, Transcribed, VoucherDraft, open_bill,
 };
 use ledgerly_core::CancelToken;
 
@@ -25,6 +25,8 @@ use crate::ui::tokens;
 /// The longest side of the picture kept for the screen, in pixels: every graphics card takes a
 /// texture of this size, and a phone's photo is larger.
 const SCREEN_SIDE: u32 = 2048;
+/// How high a cut-out of a value is drawn where there is room, about twice the text beside it.
+const CUT_HEIGHT: f32 = 30.0;
 /// An A4 page in half points, the measure of a PDF's boxes: 595 by 842 points.
 const A4: [u32; 2] = [1190, 1684];
 /// The paper left past the last word of a page larger than A4.
@@ -41,7 +43,59 @@ pub(crate) struct Photo {
     /// Its pages, in order: one for a photo.
     pages: Arc<Vec<Page>>,
     /// Each value read, with where it stands.
-    pub(crate) boxes: Vec<PhotoBox>,
+    boxes: Vec<PhotoBox>,
+    /// The places of the values that wait for the person, cut out of the picture.
+    pub(crate) cuts: Cuts,
+}
+
+/// Cut-outs of the bill's picture, each round one value.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Cuts(Arc<Vec<Cut>>);
+
+/// One cut-out, uploaded when it is first shown.
+struct Cut {
+    page: u32,
+    bbox: [u32; 4],
+    image: ColorImage,
+    texture: OnceLock<TextureHandle>,
+}
+
+// egui's texture handle has no `Debug`.
+impl std::fmt::Debug for Cut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cut")
+            .field("page", &self.page)
+            .field("bbox", &self.bbox)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Cuts {
+    /// Shows the place `source` names, enlarged to [`CUT_HEIGHT`] or as far as `width` allows.
+    /// Nothing for a value that was not read from a picture, or that needs no look.
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "layout: a cut-out is scaled to the room beside its value"
+    )]
+    pub(crate) fn show(&self, ui: &mut Ui, source: &SourceRef, width: f32) {
+        let Some((page, bbox)) = on_bill(source) else {
+            return;
+        };
+        let Some(cut) = self.0.iter().find(|c| c.page == page && c.bbox == bbox) else {
+            return;
+        };
+        let texture = cut.texture.get_or_init(|| {
+            let name = format!("bill-cut-{page}-{bbox:?}");
+            ui.ctx()
+                .load_texture(name, cut.image.clone(), TextureOptions::LINEAR)
+        });
+        let [w, h] = texture
+            .size()
+            .map(|n| points(u32::try_from(n).unwrap_or(1)));
+        let scale = (CUT_HEIGHT / h.max(1.0)).min(width / w.max(1.0));
+        let image = egui::Image::new((texture.id(), vec2(w * scale, h * scale)));
+        ui.add(image.alt_text(t("s112.photo.cut")));
+    }
 }
 
 /// Where a value stands on the bill.
@@ -69,8 +123,9 @@ struct Page {
 /// What a page shows.
 #[derive(Debug)]
 enum Face {
-    /// A photo or a scanned page, no larger than [`SCREEN_SIDE`].
-    Picture(ColorImage),
+    /// A photo or a scanned page: a copy no larger than [`SCREEN_SIDE`], and the picture itself as
+    /// a PNG, which the cut-outs are taken from.
+    Picture { copy: ColorImage, png: Vec<u8> },
     /// The words of a PDF.
     Words(Vec<OcrLine>),
 }
@@ -89,7 +144,50 @@ impl Photo {
             file,
             pages: Arc::new(pages?),
             boxes: Vec::new(),
+            cuts: Cuts::default(),
         })
+    }
+
+    /// The bill with the places of what `draft` read from it. Each value that waits for the person
+    /// is cut out of the picture at its full size.
+    pub(crate) fn with_draft(self, draft: &VoucherDraft) -> Self {
+        let mut cuts: Vec<Cut> = Vec::new();
+        for (page, number) in self.pages.iter().zip(1_u32..) {
+            let Face::Picture { png, .. } = &page.face else {
+                continue;
+            };
+            let mut places: Vec<[u32; 4]> = Vec::new();
+            for (on, bbox) in waiting(draft).into_iter().filter_map(on_bill) {
+                if on == number && !places.contains(&bbox) {
+                    places.push(bbox);
+                }
+            }
+            if places.is_empty() {
+                continue;
+            }
+            // It opened a moment ago; without it the boxes on the page still show the places.
+            let Ok(picture) = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+            else {
+                continue;
+            };
+            cuts.extend(places.into_iter().map(|bbox| Cut {
+                page: number,
+                bbox,
+                image: cut_out(&picture, bbox),
+                texture: OnceLock::new(),
+            }));
+        }
+        Self {
+            boxes: boxes_of(draft),
+            cuts: Cuts(Arc::new(cuts)),
+            ..self
+        }
+    }
+
+    /// Whether the bill, or a page of it, is a picture.
+    pub(crate) fn is_picture(&self) -> bool {
+        let picture = |p: &Page| matches!(p.face, Face::Picture { .. });
+        self.pages.iter().any(picture)
     }
 
     /// The file's name and the pages it has.
@@ -130,15 +228,75 @@ fn page(page: BillPage) -> Result<Page, String> {
             } else {
                 decoded
             };
-            let rgba = shown.to_rgba8();
-            let count = |n: u32| usize::try_from(n).unwrap_or(0);
-            let sides = [count(rgba.width()), count(rgba.height())];
+            let copy = color_image(&shown);
             Ok(Page {
                 size,
-                face: Face::Picture(ColorImage::from_rgba_unmultiplied(sides, rgba.as_raw())),
+                face: Face::Picture { copy, png },
             })
         }
     }
+}
+
+fn color_image(picture: &image::DynamicImage) -> ColorImage {
+    let rgba = picture.to_rgba8();
+    let count = |n: u32| usize::try_from(n).unwrap_or(0);
+    let sides = [count(rgba.width()), count(rgba.height())];
+    ColorImage::from_rgba_unmultiplied(sides, rgba.as_raw())
+}
+
+/// The place `bbox` of the picture with a little of what is round it, so that a digit the reader
+/// missed at either end is seen.
+fn cut_out(picture: &image::DynamicImage, [x, y, w, h]: [u32; 4]) -> ColorImage {
+    let (side, above) = (h.max(4), (h / 3).max(2));
+    let (left, top) = (x.saturating_sub(side), y.saturating_sub(above));
+    let right = x.saturating_add(w).saturating_add(side);
+    let foot = y.saturating_add(h).saturating_add(above);
+    let part = picture.crop_imm(
+        left,
+        top,
+        right.saturating_sub(left),
+        foot.saturating_sub(top),
+    );
+    if part.width() > SCREEN_SIDE || part.height() > SCREEN_SIDE {
+        color_image(&part.thumbnail(SCREEN_SIDE, SCREEN_SIDE))
+    } else {
+        color_image(&part)
+    }
+}
+
+/// Where each value stands that the person is asked to confirm.
+fn waiting(draft: &VoucherDraft) -> Vec<&SourceRef> {
+    fn add<'a, T>(out: &mut Vec<&'a SourceRef>, read: Option<&'a Transcribed<T>>) {
+        out.extend(
+            read.filter(|r| r.confidence_permille == NEEDS_REVIEW_PERMILLE)
+                .map(|r| &r.source),
+        );
+    }
+    let mut out = Vec::new();
+    add(&mut out, draft.party_name.as_ref());
+    add(&mut out, draft.supplier_gstin.as_ref());
+    add(&mut out, draft.invoice_number.as_ref());
+    add(&mut out, draft.date.as_ref());
+    // A printed place is confirmed however surely it was read.
+    out.extend(draft.place_of_supply.as_ref().map(|p| &p.source));
+    for row in &draft.items {
+        add(&mut out, Some(&row.name));
+        add(&mut out, row.hsn.as_ref());
+        add(&mut out, row.qty.as_ref());
+        add(&mut out, row.unit.as_ref());
+        add(&mut out, row.rate.as_ref());
+        add(&mut out, row.discount.as_ref());
+        add(&mut out, row.gst_rate.as_ref());
+        add(&mut out, row.amount.as_ref());
+    }
+    for line in &draft.lines {
+        add(&mut out, Some(&line.ledger_name));
+        add(&mut out, Some(&line.amount));
+    }
+    add(&mut out, draft.document_total.as_ref());
+    add(&mut out, draft.document_tax.as_ref());
+    add(&mut out, draft.round_off.as_ref());
+    out
 }
 
 /// Why the file does not open, in words; `None` when the person cancelled.
@@ -232,8 +390,8 @@ impl PhotoView {
         let scale = width / points(w);
         let size = vec2(width, points(h) * scale);
         let rect = match &page.face {
-            Face::Picture(image) => {
-                let texture = self.texture(ui, &photo.file, image);
+            Face::Picture { copy, .. } => {
+                let texture = self.texture(ui, &photo.file, copy);
                 ui.add(egui::Image::new((texture.id(), size))).rect
             }
             Face::Words(words) => {
@@ -246,7 +404,7 @@ impl PhotoView {
         for place in photo.boxes.iter().filter(|b| b.page == number) {
             let hot = hot.is_some_and(|f| place.fields.contains(&f));
             // The words of a PDF stand close: there only the value being confirmed is named.
-            let named = named && (hot || matches!(page.face, Face::Picture(_)));
+            let named = named && (hot || matches!(page.face, Face::Picture { .. }));
             draw_box(ui, rect, place, scale, (hot, named));
         }
         if matches!(page.face, Face::Words(_)) {
@@ -373,7 +531,7 @@ fn points(n: u32) -> f32 {
 
 /// The box of every value the draft read from the bill. Values read from one place share a box,
 /// which has both names. A bill read by a cloud provider comes with no boxes.
-pub(crate) fn boxes_of(draft: &VoucherDraft) -> Vec<PhotoBox> {
+fn boxes_of(draft: &VoucherDraft) -> Vec<PhotoBox> {
     let mut boxes = Boxes(Vec::new());
     if let Some(p) = &draft.party_name {
         boxes.add(DraftField::PartyName, lit("Supplier"), &p.source);
@@ -465,4 +623,35 @@ fn whole_row(name: &SourceRef, amount: Option<&SourceRef>) -> Option<(u32, [u32;
     let foot = y.saturating_add(h).max(ay.saturating_add(ah));
     let size = [right.saturating_sub(left), foot.saturating_sub(top)];
     Some((page, [left, top, size[0], size[1]]))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test code: rule B2")]
+
+    use super::*;
+
+    /// A picture wider than the copy the screen keeps: the cut-out is taken from the picture. By
+    /// hand: the box is 60 by 24 at 5000, 100; with 24 more on each side and 8 above and below the
+    /// cut-out is 108 by 40, and its middle is the ink.
+    #[test]
+    fn a_value_is_cut_out_of_the_full_picture_with_its_surroundings() {
+        let mut picture = image::RgbImage::from_pixel(6000, 200, image::Rgb([250, 247, 240]));
+        for (x, y) in (5000..5060).flat_map(|x| (100..124).map(move |y| (x, y))) {
+            picture.put_pixel(x, y, image::Rgb([10, 20, 30]));
+        }
+        let cut = cut_out(&picture.into(), [5000, 100, 60, 24]);
+        assert_eq!(cut.size, [108, 40]);
+        assert_eq!(
+            cut.pixels.get(20 * 108 + 54),
+            Some(&Color32::from_rgb(10, 20, 30))
+        );
+        assert_eq!(cut.pixels.first(), Some(&Color32::from_rgb(250, 247, 240)));
+    }
+
+    #[test]
+    fn a_box_at_the_edge_of_the_picture_is_cut_where_the_picture_ends() {
+        let picture = image::RgbImage::new(100, 50);
+        assert_eq!(cut_out(&picture.into(), [90, 40, 30, 12]).size, [22, 14]);
+    }
 }

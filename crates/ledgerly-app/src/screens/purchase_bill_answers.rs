@@ -9,13 +9,14 @@
 use egui::{ComboBox, Grid, Id, Key, Label, PopupCloseBehavior, RichText, TextEdit, Ui};
 use ledgerly_api::{
     BillCheck, DraftDiscount, DraftEdits, DraftField, PrintedFigure, TaxLedgerQuestion,
-    VoucherDraft, printed_place,
+    VoucherDraft, state_of,
 };
 use ledgerly_core::{Date, FinancialYear, Gstin, LedgerId, StateCode, StockItemId, VoucherId};
 use ledgerly_model::Books;
 
 use crate::i18n::Tr;
 use crate::screens::item_invoice::{parse_place, place_label};
+use crate::screens::purchase_bill_photo::Cuts;
 use crate::screens::voucher_entry::{format_entry_date, parse_entry_date};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
@@ -218,6 +219,8 @@ impl Texts {
 
 /// What the card has of the bill.
 pub(crate) struct Bill<'a> {
+    /// The bill's picture round each value that waits.
+    pub(crate) cuts: &'a Cuts,
     pub(crate) id: u64,
     pub(crate) draft: &'a VoucherDraft,
     pub(crate) edits: &'a DraftEdits,
@@ -470,13 +473,20 @@ fn place(ui: &mut Ui, bill: &Bill<'_>, texts: &mut Texts, tr: &Tr) -> Option<Pic
                 &tr.tf("s112.place_printed", &[("place", &printed.value)]),
             );
             let field = DraftField::PlaceOfSupply;
-            let usable = printed_place(&printed.value).is_some();
+            let usable = state_of(&printed.value).is_some();
             if bill.edits.confirmed.contains(&field) {
+                // On a line of its own: the tag would break in two beside the words.
+                ui.end_row();
                 let _ = prov(ui, ProvKind::YouConfirmed);
             } else if usable && bill.edits.place_of_supply.is_none() {
                 pick = confirm_button(ui, field, tr).or(pick.take());
             }
         });
+        let waits = !bill.edits.confirmed.contains(&DraftField::PlaceOfSupply);
+        if bill.open && waits && bill.edits.place_of_supply.is_none() {
+            let width = ui.available_width();
+            bill.cuts.show(ui, &printed.source, width);
+        }
     }
     pick
 }

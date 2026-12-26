@@ -1,5 +1,7 @@
 //! The item rows of a bill: the stock item, the quantity and its unit, the rate and the amount.
 
+use ledgerly_api::{DraftItem, SourceRef};
+
 use super::{
     Bill, ButtonKind, DraftDiscount, DraftField, Grid, Id, NUMBER_WIDTH, Pick, ProvKind, RichText,
     StockItemId, TEXT_BODY, TEXT_META, Tr, Ui, button, caption, choose, confirm_button, format,
@@ -60,10 +62,20 @@ fn item_width(ui: &Ui) -> f32 {
     (ui.available_width() - 3.0 * NUMBER_WIDTH - 60.0).clamp(170.0, 330.0)
 }
 
+/// The room for a quantity's cut-out: what a narrow card leaves of its columns.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "layout: the card's width less the other columns"
+)]
+fn quantity_width(ui: &Ui, item_width: f32) -> f32 {
+    (ui.available_width() - item_width - 2.0 * NUMBER_WIDTH - 48.0).clamp(40.0, NUMBER_WIDTH)
+}
+
 fn rows_table(ui: &mut Ui, bill: &Bill<'_>, review: &[DraftField], tr: &Tr) -> Option<Pick> {
     let mut pick = None;
     let first_open = bill.row_without_item();
     let item_width = item_width(ui);
+    let quantity_width = quantity_width(ui, item_width);
     Grid::new(("bill-rows", bill.id))
         .num_columns(4)
         .spacing([14.0, 8.0])
@@ -77,6 +89,15 @@ fn rows_table(ui: &mut Ui, bill: &Bill<'_>, review: &[DraftField], tr: &Tr) -> O
             ui.end_row();
             for (n, row) in bill.draft.items.iter().enumerate() {
                 let held = bill.item_of(n);
+                let waits = bill.open
+                    && review.contains(&DraftField::Item(n))
+                    && !bill.edits.confirmed.contains(&DraftField::Item(n));
+                // Beside each value of a row that waits: the row is confirmed as a whole.
+                let cut = |ui: &mut Ui, source: Option<&SourceRef>, width: f32| {
+                    if let Some(source) = source.filter(|_| waits) {
+                        bill.cuts.show(ui, source, width);
+                    }
+                };
                 ui.vertical(|ui| {
                     ui.set_width(item_width);
                     pick = row_item(ui, bill, n, first_open, tr).or(pick.take());
@@ -95,32 +116,59 @@ fn rows_table(ui: &mut Ui, bill: &Bill<'_>, review: &[DraftField], tr: &Tr) -> O
                     });
                     // Under its tag: the name read can be longer than the column.
                     hint(ui, &tr.tf("s112.read_as", &[("name", &row.name.value)]));
+                    cut(ui, Some(&row.name.source), item_width);
+                    if let Some(hsn) = &row.hsn {
+                        hint(ui, &format!("HSN/SAC {}", hsn.value));
+                        cut(ui, Some(&hsn.source), NUMBER_WIDTH);
+                    }
                 });
-                ui.vertical(|ui| pick = quantity(ui, bill, n, held, tr).or(pick.take()));
-                let unread = || tr.lit("Not read");
                 ui.vertical(|ui| {
-                    let rate = row.rate.as_ref();
-                    let rate = rate.map_or_else(unread, |r| rate_text(r.value.0));
-                    number(ui, RichText::new(rate));
-                    if let Some(less) = &row.discount {
-                        let off = match less.value {
-                            DraftDiscount::Percent(p) => format!("{}%", p.0.normalize()),
-                            DraftDiscount::Amount(a) => format::amount(a),
-                        };
-                        hint(ui, &tr.tf("s112.less", &[("discount", &off)]));
-                    }
-                    if let Some(rate) = &row.gst_rate {
-                        let rate = rate.value.0.normalize().to_string();
-                        hint(ui, &tr.tf("s112.gst_rate", &[("rate", &rate)]));
-                    }
+                    pick = quantity(ui, bill, n, held, tr).or(pick.take());
+                    let qty = row.qty.as_ref().map(|q| &q.source);
+                    cut(ui, qty, quantity_width);
+                    let unit = row.unit.as_ref().map(|u| &u.source);
+                    cut(ui, unit.filter(|u| Some(*u) != qty), quantity_width);
                 });
-                let amount = row.amount.as_ref();
-                let amount = amount.map_or_else(unread, |a| format::amount(a.value));
-                number(ui, RichText::new(amount));
+                let unread = || tr.lit("Not read");
+                ui.vertical(|ui| rate_cell(ui, row, &cut, tr));
+                ui.vertical(|ui| {
+                    let amount = row.amount.as_ref();
+                    let words = amount.map_or_else(unread, |a| format::amount(a.value));
+                    number(ui, RichText::new(words));
+                    cut(ui, amount.map(|a| &a.source), NUMBER_WIDTH);
+                });
                 ui.end_row();
             }
         });
     pick
+}
+
+/// The rate of a row, with the discount and the GST rate the bill prints beside it. `cut` shows the
+/// place of a value on the picture.
+fn rate_cell(
+    ui: &mut Ui,
+    row: &DraftItem,
+    cut: &dyn Fn(&mut Ui, Option<&SourceRef>, f32),
+    tr: &Tr,
+) {
+    let unread = || tr.lit("Not read");
+    let rate = row.rate.as_ref();
+    let rate = rate.map_or_else(unread, |r| rate_text(r.value.0));
+    number(ui, RichText::new(rate));
+    cut(ui, row.rate.as_ref().map(|r| &r.source), NUMBER_WIDTH);
+    if let Some(less) = &row.discount {
+        let off = match less.value {
+            DraftDiscount::Percent(p) => format!("{}%", p.0.normalize()),
+            DraftDiscount::Amount(a) => format::amount(a),
+        };
+        hint(ui, &tr.tf("s112.less", &[("discount", &off)]));
+        cut(ui, Some(&less.source), NUMBER_WIDTH);
+    }
+    if let Some(gst) = &row.gst_rate {
+        let rate = gst.value.0.normalize().to_string();
+        hint(ui, &tr.tf("s112.gst_rate", &[("rate", &rate)]));
+        cut(ui, Some(&gst.source), NUMBER_WIDTH);
+    }
 }
 
 /// The stock item of a row, with the button that creates it. Alt+C is for the first row without one.

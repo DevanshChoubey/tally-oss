@@ -2330,9 +2330,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   without GST; TDS on a ledger-only bill in a company without GST; several active purchase voucher
   types.
 - **GAP** (round s112) the file is not kept with the voucher: no store for one exists. The screen says so.
-- **GAP** (round s112) on a small, level picture (the 560 point fixture bill, boxes 11 to 14 high) the
-  reader's tilt check gives up and the item rows are left out with no note; at three times the size,
-  or with boxes of one height, they are read.
+- **BUILT** (round s112) `ai.purchase-bill.needs-review`: beside each value read from a picture that
+  waits for Confirm stands its own place on the picture, enlarged, cut out at the picture's full size.
+  There is no way to confirm all at once. A page of a PDF's words has no cut-outs.
+- **DELIBERATE** (round s112) a bill of which little was read asks for no Confirm first: Enter opens the
+  purchase form with what was read. The screen says that Hindi is not read from pictures.
 - **GAP** (round s112) a PDF with words of its own still waits for the OCR models: the gate asks for
   the reader before it knows the file. The engine's own reasons for a block are English on the Hindi
   screen, as everywhere.
@@ -2569,7 +2571,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **BUILT (AI, not in this release)** (round s112) the bill reader, in `ledgerly-assist`: amounts
   beside or under their labels, a slight tilt, the supplier apart from the buyer's block, item
   rows, the tax summary's total row, JPEG and PDF files. Measured on drawn bills only:
-  `docs/status/2026-12-26-bill-reader-measured.md`. `ocrs` was not run on them.
+  `docs/status/2026-12-26-bill-reader-measured.md`. With the real `ocrs` 57% of the values on
+  pictures not used for the work were read right, 3% wrong and marked; no real photo was read.
 - **LATER (AI)** (round s112) for the reader to work in the app the API must call
   `ocr::read_bill_for` with the company's own GSTINs (`read_bill` does not know them, and marks a
   lone bare GSTIN for review), open files through `bill_file::read_bill_file`, and show
@@ -2581,6 +2584,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   one text; labels in Indian languages other than a few in Hindi; a scan in fax, JBIG2 or JPEG 2000
   form or in several pieces; a PDF whose fonts do not name their characters, that needs a password,
   or is longer than 20 pages. Charges and discounts on the whole bill are named, not drafted.
+- **LATER (AI)** (round s112) `ocrs` reads no Hindi, and its misread figures look right (`2,020.00` for
+  `12,020.00`). `ocrs` knows the angle of each line, which `OcrLine` does not carry: with it the
+  amounts of a small tilted page need not be left out.
 - **LATER (AI)** (round s112) a PDF's form fields and notes are not read, and text cut off by a
   clipping path is not told from text that shows. No fuzz target for the PDF path yet: the tests
   flip bytes and feed files made to hang.

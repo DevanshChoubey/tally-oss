@@ -154,7 +154,14 @@ impl OcrModels {
         cancel: &CancelToken,
     ) -> Result<OcrOutput, AssistError> {
         // Within the size limits of `bill_file`: a small PNG can state a huge picture.
-        let image = decode_picture(png, image::ImageFormat::Png, false)?.into_rgb8();
+        let whole = decode_picture(png, image::ImageFormat::Png, false)?;
+        let (full_width, full_height) = (whole.width(), whole.height());
+        let image = if full_width.max(full_height) > OCR_SIDE {
+            // `thumbnail` keeps the shape and averages the pixels it merges.
+            whole.thumbnail(OCR_SIDE, OCR_SIDE).into_rgb8()
+        } else {
+            whole.into_rgb8()
+        };
         let (width, height) = image.dimensions();
         let failed = |e: &dyn fmt::Display| AssistError::Output {
             reason: format!("the OCR engine failed: {e}"),
@@ -178,6 +185,10 @@ impl OcrModels {
             .iter()
             .flatten()
             .flat_map(|line| ocr_lines(line.chars(), width, height))
+            .map(|line| OcrLine {
+                bbox: scaled(line.bbox, (width, height), (full_width, full_height)),
+                ..line
+            })
             .collect();
         Ok(OcrOutput {
             doc_hash: sha256.to_owned(),
@@ -189,6 +200,26 @@ impl OcrModels {
 /// The confidence every value read by `ocrs` carries: the lowest, "needs review". `ocrs` reports
 /// none, and a made-up one would be a silent default.
 pub const OCRS_CONFIDENCE_PERMILLE: u16 = crate::review::NEEDS_REVIEW_PERMILLE;
+
+/// The longest side of a picture given to `ocrs`; a larger one is made smaller first. The drawn
+/// bills read twice as well at 200 dots to the inch (an A4 page 2,339 high) as at 300 when their
+/// print was crisp (measured 2026-12-26), and in less time.
+const OCR_SIDE: u32 = 2_400;
+
+/// A box in the picture `ocrs` read, in the pixels of the picture it was made from.
+fn scaled(bbox: [u32; 4], from: (u32, u32), to: (u32, u32)) -> [u32; 4] {
+    let scale = |v: u32, from: u32, to: u32| {
+        let v = u64::from(v) * u64::from(to) / u64::from(from.max(1));
+        u32::try_from(v).unwrap_or(u32::MAX)
+    };
+    let [left, top, wide, high] = bbox;
+    [
+        scale(left, from.0, to.0),
+        scale(top, from.1, to.1),
+        scale(wide, from.0, to.0),
+        scale(high, from.1, to.1),
+    ]
+}
 
 /// One recognised line as [`OcrLine`]s on page 1. `ocrs` can join the cells of a table's row into
 /// one line: the line is parted again wherever two characters stand further apart than their
@@ -503,6 +534,15 @@ mod tests {
                 rect: Rect::from_tlhw(100, *x, 20, 10),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_box_goes_back_to_the_picture_it_came_from() {
+        // Half the size each way: every number doubles.
+        assert_eq!(
+            scaled([10, 20, 30, 40], (500, 700), (1000, 1400)),
+            [20, 40, 60, 80]
+        );
     }
 
     #[test]

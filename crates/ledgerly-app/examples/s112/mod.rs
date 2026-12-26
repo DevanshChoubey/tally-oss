@@ -80,10 +80,6 @@ pub(super) fn rows_file(dir: &Path) -> Api {
             cell.bbox = *bbox;
             cell
         }));
-        // One height: on a picture this small a pixel more or less reads as a tilted page.
-        for line in &mut ocr.lines {
-            line.bbox[3] = 12;
-        }
     })
 }
 
@@ -185,8 +181,20 @@ fn read_of(state: &'static str, file: &'static str, company: Fixture) -> Shot {
 
 /// Gives the place of supply and puts the bill's value on the Purchases ledger.
 fn on_purchases(shot: Shot) -> Shot {
-    placed(shot)
-        .click_named(BY_LEDGER)
+    valued(placed(shot))
+}
+
+/// Confirms the five values that wait on the bill whose total is another: the printed place, the
+/// value, the tax and the total, on the supplier's line and as the bill's.
+fn looked_at(mut shot: Shot) -> Shot {
+    for _ in 0..5 {
+        shot = shot.press(&[(Key::Space, NONE)]).wait(30);
+    }
+    shot
+}
+
+fn valued(shot: Shot) -> Shot {
+    shot.click_named(BY_LEDGER)
         .wait(20)
         .click_named("Taxable Value: Choose a ledger")
         .wait(10)
@@ -218,11 +226,11 @@ pub(super) fn shots() -> Vec<Shot> {
             Fixture::GodavariBillRows,
         ))
         .expect_bar(title, bar),
-        on_purchases(read_of(
+        valued(looked_at(read_of(
             "ai.purchase-bill.bill-mismatch",
             BILL_PNG,
             Fixture::GodavariBillTotal,
-        ))
+        )))
         .expect_bar(title, bar),
         on_purchases(read_of(
             "ai.purchase-bill.bill-duplicate",

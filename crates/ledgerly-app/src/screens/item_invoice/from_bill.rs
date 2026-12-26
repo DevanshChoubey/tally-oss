@@ -8,8 +8,8 @@
 
 use ledgerly_api::{
     AI_CONFIDENCE_THRESHOLD_PERMILLE, DraftDiscount, DraftEdits, DraftItem, LineAmount,
-    Transcribed, VoucherDraft, is_gst_tax_ledger, line_amount, needs_review, printed_head,
-    printed_place,
+    RejectedField, Transcribed, VoucherDraft, is_gst_tax_ledger, line_amount, needs_review,
+    printed_head, state_of,
 };
 use ledgerly_core::{Date, Decimal, DrCr, EventSeq, FinancialYear, Outcome, StockItemId};
 use ledgerly_model::{BaseVoucherKind, Books, Masters, StockItem};
@@ -107,6 +107,18 @@ impl ItemInvoiceScreen {
         Ok(screen)
     }
 
+    /// Names what was found on the bill and has no place in the draft, such as freight: it is the
+    /// person's to enter.
+    pub fn note_not_used(&mut self, found: &[RejectedField]) {
+        let tr = crate::i18n::current();
+        if let Some(from) = &mut self.from_bill {
+            from.notes.extend(found.iter().map(|f| {
+                let words = [("text", f.text.as_str()), ("reason", f.reason.as_str())];
+                tr.tf("s112.not_used", &words)
+            }));
+        }
+    }
+
     /// The assistant's draft this form was filled from, until it is saved.
     #[must_use]
     pub fn bill_draft(&self) -> Option<EventSeq> {
@@ -194,7 +206,7 @@ fn head(
     let printed = draft
         .place_of_supply
         .as_ref()
-        .and_then(|p| printed_place(&p.value));
+        .and_then(|p| state_of(&p.value));
     if form.gst_enabled {
         form.place_text = edits
             .place_of_supply

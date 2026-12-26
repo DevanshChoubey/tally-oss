@@ -336,6 +336,9 @@ table.lines input.num{text-align:right}
 .billcols{grid-template-columns:400px minmax(0,1fr);align-items:start}
 /* In a narrow window the photo gives way to the card, as in the app. */
 @media(max-width:1023px){.billcols{grid-template-columns:186px minmax(0,1fr)}.billcols .bill{zoom:.42}}
+.billcut{display:block;width:max-content;max-width:100%;margin-top:3px;margin-left:auto;margin-right:0;padding:4px 10px;background:#FDFCF7;color:#2A2723;font:17px/1.2 "Courier New",monospace;white-space:nowrap;overflow:hidden}
+.taxbox .billcut{font-size:12px;padding:2px 4px}
+.fld .billcut{margin-left:0;font-size:14px}
 .bill{position:relative;width:360px;background:#FDFCF7;color:#2A2723;font:11px/1.45 "Courier New",monospace;padding:18px 18px 22px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .bill h4{margin:0;font:700 14px/1.2 Georgia,serif;text-align:center}
 .bill .c{text-align:center}
@@ -2910,7 +2913,7 @@ function billDraft(st){
   return {lines,inv,ok,printedTotal,printedTax,printedTaxable}; }
 SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
  render(st){
-  const head=phead([['Home',hashFor('home')],['Purchase'],['From bill photo']],'Purchase from a bill photo',`F9 purchase · ${kb('Ctrl+Alt+O')} read another bill${/^(bill-|choose$|read-before)/.test(st)?'':' · the image is kept with the voucher'}`,
+  const head=phead([['Home',hashFor('home')],['Purchase'],['From bill photo']],'Purchase from a bill photo',`F9 purchase · ${kb('Ctrl+Alt+O')} read another bill${/^(bill-|choose$|read-before)/.test(st)?'':''}`,
    `<button class="btn" data-go="${hashFor('purchase-bill','choose')}">${ic('camera')}Read another ${kb('Ctrl+Alt+O')}</button>`);
   const d=billDraft(st);
   const left = st==='choose'?`<div class="billwrap" style="align-items:center"><div class="empty">${ic('camera')}<h2>No bill chosen</h2><p>The photo shows here with a box on each value read from it.</p></div></div>`
@@ -3036,16 +3039,18 @@ function billLedgerLines(){
   return proposal({kind:'Draft purchase voucher',by:'the bill reader',src:[srcChip('camera','IMG_2041.png, page 1'),srcChip('cpu','Local model')],conf:3,body,checks,blocked:'Choose the purchase ledger.',why:'Fix the red items first.',editKey:'Enter',status:'open',after:''}); }
 function billNeedsReview(){
   const tag=f=>`${prov('review','needs review')} <button class="btn ghost" style="padding:0 6px;min-height:20px;font-size:11px" data-f="${f}" aria-label="Confirm this value">${ic('check')}Confirm</button>`;
-  const row=(side,ledger,amt,f)=>`<tr><td>${side}</td><td>${ledger}</td><td class="num">${amt} ${tag(f)}</td></tr>`;
+  // The bill's own picture of the value, enlarged, beside each value that waits (round s112).
+  const cut=x=>`<div class="billcut" role="img" aria-label="The bill here, enlarged">${x}</div>`;
+  const row=(side,ledger,amt,f)=>`<tr><td>${side}</td><td>${ledger}</td><td class="num">${amt} ${tag(f)}${cut({taxable:'Taxable value 68000.00',tax:'IGST @ 18% 12240.00',total:'TOTAL 80240.00'}[f])}</td></tr>`;
   const body=`<div class="grid g2" style="gap:10px 14px">
-    <div class="fld"><label>Supplier ${tag('sup')}</label><div class="ro">Rupa Polymers</div></div><div class="fld"><label>Supplier bill no. ${tag('no')}</label><div class="ro">RP/5521</div></div>
-    <div class="fld"><label>Bill date ${tag('date')}</label><div class="ro">17 Nov 2026</div></div><div class="fld"><label>File</label><div class="ro">IMG_2041.png</div></div>
+    <div class="fld"><label>Supplier ${tag('sup')}</label><div class="ro">Rupa Polymers</div>${cut('Supplier: Rupa Polymers')}</div><div class="fld"><label>Supplier bill no. ${tag('no')}</label><div class="ro">RP/5521</div>${cut('Inv No: RP/5521')}</div>
+    <div class="fld"><label>Bill date ${tag('date')}</label><div class="ro">17 Nov 2026</div>${cut('Dt: 17/11/2026')}</div><div class="fld"><label>File</label><div class="ro">IMG_2041.png</div></div>
     <div class="fld"><label>Supplier GSTIN</label><div class="ro" style="color:var(--text-3)">Not read</div></div></div>
    <table class="lines" style="margin-top:12px"><thead><tr><th>Dr / Cr</th><th>Ledger</th><th class="num">Amount</th></tr></thead><tbody>
    ${row('Dr',`<select data-f="taxable" aria-label="Ledger for Taxable Value"><option>Choose a ledger</option><option>Purchases</option></select><div class="meta">Read "Taxable Value": the bill names no purchase ledger</div>`,'68,000.00','taxable')}
    ${row('Dr','IGST '+tag('tax'),'12,240.00','tax')}${row('Cr','Rupa Polymers '+tag('sup'),'80,240.00','total')}</tbody></table>
    <div class="grid g2" style="margin-top:12px;align-items:start"><div class="meta">The OCR reader gives no confidence, so nothing it read is kept until you confirm it against the photo. Tab to a Confirm button; Space confirms.</div>
-    <div class="taxbox"><div class="taxrow" data-f="total"><span class="lab">Printed total ${tag('total')}</span><span class="num">80,240.00</span></div><div class="taxrow"><span class="lab">Printed tax</span><span class="meta">Not read</span></div><div class="taxrow"><span class="lab">Engine total</span><span class="t2">Shown when the engine makes the voucher</span></div></div></div>`;
+    <div class="taxbox"><div class="taxrow" data-f="total"><span class="lab">Printed total ${tag('total')}</span><span class="num">80,240.00${cut('TOTAL 80240.00')}</span></div><div class="taxrow"><span class="lab">Printed tax</span><span class="meta">Not read</span></div><div class="taxrow"><span class="lab">Engine total</span><span class="t2">Shown when the engine makes the voucher</span></div></div></div>`;
   const checks=[['bad','9 values read from the bill need review: confirm each against the photo.'],['ok','17 Nov 2026 is after the lock date.']];
   return proposal({kind:'Draft purchase voucher',by:'the bill reader',src:[srcChip('camera','IMG_2041.png, page 1'),srcChip('cpu','OCR on this computer')],conf:1,body,checks,blocked:'Confirm each value read from the bill.',why:'Fix the red items first.',editKey:'Enter',status:'open',after:''}); }
 /* Round s112: the bill as the engine works it out. The figures are the ones printed on the bill above:
