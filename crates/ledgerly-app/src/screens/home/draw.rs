@@ -5,6 +5,8 @@
 //! No width is fixed. Tiles and panels split the width they are given, through `Ui::columns`, so
 //! nothing clips when the window is narrow (B2).
 
+use ledgerly_api::AiFeature;
+
 use crate::i18n::Tr;
 use egui::FontId;
 use egui::text::{LayoutJob, TextFormat};
@@ -149,6 +151,7 @@ pub(super) fn figures(
     // `.qe{margin-bottom:14px}`; the AI-off note has 12.
     ui.add_space(match lower.ai {
         AiPanel::Off => SPACE_3,
+        AiPanel::Placeholder if !crate::release::has(AiFeature::PlainWords) => 0.0,
         AiPanel::Placeholder => ENTRY_GAP,
         AiPanel::NotInRelease => 0.0,
     });
@@ -365,12 +368,14 @@ fn entry_bar(ui: &mut Ui, ai: AiPanel, chosen: &mut Option<HomeTarget>) {
                 NoteKind::Info,
                 Icon::Off,
                 Some(&crate::i18n::t("home.ai_off_lead")),
-                &crate::i18n::t("home.ai_off_rest"),
+                &crate::i18n::t(off_words()),
                 Some(&crate::i18n::t("topbar.ai_privacy_hover")),
             ) {
                 *chosen = Some(HomeTarget::AiSettings);
             }
         }
+        // The line is plain-words entry's, one feature of several (`crate::release`).
+        AiPanel::Placeholder if !crate::release::has(AiFeature::PlainWords) => {}
         AiPanel::Placeholder => {
             let t = tokens(ui);
             Frame::new()
@@ -406,6 +411,18 @@ fn entry_bar(ui: &mut Ui, ai: AiPanel, chosen: &mut Option<HomeTarget>) {
                     });
                 });
         }
+    }
+}
+
+/// What is hidden while AI is off: every feature, or bill reading where the release has it alone.
+fn off_words() -> &'static str {
+    let more = AiFeature::ALL
+        .into_iter()
+        .filter(|f| *f != AiFeature::BillReading);
+    if more.into_iter().any(crate::release::has) {
+        "home.ai_off_rest"
+    } else {
+        "s112.home_off_bills"
     }
 }
 

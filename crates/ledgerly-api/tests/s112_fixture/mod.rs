@@ -374,21 +374,25 @@ pub fn also(edits: DraftEdits, bill: BillEdits) -> DraftEdits {
 pub fn voucher_of(check: &Outcome<DraftCheck>) -> &Voucher {
     match check {
         Outcome::Value(DraftCheck::Ok(v)) => v,
-        other => panic!("expected a voucher, got {other:?}"),
+        other @ (Outcome::Value(_) | Outcome::Unsupported(_)) => {
+            panic!("expected a voucher, got {other:?}")
+        }
     }
 }
 
 pub fn blocked(check: &BillCheck) -> (&str, &str) {
     match &check.outcome {
         Outcome::Value(DraftCheck::Blocked { field, reason }) => (field, reason),
-        other => panic!("expected a block, got {other:?}"),
+        other @ (Outcome::Value(_) | Outcome::Unsupported(_)) => {
+            panic!("expected a block, got {other:?}")
+        }
     }
 }
 
 pub fn unsupported(check: &BillCheck) -> &Unsupported {
     match &check.outcome {
         Outcome::Unsupported(u) => u,
-        other => panic!("expected Unsupported, got {other:?}"),
+        other @ Outcome::Value(_) => panic!("expected Unsupported, got {other:?}"),
     }
 }
 

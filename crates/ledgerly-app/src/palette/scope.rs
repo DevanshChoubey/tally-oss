@@ -39,6 +39,16 @@ const PREFIXES: [(char, PaletteScope); 5] = [
     ('+', PaletteScope::Entry),
 ];
 
+/// Whether what the prefix reaches is part of this release: `?` asks the books and `+` is an entry
+/// in plain words, each a feature of the assistant (`crate::release`).
+pub(super) fn in_release(prefix: char) -> bool {
+    match prefix {
+        '?' => crate::release::has(ledgerly_api::AiFeature::Ask),
+        '+' => crate::release::has(ledgerly_api::AiFeature::PlainWords),
+        _ => true,
+    }
+}
+
 impl PaletteScope {
     /// Splits `query` into its scope and the text after the prefix. Leading spaces are ignored, so
     /// `" #0412"` is the voucher scope with `"0412"`. A query with no prefix is
@@ -47,10 +57,8 @@ impl PaletteScope {
     pub fn of_query(query: &str) -> (PaletteScope, &str) {
         let text = query.trim_start();
         for (prefix, scope) in PREFIXES {
-            // `?` and `+` are plain text while this release carries no AI (`crate::release`).
-            if matches!(scope, PaletteScope::Ask | PaletteScope::Entry)
-                && !crate::release::ai_enabled()
-            {
+            // `?` and `+` are plain text while the release has no such feature (`crate::release`).
+            if !in_release(prefix) {
                 continue;
             }
             if let Some(rest) = text.strip_prefix(prefix) {

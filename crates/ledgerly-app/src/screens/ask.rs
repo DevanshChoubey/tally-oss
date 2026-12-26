@@ -148,7 +148,7 @@ impl AskScreen {
     /// Whether the tier has been read (or cannot be: no company, or the read failed).
     #[must_use]
     pub fn loaded(&self) -> bool {
-        if crate::release::ai_enabled() && !self.ai.loaded() {
+        if crate::release::has(ledgerly_api::AiFeature::Ask) && !self.ai.loaded() {
             return false;
         }
         match &self.last {
@@ -212,14 +212,14 @@ impl Screen for AskScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
-        if crate::release::ai_enabled() && self.ai.ready() {
+        if crate::release::has(ledgerly_api::AiFeature::Ask) && self.ai.ready() {
             return self.ai.keys();
         }
         key_hints_in(tr)
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
-        if crate::release::ai_enabled() {
+        if crate::release::has(ledgerly_api::AiFeature::Ask) {
             self.ai.poll_gate(ctx);
             if self.ai.ready() {
                 return self.ai.ui(ui, ctx);

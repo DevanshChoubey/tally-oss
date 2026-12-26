@@ -357,8 +357,8 @@ fn the_person_may_enter_the_value_on_a_ledger_and_keep_the_rows_out_of_stock() {
         panic!("not posted")
     };
     assert_eq!(v.mode, VoucherMode::AccountingInvoice);
-    assert!(v.inventory_lines.is_empty());
-    assert!(ok(api.books()).stock_moves.is_empty());
+    assert_eq!(v.inventory_lines.len(), 0);
+    assert_eq!(ok(api.books()).stock_moves.len(), 0);
 }
 
 #[test]

@@ -168,7 +168,7 @@ pub(crate) fn hand_over(ctx: &mut AppCtx, mut api: Api) -> Result<(), String> {
         api.attach_cloud_transport(make())
             .map_err(|e| format!("Could not read the AI settings: {e}"))?;
     }
-    if crate::release::ai_enabled()
+    if crate::release::has(ledgerly_api::AiFeature::BillReading)
         && let Some(setup) = crate::ocr_setup::ocr_setup()
     {
         // The reader loads its models on first use, never here: opening a company reads no
@@ -470,13 +470,19 @@ mod key_vault_tests {
 
     use std::time::Duration;
 
-    use ledgerly_api::{KEY_SERVICE, KeyState, KeyVault, MemoryVault};
-    use ledgerly_core::{Clock, CompanyId, StateCode};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use ledgerly_api::{
+        AiFeature, AiGate, AiTier, AssistError, BillRead, CloudRequest, CloudResponse,
+        CloudTransport, KEY_SERVICE, KeyState, KeyVault, MemoryVault, ModelFetch, OcrsReader,
+    };
+    use ledgerly_core::{CancelToken, Clock, CompanyId, StateCode};
     use ledgerly_model::{Address, Company, EntityKind, Features, NegativeStockPolicy};
     use time::OffsetDateTime;
     use time::macros::date;
 
-    use super::{hand_over, use_key_vault};
+    use super::{hand_over, use_cloud_transport, use_key_vault};
     use crate::AppCtx;
     use crate::worker::Poll;
 
@@ -488,7 +494,7 @@ mod key_vault_tests {
         ))
     }
 
-    fn key_state_after_open(name: &str) -> KeyState {
+    fn new_company(name: &str) -> ledgerly_api::Api {
         // Lib tests have no CARGO_TARGET_TMPDIR; the file goes beside the test binary, in the
         // target directory, never the system temp directory.
         let path = std::env::current_exe()
@@ -513,9 +519,12 @@ mod key_vault_tests {
             negative_stock: NegativeStockPolicy::Block,
             keyboard_preset: None,
         };
-        let api =
-            ledgerly_api::Api::create(&path, &company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH))
-                .unwrap();
+        ledgerly_api::Api::create(&path, &company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH))
+            .unwrap()
+    }
+
+    fn key_state_after_open(name: &str) -> KeyState {
+        let api = new_company(name);
         let mut ctx = AppCtx::default();
         hand_over(&mut ctx, api).unwrap();
         let mut ticket = ctx
@@ -543,6 +552,66 @@ mod key_vault_tests {
         );
         crate::release::set_ai_enabled(true);
         assert_eq!(key_state_after_open("s21-vault-on.ledgerly"), KeyState::Set);
+    }
+
+    /// What the transport and the model fetcher below were asked for.
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+
+    struct Counted;
+
+    impl CloudTransport for Counted {
+        fn post(&self, _: &CloudRequest) -> Result<CloudResponse, AssistError> {
+            ASKED.fetch_add(1, Ordering::SeqCst);
+            Err(AssistError::Cancelled)
+        }
+    }
+
+    impl ModelFetch for Counted {
+        fn get(&self, _: &str) -> Result<Vec<u8>, AssistError> {
+            ASKED.fetch_add(1, Ordering::SeqCst);
+            Err(AssistError::Cancelled)
+        }
+    }
+
+    /// Round s112: in a release with bill reading alone, a company is opened, given the tier on
+    /// this computer, its settings read and a photo tried with no model there. Nothing is asked
+    /// of a network: the models come only when the person presses Download.
+    #[test]
+    fn with_bill_reading_alone_an_opened_company_sends_and_downloads_nothing() {
+        crate::release::set_features(&[AiFeature::BillReading]);
+        use_cloud_transport(|| Box::new(Counted));
+        let models = std::env::current_exe().unwrap();
+        crate::ocr_setup::use_ocr_setup(crate::ocr_setup::OcrSetup {
+            dir: models.parent().unwrap().join("s112-no-models"),
+            reader: Arc::new(|dir| Arc::new(OcrsReader::new(dir))),
+            fetch: Arc::new(Counted),
+        });
+        let mut ctx = AppCtx::default();
+        hand_over(&mut ctx, new_company("s112-only-bills.ledgerly")).unwrap();
+        let mut ticket = ctx.api.as_ref().unwrap().run(|api| {
+            let before = api.ai_tier().unwrap();
+            api.set_ai_tier(AiTier::Local).unwrap();
+            let reader = api.ai_settings().unwrap().bill_reader.is_some();
+            let read = api.read_bill_photo(b"a bill", "bill.png", &CancelToken::new());
+            (before, reader, read.unwrap())
+        });
+        for _ in 0..2000 {
+            match ticket.poll() {
+                Poll::Ready((before, reader, read)) => {
+                    assert_eq!(before, None, "a company starts with no tier");
+                    assert!(reader, "the reader is attached");
+                    assert!(
+                        matches!(read, BillRead::Refused(AiGate::NotInstalled(_))),
+                        "{read:?}"
+                    );
+                    assert_eq!(ASKED.load(Ordering::SeqCst), 0);
+                    return;
+                }
+                Poll::Pending => std::thread::sleep(Duration::from_millis(2)),
+                Poll::Taken | Poll::Lost => panic!("the worker stopped"),
+            }
+        }
+        panic!("the worker never answered");
     }
 }
 

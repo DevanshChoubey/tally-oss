@@ -2312,6 +2312,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Review queue, AI and privacy, Ask, quick entry, bill photo
 
+- **BUILT** (round s112) `ai.purchase-bill.bill-ready`, `.bill-items`, `.bill-mismatch`,
+  `.bill-duplicate`, `.bill-new-supplier` and `.read-before` (mock first): the bill as the purchase
+  form's entry, with the questions the bill leaves open, the item rows, and each printed figure
+  beside the engine's. Looked at in English and Hindi, 1366 and 800 points wide, light and dark.
+- **DELIBERATE** (round s112) a printed figure is never adjusted to. A bill whose total is not rounded
+  as the company's rounding rounds it, or whose tax is rounded another way, is stopped with both
+  figures; the purchase form is the way on.
+- **DELIBERATE** (round s112) a page of a PDF is shown as its words where they stand, on plain paper;
+  its lines and pictures are not drawn, and the screen says so. A photo is drawn from a copy of at
+  most 2048 pixels a side.
+- **DELIBERATE** (round s112) in a narrow window the photo is 150 points wide and the boxes
+  on it have no names; the box of the value being confirmed still stands out.
+- **GAP** (round s112) refused, with the reason, and finished in the purchase form or not at all: an
+  SEZ, overseas or UIN supplier; a supplier whose State is not its GSTIN's; a quantity in another
+  unit than the item's; items kept by godown or batch; TCS on items; a bill with GST in a company
+  without GST; TDS on a ledger-only bill in a company without GST; several active purchase voucher
+  types.
+- **GAP** (round s112) the file is not kept with the voucher: no store for one exists. The screen says so.
+- **GAP** (round s112) a PDF with words of its own still waits for the OCR models: the gate asks for
+  the reader before it knows the file. The engine's own reasons for a block are English on the Hindi
+  screen, as everywhere.
+- **BUILT** (round s112) one release constant per feature (`release.rs`); with bill reading alone the
+  palette, the sidebar, the home page and AI and privacy name no other feature.
 - **LATER (AI)** with AI out of the release (1.0.x) the queue lists bank matches and Rule D-02
   duplicates only; the sidebar count stays withheld. The later-release queue (`ai.review.default`,
   round s21, `release::set_ai_enabled(true)`) lists stored assistant drafts first, with Y accepting
@@ -2321,6 +2344,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   80,240.00. The engine blocks it: Rupa Polymers is bill-wise and the draft carries no bill
   reference ("the assistant does not propose bill references"). Settled with the bill photo round
   (a New Ref named by the supplier bill number, as the voucher form offers), not by the queue.
+  Round s112 built that New Ref; the draft is still blocked in the queue until its place of supply
+  is given, which is asked on the bill's own screen.
 - **LATER (AI)** `ai.review.default`: Enter on a draft row says the draft's own screen is not built
   yet. Plain-words entry (round C) takes a new sentence, not a stored draft, so it is not opened
   from the queue; the bill photo screen is round D.
@@ -2378,8 +2403,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   The confirmation names the format, URL and model, and offers the ocrs text with each identifier
   replaced (the default when the reader can read the file, shown exactly as sent) or the file
   itself. The API takes PNG, JPEG or PDF (PDF to the Messages format only, which has a document
-  block; the chat-completions format takes images only), but the screen still refuses a file that
-  is not a PNG before the confirmation, so JPEG and PDF do not reach the cloud from the app yet.
+  block; the chat-completions format takes images only). Since round s112 the screen opens JPEG and
+  PDF too, so all three reach the confirmation.
   Enter sends, Esc logs `CloudConsent { granted: false }`; Esc while the provider reads keeps no
   answer that arrives later and logs `ReadFailed` saying so. The reply is read back as OCR lines at `NEEDS_REVIEW_PERMILLE`, each citing the
   numbered line it copied (text) or none (image); a number not printed on the bill, a bad citation

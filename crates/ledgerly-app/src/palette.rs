@@ -108,22 +108,20 @@ pub const LEGEND: [(&str, &str); 5] = [
     ("+", "entry"),
 ];
 
-/// The prefix legend of this release: [`LEGEND`] without `?` and `+` while the release carries no
-/// AI (`crate::release`).
+/// The prefix legend of this release: [`LEGEND`] without `?` or `+` while the release does not
+/// have what they reach (`crate::release`).
 #[must_use]
-pub fn legend() -> &'static [(&'static str, &'static str)] {
-    if crate::release::ai_enabled() {
-        &LEGEND
-    } else {
-        &LEGEND[..3]
-    }
+pub fn legend() -> Vec<(&'static str, &'static str)> {
+    let mut rows = LEGEND.to_vec();
+    rows.retain(|(prefix, _)| prefix.chars().all(scope::in_release));
+    rows
 }
 
 /// The key of the query box's placeholder text in the translation files: the full text, or the
-/// one that names no `?` or `+` prefix while the release carries no AI.
+/// one that names no `?` or `+` prefix unless the release has both.
 #[must_use]
 pub fn placeholder_key() -> &'static str {
-    if crate::release::ai_enabled() {
+    if scope::in_release('?') && scope::in_release('+') {
         "palette.placeholder"
     } else {
         "palette.placeholder_no_ai"
@@ -757,11 +755,9 @@ impl Palette {
                     .iter()
                     .map(|entry| Row::new(Section::Recent, entry.clone(), RowKind::Pick)),
             );
-            // `?` and `+` reach the assistant, which this release does not carry.
-            let ai = crate::release::ai_enabled();
             let prefixes = PREFIX_ROWS
                 .iter()
-                .filter(|(fill, _, _)| ai || !matches!(*fill, "?" | "+"));
+                .filter(|(fill, _, _)| fill.chars().all(scope::in_release));
             rows.extend(prefixes.map(|(fill, title, detail)| {
                 let entry = PaletteEntry::new(
                     PaletteTarget::Fill((*fill).to_owned()),

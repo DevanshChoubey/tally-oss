@@ -89,6 +89,7 @@ use crate::screens::voucher_entry::VoucherEntryScreen;
 use crate::screens::voucher_type_pick::{PickFor, VoucherTypePickScreen};
 use crate::ui::icon::Icon;
 use crate::{AppCtx, Screen};
+use ledgerly_api::AiFeature;
 
 /// Why a pick or a menu entry did not open a screen.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -532,7 +533,10 @@ pub fn host_entries(keymap: &Keymap) -> Vec<PaletteEntry> {
         at..at,
         RunCommand::ALL
             .into_iter()
-            .filter(|command| crate::release::ai_enabled() || *command != RunCommand::ReadBillPhoto)
+            .filter(|command| {
+                crate::release::has(ledgerly_api::AiFeature::BillReading)
+                    || *command != RunCommand::ReadBillPhoto
+            })
             .map(RunCommand::entry),
     );
     entries.extend(menu_entries());
@@ -831,18 +835,23 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(AI_SETTINGS_KEY, "AI and privacy"),
         screen(SETUP_KEY, "Company setup"),
     ]);
-    if crate::release::ai_enabled() {
-        // The three assistant screens are routed only in a release that carries the assistant.
-        let at = entries.len().saturating_sub(3);
-        entries.splice(
-            at..at,
-            [
-                screen(QUICK_ENTRY_KEY, "Plain-words entry"),
-                screen(ASK_KEY, "Ask your books"),
-                screen(PURCHASE_BILL_KEY, "Purchase from bill photo"),
-            ],
-        );
-    }
+    // The three assistant screens are each routed only in a release that has the feature.
+    let at = entries.len().saturating_sub(3);
+    entries.splice(
+        at..at,
+        [
+            (AiFeature::PlainWords, QUICK_ENTRY_KEY, "Plain-words entry"),
+            (AiFeature::Ask, ASK_KEY, "Ask your books"),
+            (
+                AiFeature::BillReading,
+                PURCHASE_BILL_KEY,
+                "Purchase from bill photo",
+            ),
+        ]
+        .into_iter()
+        .filter(|(feature, ..)| crate::release::has(*feature))
+        .map(|(_, key, title)| screen(key, title)),
+    );
     entries.push(screen(BACKUP_KEY, "Backups and updates"));
     if books.is_some() {
         entries.push(screen(COMPANY_KEY, "Company details"));
@@ -998,7 +1007,7 @@ pub fn sidebar() -> Vec<SidebarGroup> {
             ],
         },
     ];
-    if crate::release::ai_enabled()
+    if crate::release::has(AiFeature::PlainWords)
         && let Some(enter) = groups.get_mut(1)
     {
         // Plain-words entry needs the assistant, so only a release that carries it lists it.

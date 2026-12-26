@@ -446,7 +446,7 @@ pub fn rows(queue: &ReviewQueue) -> Vec<QueueRow> {
     queue
         .drafts
         .iter()
-        .filter(|_| crate::release::ai_enabled())
+        .filter(|draft| crate::release::has(draft.draft.feature))
         .map(draft_row)
         .chain(queue.items.iter().map(row_of))
         .chain(queue.duplicates.iter().map(duplicate_row))
@@ -465,12 +465,12 @@ pub fn not_connected(queue: &ReviewQueue) -> Vec<String> {
 /// no assistant proposals, so their sources are not "not connected yet": there is nothing to
 /// connect (UX review F-29).
 fn missing(queue: &ReviewQueue) -> impl Iterator<Item = &UnlistedSource> {
-    let assistant = crate::release::ai_enabled();
-    queue.unlisted.iter().filter(move |u| match u.source {
-        ReviewSource::BillDraft
-        | ReviewSource::PlainWordsDraft
-        | ReviewSource::NewLedgerSuggestion
-        | ReviewSource::Gstr2bExplanation => assistant,
+    queue.unlisted.iter().filter(|u| match u.source {
+        ReviewSource::BillDraft => crate::release::has(AiFeature::BillReading),
+        ReviewSource::PlainWordsDraft => crate::release::has(AiFeature::PlainWords),
+        // A new ledger is suggested for a bank line.
+        ReviewSource::NewLedgerSuggestion => crate::release::has(AiFeature::BankSuggestion),
+        ReviewSource::Gstr2bExplanation => crate::release::has(AiFeature::Gstr2bExplanation),
         ReviewSource::BankSuggestion | ReviewSource::DuplicateCheck => true,
     })
 }

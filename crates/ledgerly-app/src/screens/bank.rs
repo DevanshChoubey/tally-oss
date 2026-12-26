@@ -1215,7 +1215,8 @@ impl Screen for BankScreen {
             .books
             .as_ref()
             .is_some_and(|books| crate::shell::navigate::bank_ledger_count(books) > 1);
-        self.ai_tier = crate::release::effective_tier(ctx.ai_tier);
+        self.ai_tier =
+            crate::release::tier_for(ledgerly_api::AiFeature::BankSuggestion, ctx.ai_tier);
         if let Some(books) = ctx.books.as_ref() {
             self.offer_gstins(&books.company);
         }

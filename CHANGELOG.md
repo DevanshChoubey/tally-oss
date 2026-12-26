@@ -77,6 +77,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A supplier's bill to a purchase voucher** (round s112; built, and not in this release: every
+  assistant feature stays off). A PNG or JPEG photo or a PDF of a bill is read into a draft, chosen in
+  the file dialog, dropped on the screen or given by its path. The draft becomes the voucher the
+  purchase form would make, with ledgers or with stock items, for a supplier in the company's State or
+  another. What the bill does not say is asked and never guessed: the place of supply, the company's
+  GSTIN, reverse charge and its date of supply, the stock item, its unit. A printed value, tax, total
+  or round-off that differs from the engine's stops the draft with both figures shown. The bill opens
+  one New Ref named by the supplier's invoice number, with the credit period of the ledger; GSTR-2B
+  finds the purchase by that number and date. The same supplier and invoice number in the same year is
+  held until the person says it is another bill, and a file read before says where its draft or
+  voucher is. "Open in the purchase form" takes everything read there to be finished. The file is
+  not kept with the voucher.
+- (round s112) Each assistant feature has a release switch of its own, so that bill reading can be
+  turned on while plain-words entry, Ask your books, bank suggestions and 2B explanations stay hidden.
 - (round s111) A company with several GSTINs keeps the address of each one after the first, entered
   with the GSTIN or later on the screen GSTINs of the company (Alt+S) or with `ledgerly gstin add
   --address ... --pincode ...` and `ledgerly gstin address`. Invoices, notes, delivery challans,

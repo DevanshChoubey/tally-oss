@@ -243,7 +243,7 @@ fn the_form_is_filled_and_saves_the_voucher_accept_would_have_posted() {
     assert!(how.unwrap().contains("purchase form"));
     // The next purchase typed in the form is its own.
     assert_eq!(form.screen.bill_draft(), None);
-    assert!(form.screen.bill_lines().is_empty());
+    assert_eq!(form.screen.bill_lines().len(), 0);
 }
 
 #[test]

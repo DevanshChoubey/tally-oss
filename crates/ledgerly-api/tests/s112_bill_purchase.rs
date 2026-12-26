@@ -116,7 +116,12 @@ fn a_local_bill_posts_cgst_and_sgst_with_one_new_ref() {
         AiActivityKind::DraftAccepted {
             human_edits_json, ..
         } => human_edits_json.clone(),
-        _ => None,
+        AiActivityKind::DraftStored { .. }
+        | AiActivityKind::DraftRejected { .. }
+        | AiActivityKind::Answered { .. }
+        | AiActivityKind::ReadFailed { .. }
+        | AiActivityKind::CloudConsent { .. }
+        | AiActivityKind::NotRun { .. } => None,
     });
     assert!(edits_logged.unwrap().contains("place_of_supply"));
 }

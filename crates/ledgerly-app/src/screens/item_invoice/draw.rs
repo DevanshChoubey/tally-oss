@@ -2901,7 +2901,7 @@ impl ItemInvoiceScreen {
         let mut mode_anchor: Option<Rect> = None;
         // The bill photo screen needs the assistant (`crate::release`): no button, no Ctrl+Alt+O.
         let mut bill_photo = !busy
-            && crate::release::ai_enabled()
+            && crate::release::has(ledgerly_api::AiFeature::BillReading)
             && self.draft.kind == InvoiceKind::Purchase
             && !self.confirm_discard
             && !self.confirming_save
@@ -2969,7 +2969,9 @@ impl ItemInvoiceScreen {
                                 }
                             }
                         }
-                        InvoiceKind::Purchase if crate::release::ai_enabled() => {
+                        InvoiceKind::Purchase
+                            if crate::release::has(ledgerly_api::AiFeature::BillReading) =>
+                        {
                             if button(
                                 ui,
                                 &tr.lit("Bill photo"),
@@ -3229,7 +3231,7 @@ impl ItemInvoiceScreen {
         if self.draft.takes_itc_choice() {
             hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
         }
-        if crate::release::ai_enabled() {
+        if crate::release::has(ledgerly_api::AiFeature::BillReading) {
             hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
         }
         hints.extend(self.mark_hints(tr));

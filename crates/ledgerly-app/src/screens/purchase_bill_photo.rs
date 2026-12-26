@@ -18,7 +18,7 @@ use ledgerly_api::{
 use ledgerly_core::CancelToken;
 
 use crate::i18n::{lit, t, tf};
-use crate::theme::TEXT_META;
+use crate::theme::{self, TEXT_META, ThemeKind};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::tokens;
 
@@ -327,13 +327,14 @@ fn draw_words(ui: &Ui, paper: Rect, words: &[OcrLine], scale: f32) {
 /// The box round a value, and its name beside it when there is room for names. The box of the
 /// value being confirmed stands out.
 fn draw_box(ui: &Ui, page: Rect, place: &PhotoBox, scale: f32, (hot, named): (bool, bool)) {
-    let t = tokens(ui);
+    // The bill is light paper in every theme, so what is drawn on it has the light theme's ink.
+    let t = theme::tokens(ThemeKind::Light);
     let painter = ui.painter_at(page.expand(4.0));
     let rect = on_page(page, place.bbox, scale).expand(3.0);
     painter.rect(
         rect,
         2.0,
-        t.ai_soft.gamma_multiply(if hot { 0.45 } else { 0.12 }),
+        t.ai_soft.gamma_multiply(if hot { 0.3 } else { 0.12 }),
         Stroke::new(if hot { 3.0 } else { 1.5 }, t.ai),
         StrokeKind::Outside,
     );

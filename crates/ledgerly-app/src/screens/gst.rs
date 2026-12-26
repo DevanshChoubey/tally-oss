@@ -1856,7 +1856,8 @@ impl Screen for GstScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
-        self.ai_tier = crate::release::effective_tier(ctx.ai_tier);
+        self.ai_tier =
+            crate::release::tier_for(ledgerly_api::AiFeature::Gstr2bExplanation, ctx.ai_tier);
         self.tick(ctx.api.as_ref());
         self.typed.guard(ui, self.answers_form.is_some());
         if self.is_loading() || self.explain.is_busy() {

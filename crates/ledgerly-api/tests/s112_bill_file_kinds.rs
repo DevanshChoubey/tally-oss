@@ -89,7 +89,7 @@ fn a_pdf_is_read_from_its_own_words_and_no_picture_reaches_the_ocr_reader() {
         Paise::new(483_800)
     );
     assert_eq!(draft.items.len(), 2);
-    assert!(reader.0.lock().unwrap().is_empty());
+    assert_eq!(reader.0.lock().unwrap().len(), 0);
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn a_damaged_pdf_makes_no_draft_and_the_log_has_the_reason() {
         panic!("expected a failed read");
     };
     assert!(reason.contains("PDF is damaged"), "{reason}");
-    assert!(api.ai_drafts().unwrap().is_empty());
-    assert!(reader.0.lock().unwrap().is_empty());
+    assert_eq!(api.ai_drafts().unwrap().len(), 0);
+    assert_eq!(reader.0.lock().unwrap().len(), 0);
     let log = api.ai_activity().unwrap();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].activity.kind, AiActivityKind::ReadFailed { reason });

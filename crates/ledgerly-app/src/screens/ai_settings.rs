@@ -90,7 +90,7 @@ pub const FEATURES: [(&str, &str, &str); 5] = [
     (
         "Bill photo to draft purchase",
         "The image",
-        "Nothing: an image cannot be redacted, so bills are read on this computer only",
+        "The bill's text, redacted, or the file itself; only after you confirm that one bill",
     ),
     (
         "Plain words to draft voucher",
@@ -205,7 +205,12 @@ pub fn option_in(tier: AiTier, tr: &Tr) -> (String, String) {
 /// The note while AI is off, in the words of `tr` (index.html:1061 and 1911).
 #[must_use]
 pub fn off_note_in(tr: &Tr) -> String {
-    tr.t("ai.settings.off_note")
+    let bills_alone = crate::release::has(AiFeature::BillReading) && !needs_language_model();
+    tr.t(if bills_alone {
+        "s112.ai_off_bills"
+    } else {
+        "ai.settings.off_note"
+    })
 }
 
 /// The note while no tier is chosen, in the words of `tr` (PARITY-GAPS).
@@ -717,7 +722,7 @@ impl AiSettingsScreen {
             self.export(worker, path);
         }
         if model_file
-            && crate::release::ai_enabled()
+            && needs_language_model()
             && self.panel() == Panel::Local
             && let (Some(worker), Some(path)) = (worker, model_dialog(&ctx.tr))
         {
@@ -961,7 +966,7 @@ impl Screen for AiSettingsScreen {
                 KeyHint::new("Ctrl+Enter", tr.t("ai.settings.key.change")),
             );
         }
-        if crate::release::ai_enabled() && self.panel() == Panel::Local {
+        if needs_language_model() && self.panel() == Panel::Local {
             // The mock lists Ctrl+O after the tiers and before the export (index.html:2106).
             let at = hints
                 .iter()
@@ -1234,6 +1239,14 @@ fn draw_options(ui: &mut Ui, panel: Panel, stored: Option<AiTier>, tr: &Tr) -> O
     clicked
 }
 
+/// Whether the release has a feature that a language model answers: every one but bill reading,
+/// which reads with OCR on this computer.
+fn needs_language_model() -> bool {
+    AiFeature::ALL
+        .into_iter()
+        .any(|feature| feature != AiFeature::BillReading && crate::release::has(feature))
+}
+
 /// The local panel: the model file, the OCR reader, the language model and the network rows,
 /// across the full width of the option cards (index.html, the local-model card). Returns whether
 /// the download button was pressed.
@@ -1264,10 +1277,12 @@ fn draw_local(
             (Some(_), Download::Running(_)) => label("network_downloading"),
             (Some(_), Download::Idle | Download::Failed(_)) => label("network_reader"),
         };
-        rows.push(vec![
-            mock_table::muted_owned(label("language_label")),
-            mock_table::text_owned(label("language")),
-        ]);
+        if needs_language_model() {
+            rows.push(vec![
+                mock_table::muted_owned(label("language_label")),
+                mock_table::text_owned(label("language")),
+            ]);
+        }
         rows.push(vec![
             mock_table::muted_owned(label("network_label")),
             mock_table::text_owned(network),
@@ -1459,7 +1474,7 @@ fn draw_cloud_provider(ui: &mut Ui, settings: &AiSettings, tr: &Tr) -> bool {
 fn provider_rows(cloud: &ledgerly_api::CloudSettings, tr: &Tr) -> Vec<(String, String)> {
     let not_described = tr.t("ai.settings.cloud.not_described");
     let or_not = |v: Option<String>| v.unwrap_or_else(|| not_described.clone());
-    vec![
+    let mut rows = vec![
         (
             tr.t("ai.settings.cloud.format_label"),
             or_not(cloud.format.as_deref().map(|f| format_text(f, tr))),
@@ -1468,19 +1483,38 @@ fn provider_rows(cloud: &ledgerly_api::CloudSettings, tr: &Tr) -> Vec<(String, S
             tr.t("ai.settings.cloud.url_label"),
             or_not(ledgerly_api::cloud_request_url(cloud)),
         ),
+    ];
+    // A model is named only for what the release has (`crate::release`).
+    let others = [
+        AiFeature::Ask,
+        AiFeature::BankSuggestion,
+        AiFeature::Gstr2bExplanation,
+    ];
+    for (label, feature, shown) in [
         (
-            tr.t("ai.settings.cloud.bill_model_label"),
-            or_not(ledgerly_api::cloud_model_for(cloud, AiFeature::BillReading)),
+            "ai.settings.cloud.bill_model_label",
+            AiFeature::BillReading,
+            crate::release::has(AiFeature::BillReading),
         ),
         (
-            tr.t("ai.settings.cloud.words_model_label"),
-            or_not(ledgerly_api::cloud_model_for(cloud, AiFeature::PlainWords)),
+            "ai.settings.cloud.words_model_label",
+            AiFeature::PlainWords,
+            crate::release::has(AiFeature::PlainWords),
         ),
         (
-            tr.t("ai.settings.cloud.other_model_label"),
-            or_not(ledgerly_api::cloud_model_for(cloud, AiFeature::Ask)),
+            "ai.settings.cloud.other_model_label",
+            AiFeature::Ask,
+            others.into_iter().any(crate::release::has),
         ),
-    ]
+    ] {
+        if shown {
+            rows.push((
+                tr.t(label),
+                or_not(ledgerly_api::cloud_model_for(cloud, feature)),
+            ));
+        }
+    }
+    rows
 }
 
 /// The Removed before sending card; returns its rectangle.
@@ -1834,6 +1868,7 @@ fn draw_features(
             .zip(&texts)
             .zip(AiFeature::ALL)
             .enumerate()
+            .filter(|(_, (_, feature))| crate::release::has(*feature))
             .map(|(n, (((name, _, _), text), feature))| {
                 let switch: Cell<'_> = match features_off {
                     Some(list) if !off => {

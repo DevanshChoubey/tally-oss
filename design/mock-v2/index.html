@@ -333,6 +333,9 @@ table.lines input.num{text-align:right}
 
 /* bill image (fictional document, drawn in HTML) */
 .billwrap{position:relative;background:var(--sunken);border-radius:var(--r-m);padding:18px;display:flex;justify-content:center;overflow:hidden;min-height:520px}
+.billcols{grid-template-columns:400px minmax(0,1fr);align-items:start}
+/* In a narrow window the photo gives way to the card, as in the app. */
+@media(max-width:1023px){.billcols{grid-template-columns:186px minmax(0,1fr)}.billcols .bill{zoom:.42}}
 .bill{position:relative;width:360px;background:#FDFCF7;color:#2A2723;font:11px/1.45 "Courier New",monospace;padding:18px 18px 22px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .bill h4{margin:0;font:700 14px/1.2 Georgia,serif;text-align:center}
 .bill .c{text-align:center}
@@ -2927,7 +2930,7 @@ SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
   else if(st==='rejected')right=`<div class="note" role="status">${ic('x')}<div><b>Draft rejected. Nothing was posted.</b><div>The rejection is in the AI activity log.</div><div class="actions" style="margin-top:8px"><button class="btn primary" data-go="${hashFor('purchase-bill','choose')}">${ic('camera')}Read another ${kb('Ctrl+Alt+O')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div></div>`;
   else if(st==='offline-ai')right=`<div class="note" style="margin-bottom:12px">${ic('off')}<span><b>Bill reading is off for this company.</b> Type the bill below; the image stays attached to the voucher. <button class="btn ghost" data-go="${hashFor('ai-settings','off')}">AI and privacy</button></span></div>${manualPurchase()}`;
   else right=billProposal(st,d);
-  return head+`<div class="grid" style="grid-template-columns:400px minmax(0,1fr);align-items:start">${left}<div>${right}</div></div>`+(st==='cloud-consent'?'<span id="needconsent"></span>':'');
+  return head+`<div class="grid billcols">${left}<div>${right}</div></div>`+(st==='cloud-consent'?'<span id="needconsent"></span>':'');
  },
  mount(st){
   placeBoxes(st);
@@ -3063,7 +3066,7 @@ function billS112(st){
    :`<table class="lines" style="margin-top:12px"><thead><tr><th>Dr / Cr</th><th>Ledger</th><th class="num">Amount</th></tr></thead><tbody>
      <tr><td>Dr</td><td>${sel('Ledger for Taxable Value','Purchases')}</td><td class="num">68,000.00 ${from}</td></tr>
      <tr><td>Dr</td><td>IGST</td><td class="num">12,240.00 ${from}</td></tr>
-     <tr><td>Cr</td><td>${fresh?'<span class="t2">The supplier above</span>':'Rupa Polymers'}</td><td class="num">80,240.00 ${from}</td></tr></tbody></table>`;
+     <tr><td>Cr</td><td>${fresh?'<span class="t2">The supplier above</span>':'Rupa Polymers'}</td><td class="num">${bad?'80,420.00':'80,240.00'} ${from}</td></tr></tbody></table>`;
   const body=`<div class="grid g2" style="gap:10px 14px">
     <div class="fld"><label>Supplier ${from}</label><div class="ro">Rupa Polymers</div></div><div class="fld"><label>Supplier bill no. ${from}</label><div class="ro">RP/5521</div></div>
     <div class="fld"><label>Bill date ${from}</label><div class="ro">17 Nov 2026</div></div><div class="fld"><label>Supplier GSTIN ${from}</label><div class="ro">24ZZZZZ0004Z1ZS</div></div>
@@ -5469,7 +5472,7 @@ SCREENS['ai-settings']={title:'AI and privacy',default:AI_IN_RELEASE?'local':'of
    <button class="opt-card" role="radio" aria-checked="${off}" data-go="${hashFor('ai-settings','off')}">${ic('off')}<div><b>Off</b><p>No AI. Exact and rule matching, GST checks and reports all still work.</p></div></button>
    <button class="opt-card" role="radio" aria-checked="${/^local/.test(st)}" data-go="${hashFor('ai-settings','local')}">${ic('cpu')}<div><b>On this computer</b><p>Local model. Nothing leaves this computer.</p></div></button>
    <button class="opt-card" role="radio" aria-checked="${cloud}" data-go="${hashFor('ai-settings','cloud')}">${ic('cloud')}<div><b>Cloud, your own key</b><p>You confirm each document. Redaction runs first.</p></div></button></div>`;
-  const feats=[['Bill photo to draft purchase','The image','Nothing: an image cannot be redacted, so bills are read on this computer only'],['Plain words to draft voucher','Your sentence and ledger names','Same, redacted, no balances'],['Bank line suggestions','Narration, date, amount','Same, redacted'],['Ask your books','Your question and the list of report types','Same; never your figures'],['2B mismatch explanations','The two records and the attached image','The two records, redacted; never the image']];
+  const feats=[['Bill photo to draft purchase','The image','The bill\'s text, redacted, or the file itself; only after you confirm that one bill'],['Plain words to draft voucher','Your sentence and ledger names','Same, redacted, no balances'],['Bank line suggestions','Narration, date, amount','Same, redacted'],['Ask your books','Your question and the list of report types','Same; never your figures'],['2B mismatch explanations','The two records and the attached image','The two records, redacted; never the image']];
   const ftable=`<div class="card"><table class="t"><thead><tr><th>Feature</th><th>${cloud?'What is sent to your provider':'What the model sees'}</th><th style="width:60px">On</th></tr></thead><tbody>${feats.map(f=>`<tr><td>${f[0]}</td><td class="t2">${off?'Nothing: off':cloud?f[2]:f[1]+', on this computer'}</td><td><span class="switch" role="switch" aria-checked="${!off}" aria-label="${f[0]}"></span></td></tr>`).join('')}</tbody></table></div>`;
   let mid='';
   if(off)mid=`<div class="note" style="margin-bottom:14px">${ic('off')}<span><b>AI is off.</b> Bill reading, plain-words entry, AI bank suggestions and Ask are hidden. Deterministic checks keep running: GSTIN check characters, due-date nudges, duplicate bills, Exact and Rule bank matching.</span></div>`;

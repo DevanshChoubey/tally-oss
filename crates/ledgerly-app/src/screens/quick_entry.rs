@@ -73,7 +73,7 @@ impl QuickEntryScreen {
     /// Whether the tier has been read (or cannot be: no company, or the read failed).
     #[must_use]
     pub fn loaded(&self) -> bool {
-        if crate::release::ai_enabled() {
+        if crate::release::has(ledgerly_api::AiFeature::PlainWords) {
             return self.ai.loaded();
         }
         match &self.last {
@@ -205,21 +205,21 @@ impl Screen for QuickEntryScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
-        if crate::release::ai_enabled() {
+        if crate::release::has(ledgerly_api::AiFeature::PlainWords) {
             return self.ai.key_bar_name();
         }
         self.page_title(tr)
     }
 
     fn keys(&self, _tr: &Tr) -> Vec<KeyHint> {
-        if crate::release::ai_enabled() {
+        if crate::release::has(ledgerly_api::AiFeature::PlainWords) {
             return self.ai.keys();
         }
         key_hints()
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
-        if crate::release::ai_enabled() {
+        if crate::release::has(ledgerly_api::AiFeature::PlainWords) {
             return self.ai.ui(ui, ctx);
         }
         let gate = self.gate.gate(ui, ctx);

@@ -760,7 +760,7 @@ impl BankScreen {
         }
         run.want_load = false;
         let (ledger, as_of, follows) = (run.ledger, run.as_of, run.follows_books);
-        let ask_ai = crate::release::ai_enabled();
+        let ask_ai = crate::release::has(ledgerly_api::AiFeature::BankSuggestion);
         run.load
             .start(handle, move |api| load_statement(api, ledger, ask_ai));
         run.brs.start(handle, move |api| {

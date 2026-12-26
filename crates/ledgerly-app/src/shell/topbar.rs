@@ -258,11 +258,12 @@ pub(super) fn top_bar(
                 chip::search_chip(
                     ui,
                     width,
-                    &ctx.tr.t(if crate::release::ai_enabled() {
-                        "topbar.search_text"
-                    } else {
-                        "topbar.search_text_no_ai"
-                    }),
+                    &ctx.tr
+                        .t(if crate::release::has(ledgerly_api::AiFeature::Ask) {
+                            "topbar.search_text"
+                        } else {
+                            "topbar.search_text_no_ai"
+                        }),
                     "Ctrl+K",
                 )
             })
