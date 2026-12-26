@@ -432,3 +432,101 @@ fn an_item_is_matched_by_its_whole_name_or_alias_and_only_once() {
         .extend([stock(8, "Ruled book", "notebook a5")]);
     assert_eq!(matched(&m), [None, None]);
 }
+
+/// `Amount` in a table that prints tax is taken when the row shows that it is before tax: 18% of
+/// 1,000.00 is 180.00, while 180.00 is not the tax inside a 1,000.00 that holds it (152.54).
+#[test]
+fn an_amount_the_printed_tax_is_the_rate_on_is_before_tax() {
+    let head: &[(&str, u32)] = &[
+        ("Particulars", 60),
+        ("Rate", 400),
+        ("GST %", 500),
+        ("IGST", 620),
+        ("Amount", 760),
+    ];
+    let r = read(&[
+        head,
+        &[
+            ("Desk Lamp", 60),
+            ("1,000.00", 400),
+            ("18%", 500),
+            ("180.00", 620),
+            ("1,000.00", 760),
+        ],
+    ]);
+    assert_eq!(
+        amount(r.draft.items.first().unwrap()),
+        Some(100_000),
+        "{:?}",
+        r.rejected
+    );
+    let r = read(&[
+        head,
+        &[
+            ("Desk Lamp", 60),
+            ("1,000.00", 400),
+            ("18%", 500),
+            ("152.54", 620),
+            ("1,000.00", 760),
+        ],
+    ]);
+    assert_eq!(amount(r.draft.items.first().unwrap()), None);
+}
+
+/// A quantity over its unit, half a line up and down from the row's other figures.
+#[test]
+fn a_cell_of_two_lines_is_one_row() {
+    let mut lines = page(
+        1,
+        100,
+        &[&[
+            ("Item", 60),
+            ("HSN", 300),
+            ("Qty", 400),
+            ("Rate", 500),
+            ("Amount", 600),
+        ]],
+    );
+    lines.extend(page(1, 130, &[&[("Coir mat", 60), ("30.00", 400)]]));
+    lines.extend(page(
+        1,
+        141,
+        &[&[("5702", 300), ("150.00", 500), ("4,500.00", 600)]],
+    ));
+    lines.extend(page(1, 152, &[&[("Natural", 60), ("pcs", 400)]]));
+    let r = read_with(lines, &Masters::default());
+    assert_eq!(
+        r.item_rows,
+        Some(ItemRows { seen: 1, read: 1 }),
+        "{:?}",
+        r.rejected
+    );
+    let item = r.draft.items.first().unwrap();
+    assert_eq!(name(item), "Coir mat Natural");
+    assert_eq!(item.unit.as_ref().unwrap().value, "pcs");
+    assert_eq!(item.qty.as_ref().unwrap().value.0, Decimal::from(30));
+}
+
+/// 100 x 60.00 = 6,000.00 is on the bill, so a total of 2,020.00 is misread (12,020.00).
+#[test]
+fn a_total_less_than_one_of_its_rows_is_misread() {
+    let bill = |total: &'static str| {
+        let row: &[(&str, u32)] = &[
+            ("1", 20),
+            ("Toor dal", 60),
+            ("0713", 400),
+            ("100", 520),
+            ("60.00", 610),
+            ("6,000.00", 960),
+        ];
+        let mut lines = page(1, 100, &[HEAD, row, &[("Grand Total", 700), (total, 960)]]);
+        for l in &mut lines {
+            l.confidence_permille = 0;
+        }
+        read_with(lines, &Masters::default())
+    };
+    let r = bill("2,020.00");
+    assert_eq!(r.draft.document_total, None);
+    assert!(r.rejected.iter().any(|x| x.field == "document_total"));
+    assert!(bill("12,020.00").draft.document_total.is_some());
+}

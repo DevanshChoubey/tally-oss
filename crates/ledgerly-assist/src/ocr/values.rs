@@ -209,8 +209,13 @@ pub(super) fn parse_date(text: &str) -> Result<Date, String> {
         .split(|c: char| matches!(c, '/' | '-' | '.') || c.is_whitespace())
         .filter(|p| !p.is_empty())
         .collect();
-    let [day, month, year] = parts.as_slice() else {
-        return Err(bad());
+    let (day, month, year) = match parts.as_slice() {
+        // `Jul 01, 2026`: with the month in letters only one of the others can be the day.
+        [month, day, year] if month_from_name(month).is_some() => {
+            (day.trim_end_matches(','), *month, *year)
+        }
+        [day, month, year] => (*day, month.trim_end_matches(','), *year),
+        _ => return Err(bad()),
     };
     if !all_digits(day) || day.len() > 2 || !all_digits(year) || year.len() != 4 {
         return Err(bad());

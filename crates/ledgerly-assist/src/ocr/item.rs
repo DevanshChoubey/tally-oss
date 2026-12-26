@@ -3,6 +3,7 @@
 use ledgerly_core::{Decimal, Paise};
 
 use super::layout::Segment;
+use super::values::parse_hsn;
 use crate::proposal::DraftDiscount;
 
 /// A value read from a cell, with the box it stood in.
@@ -55,6 +56,14 @@ pub(super) struct ItemRow {
     pub discount: Option<Cell<DraftDiscount>>,
     pub gst_rate: Option<Cell<Decimal>>,
     pub amount: Option<Cell<Paise>>,
+    /// The value under a bare `Amount` in a table that prints tax, until it is shown to be
+    /// before tax.
+    pub maybe_amount: Option<Cell<Paise>>,
+    /// The tax printed in the row, head by head, and its value with tax: only compared.
+    pub taxes: Vec<Paise>,
+    pub with_tax: Option<Paise>,
+    /// Whether quantity, rate and amount were all read and go together.
+    pub agrees: bool,
     /// What could not be read, in words for the person.
     pub problems: Vec<String>,
     /// The row's text, for the report of a row that is not read.
@@ -65,11 +74,15 @@ impl ItemRow {
     /// Takes the description, or more words of it that stand apart on the same line: whether
     /// those are one description is not certain, so it waits for the person.
     pub(super) fn describe(&mut self, words: Cell<String>) {
-        if self.name.is_none() {
-            self.name = Some(words);
-        } else {
-            self.go_on_with(words);
-            self.doubt_name();
+        let bottom = |p: &Place| p.bbox[1].saturating_add(p.bbox[3] / 2);
+        match &self.name {
+            None => self.name = Some(words),
+            // A line of its own under the one before.
+            Some(name) if words.place.bbox[1] >= bottom(&name.place) => self.go_on_with(words),
+            Some(_) => {
+                self.go_on_with(words);
+                self.doubt_name();
+            }
         }
     }
 
@@ -124,10 +137,73 @@ impl ItemRow {
         }
     }
 
+    /// Takes the value under a bare `Amount` when the row's own figures show that it is before tax:
+    /// the tax printed is the rate on it (and not the part of it that a value with tax would hold),
+    /// or it and the tax make the value with tax. Else the row says why it is left out.
+    pub(super) fn settle_amount(&mut self) {
+        let Some(cell) = self.maybe_amount.take() else {
+            return;
+        };
+        let amount = Decimal::from(cell.value.get());
+        let tax = self
+            .taxes
+            .iter()
+            .try_fold(0_i64, |sum, t| sum.checked_add(t.get()))
+            .filter(|t| *t > 0)
+            .map(Decimal::from);
+        let near =
+            |a: Option<Decimal>, b: Decimal| a.is_some_and(|a| (a - b).abs() <= Decimal::TWO);
+        let shown = tax.is_some_and(|tax| {
+            let by_rate = self.gst_rate.as_ref().is_some_and(|rate| {
+                let whole = amount.checked_mul(rate.value);
+                let on_it = whole.and_then(|w| w.checked_div(Decimal::ONE_HUNDRED));
+                let in_it = whole.and_then(|w| w.checked_div(Decimal::ONE_HUNDRED + rate.value));
+                near(on_it, tax) && !near(in_it, tax)
+            });
+            let by_total = self
+                .with_tax
+                .is_some_and(|t| near(amount.checked_add(tax), Decimal::from(t.get())));
+            by_rate || by_total
+        });
+        if shown {
+            self.amount = Some(cell);
+        } else {
+            self.problems.push(
+                "the table prints tax, and nothing says whether 'Amount' is before it".to_owned(),
+            );
+        }
+    }
+
+    /// Takes an HSN or SAC printed inside the description (`(HSN/SAC: 997331)`). The description
+    /// stays as printed.
+    pub(super) fn code_in_name(&mut self) {
+        let (None, Some(name)) = (&self.hsn, &self.name) else {
+            return;
+        };
+        let lower = name.value.to_lowercase();
+        let after = ["sac", "hsn"].into_iter().find_map(|word| {
+            lower
+                .rfind(word)
+                .and_then(|at| lower.get(at + word.len()..))
+        });
+        let code: String = after
+            .unwrap_or_default()
+            .trim_start_matches([' ', ':', '-', '.'])
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        if let Ok(value) = parse_hsn(&code) {
+            self.hsn = Some(Cell {
+                value,
+                place: name.place.clone(),
+            });
+        }
+    }
+
     /// Compares quantity times rate, less the discount, with the amount printed. The product is
     /// never shown or stored: a row that differs by more than a rupee has a misread or misplaced
     /// figure, or a rate that includes tax, so the person looks at all of it.
-    pub(super) fn check_product(&mut self) {
+    pub(super) fn check_product(&mut self, gap_explained: bool) {
         let (Some(quantity), Some(rate), Some(amount)) = (&self.quantity, &self.rate, &self.amount)
         else {
             return;
@@ -148,11 +224,18 @@ impl ItemRow {
             })
             .and_then(|value| value.checked_sub(printed))
             .is_some_and(|gap| gap.abs() <= Decimal::ONE_HUNDRED);
+        self.agrees = agrees;
         if !agrees {
             self.problems.push(
                 "the quantity, rate and amount printed do not go together; check the row"
                     .to_owned(),
             );
+            // Read by OCR, one of the three is misread and nothing says which.
+            // A discount that was not read would explain the gap, so then all three are kept to look at.
+            let unread = gap_explained && off.is_none();
+            if amount.place.confidence == crate::review::NEEDS_REVIEW_PERMILLE && !unread {
+                (self.quantity, self.rate, self.amount) = (None, None, None);
+            }
             self.distrust();
         }
     }

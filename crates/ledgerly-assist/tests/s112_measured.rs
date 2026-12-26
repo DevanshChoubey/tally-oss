@@ -93,8 +93,19 @@ fn designs() -> [(&'static [u8], Want); 3] {
                 taxable: "5580.00",
                 round_off: "0.40",
                 total: "5935.00",
+                // The name is the whole description cell, as in the rest of the set (corrected in
+                // the same round: it was first labelled with the cell's first line alone).
                 items: &[
-                    ["Coir mat", "5702", "30", "pcs", "150", "", "5", "4500.00"],
+                    [
+                        "Coir mat Natural, 60 x 40 cm",
+                        "5702",
+                        "30",
+                        "pcs",
+                        "150",
+                        "",
+                        "5",
+                        "4500.00",
+                    ],
                     ["Rope bundle", "5607", "12", "kg", "90", "", "12", "1080.00"],
                 ],
                 ..Want::default()
