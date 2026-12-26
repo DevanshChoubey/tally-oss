@@ -198,17 +198,12 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
         .received_in
         .and_then(|l| masters.ledgers.get(&l))
         .map(|l| l.name.clone());
-    match mode {
-        InvoiceMode::Item => {
-            if let Err(why) = item_lines(&mut draft, v, masters) {
-                return Outcome::unsupported(WHAT, why);
-            }
-        }
-        InvoiceMode::Accounting | InvoiceMode::AsVoucher => {
-            if let Err(why) = particulars(&mut draft, v, masters) {
-                return Outcome::unsupported(WHAT, why);
-            }
-        }
+    let lines = match mode {
+        InvoiceMode::Item => item_lines(&mut draft, v, masters),
+        InvoiceMode::Accounting | InvoiceMode::AsVoucher => particulars(&mut draft, v, masters),
+    };
+    if let Err(why) = lines {
+        return Outcome::unsupported(WHAT, why);
     }
     if draft.masters_reverse_charge(masters) != v.reverse_charge {
         draft.reverse_charge = Some(v.reverse_charge);

@@ -893,6 +893,14 @@ impl InvoiceDraft {
         })
     }
 
+    /// The Price Level, which only a sales invoice has.
+    fn sale_price_level(&self) -> Option<&str> {
+        match self.kind {
+            InvoiceKind::Sales => self.price_level.as_deref(),
+            InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => None,
+        }
+    }
+
     fn build(
         &self,
         masters: &Masters,
@@ -949,7 +957,7 @@ impl InvoiceDraft {
         } else {
             None
         };
-        let mut made = Voucher {
+        let mut voucher = Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: self.typed_number().map(Into::into),
@@ -958,12 +966,7 @@ impl InvoiceDraft {
                 extra: extra.into(),
                 // The Price Level is a sales invoice's (the sales with price list page); kept on
                 // the voucher so it shows when the voucher is opened and an alteration keeps it.
-                price_level: match self.kind {
-                    InvoiceKind::Sales => self.price_level.as_deref().map(Into::into),
-                    InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
-                        None
-                    }
-                },
+                price_level: self.sale_price_level().map(Into::into),
                 // The stock lines priced in a foreign currency; the engine adds the party's when
                 // it builds the accounting lines.
                 forex: forex.into(),
@@ -991,8 +994,8 @@ impl InvoiceDraft {
             gst: None,
             tally: None,
         };
-        crate::screens::voucher_entry::repaid::mark(&mut made, self.paid_back);
-        Ok(made)
+        crate::screens::voucher_entry::repaid::mark(&mut voucher, self.paid_back);
+        Ok(voucher)
     }
 
     /// Why particular `index` (`row`) cannot be a ledger line yet; `None` when it can.

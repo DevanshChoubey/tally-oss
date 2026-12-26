@@ -1350,6 +1350,36 @@ impl VoucherEntryScreen {
         self.go_ref(0);
     }
 
+    /// What is said when the bills of line `i` come to `settled` and the line to `amount`.
+    fn bills_differ(
+        &self,
+        i: usize,
+        settled: ledgerly_core::Paise,
+        amount: ledgerly_core::Paise,
+    ) -> String {
+        let text = crate::i18n::tf(
+            "s111.refs.sum",
+            &[
+                ("part", &crate::ui::format::amount(settled)),
+                ("whole", &crate::ui::format::amount(amount)),
+            ],
+        );
+        let typed = self.draft.rows.get(i).map(|r| r.amount_text.trim());
+        let Some(line) = typed.filter(|t| super::forex::is_foreign_amount(t)) else {
+            return text;
+        };
+        // Bills rounded one by one may come to a paisa more or less than the line (s111).
+        let line = line.split('=').next().unwrap_or(line).trim();
+        let hint = crate::i18n::tf(
+            "s111.refs.rounding",
+            &[
+                ("line", line),
+                ("amount", &crate::ui::format::amount(settled)),
+            ],
+        );
+        format!("{text} {hint}")
+    }
+
     /// Accepts the bill-wise details of the open line: what is settled must add up to the line's
     /// amount, or nothing is typed and the whole amount is On Account.
     pub(super) fn accept_bills(&mut self) {
@@ -1407,26 +1437,7 @@ impl VoucherEntryScreen {
             };
         }
         if !(typed.is_empty() && refs.is_empty()) && settled != amount {
-            let mut text = crate::i18n::tf(
-                "s111.refs.sum",
-                &[
-                    ("part", &crate::ui::format::amount(settled)),
-                    ("whole", &crate::ui::format::amount(amount)),
-                ],
-            );
-            let typed = self.draft.rows.get(i).map(|r| r.amount_text.trim());
-            if let Some(line) = typed.filter(|t| super::forex::is_foreign_amount(t)) {
-                // Bills rounded one by one may come to a paisa more or less than the line (s111).
-                let line = line.split('=').next().unwrap_or(line).trim();
-                let hint = crate::i18n::tf(
-                    "s111.refs.rounding",
-                    &[
-                        ("line", line),
-                        ("amount", &crate::ui::format::amount(settled)),
-                    ],
-                );
-                text = format!("{text} {hint}");
-            }
+            let text = self.bills_differ(i, settled, amount);
             return self.fail(text);
         }
         if let Some(row) = self.draft.rows.get_mut(i) {

@@ -145,13 +145,35 @@ fn f8_shows_the_ledgers_of_a_register_in_columns() {
             "Voucher no.",
             "Amount",
             "Sales",
+            "CGST",
+            "SGST",
+            "IGST",
             "Status"
         ]
     );
     let cells = row_texts(&screen, "Shree Ganesh Traders");
-    assert_eq!(cells[3..5], ["1,20,000.00 Dr", "1,20,000.00 Cr"]);
+    // SI/0372, within the State: 1,01,694.92 + 9,152.54 + 9,152.54 = 1,20,000.00. SI/0381, outside
+    // it: 81,567.80 + 14,682.20 = 96,250.00 (the sample's own working, in godavari.toml).
+    assert_eq!(
+        cells[3..7],
+        [
+            "1,20,000.00 Dr",
+            "1,01,694.92 Cr",
+            "9,152.54 Cr",
+            "9,152.54 Cr"
+        ]
+    );
     let totals = total_texts(&screen);
-    assert_eq!(totals[3..5], ["2,16,250.00 Dr", "2,16,250.00 Cr"]);
+    assert_eq!(
+        totals[3..8],
+        [
+            "2,16,250.00 Dr",
+            "1,83,262.72 Cr",
+            "9,152.54 Cr",
+            "9,152.54 Cr",
+            "14,682.20 Cr"
+        ]
+    );
 }
 
 #[test]
@@ -162,8 +184,8 @@ fn alt_f8_shows_the_extract_and_the_vouchers_again() {
     assert!(screen.is_extract());
     desk.settled(&mut screen);
     assert_eq!(screen.report().columns, ["Debit", "Credit"]);
-    // Two groups: the customers' debits and the sales' credits.
-    assert_eq!(screen.report().rows.len(), 2);
+    // Three groups: the customers' debits, and the credits of the sales and of the taxes.
+    assert_eq!(screen.report().rows.len(), 3);
     assert_eq!(total_texts(&screen), ["2,16,250.00 Dr", "2,16,250.00 Cr"]);
     let _stay = desk.frame(&mut screen, Some((Key::F8, Modifiers::ALT)));
     assert!(!screen.is_extract());

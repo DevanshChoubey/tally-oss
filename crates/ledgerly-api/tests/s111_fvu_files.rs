@@ -13,6 +13,7 @@
 //! All data is invented.
 
 #![allow(
+    clippy::inconsistent_digit_grouping,
     clippy::unwrap_used,
     clippy::panic,
     reason = "test code: rule B2 lets tests unwrap and panic"
