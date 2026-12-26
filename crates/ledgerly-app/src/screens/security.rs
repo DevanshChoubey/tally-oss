@@ -713,7 +713,7 @@ impl SecurityScreen {
         };
         self.error = None;
         self.notice = None;
-        self.job = Some(worker.run(job));
+        self.job = Some(worker.save(job));
     }
 
     /// The id of the user named `name`, from what was read.

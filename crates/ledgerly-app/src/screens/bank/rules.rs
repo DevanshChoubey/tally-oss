@@ -355,7 +355,7 @@ impl BankScreen {
             return;
         };
         run.rules_job
-            .start(handle, move |api| rules_call(api, &request));
+            .save(handle, move |api| rules_call(api, &request));
     }
 
     /// Applies a finished request.

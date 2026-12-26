@@ -222,7 +222,7 @@ impl GstRegistrationsScreen {
         };
         let composition = self.new.registration == Registration::Composition;
         let address = self.new.address.read();
-        self.call.start(worker, move |api| {
+        self.call.save(worker, move |api| {
             let done = plain(api.add_gst_registration_at(&gstin, from, composition, &address));
             if done.is_ok() {
                 submit::note_changed();
@@ -241,7 +241,7 @@ impl GstRegistrationsScreen {
             return;
         };
         let address = self.further.text.read();
-        self.call.start(worker, move |api| {
+        self.call.save(worker, move |api| {
             let done = plain(api.set_registration_address(&gstin, &address));
             if done.is_ok() {
                 submit::note_changed();
@@ -274,7 +274,7 @@ impl GstRegistrationsScreen {
         let (Some(gstin), true, Some(worker)) = (self.removing.take(), yes, &ctx.api) else {
             return;
         };
-        self.call.start(worker, move |api| {
+        self.call.save(worker, move |api| {
             let done = plain(api.remove_gst_registration(&gstin));
             if done.is_ok() {
                 submit::note_changed();
@@ -334,7 +334,7 @@ impl GstRegistrationsScreen {
             self.notice = Some((NoteKind::Bad, crate::i18n::t("gstin_choice.choose")));
             return;
         };
-        self.call.start(worker, move |api| {
+        self.call.save(worker, move |api| {
             let done = record_all(api, &gstin, c);
             if done.is_ok() {
                 submit::note_changed();

@@ -387,7 +387,7 @@ impl PartyDocsScreen {
             && let Some(opened) = self.draft.as_ref().map(|d| d.opened.clone())
         {
             let kind = self.kind;
-            self.save.start(worker, move |api| {
+            self.save.save(worker, move |api| {
                 let own = match &change {
                     WordingChange::Own(wording) => Some(wording),
                     WordingChange::Standard => None,

@@ -534,7 +534,7 @@ impl AiSettingsScreen {
         let key = std::mem::take(&mut form.key);
         let opened = form.opened.clone();
         form.error = None;
-        self.latest.start(worker, move |api: &mut Api| {
+        self.latest.save(worker, move |api: &mut Api| {
             Reply::ProviderSaved(save_provider(api, &opened, &cloud, &key))
         });
     }

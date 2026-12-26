@@ -7,7 +7,7 @@
 //! earlier change.
 
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -31,6 +31,24 @@ pub struct ApiWorker {
     read_only: bool,
     /// What the company's last imports did ([`ApiWorker::kept`]).
     kept: crate::screens::kept_import::KeptImports,
+    /// How many saves of a form are queued or running ([`ApiWorker::save`]).
+    saves: Arc<AtomicUsize>,
+}
+
+/// One save of a form, counted until its answer is on its way.
+struct Saving(Arc<AtomicUsize>);
+
+impl Saving {
+    fn begin(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::AcqRel);
+        Saving(Arc::clone(count))
+    }
+}
+
+impl Drop for Saving {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 /// Another thread's way to the company's thread (round s30: a connection of another computer). It
@@ -109,6 +127,7 @@ impl ApiWorker {
             serial: NEXT_SERIAL.fetch_add(1, Ordering::Relaxed),
             read_only,
             kept: crate::screens::kept_import::KeptImports::default(),
+            saves: Arc::default(),
         })
     }
 
@@ -164,6 +183,33 @@ impl ApiWorker {
         R: Send + 'static,
         F: FnOnce(&mut Api) -> R + Send + 'static,
     {
+        self.queue(job, None)
+    }
+
+    /// [`ApiWorker::run`] for the save of a form: what is typed until its answer has been shown
+    /// waits, and then goes to the form as the save left it (round s111,
+    /// `shell/burst.rs`). So a save never replaces later typing, nor closes a form opened
+    /// since. For a quick change to the books only: not for an import, a backup, or a save that
+    /// may ask the user something.
+    pub fn save<R, F>(&self, job: F) -> Ticket<R>
+    where
+        R: Send + 'static,
+        F: FnOnce(&mut Api) -> R + Send + 'static,
+    {
+        self.queue(job, Some(Saving::begin(&self.saves)))
+    }
+
+    /// Whether a save of a form is queued or running.
+    #[must_use]
+    pub fn is_saving(&self) -> bool {
+        self.saves.load(Ordering::Acquire) > 0
+    }
+
+    fn queue<R, F>(&self, job: F, saving: Option<Saving>) -> Ticket<R>
+    where
+        R: Send + 'static,
+        F: FnOnce(&mut Api) -> R + Send + 'static,
+    {
         let (tx, rx) = mpsc::channel::<R>();
         // The language is kept per thread, and a job's answer can hold words for the screen (why a
         // save was refused): they are in the language on show when it was asked (round s110).
@@ -175,6 +221,8 @@ impl ApiWorker {
             }
             // The screen may have dropped its ticket; then the result is not wanted.
             let _unwanted = tx.send(job(api));
+            // Only now, so that whoever sees no save running finds the answer.
+            drop(saving);
         });
         // `false` means the thread has stopped; the ticket then reports `Lost`.
         let _queued = self.jobs.send(boxed);

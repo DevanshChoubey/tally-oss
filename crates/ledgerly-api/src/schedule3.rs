@@ -67,7 +67,16 @@ fn name_of(books: &Books, target: Target) -> Option<&str> {
     }
 }
 
-/// One stored setting read into `mapping`; `None` for a value this build cannot read.
+/// Whether `part` can be the part of a balance: not less than nil, and under one line of the
+/// Balance Sheet.
+fn can_be_part(part: Part) -> bool {
+    !part.amount.is_negative()
+        && part.head != Head::TradePayablesByClass
+        && part.head.statement() == Statement::BalanceSheet
+}
+
+/// One stored setting read into `mapping`; `None` for a value this build cannot read, or that no
+/// choice could have stored.
 fn read(books: &Books, mapping: &mut Mapping, rest: &str, value: &str) -> Option<()> {
     let (kind, id) = rest.split_once('.')?;
     if kind == "part" {
@@ -78,6 +87,9 @@ fn read(books: &Books, mapping: &mut Mapping, rest: &str, value: &str) -> Option
             amount: Paise::new(paise.parse().ok()?),
         };
         let at = (LedgerId(ledger.parse().ok()?), iso_date(date)?);
+        if !can_be_part(part) {
+            return None;
+        }
         mapping.parts.insert(at, part);
         return Some(());
     }
@@ -97,6 +109,10 @@ fn read(books: &Books, mapping: &mut Mapping, rest: &str, value: &str) -> Option
         None => (value, None),
     };
     let head = Head::from_code(code)?;
+    let of_stock = matches!(target, Target::StockGroup(_) | Target::AllStock);
+    if of_stock && !Head::OF_STOCK.contains(&head) {
+        return None;
+    }
     if name_of(books, target) == name {
         mapping.heads.insert(target, head);
     }

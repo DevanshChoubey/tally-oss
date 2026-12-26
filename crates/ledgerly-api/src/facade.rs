@@ -704,7 +704,7 @@ impl Api {
     /// - [`ApiError::Store`] when the audit log cannot be read for an audit report.
     /// - [`ApiError::Stale`] after a saved change whose reload failed; run a command to reload.
     pub fn report(&self, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
-        self.guard_report(crate::users::report_facility(&p.kind), Action::Display)?;
+        self.guard_report_kind(&p.kind, Action::Display)?;
         match &self.cache {
             Cache::Ready(books) => report::run(self, books, p),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
@@ -739,7 +739,7 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<Vec<Unsupported>>, ApiError> {
-        self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
+        self.guard_report_kind(&p.kind, Action::Print)?;
         match &self.cache {
             Cache::Ready(books) => report::export(self, books, p, format, path),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
@@ -758,7 +758,7 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
-        self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
+        self.guard_report_kind(&p.kind, Action::Print)?;
         match &self.cache {
             Cache::Ready(books) => report::export_by_group(self, books, p, format, path),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),

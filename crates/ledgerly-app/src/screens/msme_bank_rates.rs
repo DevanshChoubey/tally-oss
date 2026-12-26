@@ -188,7 +188,7 @@ impl MsmeBankRatesScreen {
         }
         if let (Some((rates, sent)), Some(kept)) = (self.save.take(), self.kept.as_ref()) {
             let opened = kept.rates.clone();
-            self.call.start(worker, move |api| {
+            self.call.save(worker, move |api| {
                 let now = |api: &Api| api.msme_bank_rates();
                 let done = save_opened(api, "msme.rates.title", &opened, now, |api| {
                     api.set_msme_bank_rates(&rates)

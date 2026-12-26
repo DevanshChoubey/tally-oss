@@ -701,6 +701,8 @@ pub struct TdsScreen {
     wanted: bool,
     /// The post or save in flight.
     action: Latest<ActionReply>,
+    /// The stat payment form as its payment went out, until the answer.
+    posting: Option<PaymentForm>,
     /// The stat payment fields.
     form: PaymentForm,
     /// The form has its first values.
@@ -753,6 +755,7 @@ impl TdsScreen {
             call: Latest::default(),
             wanted: true,
             action: Latest::default(),
+            posting: None,
             form: PaymentForm::default(),
             form_seeded: false,
             details: DetailsForm::default(),
@@ -967,8 +970,13 @@ impl TdsScreen {
             Some(Done::Lost) => self.feed = TdsFeed::Failed(self.tr.t("tds.lost")),
             None => {}
         }
-        match self.action.poll() {
+        let answer = self.action.poll();
+        let posted = answer.as_ref().and_then(|_| self.posting.take());
+        match answer {
             Some(Done::Ready(Ok(text))) => {
+                if let Some(sent) = posted {
+                    self.clear_posted(&sent);
+                }
                 self.typed.saved();
                 self.notice = Some((text, false));
                 self.role_form = None;
@@ -1586,7 +1594,7 @@ impl TdsScreen {
         };
         let opened = self.role_opened.unwrap_or(f.pick);
         let partly = self.tr.t("tds.role.partly_saved");
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             fetch::save_role(api, of, &f.name, opened, f.pick, age)
                 .map(|()| saved)
                 .map_err(|e| ActionRefused {
@@ -1688,7 +1696,7 @@ impl TdsScreen {
         };
         let done = self.tr.tf("tds.chl.reconciled", &[("payment", &f.label)]);
         let payment = f.payment;
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             fetch::reconcile(api, payment, &details, deposit.as_ref())
                 .map(|()| done)
                 .map_err(ActionRefused::from)
@@ -1765,11 +1773,24 @@ impl TdsScreen {
             })
             .map_err(ActionRefused::from)
         });
-        self.form.bsr.clear();
-        self.form.number.clear();
-        self.form.challan_date.clear();
-        self.form.deposit.interest.clear();
-        self.form.deposit.fee.clear();
+        self.posting = Some(f);
+    }
+
+    /// Empties the challan of the payment posted from `sent`. What was typed since is of the next
+    /// one and stays; a refused payment never comes here, so its challan stays too (round s111).
+    fn clear_posted(&mut self, sent: &PaymentForm) {
+        let form = &mut self.form;
+        for (now, then) in [
+            (&mut form.bsr, &sent.bsr),
+            (&mut form.number, &sent.number),
+            (&mut form.challan_date, &sent.challan_date),
+            (&mut form.deposit.interest, &sent.deposit.interest),
+            (&mut form.deposit.fee, &sent.deposit.fee),
+        ] {
+            if now == then {
+                now.clear();
+            }
+        }
     }
 
     #[allow(
@@ -1880,7 +1901,7 @@ impl TdsScreen {
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));
         let opened = self.details_opened.clone();
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             fetch::save_details(api, tax, opened.as_deref(), &details)
                 .map(|()| saved)
                 .map_err(ActionRefused::from)

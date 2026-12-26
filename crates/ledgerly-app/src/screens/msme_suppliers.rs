@@ -317,7 +317,7 @@ impl MsmeSuppliersScreen {
                 let out = self.opened.clone();
                 let sent = (self.form_no, form);
                 self.form_error = None;
-                self.job.start(worker, move |api: &mut Api| Changed {
+                self.job.save(worker, move |api: &mut Api| Changed {
                     name,
                     deleted: false,
                     entry: (ledger, fact.clone()),
@@ -340,7 +340,7 @@ impl MsmeSuppliersScreen {
         let name = party_name(read, ledger);
         let sent = (self.form_no, form.clone());
         self.form_error = None;
-        self.job.start(worker, move |api: &mut Api| Changed {
+        self.job.save(worker, move |api: &mut Api| Changed {
             name,
             deleted: true,
             entry: (ledger, out.clone()),

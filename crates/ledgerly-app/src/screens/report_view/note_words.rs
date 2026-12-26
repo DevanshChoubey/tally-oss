@@ -5,7 +5,7 @@
 //! not know is shown as the report wrote it.
 
 /// The words around the value of a note, and the string that says the same.
-const PATTERNS: [(&[&str], &[&str], &str); 16] = [
+const PATTERNS: [(&[&str], &[&str], &str); 17] = [
     (
         &[
             "Ageing counts whole days from the bill date to ",
@@ -87,6 +87,15 @@ const PATTERNS: [(&[&str], &[&str], &str); 16] = [
         ],
         &["date"],
         "schedule3.say.begin",
+    ),
+    (
+        &[
+            "The two columns cover periods of different lengths, ",
+            " and the whole year ",
+            ", so they cannot be compared like for like.",
+        ],
+        &["this", "last"],
+        "schedule3.say.lengths",
     ),
     (
         &[
@@ -189,5 +198,22 @@ mod tests {
         let (from, to) = (said.find("2026-04-01"), said.find("2026-11-20"));
         assert!(from.is_some() && from < to, "{said}");
         assert!(!said.contains("Opening"), "{said}");
+    }
+
+    // derived: Schedule III beside a whole year says in Hindi too which period each column has.
+    #[test]
+    fn the_note_on_unlike_periods_is_in_hindi() {
+        let hi = Catalog::builtin().map(|c| c.tr("hi"));
+        assert!(hi.is_ok());
+        set_current(&hi.unwrap_or_default());
+        let (this, last) = ("01-Apr-2027 to 30-Sep-2027", "01-Apr-2026 to 31-Mar-2027");
+        let said = note_words(&format!(
+            "The two columns cover periods of different lengths, {this} and the whole year {last}, \
+             so they cannot be compared like for like."
+        ));
+        set_current(&Tr::default());
+        let (first, second) = (said.find(this), said.find(last));
+        assert!(first.is_some() && first < second, "{said}");
+        assert!(!said.contains("columns"), "{said}");
     }
 }

@@ -367,7 +367,9 @@ impl GstScreen {
             ));
             return;
         };
-        self.run.op.start(handle, move |api| match op {
+        // The payment answers are typed in a form; the rest is a click or a file.
+        let typed = matches!(op, Op::SaveAnswers(..));
+        let job = move |api: &mut ledgerly_api::Api| match op {
             Op::Actions(list) => OpDone::Actions(
                 list.into_iter()
                     .filter_map(|(supplier, number, action)| {
@@ -403,7 +405,12 @@ impl GstScreen {
                 );
                 OpDone::SaveAnswers((of, month), saved)
             }
-        });
+        };
+        if typed {
+            self.run.op.save(handle, job);
+        } else {
+            self.run.op.start(handle, job);
+        }
     }
 
     fn apply_done(&mut self, done: OpDone) {

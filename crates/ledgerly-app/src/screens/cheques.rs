@@ -426,7 +426,7 @@ impl ChequesScreen {
         self.form_error = None;
         let bank = form.bank.trim().to_owned();
         let name = form.name.trim().to_owned();
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = add_range(api, &bank, from, to, &name);
             Changed::Range {
                 bank,
@@ -448,7 +448,7 @@ impl ChequesScreen {
         self.form_error = None;
         let bank = form.bank.trim().to_owned();
         let shown = self.shown.clone();
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let cleared = text.is_none();
             let result = ledger_named(api, &bank).and_then(|id| {
                 let opened = shown
@@ -484,7 +484,7 @@ impl ChequesScreen {
         let Some(book) = self.books().get(self.selected).cloned() else {
             return;
         };
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = refusal(
                 api.remove_cheque_range(book.bank, book.from)
                     .map_err(|e| e.to_string()),

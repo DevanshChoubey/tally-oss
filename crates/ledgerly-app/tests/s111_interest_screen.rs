@@ -18,7 +18,7 @@ use ledgerly_api::{AnalysisKind, ReportKind};
 use ledgerly_app::i18n::Tr;
 use ledgerly_app::screens::interest::{InterestForm, InterestScreen, RateLine};
 use ledgerly_app::shell::navigate::{self, INTEREST_KEY, INTEREST_REPORT_KEY};
-use ledgerly_app::worker::ApiWorker;
+use ledgerly_app::worker::{ApiWorker, Poll};
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{Clock, Decimal, LedgerId, Outcome, Paise, Rate};
 use ledgerly_model::{
@@ -132,7 +132,7 @@ fn typed(books: &Books) -> InterestForm {
         count_day_deducted: false,
         rounding: Some(Some(InterestRoundingMethod::Normal)),
         round_to: "1".to_owned(),
-        free_bills: "INT/1, INT/2".to_owned(),
+        free_bills: vec!["INT/1".to_owned(), "INT/2".to_owned()],
     }
 }
 
@@ -174,7 +174,7 @@ fn settings_are_made_altered_and_removed() {
     rig.frames(Some((Key::Enter, Modifiers::NONE)));
     let form = rig.screen.form_mut().unwrap();
     assert_eq!(form.rates[1], rate_line("24", "01-01-2027"));
-    assert_eq!(form.free_bills, "INT/1, INT/2");
+    assert_eq!(form.free_bills, ["INT/1", "INT/2"]);
     form.after_due = true;
     form.rates = vec![rate_line("18", "1"), rate_line("24", "60")];
     form.rounding = Some(None);
@@ -194,6 +194,47 @@ fn settings_are_made_altered_and_removed() {
     rig.frames(Some((Key::D, Modifiers::ALT)));
     assert_eq!(rig.screen.form(), None, "{:?}", rig.screen.form_error());
     assert_eq!(rig.kept().len(), 0);
+}
+
+/// A bill's name is whatever the user gave it, so it can have a comma in it: "INT/1, April" is one
+/// bill. Settings opened and saved with nothing typed are stored as they were.
+///
+/// Seen failing before the fix: the names stored were "INT/1", "April" and "INT/2".
+#[test]
+fn a_bill_named_with_a_comma_stays_one_bill_when_the_settings_are_saved() {
+    let (mut rig, books) = Rig::opened();
+    let stored = InterestTerms {
+        free_bills: vec!["INT/1, April".to_owned(), "INT/2".to_owned()],
+        ..terms()
+    };
+    rig.create(typed(&books));
+    let (ledger, set) = (kaveri(&books), stored.clone());
+    // As `ledgerly interest set` does.
+    let mut done = rig.app.api.as_ref().unwrap().run(move |api| {
+        let done = api.set_interest_terms(ledger, Some(&set)).unwrap();
+        assert!(matches!(done, Outcome::Value(())), "{done:?}");
+        ledgerly_app::shell::submit::note_changed();
+    });
+    while done.poll() == Poll::Pending {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    rig.frames(None);
+    assert_eq!(rig.kept(), [(KAVERI.to_owned(), stored.clone())]);
+
+    rig.frames(Some((Key::Enter, Modifiers::NONE)));
+    rig.save();
+    assert_eq!(rig.screen.form(), None, "{:?}", rig.screen.form_error());
+    assert_eq!(rig.kept(), [(KAVERI.to_owned(), stored.clone())]);
+
+    // The next name has a field of its own, and its comma is part of it.
+    rig.frames(Some((Key::Enter, Modifiers::NONE)));
+    let names = &mut rig.screen.form_mut().unwrap().free_bills;
+    names.push("INT/3, May".to_owned());
+    rig.save();
+    assert_eq!(rig.screen.form(), None, "{:?}", rig.screen.form_error());
+    let mut more = stored;
+    more.free_bills.push("INT/3, May".to_owned());
+    assert_eq!(rig.kept(), [(KAVERI.to_owned(), more)]);
 }
 
 #[test]

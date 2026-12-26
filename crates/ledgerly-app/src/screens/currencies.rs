@@ -505,7 +505,7 @@ impl CurrenciesScreen {
     fn save_new(&mut self, worker: &ApiWorker, f: &NewForm) -> Result<(), String> {
         let currency = new_currency(f)?;
         let name = currency.formal_name.clone();
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = refusal(api.execute(Command::Currency(CurrencyCommand::Create(currency))));
             Changed::Created { name, result }
         });
@@ -533,7 +533,7 @@ impl CurrenciesScreen {
         let typed = new_currency(&f.fields)?;
         let id = f.id;
         let name = typed.formal_name.clone();
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = master(api, id).and_then(|before| {
                 // The form holds the fields; the rates of exchange stay as they are.
                 let after = Currency {
@@ -561,7 +561,7 @@ impl CurrenciesScreen {
             .find(|c| c.id == id)
             .map_or_else(|| f.fields.formal_name.clone(), |c| c.formal_name.clone());
         self.form_error = None;
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = refusal(api.execute(Command::Currency(CurrencyCommand::Delete(id))));
             Changed::Deleted { name, result }
         });
@@ -577,7 +577,7 @@ impl CurrenciesScreen {
         let symbol = f.currency.trim().to_owned();
         let removed =
             standard.is_none() && selling.is_none() && buying.is_none() && tt_buying.is_none();
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = currency_by_symbol(api, &symbol).and_then(|c| {
                 refusal(api.execute(Command::Currency(CurrencyCommand::SetRates {
                     date,
@@ -604,7 +604,7 @@ impl CurrenciesScreen {
         let ledger = f.ledger.trim().to_owned();
         let fy = self.fy().ok_or_else(|| t("currencies.loading"))?;
         let typed = bills::parse_bills(&f.bills, fy)?;
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = bills::set_opening_bills(api, &ledger, &typed);
             Changed::Bills {
                 ledger,
@@ -617,7 +617,7 @@ impl CurrenciesScreen {
 
     fn save_class(&mut self, worker: &ApiWorker, f: &ClassForm) -> Result<(), String> {
         let typed = class::parse_class(f)?;
-        self.job.start(worker, move |api: &mut Api| Changed::Class {
+        self.job.save(worker, move |api: &mut Api| Changed::Class {
             name: typed.name.clone(),
             result: class::save_class(api, &typed),
         });
@@ -641,7 +641,7 @@ impl CurrenciesScreen {
         if symbol.is_empty() && typed.is_some() {
             return Err(t("currencies.err.opening_no_currency"));
         }
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = set_ledger_currency(api, &ledger, &symbol, typed.as_ref(), side);
             Changed::Ledger {
                 ledger,

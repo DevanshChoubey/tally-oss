@@ -313,7 +313,7 @@ impl MultiCreate {
                     })
                     .collect();
                 let names: Vec<String> = rows.iter().map(|g| g.name.trim().to_owned()).collect();
-                self.action.start(worker, move |api| {
+                self.action.save(worker, move |api| {
                     reply(api.create_employee_groups(&rows), &names, &tr)
                 });
             }
@@ -325,7 +325,7 @@ impl MultiCreate {
                     }
                 };
                 let names: Vec<String> = rows.iter().map(|e| e.name.trim().to_owned()).collect();
-                self.action.start(worker, move |api| {
+                self.action.save(worker, move |api| {
                     reply(api.create_employees(&rows), &names, &tr)
                 });
             }

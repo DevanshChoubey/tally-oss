@@ -84,8 +84,9 @@ struct Conversion {
 }
 
 impl Conversion {
-    /// `amount` in the currency, without a sign.
-    fn figure(self, amount: Paise) -> Result<String, ReportError> {
+    /// `amount` in the currency, without a sign, and whether it is a nil there: a nil has neither
+    /// a minus sign nor a side, however small the amount it was converted from.
+    fn figure(self, amount: Paise) -> Result<(String, bool), ReportError> {
         let mut value = amount
             .to_rupees()
             .abs()
@@ -96,15 +97,24 @@ impl Conversion {
             })?
             .round_dp_with_strategy(self.places, RoundingStrategy::MidpointAwayFromZero);
         value.rescale(self.places);
-        Ok(value.to_string())
+        Ok((value.to_string(), value.is_zero()))
     }
 
     fn sided(self, amount: SignedAmount) -> Result<String, ReportError> {
-        let figure = self.figure(amount.amount)?;
+        let (figure, nil) = self.figure(amount.amount)?;
         Ok(match amount.side {
-            _ if amount.amount.is_zero() => figure,
+            DrCr::Dr | DrCr::Cr if nil => figure,
             DrCr::Dr => format!("{figure} Dr"),
             DrCr::Cr => format!("{figure} Cr"),
+        })
+    }
+
+    fn plain(self, amount: Paise) -> Result<String, ReportError> {
+        let (figure, nil) = self.figure(amount)?;
+        Ok(if amount.is_negative() && !nil {
+            format!("-{figure}")
+        } else {
+            figure
         })
     }
 
@@ -112,10 +122,7 @@ impl Conversion {
     fn cell(self, cell: &Cell, notes: &mut Vec<String>) -> Result<Cell, ReportError> {
         Ok(match cell {
             Cell::Amount(amount) => Cell::Text(self.sided(*amount)?),
-            Cell::Signed(amount) if amount.is_negative() => {
-                Cell::Text(format!("-{}", self.figure(*amount)?))
-            }
-            Cell::Signed(amount) => Cell::Text(self.figure(*amount)?),
+            Cell::Signed(amount) => Cell::Text(self.plain(*amount)?),
             Cell::Provisional { amount, reason } => {
                 if !notes.contains(reason) {
                     notes.push(reason.clone());

@@ -122,10 +122,14 @@ impl Api {
         let Some(value) = self.setting(MSME_BANK_RATE_KEY)?.filter(|v| !v.is_empty()) else {
             return Ok(BankRates::default());
         };
-        serde_json::from_str(&value).map_err(|_| ApiError::BadSetting {
-            key: MSME_BANK_RATE_KEY.to_owned(),
-            value,
-        })
+        // Held to what is asked when rates are recorded: interest is worked out from them.
+        serde_json::from_str::<BankRates>(&value)
+            .ok()
+            .and_then(|stored| BankRates::new(stored.rates().to_vec()).ok())
+            .ok_or_else(|| ApiError::BadSetting {
+                key: MSME_BANK_RATE_KEY.to_owned(),
+                value,
+            })
     }
 
     /// Records the bank rates, replacing those there were; none clears them.

@@ -84,8 +84,9 @@ pub struct InterestForm {
     pub rounding: Option<Option<InterestRoundingMethod>>,
     /// The amount to round to, in rupees.
     pub round_to: String,
-    /// The bills without interest, with commas between them.
-    pub free_bills: String,
+    /// The bills without interest, a name in each. A name can have any mark in it, a comma too, so
+    /// they are never put in one text; an empty one counts for nothing.
+    pub free_bills: Vec<String>,
 }
 
 /// What a change brought back: the ledger's name and whether it was saved.
@@ -254,7 +255,7 @@ impl InterestScreen {
         let name = self.ledger_name(ledger);
         let opened = self.opened.clone();
         self.form_error = None;
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let now = |api: &Api| Ok(api.interest_terms()?.remove(&ledger));
             Changed {
                 name,
@@ -517,7 +518,7 @@ fn form_of(ledger: LedgerId, terms: &InterestTerms) -> InterestForm {
         round_to: terms
             .rounding
             .map_or_default(|r| crate::ui::format::amount(r.limit)),
-        free_bills: terms.free_bills.join(", "),
+        free_bills: terms.free_bills.clone(),
     }
 }
 
@@ -576,7 +577,7 @@ pub fn terms_of(f: &InterestForm, fy: FinancialYear) -> Result<(LedgerId, Intere
         rounding,
         // The field is shown only for interest on each bill.
         free_bills: match f.basis {
-            Some(InterestBasis::Bills) => f.free_bills.split(',').map(str::to_owned).collect(),
+            Some(InterestBasis::Bills) => f.free_bills.clone(),
             Some(InterestBasis::Balance) | None => Vec::new(),
         },
     };
@@ -696,6 +697,23 @@ fn draw_rounding(ui: &mut Ui, f: &mut InterestForm) {
     }
 }
 
+/// The bills without interest, one in each field, with an empty field for the next.
+fn draw_free_bills(ui: &mut Ui, names: &mut Vec<String>) {
+    label(ui, &t("interest.free_bills"));
+    let width = ui.available_width();
+    let mut next = String::new();
+    for (at, name) in names.iter_mut().chain([&mut next]).enumerate() {
+        let number = at.saturating_add(1).to_string();
+        let called = tf("interest.free_bill_n", &[("n", &number)]);
+        line_field(ui, &called, name, width);
+        ui.add_space(4.0);
+    }
+    if !next.is_empty() {
+        names.push(next);
+    }
+    hint(ui, "interest.hint.free_bills");
+}
+
 fn draw_form(
     ui: &mut Ui,
     f: &mut InterestForm,
@@ -758,11 +776,7 @@ fn draw_form(
     hint(ui, "interest.hint.days");
     draw_rounding(ui, f);
     if f.basis == Some(InterestBasis::Bills) {
-        let name = t("interest.free_bills");
-        label(ui, &name);
-        let width = ui.available_width();
-        line_field(ui, &name, &mut f.free_bills, width);
-        hint(ui, "interest.hint.free_bills");
+        draw_free_bills(ui, &mut f.free_bills);
     }
     if let Some(error) = error {
         note(ui, NoteKind::Bad, error);

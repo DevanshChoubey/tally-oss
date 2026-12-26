@@ -168,10 +168,7 @@ impl Api {
         p: &ReportParams,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
-        self.guard_report(
-            crate::users::report_facility(&p.kind),
-            crate::security::Action::Print,
-        )?;
+        self.guard_report_kind(&p.kind, crate::security::Action::Print)?;
         if let Some(refused) = without_print_layout(&p.kind) {
             return Ok(Outcome::Unsupported(refused));
         }

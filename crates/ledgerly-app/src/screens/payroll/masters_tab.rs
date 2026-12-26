@@ -1514,7 +1514,7 @@ impl MastersTab {
         };
         let tr = tr.clone();
         let opened = self.opened.clone().filter(|_| !create);
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             let name = built.name().to_owned();
             let saved = save_over(api, &name, opened.as_ref(), |api| save(api, built, create))?;
             match saved {
@@ -1563,7 +1563,7 @@ impl MastersTab {
         };
         let tr = tr.clone();
         let opened = self.opened.clone();
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             let saved = save_over(api, &what, opened.as_ref(), |api| {
                 api.set_payroll_config(&config)
             })?;
@@ -1607,7 +1607,7 @@ impl MastersTab {
         let define = draft.define_salary;
         let tr = tr.clone();
         let opened = self.opened.clone().filter(|_| !create);
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             let name = employee.name.clone();
             let saved = save_over(api, &name, opened.as_ref(), |api| {
                 employee_form::save(api, employee, create)
@@ -1657,7 +1657,7 @@ impl MastersTab {
         let create = draft.id.is_none();
         let tr = tr.clone();
         let opened = self.opened.clone().filter(|_| !create);
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             let saved = save_over(api, &ledger.name, opened.as_ref(), |api| {
                 pay_head_form::save(api, &ledger, &head, create)
             })?;
@@ -1720,7 +1720,7 @@ impl MastersTab {
             .clone()
             .filter(|o| o.id == id && draft.alters.is_some())
             .unwrap_or_else(|| Opened::of(id, m, &self.books));
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             let saved = save_over(api, &name, Some(&opened), |api| {
                 salary_form::save(api, &details)
             })?;
@@ -1756,7 +1756,7 @@ impl MastersTab {
             | RowId::Type(_)
             | RowId::Employee(_) => api.remove_payroll_master(&id.key()),
         };
-        self.action.start(worker, move |api| match remove(api) {
+        self.action.save(worker, move |api| match remove(api) {
             Ok(Outcome::Value(())) => {
                 crate::shell::submit::note_changed();
                 Ok(tr.tf("payroll.masters.deleted", &[("name", &name)]).into())

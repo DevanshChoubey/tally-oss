@@ -192,7 +192,7 @@ impl ScenariosScreen {
             return;
         }
         self.form_error = None;
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let name = form.name.trim().to_owned();
             let result = match &form.opened {
                 None => api
@@ -214,7 +214,7 @@ impl ScenariosScreen {
         let Some(shown) = self.scenarios().get(self.selected).cloned() else {
             return;
         };
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let result = save_opened(
                 api,
                 "s111.scenarios.title",

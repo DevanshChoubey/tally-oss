@@ -578,7 +578,7 @@ impl BomScreen {
             return;
         };
         self.notice = None;
-        self.save.start(worker, move |api| save_job(api, item, bom));
+        self.save.save(worker, move |api| save_job(api, item, bom));
     }
 
     fn tick(&mut self, ui: &egui::Ui) {

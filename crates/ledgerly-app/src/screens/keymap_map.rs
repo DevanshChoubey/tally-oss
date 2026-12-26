@@ -311,7 +311,7 @@ impl KeymapScreen {
                 company.keyboard_preset = Some(shown_name.to_owned());
                 self.saving =
                     Some(
-                        worker.run(move |api| match api.alter_company_from(&opened, &company) {
+                        worker.save(move |api| match api.alter_company_from(&opened, &company) {
                             Ok(ledgerly_core::Outcome::Value(())) => {
                                 crate::shell::submit::note_changed();
                                 Ok(())

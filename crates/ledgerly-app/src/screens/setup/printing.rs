@@ -118,7 +118,7 @@ impl InvoicePrintingScreen {
             return;
         };
         let (opened, new) = (self.opened.clone(), self.draft.clone());
-        self.call.start(worker, move |api| {
+        self.call.save(worker, move |api| {
             let done = save_opened(
                 api,
                 "invoice_print.title",
@@ -142,7 +142,7 @@ impl InvoicePrintingScreen {
         let (Some(worker), false) = (&ctx.api, self.call.is_pending()) else {
             return;
         };
-        self.call.start(worker, move |api| {
+        self.call.save(worker, move |api| {
             let done = match &path {
                 Some(path) => api.set_invoice_logo_file(path),
                 None => api.set_invoice_logo(None),

@@ -468,7 +468,7 @@ impl PayrollScreen {
                 }
                 let (opened, draft) = (form.opened, form.draft);
                 let tr = self.tr.clone();
-                self.features_call.start(worker, move |api| {
+                self.features_call.save(worker, move |api| {
                     let saved = crate::shell::submit::save_opened(
                         api,
                         "payroll.features.title",

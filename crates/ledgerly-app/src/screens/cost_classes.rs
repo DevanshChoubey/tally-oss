@@ -252,7 +252,7 @@ impl CostClassesScreen {
         let opened = self.opened.clone();
         self.form_error = None;
         self.job
-            .start(worker, move |api: &mut Api| save(api, opened.as_ref(), new));
+            .save(worker, move |api: &mut Api| save(api, opened.as_ref(), new));
     }
 
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {

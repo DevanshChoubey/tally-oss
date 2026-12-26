@@ -395,7 +395,7 @@ impl Api {
     fn guard_party_doc(&self, request: &PartyDocRequest) -> Result<(), ApiError> {
         // The facility goes by the report's kind; the ledger in it plays no part.
         let kind = params(request, LedgerId(0))?.kind;
-        self.guard_report(crate::users::report_facility(&kind), Action::Print)
+        self.guard_report_kind(&kind, Action::Print)
     }
 
     /// The letter to `ledger` as a printed document, or why it gets none.
