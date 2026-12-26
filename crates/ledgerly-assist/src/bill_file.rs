@@ -13,6 +13,8 @@
 //!
 //! - text that is drawn visibly, in characters its font names, has [`PDF_TEXT_PERMILLE`]: above
 //!   the threshold that keeps a value, below the 1000 that only a person's confirmation gives;
+//!   Characters are not meaning: the bill reader keeps this confidence only for a value printed in
+//!   one text with its label, or borne out by the bill's own sums (`ocr/agree.rs`);
 //! - text that may not be what is seen has the needs-review confidence, 0: text drawn invisibly
 //!   (what a scanner's own OCR leaves behind the picture), in white, under a picture painted
 //!   later, or in an optional layer; any text with a character its font does not name; and any

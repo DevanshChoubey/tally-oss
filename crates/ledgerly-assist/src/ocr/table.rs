@@ -498,6 +498,7 @@ impl<'a> Table<'a> {
                 .iter()
                 .any(|(_, c)| digit(c) && self.kind(c.column) == Some(Kind::Unknown));
         item.check_product(explained);
+        item.settle();
         item
     }
 

@@ -19,6 +19,9 @@ pub(super) struct Place {
     pub page: u32,
     pub bbox: [u32; 4],
     pub confidence: u16,
+    /// Whether the value was given to its label by where it stands, not by standing in one text
+    /// with it.
+    pub by_place: bool,
 }
 
 impl Place {
@@ -27,6 +30,23 @@ impl Place {
             page: segment.page,
             bbox: segment.bbox,
             confidence: segment.confidence,
+            by_place: false,
+        }
+    }
+
+    /// A value that stands apart from its label.
+    pub(super) fn apart(segment: &Segment, label: &Segment) -> Place {
+        Place {
+            confidence: segment.confidence.min(label.confidence),
+            by_place: true,
+            ..Place::of(segment)
+        }
+    }
+
+    /// Sends a value that only its place gives a meaning to the person.
+    pub(super) fn settle(&mut self) {
+        if self.by_place {
+            self.confidence = crate::review::NEEDS_REVIEW_PERMILLE;
         }
     }
 
@@ -41,6 +61,7 @@ impl Place {
             page: self.page,
             bbox: [x, y, right.saturating_sub(x), bottom.saturating_sub(y)],
             confidence: self.confidence.min(other.confidence),
+            by_place: self.by_place || other.by_place,
         }
     }
 }
@@ -116,6 +137,24 @@ impl ItemRow {
     pub(super) fn doubt_name(&mut self) {
         if let Some(name) = &mut self.name {
             name.place.confidence = crate::review::NEEDS_REVIEW_PERMILLE;
+        }
+    }
+
+    /// Sends to the person what only a column gives its meaning: the whole row, but for the
+    /// quantity, rate, discount and amount when they go together and so bear each other out.
+    pub(super) fn settle(&mut self) {
+        if !self.agrees {
+            self.distrust();
+            return;
+        }
+        self.doubt_name();
+        let places = [
+            self.hsn.as_mut().map(|c| &mut c.place),
+            self.unit.as_mut().map(|c| &mut c.place),
+            self.gst_rate.as_mut().map(|c| &mut c.place),
+        ];
+        for place in places.into_iter().flatten() {
+            place.confidence = crate::review::NEEDS_REVIEW_PERMILLE;
         }
     }
 

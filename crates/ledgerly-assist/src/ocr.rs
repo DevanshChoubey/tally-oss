@@ -176,18 +176,18 @@ pub fn read_bill_for(
         doc_hash: &ocr.doc_hash,
     };
 
-    let invoice_number = page.read(fields.invoice_number());
+    let invoice_number = page.read(settled(fields.invoice_number()));
     let mut date = fields.date();
     let gstin = fields.supplier_gstin();
     let mut place = fields.place_of_supply();
     let mut taxable = fields.taxable();
     let mut document_total = fields.document_total();
     let mut document_tax = fields.document_tax();
-    let round_off = fields.round_off();
+    let mut round_off = fields.round_off();
     fields.report_adjustments();
     let mut taxes = fields.heads(in_union_territory(gstin.as_ref()));
     // Last: the heading's name is what is left once the values are taken.
-    let party_name = page.read(fields.supplier_name());
+    let party_name = page.read(settled(fields.supplier_name()));
 
     let mut rejected = std::mem::take(&mut fields.rejected);
     agree::check(
@@ -198,7 +198,7 @@ pub fn read_bill_for(
             taxable: &mut taxable,
             heads: &mut taxes,
             tax: &mut document_tax,
-            round_off: &round_off,
+            round_off: &mut round_off,
             total: &mut document_total,
             largest_row: tables.largest_row(),
         },
@@ -297,6 +297,14 @@ fn as_printed(line: &OcrLine) -> OcrLine {
 fn in_union_territory(gstin: Option<&Cell<String>>) -> Option<bool> {
     let state = Gstin::parse(&gstin?.value).ok()?.state()?;
     Some(state.is_utgst_territory())
+}
+
+/// A value nothing else on the bill can bear out: read by its place alone, it waits for the person.
+fn settled<T>(mut cell: Option<Cell<T>>) -> Option<Cell<T>> {
+    if let Some(cell) = &mut cell {
+        cell.place.settle();
+    }
+    cell
 }
 
 /// The document the values are from.
