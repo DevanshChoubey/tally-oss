@@ -73,7 +73,7 @@ use crate::palette::{
 use crate::screens::setup::SetupScreen;
 use crate::theme::{self, ThemeKind, Tokens};
 use crate::theme_pref::ThemeChoice;
-use crate::worker::{Poll, Ticket};
+use crate::worker::{ApiWorker, Poll, Ticket};
 use crate::{AppCtx, Screen, ScreenAction};
 use chrome::ChromeCmd;
 use region::{Region, Regions};
@@ -1090,7 +1090,8 @@ impl Shell {
     )]
     pub fn show(&mut self, ui: &mut egui::Ui) {
         crate::i18n::set_current(&self.tr);
-        self.burst.begin(ui.ctx());
+        let saving = self.app_ctx.api.as_ref().is_some_and(ApiWorker::is_saving);
+        self.burst.begin(ui.ctx(), saving);
         if self.theme_choice == ThemeChoice::System {
             let dark = ui.ctx().system_theme().map(|t| t == egui::Theme::Dark);
             self.theme = self.theme_choice.drawn(dark);

@@ -316,7 +316,7 @@ impl BudgetsScreen {
                 self.form_error = None;
                 let name = f.name.trim().to_owned();
                 let under = f.under.trim().to_owned();
-                self.job.start(worker, move |api: &mut Api| {
+                self.job.save(worker, move |api: &mut Api| {
                     let under = (!under.is_empty()).then_some(under.as_str());
                     let result = refusal(
                         api.add_budget(&name, under, period)
@@ -328,7 +328,7 @@ impl BudgetsScreen {
             Form::Line(f) => {
                 self.form_error = None;
                 let opened = self.opened.clone();
-                self.job.start(worker, move |api: &mut Api| {
+                self.job.save(worker, move |api: &mut Api| {
                     let result = set_line(api, &opened, &f);
                     Changed::Line {
                         budget: f.budget.trim().to_owned(),
@@ -344,7 +344,7 @@ impl BudgetsScreen {
         let Some(shown) = self.read.get(self.selected).cloned() else {
             return;
         };
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let name = shown.name.clone();
             let now = |api: &Api| {
                 let budgets = api.budgets()?;

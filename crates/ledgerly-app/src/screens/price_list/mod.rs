@@ -472,7 +472,7 @@ impl PriceListScreen {
         self.notice = None;
         self.saving = Some((level.clone(), from));
         self.save
-            .start(worker, move |api| save_job(api, &level, from, changes));
+            .save(worker, move |api| save_job(api, &level, from, changes));
     }
 
     /// Takes the save's answer: the items saved now hold their new list (their rows stay as

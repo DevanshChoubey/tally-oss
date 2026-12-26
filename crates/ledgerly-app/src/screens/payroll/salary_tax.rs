@@ -462,7 +462,7 @@ impl SalaryTaxTab {
                 };
                 let (payment, label) = (f.payment, f.label.clone());
                 let tr = tr.clone();
-                self.action.start(worker, move |api| {
+                self.action.save(worker, move |api| {
                     match api.set_salary_challan(payment, &details) {
                         Ok(Outcome::Value(())) => {
                             crate::shell::submit::note_changed();

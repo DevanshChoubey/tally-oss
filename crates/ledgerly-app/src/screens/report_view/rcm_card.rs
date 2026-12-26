@@ -543,7 +543,7 @@ impl RcmCard {
         };
         let target = form.target;
         let serial = typed.serial;
-        self.job.start(handle, move |api| {
+        self.job.save(handle, move |api| {
             let setup = PrintSetup::default();
             let made = match (target, typed.dates) {
                 (Target::Invoice, Some((issued_on, receipt))) => {
@@ -578,7 +578,7 @@ impl RcmCard {
         };
         let target = form.target;
         let serial = form.serial.clone();
-        self.job.start(handle, move |api| {
+        self.job.save(handle, move |api| {
             let made = match target {
                 Target::Invoice => api.withdraw_rcm_self_invoice(purchase, &reason, on),
                 Target::Payment(payment) => {

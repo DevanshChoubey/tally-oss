@@ -301,7 +301,7 @@ impl AttendanceTab {
         };
         let tr = tr.clone();
         self.action
-            .start(worker, move |api| match save(api, voucher, create) {
+            .save(worker, move |api| match save(api, voucher, create) {
                 Ok(Ok(number)) => {
                     crate::shell::submit::note_changed();
                     Ok(tr.tf(
@@ -325,7 +325,7 @@ impl AttendanceTab {
             return None;
         };
         let tr = tr.clone();
-        self.action.start(worker, move |api| {
+        self.action.save(worker, move |api| {
             match api.delete_attendance_voucher(number) {
                 Ok(Outcome::Value(())) => {
                     crate::shell::submit::note_changed();

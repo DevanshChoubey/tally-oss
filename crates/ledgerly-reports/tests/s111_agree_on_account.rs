@@ -259,13 +259,12 @@ fn total(report: &Report, label: &str) -> i64 {
         .iter()
         .position(|c| c.label == label)
         .unwrap();
-    match &report.totals[at] {
-        Cell::Amount(a) => a.to_signed().unwrap().get() / 100,
-        cell => {
-            assert_eq!(*cell, Cell::Empty, "{label}");
-            0
-        }
+    let cell = &report.totals[at];
+    if let Cell::Amount(a) = cell {
+        return a.to_signed().unwrap().get() / 100;
     }
+    assert_eq!(*cell, Cell::Empty, "{label}");
+    0
 }
 
 #[test]

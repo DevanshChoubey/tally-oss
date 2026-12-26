@@ -1058,7 +1058,7 @@ impl VoucherViewScreen {
         let (id, reason) = (self.id, form.reason.trim().to_owned());
         self.preclose_note = None;
         self.preclose_said = Some((number.to_owned(), on));
-        self.preclose_call.start(worker, move |api| {
+        self.preclose_call.save(worker, move |api| {
             match api.preclose_order_completely(id, &reason, on) {
                 Ok(Outcome::Value(_)) => Ok(()),
                 Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),

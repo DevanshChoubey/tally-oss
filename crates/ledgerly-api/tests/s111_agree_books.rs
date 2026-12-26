@@ -102,14 +102,14 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     }
 }
 
-fn reference(kind: BillRefKind, name: &str, due: Option<Date>) -> Option<BillAllocation> {
-    Some(BillAllocation {
+fn reference(kind: BillRefKind, name: &str, due: Option<Date>) -> BillAllocation {
+    BillAllocation {
         kind,
         name: name.to_owned(),
         due_date: due,
         credit_days: None,
         amount: dr(0),
-    })
+    }
 }
 
 /// `line` wholly on the bill `on`.
@@ -185,6 +185,7 @@ fn in_dollars(mut v: Voucher, at: u32, amount: ForexAmount) -> Voucher {
     v
 }
 
+#[allow(clippy::too_many_lines, reason = "one list of what the company holds")]
 fn masters(api: &mut Api) {
     let opened = |id, name, kind, opening| Ledger {
         opening,
@@ -326,8 +327,8 @@ fn foreign(api: &mut Api) {
         let command = CurrencyCommand::SetRates { date, rates };
         ok(api.execute(Command::Currency(command)));
     }
-    let new = || reference(BillRefKind::New, "F1", None);
-    let against = || reference(BillRefKind::Against, "F1", None);
+    let new = || Some(reference(BillRefKind::New, "F1", None));
+    let against = || Some(reference(BillRefKind::Against, "F1", None));
     // 1,000 x 75 = 75,000.
     let bought = vec![
         line(PURCHASE, dr(75_000)),
@@ -359,6 +360,7 @@ fn foreign(api: &mut Api) {
 }
 
 /// The books of the module's comment, with the dollar supplier or without.
+#[allow(clippy::too_many_lines, reason = "one list of what the company holds")]
 fn books(with_foreign: bool) -> (tempfile::TempDir, Api) {
     use BaseVoucherKind::{
         Contra, CreditNote, DebitNote, Journal, Memorandum, Payment, Purchase, Receipt,
@@ -373,9 +375,9 @@ fn books(with_foreign: bool) -> (tempfile::TempDir, Api) {
     let mut api = Api::create(&dir.path().join("company.ledgerly"), &company, clock).unwrap();
     masters(&mut api);
     let api_ = &mut api;
-    let new = |name, due| reference(BillRefKind::New, name, due);
-    let against = |name| reference(BillRefKind::Against, name, None);
-    let on_account = || reference(BillRefKind::OnAccount, "", None);
+    let new = |name, due| Some(reference(BillRefKind::New, name, due));
+    let against = |name| Some(reference(BillRefKind::Against, name, None));
+    let on_account = || Some(reference(BillRefKind::OnAccount, "", None));
 
     let due = Some(date!(2027 - 12 - 31));
     let sold = vec![

@@ -507,7 +507,7 @@ impl EInvoiceScreen {
         let upi = form.upi.trim().to_owned();
         self.form_error = None;
         let opened = self.opened.clone();
-        self.save_job.start(worker, move |api: &mut Api| {
+        self.save_job.save(worker, move |api: &mut Api| {
             let new = (date, (!upi.is_empty()).then(|| upi.clone()));
             // One of the two may be stored already: a save whose UPI address was refused keeps the
             // form open, to be saved again.

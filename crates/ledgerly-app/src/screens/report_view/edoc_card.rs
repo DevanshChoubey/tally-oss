@@ -911,7 +911,7 @@ impl EDocCard {
         match form {
             EDocForm::TypedIrn(f) => match f.read() {
                 Err(e) => self.note = refused(e),
-                Ok(irn) => self.form_job.start(handle, move |api| {
+                Ok(irn) => self.form_job.save(handle, move |api| {
                     recorded(
                         api.record_irn_manual(id, &irn.irn, irn.ack_no, irn.ack_at),
                         FormDone::Typed,
@@ -920,7 +920,7 @@ impl EDocCard {
             },
             EDocForm::CancelIrn(f) => match f.read() {
                 Err(e) => self.note = refused(e),
-                Ok((reason, remark)) => self.form_job.start(handle, move |api| {
+                Ok((reason, remark)) => self.form_job.save(handle, move |api| {
                     recorded(
                         api.record_irn_cancelled(id, reason, &remark),
                         FormDone::IrnCancelled,
@@ -929,7 +929,7 @@ impl EDocCard {
             },
             EDocForm::CancelEwb(f) => match f.read() {
                 Err(e) => self.note = refused(e),
-                Ok((reason, remark)) => self.form_job.start(handle, move |api| {
+                Ok((reason, remark)) => self.form_job.save(handle, move |api| {
                     recorded(
                         api.record_ewb_cancelled(id, reason, &remark),
                         FormDone::EwbCancelled,
@@ -938,7 +938,7 @@ impl EDocCard {
             },
             EDocForm::ExtendEwb(f) => match f.read() {
                 Err(e) => self.note = refused(e),
-                Ok(x) => self.form_job.start(handle, move |api| {
+                Ok(x) => self.form_job.save(handle, move |api| {
                     recorded(
                         api.record_ewb_extension(id, &x),
                         FormDone::Extended(ist_text(x.valid_until)),

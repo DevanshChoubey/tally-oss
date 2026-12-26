@@ -7,6 +7,14 @@
 //!
 //! Enter and Tab act alone in a frame for the same reason: a form moves the keyboard on before the
 //! field has drawn, so "Pune" and Enter in one frame put the end of the name in the next field.
+//!
+//! While a form is being saved ([`crate::worker::ApiWorker::save`]) keys and text wait too (round
+//! s111). The answer to a save fills the form from the books or closes it, so what was typed in
+//! between was replaced or lost; now it goes to the form as the save left it, as if the save had
+//! taken no time. A click is not kept: what is under the mouse may have moved, so it does nothing
+//! and can be made again.
+
+use std::collections::VecDeque;
 
 use egui::{Context, Event, Key};
 
@@ -98,12 +106,26 @@ const MOST_FRAMES: u8 = 8;
 pub(super) struct Burst {
     waiting: Vec<Event>,
     waited: u8,
+    /// The keys of each frame since a save began.
+    held: VecDeque<Vec<Event>>,
+    /// A save ran when the last frame began.
+    saving: bool,
 }
 
 impl Burst {
     /// Ends this frame's events where the rule says, and puts first what waited from the last one.
-    /// Call before anything reads keys.
-    pub(super) fn begin(&mut self, ctx: &Context) {
+    /// Call before anything reads keys. `saving` is whether a form is being saved
+    /// ([`crate::worker::ApiWorker::is_saving`]).
+    pub(super) fn begin(&mut self, ctx: &Context, saving: bool) {
+        // The first frame after a save is the one that shows its answer.
+        let hold = std::mem::replace(&mut self.saving, saving) || saving;
+        if hold || !self.held.is_empty() {
+            self.hold(ctx, hold);
+        }
+        if hold {
+            ctx.request_repaint();
+            return;
+        }
         ctx.input_mut(|i| {
             drop_alt_letters(&mut i.events);
             let mut events = std::mem::take(&mut self.waiting);
@@ -111,9 +133,31 @@ impl Burst {
             self.waiting = events.split_off(cut(&events));
             i.events = events;
         });
-        if !self.waiting.is_empty() {
+        if !self.waiting.is_empty() || !self.held.is_empty() {
             ctx.request_repaint();
         }
+    }
+
+    /// Puts this frame's keys last among those held. While a save runs nothing takes a click;
+    /// after it the keys held come back a frame at a time, as they were pressed, so a chord that
+    /// opens a form still comes before what is typed in it.
+    fn hold(&mut self, ctx: &Context, saving: bool) {
+        ctx.input_mut(|i| {
+            let (keys, mut other): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events)
+                .into_iter()
+                .partition(is_keyboard);
+            if !keys.is_empty() {
+                self.held.push_back(keys);
+            }
+            if saving {
+                other.retain(|e| !matches!(e, Event::PointerButton { pressed: true, .. }));
+            } else if self.waiting.is_empty()
+                && let Some(next) = self.held.pop_front()
+            {
+                other.extend(next);
+            }
+            i.events = other;
+        });
     }
 
     /// Keeps this frame's typing for the next one unless the field it is for has the keyboard.
@@ -136,6 +180,15 @@ impl Burst {
         self.waited = self.waited.saturating_add(1);
         ctx.request_repaint();
     }
+}
+
+/// Whether an event comes from the keyboard, or stands for one (a paste, a screen reader).
+fn is_keyboard(event: &Event) -> bool {
+    is_text(event)
+        || matches!(
+            event,
+            Event::Key { .. } | Event::Copy | Event::Cut | Event::AccessKitActionRequest(_)
+        )
 }
 
 /// What only a field with the keyboard can take.

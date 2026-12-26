@@ -255,7 +255,7 @@ impl InterestScreen {
         let name = self.ledger_name(ledger);
         let opened = self.opened.clone();
         self.form_error = None;
-        self.job.start(worker, move |api: &mut Api| {
+        self.job.save(worker, move |api: &mut Api| {
             let now = |api: &Api| Ok(api.interest_terms()?.remove(&ledger));
             Changed {
                 name,

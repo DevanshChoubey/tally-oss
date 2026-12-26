@@ -315,7 +315,7 @@ impl Schedule3HeadsScreen {
             Ok(change) => {
                 let opened = self.shown(change).map(|r| r.kind);
                 self.form_error = None;
-                self.job.start(worker, move |api: &mut Api| {
+                self.job.save(worker, move |api: &mut Api| {
                     save(api, change, opened.as_ref())
                 });
             }

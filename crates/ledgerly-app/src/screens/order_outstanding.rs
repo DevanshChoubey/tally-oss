@@ -277,7 +277,7 @@ impl OrderOutstandingScreen {
             && let Some(picks) = self.to_save.take()
         {
             let (side, on) = (self.side, self.on);
-            self.save.start(worker, move |api| {
+            self.save.save(worker, move |api| {
                 match api.preclose_orders(side, &picks, on) {
                     Ok(Outcome::Value(_)) => Ok(()),
                     Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),

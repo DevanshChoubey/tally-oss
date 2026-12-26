@@ -259,7 +259,7 @@ impl CompanyDetailsScreen {
         let stock_kept = self.stock.kept;
         let opened = draft.company.clone();
         let tr = crate::i18n::current();
-        self.save = Some(worker.run(move |api| {
+        self.save = Some(worker.save(move |api| {
             // Looked at first, so that a refusal leaves nothing saved.
             let looked = match (stock, stock_kept) {
                 (Some(chosen), Some(kept)) => {

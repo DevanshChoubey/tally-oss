@@ -524,7 +524,7 @@ impl BackupScreen {
         let Some(opened) = self.opened.clone() else {
             return;
         };
-        self.job = Some(worker.run(move |api| {
+        self.job = Some(worker.save(move |api| {
             // The three are stored one after another: after a refusal part way, the form is on what
             // is stored by then.
             let saved = save_opened(api, "backup.title", &opened, stored, |api| {

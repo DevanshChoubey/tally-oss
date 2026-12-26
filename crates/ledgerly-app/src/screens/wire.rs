@@ -79,6 +79,16 @@ impl<R: Send + 'static> Latest<R> {
         self.ticket = Some(worker.run(job));
     }
 
+    /// [`Latest::start`] for the save of a form ([`ApiWorker::save`]): what is typed meanwhile
+    /// waits for the answer.
+    pub fn save<F>(&mut self, worker: &ApiWorker, job: F)
+    where
+        F: FnOnce(&mut ledgerly_api::Api) -> R + Send + 'static,
+    {
+        self.started_at = Some(crate::shell::submit::change_count());
+        self.ticket = Some(worker.save(job));
+    }
+
     /// [`Latest::start`] for a job that may save a voucher: when a party's credit is asked about,
     /// the answer waits for the user ([`crate::shell::credit_question::run_asking`]).
     pub fn start_asking<F>(&mut self, worker: &ApiWorker, job: F)

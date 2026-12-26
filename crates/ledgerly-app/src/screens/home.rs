@@ -871,7 +871,7 @@ impl HomeScreen {
         }
         if let Some(wanted) = self.rule_save_wanted.take() {
             match worker {
-                Some(handle) => self.rule_saving.start(handle, move |api| {
+                Some(handle) => self.rule_saving.save(handle, move |api| {
                     let (opened, wanted) = wanted;
                     crate::shell::submit::save_opened(
                         api,

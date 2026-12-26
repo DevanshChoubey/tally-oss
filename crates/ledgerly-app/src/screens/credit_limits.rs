@@ -299,7 +299,7 @@ impl CreditLimitsScreen {
         }
         if let Some(changes) = self.save.take() {
             self.call
-                .start(worker, move |api| Reply::Saved(save(api, changes)));
+                .save(worker, move |api| Reply::Saved(save(api, changes)));
         } else if (!self.asked || self.call.is_stale()) && !self.is_changed() {
             // Typed changes are never written over by a new reading.
             self.asked = true;
