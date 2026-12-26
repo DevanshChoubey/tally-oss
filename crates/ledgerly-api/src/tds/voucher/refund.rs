@@ -256,9 +256,8 @@ impl Api {
     /// [`ApiError::Store`] or [`ApiError::BadSetting`].
     pub fn pays_back_an_advance(&self, voucher: &Voucher) -> Result<bool, ApiError> {
         let roles = self.tds_ledger_roles()?;
-        let books = match books_or::<()>(self)? {
-            Ok(books) => books,
-            Err(_) => return Ok(false),
+        let Ok(books) = books_or::<()>(self)? else {
+            return Ok(false);
         };
         if !is_refund(&books, &roles, voucher) {
             return Ok(false);

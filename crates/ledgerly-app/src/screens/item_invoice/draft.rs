@@ -932,7 +932,7 @@ impl InvoiceDraft {
                 extra
             }
             InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
-                BTreeMap::new()
+                crate::screens::voucher_entry::repaid::extra(self.paid_back)
             }
         };
         let ecommerce = self.ecommerce_supply()?;
@@ -945,7 +945,7 @@ impl InvoiceDraft {
         } else {
             None
         };
-        let mut made = Voucher {
+        Ok(Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: self.typed_number().map(Into::into),
@@ -986,9 +986,7 @@ impl InvoiceDraft {
             inventory_lines: inventory_lines.into(),
             gst: None,
             tally: None,
-        };
-        crate::screens::voucher_entry::repaid::mark(&mut made, self.paid_back);
-        Ok(made)
+        })
     }
 
     /// Why particular `index` (`row`) cannot be a ledger line yet; `None` when it can.

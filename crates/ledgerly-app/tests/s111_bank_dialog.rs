@@ -6,6 +6,7 @@
 //! 520 cannot be seen or clicked; new text on screen is in English and Hindi (the project's rule).
 
 #![allow(
+    clippy::float_arithmetic,
     clippy::unwrap_used,
     clippy::panic,
     reason = "test code: rule B2 lets tests unwrap and panic"
