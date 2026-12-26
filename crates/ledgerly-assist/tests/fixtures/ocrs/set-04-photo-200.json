@@ -1,0 +1,22 @@
+{"doc_hash":"abababababababababababababababababababababababababababababababab","lines":[
+{"page": 1, "text": "TAX INVOICE", "bbox": [804, 97, 202, 28], "confidence_permille": 0},
+{"page": 1, "text": "Chamundi Electricals", "bbox": [145, 151, 313, 33], "confidence_permille": 0},
+{"page": 1, "text": "Shop 4, Temple Road, Mysuru 570001", "bbox": [144, 194, 422, 32], "confidence_permille": 0},
+{"page": 1, "text": "GSTIN: 29ZZZZZ1111Z1ZG", "bbox": [142, 226, 310, 30], "confidence_permille": 0},
+{"page": 1, "text": "Billed To: ", "bbox": [140, 305, 103, 23], "confidence_permille": 0},
+{"page": 1, "text": "Meena Stores", "bbox": [139, 336, 156, 28], "confidence_permille": 0},
+{"page": 1, "text": "4. Hill Street. Dharwad 580001", "bbox": [139, 371, 338, 29], "confidence_permille": 0},
+{"page": 1, "text": "GSTIN: 29ZZZZZ2222Z1ZA", "bbox": [138, 405, 311, 28], "confidence_permille": 0},
+{"page": 1, "text": "Invoice No.: CE-2026-77", "bbox": [1115, 221, 273, 27], "confidence_permille": 0},
+{"page": 1, "text": "Date: 11 May 2026", "bbox": [1114, 254, 210, 27], "confidence_permille": 0},
+{"page": 1, "text": "Taxable Value", "bbox": [164, 545, 150, 23], "confidence_permille": 0},
+{"page": 1, "text": "CGST @ 9%", "bbox": [160, 594, 143, 26], "confidence_permille": 0},
+{"page": 1, "text": "SGST @ 9%", "bbox": [160, 645, 140, 25], "confidence_permille": 0},
+{"page": 1, "text": "Total Tax", "bbox": [160, 697, 94, 21], "confidence_permille": 0},
+{"page": 1, "text": "Total", "bbox": [159, 745, 48, 18], "confidence_permille": 0},
+{"page": 1, "text": "6.400.00", "bbox": [1507, 584, 98, 20], "confidence_permille": 0},
+{"page": 1, "text": "576.00", "bbox": [1528, 634, 75, 19], "confidence_permille": 0},
+{"page": 1, "text": "576.00", "bbox": [1527, 685, 74, 18], "confidence_permille": 0},
+{"page": 1, "text": "1.152.00", "bbox": [1505, 734, 96, 20], "confidence_permille": 0},
+{"page": 1, "text": "7,552.00", "bbox": [1505, 783, 94, 22], "confidence_permille": 0}
+]}

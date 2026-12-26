@@ -6,6 +6,39 @@ use std::str::FromStr;
 use ledgerly_core::{Date, Decimal, Paise};
 use time::Month;
 
+/// A figure whose thousands commas an OCR engine returned as full stops (`17.700.00`), with the
+/// commas put back; anything else as it is. No digit is changed, and the text can stand for no
+/// other figure: two or more marks, the groups between them those of a figure in rupees, and
+/// exactly two digits after the last. One mark (`17.700`, `1700.00`) is left alone. It is used
+/// only on text that waits for the person whatever is read from it.
+pub(super) fn commas_for_points(text: &str) -> String {
+    let word = |word: &str| -> String {
+        let is_mark = |c: char| matches!(c, '.' | ',');
+        let start = word.find(|c: char| c.is_ascii_digit()).unwrap_or(0);
+        let (lead, rest) = word.split_at_checked(start).unwrap_or(("", word));
+        let end = rest
+            .find(|c: char| !(c.is_ascii_digit() || is_mark(c)))
+            .unwrap_or(rest.len());
+        let (figure, tail) = rest.split_at_checked(end).unwrap_or((rest, ""));
+        let mut groups: Vec<&str> = figure.split(is_mark).collect();
+        let Some(paise) = groups.pop() else {
+            return word.to_owned();
+        };
+        let points = figure.ends_with(&format!(".{paise}"));
+        let whole = groups.len() >= 2
+            && paise.len() == 2
+            && points
+            && groups.iter().all(|g| all_digits(g))
+            && grouping_is_valid(&groups);
+        if whole {
+            format!("{lead}{}.{paise}{tail}", groups.join(","))
+        } else {
+            word.to_owned()
+        }
+    };
+    text.split(' ').map(word).collect::<Vec<_>>().join(" ")
+}
+
 /// Tokens that may precede an amount and carry no information. A lone `-` is not one: a minus
 /// sign is never dropped, so a separate dash token reaches `parse_amount` and is rejected.
 fn is_filler(token: &str) -> bool {
@@ -176,8 +209,13 @@ pub(super) fn parse_date(text: &str) -> Result<Date, String> {
         .split(|c: char| matches!(c, '/' | '-' | '.') || c.is_whitespace())
         .filter(|p| !p.is_empty())
         .collect();
-    let [day, month, year] = parts.as_slice() else {
-        return Err(bad());
+    let (day, month, year) = match parts.as_slice() {
+        // `Jul 01, 2026`: with the month in letters only one of the others can be the day.
+        [month, day, year] if month_from_name(month).is_some() => {
+            (day.trim_end_matches(','), *month, *year)
+        }
+        [day, month, year] => (*day, month.trim_end_matches(','), *year),
+        _ => return Err(bad()),
     };
     if !all_digits(day) || day.len() > 2 || !all_digits(year) || year.len() != 4 {
         return Err(bad());
@@ -278,11 +316,16 @@ pub(super) fn parse_percent(cell: &str, bare: bool) -> Result<Decimal, String> {
 /// A round-off with the direction the bill prints: a minus before or after the figure, `(-)`,
 /// brackets, a plus, or `less` said by the label. A figure that says neither is refused.
 pub(super) fn parse_round_off(tail: &str, label_says_less: bool) -> Result<Paise, String> {
-    let bare: String = tail
-        .split_whitespace()
-        .filter(|t| !is_filler(t))
-        .collect::<Vec<_>>()
-        .join("");
+    let words: Vec<&str> = tail.split_whitespace().filter(|t| !is_filler(t)).collect();
+    // Two figures are never run together: `(-) 0 40` is rupees and paise in columns of their own.
+    let figures = words
+        .iter()
+        .filter(|w| w.chars().any(|c| c.is_ascii_digit()))
+        .count();
+    if figures > 1 {
+        return Err(format!("'{tail}' holds more than one figure"));
+    }
+    let bare = words.concat();
     let signs = [("(-)", true), ("(+)", false), ("-", true), ("+", false)];
     let prefixed = signs
         .iter()
@@ -297,6 +340,11 @@ pub(super) fn parse_round_off(tail: &str, label_says_less: bool) -> Result<Paise
         (None, false) => (bare.as_str(), None),
     };
     let amount = parse_amount(figure)?;
+    if amount.get() >= 100 {
+        return Err(format!(
+            "'{tail}' is a rupee or more, too much for a round-off"
+        ));
+    }
     match less {
         _ if amount == Paise::ZERO => Ok(amount),
         Some(true) => Ok(Paise::new(-amount.get())),
@@ -334,6 +382,27 @@ mod tests {
         assert_eq!(parse_round_off("0.00", false), Ok(Paise::ZERO));
         assert!(parse_round_off("0.40", false).is_err());
         assert!(parse_round_off("(+/-) 0.40", false).is_err());
+        assert!(parse_round_off("(-) 0 40", false).is_err());
+        assert!(parse_round_off("(-) 40.00", false).is_err());
+    }
+
+    #[test]
+    fn a_comma_read_as_a_point_is_put_back_only_where_nothing_else_fits() {
+        assert_eq!(commas_for_points("17.700.00"), "17,700.00");
+        assert_eq!(commas_for_points("Rs.1.23.456.50"), "Rs.1,23,456.50");
+        assert_eq!(commas_for_points("CGST 1.350.00"), "CGST 1,350.00");
+        // One mark, a date, a bad group, a lost point, a letter: left as they are.
+        for text in [
+            "17.700",
+            "1700.00",
+            "15.03.2026",
+            "1.70.00",
+            "17.700 00",
+            "1.7O0.00",
+            "1.2.3",
+        ] {
+            assert_eq!(commas_for_points(text), text);
+        }
     }
 
     #[test]

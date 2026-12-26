@@ -50,13 +50,14 @@
 //! - A credit note, debit note, proforma invoice, quotation or estimate is
 //!   [`AssistError::Unsupported`].
 
-use ledgerly_core::{DrCr, Gstin, Paise, Qty, Rate, Unsupported};
+use ledgerly_core::{DrCr, Gstin, LedgerId, Paise, Qty, Rate, Unsupported};
 use ledgerly_model::{BaseVoucherKind, Masters};
 use serde::{Deserialize, Serialize};
 
 use crate::proposal::{DraftItem, DraftLine, SourceRef, Transcribed, VoucherDraft};
 use crate::seam::AssistError;
 
+mod agree;
 mod columns;
 mod fields;
 mod item;
@@ -64,6 +65,7 @@ mod labels;
 mod layout;
 mod place;
 mod resolve;
+mod rows;
 mod supplier;
 mod table;
 mod values;
@@ -76,6 +78,7 @@ use labels::labels_in;
 use layout::Layout;
 use resolve::{TaxMatch, add_unique, resolve_item, resolve_party, resolve_tax};
 use table::{Tables, read_tables};
+use values::commas_for_points;
 
 /// One line of text found by an OCR engine, with where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,7 +167,8 @@ pub fn read_bill_for(
     own: &[Gstin],
 ) -> Result<OcrReading, AssistError> {
     check_output(ocr)?;
-    let layout = Layout::new(&ocr.lines);
+    let lines: Vec<OcrLine> = ocr.lines.iter().map(as_printed).collect();
+    let layout = Layout::new(&lines);
     let labels: Vec<_> = layout.segments.iter().map(|s| labels_in(&s.text)).collect();
     let tables = read_tables(&layout, &labels);
     let mut fields = Fields::new(&layout, &labels, &tables, own);
@@ -172,20 +176,38 @@ pub fn read_bill_for(
         doc_hash: &ocr.doc_hash,
     };
 
-    let invoice_number = page.read(fields.invoice_number());
-    let date = page.read(fields.date());
-    let supplier_gstin = page.read(fields.supplier_gstin());
-    let place_of_supply = page.read(fields.place_of_supply());
-    let taxable = page.read(fields.taxable());
-    let document_total = page.read(fields.document_total());
-    let document_tax = page.read(fields.document_tax());
-    let round_off = page.read(fields.round_off());
+    let invoice_number = page.read(settled(fields.invoice_number()));
+    let mut date = fields.date();
+    let gstin = fields.supplier_gstin();
+    let mut place = fields.place_of_supply();
+    let mut taxable = fields.taxable();
+    let mut document_total = fields.document_total();
+    let mut document_tax = fields.document_tax();
+    let mut round_off = fields.round_off();
     fields.report_adjustments();
-    let taxes = fields.heads(in_union_territory(supplier_gstin.as_ref()));
+    let mut taxes = fields.heads(in_union_territory(gstin.as_ref()));
     // Last: the heading's name is what is left once the values are taken.
-    let party_name = page.read(fields.supplier_name());
+    let party_name = page.read(settled(fields.supplier_name()));
 
     let mut rejected = std::mem::take(&mut fields.rejected);
+    agree::check(
+        &mut agree::Read {
+            date: &mut date,
+            gstin: &gstin,
+            place: &mut place,
+            taxable: &mut taxable,
+            heads: &mut taxes,
+            tax: &mut document_tax,
+            round_off: &mut round_off,
+            total: &mut document_total,
+            largest_row: tables.largest_row(),
+        },
+        &mut rejected,
+    );
+    let (date, supplier_gstin) = (page.read(date), page.read(gstin));
+    let (place_of_supply, round_off) = (page.read(place), page.read(round_off));
+    let taxable = page.read(taxable);
+    let (document_total, document_tax) = (page.read(document_total), page.read(document_tax));
     let mut create_ledgers = Vec::new();
     let party = resolve_party(
         masters,
@@ -196,27 +218,14 @@ pub fn read_bill_for(
     );
     let mut lines: Vec<DraftLine> = taxable.map(taxable_line).into_iter().collect();
     lines.extend(page.tax_lines(masters, taxes, &mut create_ledgers));
-    let ledger_name = party_name.clone().or_else(|| {
-        // The GSTIN alone found the ledger: the line takes the ledger's own name.
-        let ledger = masters.ledgers.get(&party?)?;
-        supplier_gstin.as_ref().map(|g| Transcribed {
-            value: ledger.name.clone(),
-            source: g.source.clone(),
-            confidence_permille: g.confidence_permille,
-        })
-    });
-    if let (Some(ledger_name), Some(total)) = (ledger_name, &document_total) {
-        lines.push(DraftLine {
-            ledger_name,
-            ledger: party,
-            side: DrCr::Cr,
-            amount: total.clone(),
-        });
-    }
-    let narration = invoice_number.as_ref().map_or_else(
-        || "Purchase bill".to_owned(),
-        |n| format!("Purchase bill {}", n.value),
-    );
+    lines.extend(party_line(
+        masters,
+        party,
+        party_name.as_ref(),
+        supplier_gstin.as_ref(),
+        document_total.as_ref(),
+    ));
+    let invoice_number_text = invoice_number.as_ref().map(|n| n.value.clone());
     let (items, item_rows) = page.items(masters, tables, &mut rejected);
     let draft = VoucherDraft {
         kind: BaseVoucherKind::Purchase,
@@ -230,7 +239,7 @@ pub fn read_bill_for(
         document_total,
         document_tax,
         create_ledgers,
-        narration,
+        narration: narration(invoice_number_text.as_deref()),
         place_of_supply,
         round_off,
         item_rows_seen: item_rows.map(|r| r.seen),
@@ -242,11 +251,60 @@ pub fn read_bill_for(
     })
 }
 
+fn narration(number: Option<&str>) -> String {
+    number.map_or_else(
+        || "Purchase bill".to_owned(),
+        |n| format!("Purchase bill {n}"),
+    )
+}
+
+/// The credit line of the supplier for the bill's total. A supplier known by the GSTIN alone takes
+/// the ledger's own name.
+fn party_line(
+    masters: &Masters,
+    party: Option<LedgerId>,
+    name: Option<&Transcribed<String>>,
+    gstin: Option<&Transcribed<String>>,
+    total: Option<&Transcribed<Paise>>,
+) -> Option<DraftLine> {
+    let ledger_name = match name {
+        Some(name) => name.clone(),
+        None => Transcribed {
+            value: masters.ledgers.get(&party?)?.name.clone(),
+            ..gstin?.clone()
+        },
+    };
+    Some(DraftLine {
+        ledger_name,
+        ledger: party,
+        side: DrCr::Cr,
+        amount: total?.clone(),
+    })
+}
+
+/// A line with the thousands commas an OCR engine takes for full stops put back
+/// ([`commas_for_points`]), when the line waits for the person anyway.
+fn as_printed(line: &OcrLine) -> OcrLine {
+    let mut line = line.clone();
+    if line.confidence_permille == crate::review::NEEDS_REVIEW_PERMILLE {
+        line.text = commas_for_points(&line.text);
+    }
+    line
+}
+
 /// Whether the supplier's State levies Union territory tax in place of State tax, when its GSTIN
 /// was read.
-fn in_union_territory(gstin: Option<&Transcribed<String>>) -> Option<bool> {
+fn in_union_territory(gstin: Option<&Cell<String>>) -> Option<bool> {
     let state = Gstin::parse(&gstin?.value).ok()?.state()?;
     Some(state.is_utgst_territory())
+}
+
+/// A value nothing else on the bill can bear out: read by its place alone, it waits for the person.
+fn settled<T>(mut cell: Option<Cell<T>>) -> Option<Cell<T>> {
+    if let Some(cell) = &mut cell {
+        cell.place.settle();
+    }
+    cell
 }
 
 /// The document the values are from.

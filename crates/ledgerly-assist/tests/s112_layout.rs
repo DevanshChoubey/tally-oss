@@ -330,3 +330,100 @@ fn a_page_with_too_much_on_it_gets_an_answer() {
     }
     assert!(begun.elapsed().as_secs() < 30, "{:?}", begun.elapsed());
 }
+
+/// Lines read by OCR: at the needs-review confidence.
+fn photo(lines: &[(&str, u32, u32)]) -> OcrReading {
+    let mut ocr = at(lines);
+    for line in &mut ocr.lines {
+        line.confidence_permille = 0;
+    }
+    read_bill(&ocr, &Masters::default()).unwrap()
+}
+
+/// 12,000.00 + 10.00 + 10.00 = 12,020.00; the engine lost the first digit of the total.
+#[test]
+fn a_total_its_parts_do_not_make_is_said_and_never_corrected() {
+    let bill = |total: &'static str| {
+        vec![
+            ("Taxable Value 12,000.00", 40, 100),
+            ("CGST 10.00", 40, 140),
+            ("SGST 10.00", 40, 180),
+            (total, 40, 220),
+        ]
+    };
+    let right = photo(&bill("Grand Total 12,020.00"));
+    assert_eq!(total(&right), Some(1_202_000));
+    assert!(right.rejected.is_empty(), "{:?}", right.rejected);
+    let wrong = photo(&bill("Grand Total 2,020.00"));
+    assert_eq!(total(&wrong), None);
+    assert_eq!(
+        line_of(&wrong, "Taxable Value"),
+        None,
+        "it may be the wrong one"
+    );
+    assert!(rejected(&wrong, "document_total"));
+    // From a text layer the characters are certain: the figures stay, and wait for the person.
+    let printed = read(&bill("Grand Total 2,020.00"));
+    assert_eq!(total(&printed), Some(202_000));
+    assert_eq!(
+        printed
+            .draft
+            .document_total
+            .as_ref()
+            .unwrap()
+            .confidence_permille,
+        0
+    );
+}
+
+/// The total is not judged when a part of it is known to be missing.
+#[test]
+fn a_total_with_a_part_unread_is_left_alone() {
+    let r = photo(&[
+        ("Taxable Value 1,000.00", 40, 100),
+        ("CGST 9O.00", 40, 140),
+        ("SGST 90.00", 40, 180),
+        ("Grand Total 1,180.00", 40, 220),
+    ]);
+    assert_eq!(total(&r), Some(118_000));
+}
+
+/// CGST Act s.9 and IGST Act s.8: the two halves are charged at one rate on one value, in the
+/// supplier's own State.
+#[test]
+fn halves_that_differ_and_a_place_in_another_state_are_said() {
+    let r = photo(&[("CGST 405.00", 40, 100), ("SGST 105.00", 40, 140)]);
+    assert_eq!(line_of(&r, "CGST"), None);
+    assert!(rejected(&r, "cgst"));
+    let r = photo(&[
+        (&format!("Supplier GSTIN: {SUPPLIER}"), 40, 60),
+        ("Place of Supply: 24", 40, 80),
+        ("CGST 405.00", 40, 100),
+        ("SGST 405.00", 40, 140),
+    ]);
+    // 24 is Gujarat; the supplier's GSTIN begins 29, Karnataka.
+    assert_eq!(r.draft.place_of_supply, None);
+    assert!(rejected(&r, "place_of_supply"));
+}
+
+/// GST began on 1 July 2017 (Notification 9/2017-Central Tax).
+#[test]
+fn a_date_before_gst_on_a_bill_with_a_gstin_is_misread() {
+    let on = |day: &str| {
+        photo(&[
+            (&format!("Supplier GSTIN: {SUPPLIER}"), 40, 60),
+            (&format!("Invoice Date: {day}"), 40, 100),
+        ])
+    };
+    assert_eq!(on("15/03/2006").draft.date, None);
+    assert_eq!(on("30/06/2017").draft.date, None);
+    assert_eq!(
+        on("01/07/2017").draft.date.unwrap().value,
+        date!(2017 - 07 - 01)
+    );
+    // The month in letters says which number is the day.
+    assert_eq!(
+        on("Jul 01, 2026").draft.date.unwrap().value,
+        date!(2026 - 07 - 01)
+    );
+}

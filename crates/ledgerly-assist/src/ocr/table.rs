@@ -39,6 +39,17 @@ pub(super) struct Tables {
     pub starts: Vec<(u32, i64)>,
 }
 
+impl Tables {
+    /// The largest amount among the rows whose quantity and rate make it.
+    pub(super) fn largest_row(&self) -> Option<Paise> {
+        self.items
+            .iter()
+            .filter(|i| i.agrees)
+            .filter_map(|i| i.amount.as_ref().map(|a| a.value))
+            .max()
+    }
+}
+
 /// Whether a table lists items or sums the tax.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sort {
@@ -60,7 +71,7 @@ fn sort_of(columns: &[Column]) -> Option<Sort> {
 
 /// What a row of a table is, by the text it starts with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RowSort {
+pub(super) enum RowSort {
     /// Items or their wrapped words.
     Body,
     /// `Sub Total`, `Carried forward`, a discount line: no item, and items may follow.
@@ -90,6 +101,9 @@ fn row_sort(layout: &Layout, labels: &[Vec<Label<'_>>], row: &Row) -> RowSort {
             return RowSort::Between;
         }
         let Some(label) = labels.get(i).and_then(|l| l.first()) else {
+            if nearly_total(&lower) {
+                return RowSort::End;
+            }
             continue;
         };
         // `Total Station` is a thing sold; `Total`, `Total 5.00` and `CGST @ 9%` are not.
@@ -119,6 +133,26 @@ fn row_sort(layout: &Layout, labels: &[Vec<Label<'_>>], row: &Row) -> RowSort {
         break;
     }
     sort
+}
+
+/// Whether a text is `total` with one letter lost or misread (`Tota`, `lotal`). Such a row is no
+/// item, and no value is read from it either.
+fn nearly_total(text: &str) -> bool {
+    let word = text.strip_prefix("grand ").unwrap_or(text);
+    let same = word
+        .chars()
+        .zip("total".chars())
+        .filter(|(a, b)| a == b)
+        .count();
+    let end = word
+        .chars()
+        .rev()
+        .zip("latot".chars())
+        .filter(|(a, b)| a == b)
+        .count();
+    let letters = word.chars().count();
+    word.chars().all(char::is_alphanumeric)
+        && ((letters == 5 && same == 4) || (letters == 4 && same.max(end) == 4))
 }
 
 /// Finds and reads every table.
@@ -235,7 +269,7 @@ fn ends_in_figure(text: &str) -> bool {
         .is_some_and(|w| parse_cell_amount(w).is_ok())
 }
 
-struct Table<'a> {
+pub(super) struct Table<'a> {
     layout: &'a Layout,
     labels: &'a [Vec<Label<'a>>],
     columns: Vec<Column>,
@@ -248,9 +282,9 @@ struct Table<'a> {
 }
 
 /// A cell of a row, given to its column.
-struct Placed {
-    column: Option<usize>,
-    segment: Segment,
+pub(super) struct Placed {
+    pub column: Option<usize>,
+    pub segment: Segment,
 }
 
 impl<'a> Table<'a> {
@@ -272,7 +306,7 @@ impl<'a> Table<'a> {
         }
     }
 
-    fn row(&self, n: usize) -> Option<&'a Row> {
+    pub(super) fn row(&self, n: usize) -> Option<&'a Row> {
         self.layout.rows.get(n)
     }
 
@@ -324,7 +358,7 @@ impl<'a> Table<'a> {
 
     /// The cells of a row, each given to its column. A segment that stands under several columns
     /// is cells set close together: its pieces are given to their columns one by one.
-    fn cells(&self, row: &Row) -> Vec<(usize, Placed)> {
+    pub(super) fn cells(&self, row: &Row) -> Vec<(usize, Placed)> {
         let mut out: Vec<(usize, Placed)> = Vec::new();
         for (i, segment) in self.layout.row_segments(row) {
             let column = column_under(&self.columns, segment.x0, segment.x1);
@@ -363,47 +397,12 @@ impl<'a> Table<'a> {
         out
     }
 
-    fn kind(&self, column: Option<usize>) -> Option<Kind> {
+    pub(super) fn kind(&self, column: Option<usize>) -> Option<Kind> {
         column.and_then(|i| self.columns.get(i)).map(|c| c.kind)
     }
 
-    fn read_items(&self, rows: &[(usize, RowSort)], out: &mut Tables) {
-        // Lines of words since the last row with figures, with their height on the page.
-        let mut words: Vec<Line> = Vec::new();
-        let mut above: Option<(i64, i64)> = None;
-        for (n, sort) in rows {
-            let Some(row) = self.row(*n) else { continue };
-            let cells = self.cells(row);
-            match sort {
-                RowSort::Body => {}
-                RowSort::Between | RowSort::End | RowSort::Total => {
-                    share_out(&mut words, above.take(), None, out);
-                    if *sort == RowSort::Total {
-                        self.total_row(row, out);
-                    }
-                    continue;
-                }
-            }
-            if cells.iter().any(|(_, c)| self.is_figure(c)) {
-                out.covered.extend(cells.iter().map(|(i, _)| *i));
-                let item = self.item(&cells);
-                share_out(&mut words, above, Some((item, row.y)), out);
-                above = Some((row.y, row.height));
-                continue;
-            }
-            words.push(Line {
-                y: row.y,
-                height: row.height,
-                words: self.words(&cells),
-                text: row_text(&cells),
-                segments: cells.iter().map(|(i, _)| *i).collect(),
-            });
-        }
-        share_out(&mut words, above, None, out);
-    }
-
     /// Whether a cell makes its row an item row: a digit under a quantity, price or value.
-    fn is_figure(&self, cell: &Placed) -> bool {
+    pub(super) fn is_figure(&self, cell: &Placed) -> bool {
         let digit = cell.segment.text.chars().any(|c| c.is_ascii_digit());
         let valued = matches!(
             self.kind(cell.column),
@@ -422,7 +421,7 @@ impl<'a> Table<'a> {
     }
 
     /// The words of a row that carries nothing but words under the description.
-    fn words(&self, cells: &[(usize, Placed)]) -> Option<Cell<String>> {
+    pub(super) fn words(&self, cells: &[(usize, Placed)]) -> Option<Cell<String>> {
         let [(_, only)] = cells else {
             return None;
         };
@@ -432,11 +431,12 @@ impl<'a> Table<'a> {
         })
     }
 
-    fn item(&self, cells: &[(usize, Placed)]) -> ItemRow {
+    pub(super) fn item(&self, cells: &[(usize, Placed)]) -> ItemRow {
         let mut item = ItemRow {
             text: row_text(cells),
             ..ItemRow::default()
         };
+        let digit = |c: &Placed| c.segment.text.chars().any(|x| x.is_ascii_digit());
         let mut seen: Vec<usize> = Vec::new();
         let mut astray = false;
         for (_, cell) in cells {
@@ -444,27 +444,61 @@ impl<'a> Table<'a> {
                 Some(i) if !seen.contains(&i) => seen.push(i),
                 // Words of one description that stand apart are still its words.
                 Some(i) if self.kind(Some(i)) == Some(Kind::Description) => {}
+                // A unit printed under its quantity.
+                Some(i) if self.kind(Some(i)) == Some(Kind::Quantity) && !digit(cell) => {}
+                // Words under no heading put no figure in doubt.
+                None if !digit(cell) => item.problems.push(format!(
+                    "'{}' stands under no heading",
+                    cell.segment.text.trim()
+                )),
                 _ => astray = true,
             }
         }
+        let left = cells.iter().map(|(_, c)| c.segment.x0).min();
         for (_, cell) in cells {
-            let Some(kind) = self.kind(cell.column) else {
+            let Some(column) = cell.column.and_then(|i| self.columns.get(i)) else {
                 continue;
             };
-            // When a figure stands under no one column, no other figure's column is sure either.
-            if astray && kind != Kind::Description {
+            let twice = cells
+                .iter()
+                .filter(|(_, c)| {
+                    c.column == cell.column && (column.kind != Kind::Quantity || digit(c))
+                })
+                .count()
+                > 1;
+            // When a figure stands under no one column, only what stands right under its own
+            // heading is read, and the person looks at the row.
+            let sure = column.heads(&cell.segment) && !twice;
+            if astray && !sure && column.kind != Kind::Description {
                 continue;
             }
-            self.take(&mut item, kind, &cell.segment);
+            // A row number whose heading was not read stands left of the description.
+            let number = cell.segment.text.trim().chars().all(|c| c.is_ascii_digit());
+            if left == Some(cell.segment.x0) && twice && number && column.kind == Kind::Description
+            {
+                continue;
+            }
+            self.take(&mut item, column.kind, &cell.segment);
         }
         if astray {
             item.problems
                 .push("a figure does not stand under one heading".to_owned());
+            item.distrust();
         }
         if item.name.is_none() {
             item.problems.push("no description".to_owned());
         }
-        item.check_product();
+        item.settle_amount();
+        item.code_in_name();
+        // A discount not read, or a figure under a heading not known, may be why they differ.
+        let explained = self.has(Kind::Discount)
+            || self.has(Kind::DiscountPercent)
+            || self.has(Kind::DiscountAmount)
+            || cells
+                .iter()
+                .any(|(_, c)| digit(c) && self.kind(c.column) == Some(Kind::Unknown));
+        item.check_product(explained);
+        item.settle();
         item
     }
 
@@ -519,6 +553,12 @@ impl<'a> Table<'a> {
                 place,
             }),
             Kind::Hsn => item.hsn = keep(parse_hsn(text), &place, &mut item.problems),
+            Kind::Quantity if !text.chars().any(|c| c.is_ascii_digit()) => {
+                item.unit = Some(Cell {
+                    value: text.trim_end_matches('.').to_owned(),
+                    place,
+                });
+            }
             Kind::Quantity => {
                 if let Some(read) = keep(parse_quantity(text), &place, &mut item.problems) {
                     let (number, unit) = read.value;
@@ -558,10 +598,7 @@ impl<'a> Table<'a> {
                 );
             }
             Kind::Discount => {
-                let read = parse_percent(text, false)
-                    .map(percent_off)
-                    .map_err(|_| format!("the discount '{text}' may be a percentage or an amount"));
-                item.discount = keep(read, &place, &mut item.problems);
+                item.discount = keep(bare_discount(text), &place, &mut item.problems);
             }
             Kind::GstRate => {
                 item.gst_rate = keep(parse_percent(text, true), &place, &mut item.problems);
@@ -569,16 +606,16 @@ impl<'a> Table<'a> {
             Kind::Taxable | Kind::Amount | Kind::LineTotal if self.is_value(kind) => {
                 item.amount = keep(parse_cell_amount(text), &place, &mut item.problems);
             }
-            Kind::Amount if self.prints_tax() && !self.has(Kind::Taxable) => item.problems.push(
-                "the table prints tax, and nothing says whether 'Amount' is before it".to_owned(),
-            ),
+            Kind::Amount if self.prints_tax() && !self.has(Kind::Taxable) => {
+                item.maybe_amount = keep(parse_cell_amount(text), &place, &mut item.problems);
+            }
+            Kind::HeadTax(_) => item.taxes.extend(parse_cell_amount(text).ok()),
+            Kind::LineTotal => item.with_tax = parse_cell_amount(text).ok(),
             Kind::Taxable
             | Kind::Amount
-            | Kind::LineTotal
             | Kind::Serial
             | Kind::WithTax
             | Kind::HeadRate
-            | Kind::HeadTax(_)
             | Kind::TotalTax
             | Kind::Unknown => {}
         }
@@ -586,7 +623,7 @@ impl<'a> Table<'a> {
 
     /// The figures of the item table's own total row. One figure alone beside `Total` is left to
     /// the label reader.
-    fn total_row(&self, row: &'a Row, out: &mut Tables) {
+    pub(super) fn total_row(&self, row: &'a Row, out: &mut Tables) {
         let cells = self.cells(row);
         let figures = cells
             .iter()
@@ -690,94 +727,18 @@ impl<'a> Table<'a> {
     }
 }
 
-/// A line of a table with no figure in it.
-struct Line {
-    y: i64,
-    height: i64,
-    /// Its words, when they stand under the description and nothing else does.
-    words: Option<Cell<String>>,
-    text: String,
-    segments: Vec<usize>,
+/// A discount under a heading that says neither per cent nor amount: a cell with a per cent sign,
+/// or nothing, which is nothing either way.
+fn bare_discount(text: &str) -> Result<DraftDiscount, String> {
+    if parse_cell_amount(text) == Ok(Paise::ZERO) {
+        return Ok(DraftDiscount::Amount(Paise::ZERO));
+    }
+    parse_percent(text, false)
+        .map(percent_off)
+        .map_err(|_| format!("the discount '{text}' may be a percentage or an amount"))
 }
 
-/// Gives the lines of words between two rows with figures to the row they belong to, then adds
-/// the next row. A wrapped description runs on under its row, or stands around it when the
-/// figures are centred beside it, so the widest gap parts the two rows. When no gap is clearly
-/// the widest, the words go to the row above, as a description that runs on, and both rows'
-/// descriptions wait for the person.
-fn share_out(
-    lines: &mut Vec<Line>,
-    above: Option<(i64, i64)>,
-    next: Option<(ItemRow, i64)>,
-    out: &mut Tables,
-) {
-    let lines = std::mem::take(lines);
-    let mut heights: Vec<i64> = above.iter().map(|(y, _)| *y).collect();
-    heights.extend(lines.iter().map(|l| l.y));
-    heights.extend(next.iter().map(|(_, y)| *y));
-    let gaps: Vec<i64> = heights
-        .windows(2)
-        .map(|w| w.iter().rev().copied().reduce(|a, b| a - b).unwrap_or(0))
-        .collect();
-    let mut unsure = false;
-    // How many of the lines go to the row above.
-    let up = match (above, &next) {
-        (None, _) => 0,
-        (Some((_, height)), None) => {
-            // Nothing follows: the lines set close under the row, one after the other.
-            lines
-                .iter()
-                .zip(&gaps)
-                .take_while(|(l, gap)| **gap * 5 <= 9 * height.max(l.height))
-                .count()
-        }
-        (Some(_), Some(_)) => {
-            let widest = gaps.iter().copied().max().unwrap_or(0);
-            let at = gaps.iter().position(|g| *g == widest).unwrap_or(0);
-            let clear = gaps
-                .iter()
-                .enumerate()
-                .all(|(i, g)| i == at || g * 5 <= widest * 4);
-            unsure = !clear && !lines.is_empty();
-            if clear { at } else { lines.len() }
-        }
-    };
-    let follows = next.is_some();
-    let mut lead: Vec<Cell<String>> = Vec::new();
-    for (n, line) in lines.into_iter().enumerate() {
-        if n < up {
-            let Some(item) = out.items.last_mut() else {
-                continue;
-            };
-            match line.words {
-                Some(words) => item.go_on_with(words),
-                None => item
-                    .problems
-                    .push(format!("'{}' under the row was not read", line.text)),
-            }
-            if unsure {
-                item.doubt_name();
-            }
-        } else if follows {
-            lead.extend(line.words);
-        } else {
-            // Words after the table's last row are no part of it.
-            continue;
-        }
-        out.covered.extend(line.segments);
-    }
-    if let Some((mut item, _)) = next {
-        for words in lead.into_iter().rev() {
-            item.lead_with(words);
-        }
-        if unsure {
-            item.doubt_name();
-        }
-        out.items.push(item);
-    }
-}
-
-fn row_text(cells: &[(usize, Placed)]) -> String {
+pub(super) fn row_text(cells: &[(usize, Placed)]) -> String {
     cells
         .iter()
         .map(|(_, c)| c.segment.text.trim())

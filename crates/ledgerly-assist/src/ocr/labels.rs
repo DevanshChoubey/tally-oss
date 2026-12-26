@@ -25,6 +25,9 @@
 //! The rule names the particulars, not the words printed before them. The words below are the
 //! ordinary ones; a label that is not here is not read, and its value is left to the person.
 
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
 use ledgerly_model::TaxLedgerKind;
 
 /// What a label stands before.
@@ -152,7 +155,11 @@ const LABELS: &[(&str, Field)] = &[
     ("amount before tax", Field::Taxable),
     ("value before tax", Field::Taxable),
     ("कर योग्य मूल्य", Field::Taxable),
+    ("taxable amt", Field::Taxable),
     ("sub total", Field::SubTotal),
+    ("amount", Field::SubTotal),
+    ("gross amount", Field::SubTotal),
+    ("gross amt", Field::SubTotal),
     ("subtotal", Field::SubTotal),
     ("sub-total", Field::SubTotal),
     ("cgst", Field::Tax(TaxLedgerKind::Cgst)),
@@ -177,6 +184,8 @@ const LABELS: &[(&str, Field)] = &[
     ("total amount", Field::PlainTotal),
     ("total value", Field::PlainTotal),
     ("net amount", Field::PlainTotal),
+    ("net amt", Field::PlainTotal),
+    ("total amt", Field::PlainTotal),
     ("कुल", Field::PlainTotal),
     ("कुल राशि", Field::PlainTotal),
     ("grand total", Field::GrandTotal),
@@ -186,6 +195,7 @@ const LABELS: &[(&str, Field)] = &[
     ("invoice value", Field::GrandTotal),
     ("invoice amount", Field::GrandTotal),
     ("bill amount", Field::GrandTotal),
+    ("bill amt", Field::GrandTotal),
     ("bill total", Field::GrandTotal),
     ("total amount after tax", Field::GrandTotal),
     ("total after tax", Field::GrandTotal),
@@ -356,8 +366,62 @@ const LABELS: &[(&str, Field)] = &[
     ("page no", Field::Other),
 ];
 
+/// Words that head a block when they stand alone, and say nothing with words after them
+/// (`For Kaveri Stationers`, `From Mysuru to Hassan`).
+const ALONE: &[(&str, Field)] = &[
+    ("from", Field::Party),
+    ("for", Field::Buyer),
+    ("to", Field::Buyer),
+];
+
+/// Whether a label is one of the words that head a block only when alone.
+pub(super) fn heads_alone(printed: &str) -> bool {
+    let word = plain_word(printed);
+    ALONE.iter().any(|(alone, _)| *alone == word)
+}
+
+/// A tax head with its rate run into its name (`IGST18 (18%)`), as some programs print it.
+fn head_with_rate(word: &str) -> Option<Field> {
+    [
+        ("cgst", TaxLedgerKind::Cgst),
+        ("sgst", TaxLedgerKind::Sgst),
+        ("utgst", TaxLedgerKind::Utgst),
+        ("igst", TaxLedgerKind::Igst),
+    ]
+    .into_iter()
+    .find(|(head, _)| {
+        word.strip_prefix(head).is_some_and(|rate| {
+            (1..=4).contains(&rate.len()) && rate.chars().all(|c| c.is_ascii_digit() || c == '.')
+        })
+    })
+    .map(|(_, kind)| Field::Tax(kind))
+}
+
 /// The most words a label has.
 const LONGEST: usize = 8;
+
+/// A word with letters that look alike made one: `Oty` for `Qty`, `Buver` for `Buyer`. Only known
+/// words are compared so, never a value, and no two labels of different fields fall together (a
+/// test holds that).
+pub(super) fn shape(word: &str) -> String {
+    word.chars()
+        .map(|c| match c {
+            '0' | 'q' => 'o',
+            '1' | 'i' | '|' => 'l',
+            'v' => 'y',
+            '5' => 's',
+            c => c,
+        })
+        .collect()
+}
+
+/// The labels by their [`shape`].
+static SHAPES: LazyLock<BTreeMap<String, Field>> = LazyLock::new(|| {
+    LABELS
+        .iter()
+        .map(|(label, field)| (shape(label), *field))
+        .collect()
+});
 
 /// A label found in a text, with where it is and where its value starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -443,7 +507,10 @@ fn is_devanagari(c: char) -> bool {
 /// The label that starts at word `at`: its field and how many words it takes. Words with nothing
 /// but punctuation inside a label are skipped (`Buyer ( Bill to )`).
 fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
-    let mut best: Option<(Field, usize)> = None;
+    let mut best = words
+        .get(at)
+        .and_then(|w| head_with_rate(&w.plain))
+        .map(|field| (field, 1));
     let mut joined = String::new();
     for (n, word) in words.iter().skip(at).take(LONGEST).enumerate() {
         if word.plain.is_empty() {
@@ -453,7 +520,7 @@ fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
             joined.push(' ');
         }
         joined.push_str(&word.plain);
-        if let Some((_, field)) = LABELS.iter().find(|(label, _)| *label == joined) {
+        if let Some(field) = SHAPES.get(&shape(&joined)) {
             best = Some((*field, n + 1));
         }
         if word.text.ends_with(':') {
@@ -523,6 +590,15 @@ fn may_follow(words: &[Word<'_>], at: usize, field: Field, len: usize) -> bool {
 /// The labels in a text, in order, each with the text up to the next.
 pub(super) fn labels_in(text: &str) -> Vec<Label<'_>> {
     let words = words(text);
+    if let [only] = words.as_slice()
+        && let Some((_, field)) = ALONE.iter().find(|(word, _)| *word == only.plain)
+    {
+        return vec![Label {
+            field: *field,
+            printed: text.trim(),
+            tail: "",
+        }];
+    }
     let mut found: Vec<(usize, Field, usize)> = first_label(&words).into_iter().collect();
     let mut at = found.first().map_or(1, |(at, _, len)| at + len);
     while at < words.len() {
@@ -619,6 +695,34 @@ pub(super) fn is_title(text: &str) -> bool {
         }
         to.push_str(&word);
     }
+    // `|| Shree Ganesh ||`: an invocation, set between strokes.
+    let strokes = |c: char| matches!(c, '|' | '\u{0964}' | '\u{0965}');
+    let bare = text.trim();
+    if bare.starts_with(strokes) && bare.ends_with(strokes) {
+        return true;
+    }
+    // `GST INVOICE - CREDIT`, `Tax Invoice (Original)`: nothing but a title's own words.
+    let own = |w: &str| {
+        matches!(
+            w,
+            "tax"
+                | "gst"
+                | "invoice"
+                | "bill"
+                | "credit"
+                | "cash"
+                | "memo"
+                | "original"
+                | "duplicate"
+                | "triplicate"
+                | "copy"
+                | "retail"
+                | "-"
+        )
+    };
+    if plain.contains("invoice") && plain.split(' ').all(own) {
+        return true;
+    }
     if plain.is_empty() {
         return hindi.is_empty() || HINDI.contains(&hindi.as_str());
     }
@@ -634,6 +738,17 @@ mod tests {
             .into_iter()
             .map(|l| (l.field, l.printed, l.tail))
             .collect()
+    }
+
+    #[test]
+    fn labels_of_different_fields_never_look_alike() {
+        for (label, field) in LABELS {
+            assert_eq!(SHAPES.get(&shape(label)), Some(field), "{label}");
+        }
+        assert_eq!(
+            found("Buver (Bill to)"),
+            [(Field::Buyer, "Buver (Bill to)", "")]
+        );
     }
 
     #[test]
@@ -675,6 +790,18 @@ mod tests {
             found("दिनांक: 15/03/2026"),
             [(Field::PlainDate, "दिनांक", "15/03/2026")]
         );
+    }
+
+    #[test]
+    fn a_word_that_heads_a_block_alone_and_a_head_with_its_rate() {
+        assert_eq!(found("From"), [(Field::Party, "From", "")]);
+        assert_eq!(found("From Mysuru to Hassan"), []);
+        assert_eq!(
+            found("IGST18 (18%) 90.00"),
+            [(Field::Tax(TaxLedgerKind::Igst), "IGST18", "(18%) 90.00")]
+        );
+        assert!(is_title("GST INVOICE - CREDIT") && is_title("|| Shree ||"));
+        assert!(!is_title("Credit Traders"));
     }
 
     #[test]

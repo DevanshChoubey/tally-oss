@@ -41,6 +41,7 @@ pub(crate) struct Want {
     pub(crate) cgst: &'static str,
     pub(crate) sgst: &'static str,
     pub(crate) igst: &'static str,
+    pub(crate) cess: &'static str,
     pub(crate) tax: &'static str,
     pub(crate) round_off: &'static str,
     pub(crate) total: &'static str,
