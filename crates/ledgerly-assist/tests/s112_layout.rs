@@ -36,6 +36,7 @@ fn at(lines: &[(&str, u32, u32)]) -> OcrOutput {
                     20,
                 ],
                 confidence_permille: 900,
+                tilt_permille: None,
             })
             .collect(),
     }
@@ -318,6 +319,7 @@ fn a_page_with_too_much_on_it_gets_an_answer() {
                     text: text.to_owned(),
                     bbox: [120 * (n % across), 25 * (n / across), 90, 18],
                     confidence_permille: 0,
+                    tilt_permille: None,
                 })
                 .collect();
             let _read = read_bill(&ocr, &Masters::default());

@@ -202,6 +202,7 @@ struct Placed {
     /// The middle of its height, the tilt taken out by [`Placed::level`].
     y: i64,
     height: i64,
+    lean: Option<i64>,
 }
 
 impl Placed {
@@ -218,6 +219,7 @@ impl Placed {
             },
             y: y + h / 2,
             height: h.max(1),
+            lean: line.tilt_permille.map(i64::from),
         }
     }
 
@@ -263,6 +265,9 @@ fn tilt(pieces: &[Placed]) -> Option<i64> {
             (slope, level_pairs(pieces, slope, near))
         })
         .collect();
+    if let Some(said) = said_lean(pieces) {
+        return Some(nearest_fit(&scores, said));
+    }
     let best = scores.iter().map(|s| s.1).max().unwrap_or(0);
     if best == 0 {
         return Some(0);
@@ -311,6 +316,28 @@ fn tilt(pieces: &[Placed]) -> Option<i64> {
         }
         _ => None,
     }
+}
+
+/// The lean the engine gives the page's lines: the middle one, when at least three say it and half
+/// of them are within a hundredth of it. One line may be curved or misjudged.
+fn said_lean(pieces: &[Placed]) -> Option<i64> {
+    let said: Vec<i64> = pieces.iter().filter_map(|p| p.lean).collect();
+    let lean = middle(said.clone())?;
+    let near = said.iter().filter(|s| (*s - lean).abs() <= 10).count();
+    (said.len() >= 3 && near * 2 >= said.len()).then_some(lean)
+}
+
+/// The slope within a hundredth of `said` at which the most pieces stand level, the nearest of
+/// equals; `said` itself when none does.
+fn nearest_fit(scores: &[(i64, i64)], said: i64) -> i64 {
+    let near = |slope: i64| (slope - said).abs();
+    let mut close: Vec<(i64, i64, i64)> = scores
+        .iter()
+        .filter(|(slope, score)| near(*slope) <= 10 && *score > 0)
+        .map(|(slope, score)| (-score, near(*slope), *slope))
+        .collect();
+    close.sort_unstable();
+    close.first().map_or(said, |(_, _, slope)| *slope)
 }
 
 /// The height of a text's box without the tails of its letters: a box around `Taxable` is lower
@@ -425,6 +452,7 @@ mod tests {
             text: text.to_owned(),
             bbox,
             confidence_permille: 0,
+            tilt_permille: None,
         }
     }
 

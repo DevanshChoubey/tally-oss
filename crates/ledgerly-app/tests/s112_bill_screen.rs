@@ -58,6 +58,7 @@ fn recorded(bytes: &[u8], confidence: u16, lines: &[&str]) -> OcrOutput {
             .iter()
             .zip(1_u32..)
             .map(|(text, n)| OcrLine {
+                tilt_permille: None,
                 page: 1,
                 text: (*text).to_owned(),
                 bbox: [3, n * 5, 40, 2],
@@ -754,4 +755,27 @@ fn rows_that_were_not_read_are_counted_and_never_spoken_of_as_there() {
         text.contains("item rows and 0 were read") || text.contains("No table of items was found"),
         "{text}"
     );
+}
+
+/// What the bill should print and was not read stands as an empty line: a label the reader does not
+/// know leaves no other sign. The supplier is in Karnataka, so in Karnataka the tax is in two heads
+/// and in Maharashtra in one.
+#[test]
+fn every_value_that_was_not_read_stands_as_not_read() {
+    let gstin = format!("GSTIN: {}", gstin_of(LOCAL_GSTIN));
+    let (mut h, path) = on_bill(940, std::slice::from_ref(&gstin));
+    h.read(&path);
+    let text = h.settle("Not read on the bill");
+    // By hand: the supplier's name, the number, the date, the value, the tax, the total, the
+    // printed tax.
+    assert_eq!(text.matches("Not read\n").count(), 7, "{text}");
+    assert!(text.contains("CGST, SGST / IGST"), "{text}");
+    assert!(text.contains("No table of items was found"), "{text}");
+    h.place("29");
+    let _ = h.settle("SGST\nNot read");
+    let (mut h, path) = on_bill(940, &[gstin]);
+    h.read(&path);
+    let _ = h.settle("Not read on the bill");
+    h.place("27");
+    let _ = h.settle("IGST\nNot read");
 }

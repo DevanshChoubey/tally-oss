@@ -50,7 +50,7 @@
 //! - A credit note, debit note, proforma invoice, quotation or estimate is
 //!   [`AssistError::Unsupported`].
 
-use ledgerly_core::{DrCr, Gstin, LedgerId, Paise, Qty, Rate, Unsupported};
+use ledgerly_core::{Date, DrCr, Gstin, LedgerId, Paise, Qty, Rate, Unsupported};
 use ledgerly_model::{BaseVoucherKind, Masters};
 use serde::{Deserialize, Serialize};
 
@@ -59,8 +59,10 @@ use crate::seam::AssistError;
 
 mod agree;
 mod columns;
+mod dates;
 mod fields;
 mod item;
+mod label_words;
 mod labels;
 mod layout;
 mod place;
@@ -68,6 +70,7 @@ mod resolve;
 mod rows;
 mod supplier;
 mod table;
+mod unread;
 mod values;
 
 pub use place::state_of;
@@ -91,6 +94,10 @@ pub struct OcrLine {
     pub bbox: [u32; 4],
     /// The engine's confidence in per-mille (0..=1000).
     pub confidence_permille: u16,
+    /// How far the line leans, in thousandths: positive when its right end is lower. `None` when
+    /// the engine does not say, as for lines recorded before round s112.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tilt_permille: Option<i32>,
 }
 
 /// What an OCR engine returned for one document. Recorded outputs of this shape are the test
@@ -157,7 +164,8 @@ pub fn read_bill(ocr: &OcrOutput, masters: &Masters) -> Result<OcrReading, Assis
 }
 
 /// Reads OCR output into a purchase-bill draft, knowing the company's own GSTINs: on a purchase
-/// they are the buyer's, wherever they are printed, and never the supplier's.
+/// they are the buyer's, wherever they are printed, and never the supplier's. Without today's date a
+/// two-digit year is refused: use [`read_bill_on`] where the date is known.
 ///
 /// # Errors
 /// As [`ocr_to_draft`].
@@ -165,6 +173,21 @@ pub fn read_bill_for(
     ocr: &OcrOutput,
     masters: &Masters,
     own: &[Gstin],
+) -> Result<OcrReading, AssistError> {
+    read_bill_on(ocr, masters, own, None)
+}
+
+/// As [`read_bill_for`], knowing today's date, which the caller gives (the reader has no clock). A
+/// date with a two-digit year is then read when it falls between the start of GST and today, and
+/// waits for the person; a date after today waits too, with the reason.
+///
+/// # Errors
+/// As [`ocr_to_draft`].
+pub fn read_bill_on(
+    ocr: &OcrOutput,
+    masters: &Masters,
+    own: &[Gstin],
+    today: Option<Date>,
 ) -> Result<OcrReading, AssistError> {
     check_output(ocr)?;
     let lines: Vec<OcrLine> = ocr.lines.iter().map(as_printed).collect();
@@ -177,12 +200,11 @@ pub fn read_bill_for(
     };
 
     let invoice_number = page.read(settled(fields.invoice_number()));
-    let mut date = fields.date();
+    let mut date = fields.date(today);
     let gstin = fields.supplier_gstin();
     let mut place = fields.place_of_supply();
     let mut taxable = fields.taxable();
-    let mut document_total = fields.document_total();
-    let mut document_tax = fields.document_tax();
+    let (mut document_total, mut document_tax) = (fields.document_total(), fields.document_tax());
     let mut round_off = fields.round_off();
     fields.report_adjustments();
     let mut taxes = fields.heads(in_union_territory(gstin.as_ref()));
@@ -190,6 +212,7 @@ pub fn read_bill_for(
     let party_name = page.read(settled(fields.supplier_name()));
 
     let mut rejected = std::mem::take(&mut fields.rejected);
+    rejected.extend(unsure(&layout));
     agree::check(
         &mut agree::Read {
             date: &mut date,
@@ -249,6 +272,21 @@ pub fn read_bill_for(
         rejected,
         item_rows,
     })
+}
+
+/// What is said of each page whose rows could not be told.
+fn unsure(layout: &Layout) -> Vec<RejectedField> {
+    layout
+        .unsure_pages
+        .iter()
+        .map(|page| RejectedField {
+            field: format!("page {page}"),
+            text: String::new(),
+            reason: "how far the page leans cannot be told, so the amounts that stand apart from \
+                     their labels and the item rows were not read"
+                .to_owned(),
+        })
+        .collect()
 }
 
 fn narration(number: Option<&str>) -> String {
@@ -339,6 +377,7 @@ impl Page<'_> {
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         let seen = count(tables.items.len().saturating_add(tables.unread));
         let unread = count(tables.unread);
+        let passed_over = tables.passed_over;
         let mut whole = 0;
         for (n, row) in tables.items.into_iter().enumerate() {
             if row.problems.is_empty() {
@@ -365,7 +404,7 @@ impl Page<'_> {
                 discount: self.read(row.discount),
             });
         }
-        if whole != seen - unread {
+        if passed_over || whole != seen - unread {
             rejected.push(RejectedField {
                 field: "items".to_owned(),
                 text: String::new(),

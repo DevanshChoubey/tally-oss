@@ -13,12 +13,12 @@
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Gstin, Paise};
 use ledgerly_model::TaxLedgerKind;
-use time::macros::date;
 
 use super::RejectedField;
 use super::fields::HeadRead;
 use super::item::Cell;
 use super::place::state_of;
+use super::values::GST_BEGAN;
 use crate::review::NEEDS_REVIEW_PERMILLE;
 
 /// The figures of a bill's totals and what else is checked, as read.
@@ -112,7 +112,7 @@ fn check_date(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     let Some(day) = read.date.as_ref().map(|d| d.value) else {
         return;
     };
-    if read.gstin.is_some() && day < date!(2017 - 07 - 01) {
+    if read.gstin.is_some() && day < GST_BEGAN {
         *read.date = None;
         say(
             rejected,

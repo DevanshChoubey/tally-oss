@@ -3168,6 +3168,7 @@ fn godavari_bill_lines(confidence_permille: u16) -> ledgerly_api::OcrOutput {
                 text: text.to_owned(),
                 bbox,
                 confidence_permille,
+                tilt_permille: None,
             })
             .collect(),
     }

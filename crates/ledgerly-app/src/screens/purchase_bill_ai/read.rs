@@ -1,6 +1,10 @@
 //! The bill photo screen's half on the worker: the file, the gate's read and the engine's check.
 
-use crate::i18n::tf;
+use ledgerly_api::state_of;
+use ledgerly_core::StateCode;
+use ledgerly_model::{Books, TaxLedgerKind};
+
+use crate::i18n::{t, tf};
 
 use super::{
     AiGate, Api, BillLine, BillRead, BillView, CancelToken, Checked, CloudBillChoice,
@@ -221,6 +225,9 @@ pub(super) fn check(
             }
         })
         .collect();
+    let unread = books
+        .as_ref()
+        .map_or_default(|books| unread_amounts(books, draft, edits));
     let bill_date = edits.date.or(draft.date.as_ref().map(|d| d.value));
     let (engine_total, verdict, blocked_on, date) = match &bill.outcome {
         Outcome::Value(DraftCheck::Ok(voucher)) => {
@@ -243,6 +250,7 @@ pub(super) fn check(
     };
     Ok(Checked {
         lines,
+        unread,
         engine_total,
         verdict,
         blocked_on,
@@ -250,6 +258,51 @@ pub(super) fn check(
         lists,
         dates: (date, api.lock_date()),
     })
+}
+
+/// The value and the tax heads this bill should print and that were not read. Which heads follows
+/// from the supplier's State and the place of supply; until both are known the line names all.
+fn unread_amounts(books: &Books, draft: &VoucherDraft, edits: &DraftEdits) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut heads: Vec<TaxLedgerKind> = Vec::new();
+    let mut value = !draft.items.is_empty();
+    for line in draft.lines.iter().filter(|l| l.side == DrCr::Dr) {
+        match printed_head(line, &books.masters) {
+            Some(head) => heads.push(head),
+            None => value = true,
+        }
+    }
+    if !value {
+        out.push(t("s112.fig.taxable"));
+    }
+    if !books.company.features.gst {
+        return out;
+    }
+    let has = |kind: TaxLedgerKind| heads.contains(&kind);
+    let state_tax = has(TaxLedgerKind::Sgst) || has(TaxLedgerKind::Utgst);
+    if has(TaxLedgerKind::Igst) {
+        return out;
+    }
+    let place = edits.place_of_supply.or_else(|| {
+        let printed = draft.place_of_supply.as_ref()?;
+        state_of(&printed.value)
+    });
+    let supplier = draft
+        .supplier_gstin
+        .as_ref()
+        .and_then(|g| g.value.trim().get(..2)?.parse().ok())
+        .and_then(|code| StateCode::new(code).ok());
+    // The names of the heads are the law's own abbreviations.
+    let missing: &[&str] = match (has(TaxLedgerKind::Cgst), state_tax, supplier.zip(place)) {
+        (true, true, _) => &[],
+        (true, false, _) => &["SGST"],
+        (false, true, _) => &["CGST"],
+        (false, false, Some((from, to))) if from == to => &["CGST", "SGST"],
+        (false, false, Some(_)) => &["IGST"],
+        (false, false, None) => &["CGST, SGST / IGST"],
+    };
+    out.extend(missing.iter().map(|name| (*name).to_owned()));
+    out
 }
 
 /// The reader's lowest confidence over the draft's amounts and ledger names, per mille.

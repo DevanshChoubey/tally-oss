@@ -3064,6 +3064,7 @@ window.HI={
 "Next page": "अगला पेज",
 "The words of the PDF where they stand. Its lines and pictures are not shown.": "PDF के शब्द अपनी जगह पर। उसकी रेखाएँ और चित्र नहीं दिखते।",
 "State code or name": "राज्य का कोड या नाम",
+"Not read on the bill": "बिल पर नहीं पढ़ा गया",
 "Reverse charge applies to this purchase": "इस खरीद पर रिवर्स चार्ज लागू है",
 "Reverse charge does not apply": "रिवर्स चार्ज लागू नहीं है",
 "Reverse charge applies": "रिवर्स चार्ज लागू है",

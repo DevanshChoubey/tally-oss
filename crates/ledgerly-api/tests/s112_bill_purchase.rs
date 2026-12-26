@@ -740,3 +740,25 @@ fn a_bill_with_freight_of_its_own_is_never_accepted_without_it() {
     let _ = api.accept_ai_draft(id, &edits).unwrap();
     assert_eq!(ok(api.books()).vouchers.len(), 0);
 }
+
+/// The company's clock says 21 November 2026. A date with a two-digit year is read by it and waits
+/// for the person, and so does a date after that day.
+#[test]
+fn the_companys_clock_reads_a_short_year_and_doubts_a_day_to_come() {
+    use ledgerly_api::{DraftField, needs_review};
+    for (printed, day) in [
+        ("17/11/26", date!(2026 - 11 - 17)),
+        ("25/11/2026", date!(2026 - 11 - 25)),
+    ] {
+        let (_dir, mut api) = books(true);
+        let mut bill = local_bill();
+        let at = bill.iter().position(|l| l.starts_with("Date")).unwrap();
+        bill[at] = format!("Date: {printed}");
+        let (_, draft) = read(&mut api, &bill);
+        assert_eq!(draft.date.as_ref().unwrap().value, day);
+        assert!(
+            needs_review(&draft).contains(&DraftField::Date),
+            "{printed}"
+        );
+    }
+}

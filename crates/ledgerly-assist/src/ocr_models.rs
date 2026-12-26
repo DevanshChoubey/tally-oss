@@ -24,8 +24,9 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use ledgerly_core::CancelToken;
+use ledgerly_core::{CancelToken, Decimal};
 use ocrs::TextItem as _;
+use rten_imageproc::RotatedRect;
 
 use crate::AssistError;
 use crate::bill_file::decode_picture;
@@ -183,8 +184,16 @@ impl OcrModels {
         }
         let lines = recognised
             .iter()
-            .flatten()
-            .flat_map(|line| ocr_lines(line.chars(), width, height))
+            .zip(&line_rects)
+            .filter_map(|(line, words)| line.as_ref().map(|l| (l, lean_of(words))))
+            .flat_map(|(line, lean)| {
+                ocr_lines(line.chars(), width, height)
+                    .into_iter()
+                    .map(move |l| OcrLine {
+                        tilt_permille: lean,
+                        ..l
+                    })
+            })
             .map(|line| OcrLine {
                 bbox: scaled(line.bbox, (width, height), (full_width, full_height)),
                 ..line
@@ -200,6 +209,28 @@ impl OcrModels {
 /// The confidence every value read by `ocrs` carries: the lowest, "needs review". `ocrs` reports
 /// none, and a made-up one would be a silent default.
 pub const OCRS_CONFIDENCE_PERMILLE: u16 = crate::review::NEEDS_REVIEW_PERMILLE;
+
+/// How far a line leans, in thousandths, from the middles of its first and last word. `None` for
+/// a line whose words stand too near each other to tell: a pixel up or down would be a lean.
+fn lean_of(words: &[RotatedRect]) -> Option<i32> {
+    let middle = |w: &RotatedRect| {
+        let at = w.center();
+        Some((whole(at.x)?, whole(at.y)?, whole(w.height())?))
+    };
+    let (x0, y0, high) = middle(words.first()?)?;
+    let (x1, y1, _) = middle(words.last()?)?;
+    let across = x1.checked_sub(x0)?;
+    if across < high.max(1).checked_mul(6)? {
+        return None;
+    }
+    i32::try_from((y1 - y0) * 1000 / across).ok()
+}
+
+/// A length in tenths of a pixel.
+fn whole(length: f32) -> Option<i64> {
+    let tenths = Decimal::try_from(length).ok()?.checked_mul(Decimal::TEN)?;
+    i64::try_from(tenths.trunc()).ok()
+}
 
 /// The longest side of a picture given to `ocrs`; a larger one is made smaller first. The drawn
 /// bills read twice as well at 200 dots to the inch (an A4 page 2,339 high) as at 300 when their
@@ -267,6 +298,7 @@ fn ocr_line(chars: &[&ocrs::TextChar], width: u32, height: u32) -> Option<OcrLin
         text: chars.iter().map(|c| c.char).collect(),
         bbox: [x, y, r.saturating_sub(x), b.saturating_sub(y)],
         confidence_permille: OCRS_CONFIDENCE_PERMILLE,
+        tilt_permille: None,
     })
 }
 
@@ -523,7 +555,7 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rten_imageproc::Rect;
+    use rten_imageproc::{Point, Rect, Vec2};
 
     /// Characters 10 wide and 20 high at the places given.
     fn line(text: &str, places: &[i32]) -> Vec<ocrs::TextChar> {
@@ -543,6 +575,30 @@ mod tests {
             scaled([10, 20, 30, 40], (500, 700), (1000, 1400)),
             [20, 40, 60, 80]
         );
+    }
+
+    /// Words 40 wide and 20 high with their middles at the places given.
+    fn words(middles: &[(f32, f32)]) -> Vec<RotatedRect> {
+        middles
+            .iter()
+            .map(|(x, y)| {
+                let (at, up) = (Point::from_yx(*y, *x), Vec2::from_yx(-1.0, 0.0));
+                RotatedRect::new(at, up, 40.0, 20.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_long_line_says_how_far_it_leans_and_a_short_one_does_not() {
+        // 12 down in 400 across is 30 thousandths; up is less than none.
+        assert_eq!(
+            lean_of(&words(&[(0.0, 0.0), (200.0, 6.0), (400.0, 12.0)])),
+            Some(30)
+        );
+        assert_eq!(lean_of(&words(&[(0.0, 12.0), (400.0, 0.0)])), Some(-30));
+        assert_eq!(lean_of(&words(&[(0.0, 0.0), (100.0, 1.0)])), None);
+        assert_eq!(lean_of(&words(&[(0.0, 0.0)])), None);
+        assert_eq!(lean_of(&[]), None);
     }
 
     #[test]

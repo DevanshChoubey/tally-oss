@@ -76,6 +76,7 @@ impl BillOcr for Reader {
         Ok(OcrOutput {
             doc_hash: sha256.to_owned(),
             lines: vec![OcrLine {
+                tilt_permille: None,
                 page: 1,
                 text: "Total 68,000.00".to_owned(),
                 bbox: [0, 0, 4, 2],

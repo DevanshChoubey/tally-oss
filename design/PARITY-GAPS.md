@@ -2576,13 +2576,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **BUILT (AI, not in this release)** (round s112) the bill reader, in `ledgerly-assist`: amounts
   beside or under their labels, a slight tilt, the supplier apart from the buyer's block, item
   rows, the tax summary's total row, JPEG and PDF files. Measured on drawn bills only:
-  `docs/status/2026-12-26-bill-reader-measured.md`. On eleven designs it was not tuned
-  for it read 44% of a PDF and 29% of a picture (real `ocrs`); no real photo was read.
-- **LATER (AI)** (round s112) for the reader to work in the app the API must call
-  `ocr::read_bill_for` with the company's own GSTINs (`read_bill` does not know them, and marks a
-  lone bare GSTIN for review), open files through `bill_file::read_bill_file`, and show
-  `OcrReading::item_rows`.
-- **LATER (AI)** (round s112) still left out or refused: a two-digit year; a
+  `docs/status/2026-12-26-bill-reader-measured.md`. On six designs it was not tuned
+  for it read 69% of a PDF, none of it wrong; of pictures of
+  designs it knew (real `ocrs`) 50 to 61%. No real photo was read.
+- **BUILT (AI, not in this release)** (round s112) the API reads a bill with the company's own GSTINs
+  and today's date by the company's clock: a two-digit year is read, and it and a day still to come
+  wait for the person's Confirm.
+- **LATER (AI)** (round s112) still left out or refused: a date with a time after it; a
   round-off with no sign; a discount whose heading says neither per cent nor amount; `Sub Total`
   unless the tax follows it; `Amount` in a table that prints tax, unless the row shows it is before tax; the heads' totals of a tax table
   with no total row; an invoice number rule 46(b) does not allow; a table whose heading comes back as
@@ -2590,12 +2590,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   form or in several pieces; a PDF whose fonts do not name their characters, that needs a password,
   or is longer than 20 pages. Charges and discounts on the whole bill are named, not drafted.
 - **LATER (AI)** (round s112) `ocrs` reads no Hindi, and its misread figures look right (`2,020.00` for
-  `12,020.00`). `ocrs` knows the angle of each line, which `OcrLine` does not carry: with it the
-  amounts of a small tilted page need not be left out.
+  `12,020.00`).
 - **LATER (AI)** (round s112) coverage of unfamiliar bills is low, and rises only with more label and
-  heading words and more designs measured once. The screen must say so when no item table was found
-  (`OcrReading::item_rows` is `None`), and show the picture beside each value from OCR: nothing
-  recomputes an invoice number, a date or a name.
+  heading words and more designs measured once. A label the reader does not know is
+  passed over, so the screen shows every value that was not read as "Not read": the supplier, its
+  GSTIN, the number, the date, the place of supply, the taxable value, each tax head the bill should
+  print, the total and the item table.
 - **LATER (AI)** (round s112) a PDF's form fields and notes are not read, and text cut off by a
   clipping path is not told from text that shows. No fuzz target for the PDF path yet: the tests
   flip bytes and feed files made to hang.

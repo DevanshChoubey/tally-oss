@@ -6,7 +6,7 @@
     reason = "test code: the tables it indexes are its own, and it prints them"
 )]
 
-use ledgerly_assist::ocr::{OcrOutput, OcrReading, read_bill_for};
+use ledgerly_assist::ocr::{OcrOutput, OcrReading, read_bill_on};
 use ledgerly_assist::{DraftDiscount, DraftItem, Transcribed};
 use ledgerly_core::{Gstin, Paise};
 use ledgerly_model::Masters;
@@ -189,7 +189,13 @@ pub(crate) fn measure(bill: &Bill, how: &str, r: &OcrReading) -> (Score, Vec<Str
 }
 
 pub(crate) fn read(ocr: &OcrOutput) -> OcrReading {
-    read_bill_for(ocr, &Masters::default(), &[Gstin::parse(OWN).unwrap()]).unwrap()
+    read_bill_on(
+        ocr,
+        &Masters::default(),
+        &[Gstin::parse(OWN).unwrap()],
+        Some(time::macros::date!(2027 - 03 - 31)),
+    )
+    .unwrap()
 }
 
 pub(crate) fn show(title: &str, rows: &[(String, Score)]) {

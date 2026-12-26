@@ -760,6 +760,7 @@ mod tests {
     #[test]
     fn a_word_beside_a_pdfs_value_is_not_shown_with_it() {
         let word = |text: &str, bbox| OcrLine {
+            tilt_permille: None,
             page: 1,
             text: text.to_owned(),
             bbox,
@@ -782,6 +783,7 @@ mod tests {
     fn a_value_of_a_pdf_is_seen_only_in_sight() {
         let bbox = [100, 200, 80, 20];
         let word = OcrLine {
+            tilt_permille: None,
             page: 1,
             text: "4,100.00".to_owned(),
             bbox,
