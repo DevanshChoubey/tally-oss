@@ -14,9 +14,8 @@
 //!   Sundry Debtors or Sundry Creditors, ours is the party's net outstanding in our bills
 //!   receivable or payable (open bills plus on-account amounts,
 //!   [`ledgerly_reports::outstanding`]) and theirs is the party's closing balance in the other
-//!   program. In our books a posting on a bill-wise ledger counts in the bills report only
-//!   through its bill allocations (a bill or on account), so a difference is a posting on the
-//!   party that names no bill, or a bill we hold otherwise. The
+//!   program. A posting on the party that names no bill is on account in the bills report
+//!   (round s111), so a difference is an entry or a bill the two programs hold otherwise. The
 //!   other program's own bill-by-bill figures are not fetched: the appendix has no Bill object
 //!   with a closing balance, only a ledger's opening bill details.
 //!

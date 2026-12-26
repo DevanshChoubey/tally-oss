@@ -402,22 +402,16 @@ fn each_bill_wise_partys_open_bills_add_up_to_its_closing_balance_in_the_other_p
 }
 
 #[test]
-fn a_receipt_that_names_no_bill_shows_as_a_bill_wise_difference() {
+fn a_receipt_that_names_no_bill_is_on_account_and_the_party_agrees() {
     let check = checked(false, "-3000.00");
     let year = year(&check);
-    // derived: the receipt is on ABC's ledger but against no bill, so S-1 stays Dr 10000 open
-    // while ABC's balance, ours and theirs, is Dr 6000; ours minus theirs is Dr 4000.
+    // derived: S-1 stays Dr 10000 open and the receipt of 4000 against no bill is on account, so
+    // ABC's net outstanding is 10000 - 4000 = Dr 6000, which is its balance in both programs. Until
+    // round s111 the receipt was left out of the outstandings, and this line differed by 4000.
     let line = only_line(year.bill_wise.as_ref());
     assert_eq!(
         (line.ours, line.theirs, line.status),
-        (
-            Some(debit(10_000)),
-            Some(debit(6_000)),
-            LineStatus::Differs {
-                debit_difference: rupees(4_000),
-                credit_difference: Paise::ZERO,
-            }
-        )
+        (Some(debit(6_000)), Some(debit(6_000)), LineStatus::Match)
     );
     let party = year
         .outstanding
@@ -426,12 +420,12 @@ fn a_receipt_that_names_no_bill_shows_as_a_bill_wise_difference() {
         .find(|l| l.label == "ABC Company Limited")
         .unwrap();
     assert_eq!(party.status, LineStatus::Match);
-    assert!(!check.is_green());
+    assert!(check.is_green(), "{check}");
 }
 
-#[test]
-fn the_new_figures_are_printed_with_the_rest_of_the_check() {
-    let (_dir, mut api) = setup();
+/// The check of the same books when the other program has ABC at Dr 2000, as it would with a
+/// second receipt of 4000 that did not come across.
+fn checked_with_abc_less(api: &mut Api) -> MigrationCheck {
     let books = || Company2 {
         bills_on_receipt: false,
         abc_opening: "0",
@@ -441,16 +435,42 @@ fn the_new_figures_are_printed_with_the_rest_of_the_check() {
     let figures = Figures {
         books: books(),
         rent: "-3000.00",
-        abc: "-6000.00",
-        assets: "-7000.00",
+        abc: "-2000.00",
+        assets: "-3000.00",
     };
-    let check = match api
+    match api
         .check_tally_with(&figures, "Test Traders", &CancelToken::new())
         .unwrap()
     {
         Outcome::Value(check) => check,
         Outcome::Unsupported(u) => panic!("{u:?}"),
-    };
+    }
+}
+
+#[test]
+fn a_party_whose_outstanding_is_not_its_balance_there_is_a_bill_wise_difference() {
+    let (_dir, mut api) = setup();
+    let check = checked_with_abc_less(&mut api);
+    // derived: ours is 10000 - 4000 on account = Dr 6000; theirs is Dr 2000; 6000 - 2000 = 4000.
+    let line = only_line(year(&check).bill_wise.as_ref());
+    assert_eq!(
+        (line.ours, line.theirs, line.status),
+        (
+            Some(debit(6_000)),
+            Some(debit(2_000)),
+            LineStatus::Differs {
+                debit_difference: rupees(4_000),
+                credit_difference: Paise::ZERO,
+            }
+        )
+    );
+    assert!(!check.is_green());
+}
+
+#[test]
+fn the_new_figures_are_printed_with_the_rest_of_the_check() {
+    let (_dir, mut api) = setup();
+    let check = checked_with_abc_less(&mut api);
     let printed = api
         .print_migration_check(&check, &ledgerly_print::setup::PrintSetup::default())
         .unwrap()
@@ -472,7 +492,8 @@ fn the_new_figures_are_printed_with_the_rest_of_the_check() {
     for part in [
         "Net profit",
         "Bill-wise",
-        "Dr 10,000.00",
+        "Dr 6,000.00",
+        "Dr 2,000.00",
         "debit differs by 4,000.00",
     ] {
         assert!(drawn.contains(part), "{part} not printed in {drawn}");

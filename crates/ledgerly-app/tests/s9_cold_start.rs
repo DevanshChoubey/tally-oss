@@ -678,3 +678,43 @@ fn the_company_step_offers_the_registration_type_regular_first() {
         "{painted:?}"
     );
 }
+
+// derived: the project's palette rule that the best match is first: a voucher type's name, whole or
+// begun, is its command, whatever registers of that type are listed (round s111); a report whose
+// name starts with the typed words is still first.
+#[test]
+fn a_voucher_type_typed_finds_its_command_before_its_register() {
+    use ledgerly_app::keymap::Action;
+    use ledgerly_app::palette::PaletteTarget;
+    let first = |query: &str| {
+        let (ctx, mut shell) = cold();
+        frame(
+            &ctx,
+            &mut shell,
+            vec![key_event(Key::K, Modifiers::COMMAND)],
+        );
+        frame(&ctx, &mut shell, vec![]);
+        shell.palette_mut().set_query(query);
+        frame(&ctx, &mut shell, vec![]);
+        shell.palette_mut().results()[0].clone()
+    };
+    for (query, action) in [
+        ("payment", Action::NewPayment),
+        ("receipt", Action::NewReceipt),
+        ("contra", Action::NewContra),
+        ("contr", Action::NewContra),
+        ("journal", Action::NewJournal),
+        ("journ", Action::NewJournal),
+        ("credit note", Action::NewCreditNote),
+        ("debit note", Action::NewDebitNote),
+    ] {
+        let row = first(query);
+        assert_eq!(
+            row.target,
+            PaletteTarget::Command(action),
+            "{query}: {row:?}"
+        );
+    }
+    assert_eq!(first("trial").title, "Trial balance");
+    assert_eq!(first("register of contras").title, "Register of contras");
+}

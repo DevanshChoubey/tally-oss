@@ -76,14 +76,18 @@ fn until(
     panic!("the screen did not settle within the bound");
 }
 
-/// The id of the first voucher numbered with `prefix` in the sample that has a GST block (the
-/// ones that print), and its number.
+/// The id of the first voucher numbered with `prefix` in the sample that has a GST block and item
+/// lines (the ones that print; the opening bills state their tax but have no items), and its number.
 fn voucher_with(api: &Api, prefix: &str) -> (VoucherId, String) {
     let books = api.books().unwrap().value().unwrap();
     let v = books
         .vouchers
         .values()
-        .find(|v| v.gst.is_some() && v.number.as_deref().is_some_and(|n| n.starts_with(prefix)))
+        .find(|v| {
+            v.gst.is_some()
+                && !v.inventory_lines.is_empty()
+                && v.number.as_deref().is_some_and(|n| n.starts_with(prefix))
+        })
         .unwrap_or_else(|| panic!("the sample has no voucher numbered {prefix}"));
     (v.id, v.number.as_deref().unwrap().to_owned())
 }

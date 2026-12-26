@@ -764,8 +764,8 @@ fn s111_entries() -> Vec<PaletteEntry> {
         screen(COST_CLASSES_KEY, "Cost centre classes"),
         screen(SCENARIOS_KEY, "Scenarios"),
         // Round s111: opened from here, as each ledger's break-up is; the report menu lists the
-        // reports a mock state draws. "Register of payments", not "Payment register": typing
-        // "payment" must still find New payment first.
+        // reports a mock state draws. "Register of payments", not "Payment register": a report
+        // whose name starts with "payment" would be listed before New payment.
         screen("cash-bank-book", "Cash/Bank Book").with_aliases(["Cash book, Bank book"]),
         screen("payment-register", "Register of payments"),
         screen("receipt-register", "Register of receipts"),

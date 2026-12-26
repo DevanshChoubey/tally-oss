@@ -379,6 +379,11 @@ fn is_scattered(term: &str, text: &str) -> bool {
     !text.contains(term)
 }
 
+/// The score of a term the text starts with.
+const TITLE_START: u32 = 800;
+/// The score of a term one of the text's later words starts with.
+const WORD_START: u32 = 600;
+
 /// How well a lower-case `term` matches a lower-case `text`, or `None` for no match.
 fn term_score(term: &str, text: &str) -> Option<u32> {
     if term.is_empty() || text.is_empty() {
@@ -388,13 +393,16 @@ fn term_score(term: &str, text: &str) -> Option<u32> {
         return Some(1000);
     }
     if text.starts_with(term) {
-        return Some(800);
+        return Some(TITLE_START);
     }
-    if text
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|word| !word.is_empty() && word.starts_with(term))
-    {
-        return Some(600);
+    let mut words = text.split(|c: char| !c.is_alphanumeric());
+    // A whole word before the start of a longer one: "contra" is New contra voucher, not Register
+    // of contras (round s111).
+    if words.clone().any(|word| word == term) {
+        return Some(WORD_START + 10);
+    }
+    if words.any(|word| word.starts_with(term)) {
+        return Some(WORD_START);
     }
     if text.contains(term) {
         return Some(400);
@@ -788,7 +796,8 @@ impl Palette {
         if rows.is_empty() && scope == PaletteScope::All && searched {
             rows.extend(no_match_rows(&body));
         }
-        rows.sort_by_key(|row| row.section);
+        let lead = commands_lead(&body, &rows);
+        rows.sort_by_key(|row| (!(lead && row.section == Section::Commands), row.section));
         self.shown = rows;
         self.clamp_selection();
     }
@@ -832,6 +841,26 @@ impl Palette {
             (vec!["Esc"], "close, back to where you were"),
         ]
     }
+}
+
+/// Whether the commands are listed above the reports: a command has the typed words, no other row
+/// matches them better, and no other row's title starts with them. So "contra" is New contra voucher
+/// before Register of contras, and "trial" is still Trial Balance (round s111).
+fn commands_lead(body: &str, rows: &[Row]) -> bool {
+    let terms: Vec<String> = body.split_whitespace().map(str::to_lowercase).collect();
+    let count = u32::try_from(terms.len()).unwrap_or(u32::MAX);
+    let best = |commands: bool| {
+        rows.iter()
+            .filter(|row| (row.section == Section::Commands) == commands)
+            .filter_map(|row| entry_score(&terms, &row.entry))
+            .map(|(score, _)| score)
+            .max()
+            .unwrap_or(0)
+    };
+    let (command, other) = (best(true), best(false));
+    command >= WORD_START.saturating_mul(count)
+        && command >= other
+        && other < TITLE_START.saturating_mul(count)
 }
 
 /// The rows a query with no match lists, once its search is over (`design/mock-v2/index.html:
