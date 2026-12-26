@@ -1756,3 +1756,28 @@ fn check_item_rules(
     }
     Ok(())
 }
+
+impl LedgerDraft {
+    /// The group and the registration of a supplier as its bill prints them (round s112). Its State
+    /// is the GSTIN's; a composition supplier's GSTIN looks the same, so the person corrects the
+    /// registration when it is one.
+    pub(crate) fn fill_supplier(&mut self, books: &Books, gstin: Option<String>) {
+        self.group = books
+            .masters
+            .groups
+            .values()
+            .find(|g| g.reserved == Some(ledgerly_model::ReservedGroup::SundryCreditors))
+            .map(|g| g.id);
+        let party = self.party.get_or_insert_with(PartyDraft::default);
+        party.registration = if gstin.is_some() {
+            RegistrationType::Regular
+        } else {
+            RegistrationType::Unregistered
+        };
+        party.state = gstin
+            .as_deref()
+            .and_then(|g| Gstin::parse(g).ok())
+            .and_then(|g| g.state());
+        party.gstin = gstin.unwrap_or_default();
+    }
+}

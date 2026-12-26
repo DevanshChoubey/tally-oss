@@ -37,10 +37,26 @@ pub(crate) enum OnTop {
     Closed(Option<String>),
 }
 
+impl std::fmt::Debug for CreateOnTop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut shown = f.debug_struct("CreateOnTop");
+        shown.field("made", &self.made).finish_non_exhaustive()
+    }
+}
+
 impl CreateOnTop {
     /// A new ledger called `name`.
     pub(crate) fn ledger(name: &str) -> Self {
         Self::of(MasterKind::Ledger, name)
+    }
+
+    /// A new supplier with what a bill prints of it (round s112): under Sundry Creditors, with the
+    /// GSTIN and its State, or as an unregistered supplier when the bill prints none.
+    pub(crate) fn supplier(name: &str, gstin: Option<&str>) -> Self {
+        Self {
+            form: MastersScreen::one_supplier(name, gstin),
+            made: None,
+        }
     }
 
     /// A new stock item called `name`.

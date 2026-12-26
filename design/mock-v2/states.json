@@ -172,7 +172,7 @@
    "kind": "empty",
    "hash": "screen=purchase-bill&state=choose&ai=on",
    "title": "Bill photo, choose a file (later release)",
-   "description": "Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."
+   "description": "Ctrl+Alt+O: a bill (PNG, JPEG or PDF) is chosen in the file dialog, dropped on the window, or its path typed; it is read on this computer. Nothing is read until then, and the file is not kept with the voucher."
   },
   {
    "id": "ai.purchase-bill.reading",
@@ -194,6 +194,76 @@
    "hash": "screen=purchase-bill&state=needs-review&ai=on",
    "title": "Bill photo, values to confirm (later release)",
    "description": "Read on this computer by the OCR reader, which gives no confidence: every value it read needs review. Each value shows Needs review and a Confirm button until the person checks it against the photo (the open taxable line's ledger is confirmed by choosing it); the draft cannot be accepted while any is unconfirmed. Confirmations are logged as human edits."
+  },
+  {
+   "id": "ai.purchase-bill.bill-ready",
+   "kind": "happy",
+   "hash": "screen=purchase-bill&state=bill-ready&ai=on",
+   "title": "Bill photo, ready to accept (later release)",
+   "description": "Round s112. A registered company's bill from another State, on a ledger. The place of supply is given by the person or confirmed as printed; every figure the bill prints stands beside the engine's; the one bill reference it opens is shown with its due date before anything is posted. Enter opens the draft in the ordinary purchase form."
+  },
+  {
+   "id": "ai.purchase-bill.bill-items",
+   "kind": "validation-error",
+   "hash": "screen=purchase-bill&state=bill-items&ai=on",
+   "title": "Bill photo, item rows (later release)",
+   "description": "Round s112. Each row the reader read, with the stock item it matched. A row that matched none is chosen from the list or created with Alt+C; no row is dropped. The purchase ledger is chosen once for all rows, or the person enters the bill's value on a ledger and keeps the rows out of stock."
+  },
+  {
+   "id": "ai.purchase-bill.bill-mismatch",
+   "kind": "validation-error",
+   "hash": "screen=purchase-bill&state=bill-mismatch&ai=on",
+   "title": "Bill photo, a printed figure differs (later release)",
+   "description": "Round s112. The bill prints another total than the engine computes: both figures are shown and Accept is blocked."
+  },
+  {
+   "id": "ai.purchase-bill.bill-duplicate",
+   "kind": "validation-error",
+   "hash": "screen=purchase-bill&state=bill-duplicate&ai=on",
+   "title": "Bill photo, the same bill again (later release)",
+   "description": "Round s112. A purchase in the same financial year has this supplier and invoice number. It is named, and Accept is blocked until the person says this is another bill."
+  },
+  {
+   "id": "ai.purchase-bill.bill-new-supplier",
+   "kind": "validation-error",
+   "hash": "screen=purchase-bill&state=bill-new-supplier&ai=on",
+   "title": "Bill photo, a supplier not in the books (later release)",
+   "description": "Round s112. No ledger matches the supplier. The person chooses one, or creates it in the ledger form with the name, GSTIN and State read from the bill."
+  },
+  {
+   "id": "ai.purchase-bill.read-before",
+   "kind": "default",
+   "hash": "screen=purchase-bill&state=read-before&ai=on",
+   "title": "Bill photo, a file read before (later release)",
+   "description": "Round s112. The very same file was read before: the screen says where its draft or voucher is and reads nothing until the person asks."
+  },
+  {
+   "id": "small.ai.purchase-bill.bill-ready",
+   "kind": "happy",
+   "hash": "screen=purchase-bill&state=bill-ready&ai=on",
+   "title": "Bill photo, ready to accept (later release), smallest window",
+   "description": "The state in the smallest window, 800 by 600 points."
+  },
+  {
+   "id": "hi.ai.purchase-bill.bill-ready",
+   "kind": "happy",
+   "hash": "screen=purchase-bill&state=bill-ready&ai=on&lang=hi",
+   "title": "Bill photo, ready to accept (later release), Hindi",
+   "description": "The state with every word the app translates in Hindi."
+  },
+  {
+   "id": "small.ai.purchase-bill.bill-items",
+   "kind": "validation-error",
+   "hash": "screen=purchase-bill&state=bill-items&ai=on",
+   "title": "Bill photo, item rows (later release), smallest window",
+   "description": "The state in the smallest window, 800 by 600 points."
+  },
+  {
+   "id": "hi.ai.purchase-bill.bill-items",
+   "kind": "validation-error",
+   "hash": "screen=purchase-bill&state=bill-items&ai=on&lang=hi",
+   "title": "Bill photo, item rows (later release), Hindi",
+   "description": "The state with every word the app translates in Hindi."
   },
   {
    "id": "ai.purchase-bill.rejected",

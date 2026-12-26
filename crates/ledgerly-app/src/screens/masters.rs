@@ -559,6 +559,9 @@ pub struct MastersScreen {
     /// A ledger name to open the create form with, on the first frame that has books (the
     /// palette's `Create ledger "<name>"`).
     pending_create: Option<String>,
+    /// What a supplier's bill prints of the ledger the form is opened for (round s112): `Some(None)`
+    /// is a supplier with no GSTIN.
+    pending_supplier: Option<Option<String>>,
     /// A ledger whose alter form opens as soon as the books are there (the ledger drill's Alter
     /// ledger button).
     pending_alter: Option<LedgerId>,
@@ -626,6 +629,7 @@ impl MastersScreen {
             terms_read: Latest::default(),
             posting: None,
             pending_create: None,
+            pending_supplier: None,
             pending_alter: None,
             scroll_to_selected: false,
             balances: balances::LedgerBalances::new(),
@@ -658,6 +662,13 @@ impl MastersScreen {
         let mut screen = MastersScreen::with_kind(kind);
         screen.pending_create = Some(name.to_owned());
         screen.on_top = true;
+        screen
+    }
+
+    /// [`Self::one_for_a_voucher`] for the supplier of a bill, with the GSTIN it prints.
+    pub(crate) fn one_supplier(name: &str, gstin: Option<&str>) -> Self {
+        let mut screen = Self::one_for_a_voucher(MasterKind::Ledger, name);
+        screen.pending_supplier = Some(gstin.map(str::to_owned));
         screen
     }
 
@@ -706,8 +717,12 @@ impl MastersScreen {
         if self.begin_create(books).is_err() {
             return;
         }
+        let supplier = self.pending_supplier.take();
         if let Some(draft) = self.draft_mut() {
             draft.set_name(name);
+            if let (MasterDraft::Ledger(ledger), Some(gstin)) = (draft, supplier) {
+                ledger.fill_supplier(books, gstin);
+            }
         }
         // The name came from the voucher's field: Esc on a form nothing was typed in closes it.
         if self.on_top
