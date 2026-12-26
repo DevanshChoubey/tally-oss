@@ -27,7 +27,6 @@
     reason = "developer tool, not product code: it stops on any setup failure"
 )]
 
-mod look;
 mod s30;
 
 use std::collections::VecDeque;
@@ -893,10 +892,6 @@ enum Fixture {
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
-    LookTwo,
-    LookComp,
-    LookFiled,
-    LookMixed,
     /// The cold start after a company was opened before: the Start screen with its list. The
     /// list is a real record of the sample company in a folder under the output folder; no
     /// company is opened and the user's config folder is never touched.
@@ -978,10 +973,6 @@ impl Fixture {
             Fixture::Godavari | Fixture::GodavariHeld | Fixture::GodavariRecent => {
                 Some(godavari_company_file(dir))
             }
-            Fixture::LookTwo => Some(look::two(dir)),
-            Fixture::LookComp => Some(look::comp(dir)),
-            Fixture::LookMixed => Some(look::mixed(dir)),
-            Fixture::LookFiled => Some(look::filed(dir)),
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariEncryptedBackup => Some(godavari_encrypted_backup_file(dir)),
             Fixture::GodavariScheduledBackups => Some(godavari_scheduled_backups_file(dir)),
@@ -1263,10 +1254,6 @@ impl Fixture {
                         other => panic!("no books to hand the shell: {other:?}"),
                     },
                     Fixture::Godavari
-                    | Fixture::LookTwo
-                    | Fixture::LookComp
-                    | Fixture::LookFiled
-                    | Fixture::LookMixed
                     | Fixture::GodavariNo2b
                     | Fixture::GodavariEncryptedBackup
                     | Fixture::GodavariScheduledBackups
@@ -1523,10 +1510,6 @@ impl Fixture {
             | Fixture::PayrollFiled
             | Fixture::PayrollNotSet
             | Fixture::PayrollOff
-            | Fixture::LookTwo
-            | Fixture::LookComp
-            | Fixture::LookFiled
-            | Fixture::LookMixed
             | Fixture::PayrollStatutoryOff
             | Fixture::GodavariMonthly
             | Fixture::GodavariPaymentAnswers
@@ -6100,9 +6083,6 @@ fn file_import_shots(w: &FileImportWords) -> Vec<Shot> {
 }
 
 fn shots() -> Vec<Shot> {
-    if std::env::var("K3_LOOK").is_ok() {
-        return look::shots();
-    }
     let mut light = light_shots();
     light.extend(s13_shots());
     light.extend(s30::shots());
