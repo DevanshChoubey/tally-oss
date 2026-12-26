@@ -13,10 +13,10 @@
 //! * Paid late: what was paid after the last day to pay.
 //! * Overdue: what is unpaid on the report date, once the last day to pay has passed.
 
-use ledgerly_core::{Date, Outcome, Paise};
+use ledgerly_core::{Date, DrCr, Outcome, Paise};
 use ledgerly_model::Books;
 
-use super::bills::{Account, Bill, How, accounts, counted, credited, label, without_facts};
+use super::bills::{Account, Bill, How, accounts, counted, label, moved, without_facts};
 use super::law::Cover;
 use super::{Figure, SupplierFacts, add, cell, check, columns, refused};
 use crate::analysis::AnalysisKind;
@@ -172,9 +172,9 @@ pub(super) fn unrecorded(
     until: Date,
     facts: &SupplierFacts,
 ) -> Result<Option<String>, ReportError> {
-    let vouchers = counted(books, until)?;
+    let credited = moved(&counted(books, until)?, DrCr::Cr, |_| true);
     let ledgers = without_facts(books, facts, |l| {
-        Ok(credited(&vouchers, l.id, |_| true) || !l.opening.amount.is_zero())
+        Ok(credited.contains(&l.id) || !l.opening.amount.is_zero())
     })?;
     if ledgers.is_empty() {
         return Ok(None);

@@ -1158,7 +1158,7 @@ impl Screen for StockJournalScreen {
                 ],
             );
         }
-        self.type_name.clone()
+        tr.lit(&self.type_name)
     }
 
     fn subtitle(&self, tr: &Tr) -> Option<String> {

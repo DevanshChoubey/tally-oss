@@ -248,3 +248,20 @@ fn the_screen_posts_through_the_voucher_save_of_the_worker() {
     // voucher save posts it as it is.
     assert!(matches!(reply, Some(CommandReply::Booked(_))), "{reply:?}");
 }
+
+// derived: the project's rule that every text on screen is in the language chosen (round s111). The
+// two sides are headed with the words the voucher card uses for them.
+#[test]
+fn the_heading_and_the_two_sides_are_in_hindi() {
+    let (_api, books) = sample("s111_journal_hindi.ledgerly", false);
+    let hindi = ledgerly_app::i18n::Catalog::builtin().unwrap().tr("hi");
+    let title = screen(&books).title(&hindi);
+    assert_eq!(title, "स्टॉक जर्नल");
+    for (side, words) in [
+        (JournalSide::Source, "स्रोत (खपत)"),
+        (JournalSide::Destination, "गंतव्य (उत्पादन)"),
+    ] {
+        let label = ledgerly_app::screens::stock_journal::side_label(side);
+        assert_eq!(hindi.lit(label), words);
+    }
+}

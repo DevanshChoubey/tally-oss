@@ -27,7 +27,7 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, VoucherId, VoucherTypeId};
-use ledgerly_model::{Books, NumberingMethod};
+use ledgerly_model::{Books, NumberingMethod, Voucher};
 
 use crate::numbering::counter_of;
 
@@ -51,32 +51,55 @@ const fn sequenced(method: NumberingMethod) -> bool {
     }
 }
 
+/// The sequence `v` is counted in and its counter, when its number has one.
+fn counted<'a>(books: &'a Books, v: &'a Voucher) -> Option<(Sequence<'a>, u64)> {
+    let cfg = &books.masters.voucher_types.get(&v.type_id)?.numbering;
+    if !sequenced(cfg.method) {
+        return None;
+    }
+    let counter = counter_of(v.number.as_deref()?, &cfg.prefix, &cfg.suffix)
+        .ok()
+        .flatten()?;
+    Some(((v.date, v.type_id, v.rare.series.as_deref()), counter))
+}
+
 impl DayOrder {
     /// Reads the order of the books' vouchers inside each date.
     #[must_use]
     pub fn of(books: &Books) -> Self {
-        let mut groups: BTreeMap<Sequence<'_>, Vec<(u64, VoucherId)>> = BTreeMap::new();
-        for v in books.vouchers.values() {
-            let Some(vt) = books.masters.voucher_types.get(&v.type_id) else {
+        Self::on(books, |_| true)
+    }
+
+    /// The order of the vouchers of the dates `wanted` takes: all a list of those dates needs,
+    /// since a voucher only takes a place on its own date (round s111).
+    #[must_use]
+    pub fn on(books: &Books, wanted: impl Fn(Date) -> bool) -> Self {
+        // The vouchers are read in the order they were saved, so a sequence whose counters never
+        // fall is in its place already: only the others are ranked.
+        let mut last: BTreeMap<Sequence<'_>, (u64, bool)> = BTreeMap::new();
+        let mut any = false;
+        for v in books.vouchers.values().filter(|v| wanted(v.date)) {
+            let Some((sequence, counter)) = counted(books, v) else {
                 continue;
             };
-            let cfg = &vt.numbering;
-            if !sequenced(cfg.method) {
-                continue;
-            }
-            let Some(counter) = v
-                .number
-                .as_deref()
-                .and_then(|n| counter_of(n, &cfg.prefix, &cfg.suffix).ok().flatten())
-            else {
-                continue;
-            };
-            groups
-                .entry((v.date, v.type_id, v.rare.series.as_deref()))
-                .or_default()
-                .push((counter, v.id));
+            let held = last.entry(sequence).or_insert((counter, false));
+            let falls = counter < held.0;
+            any |= falls;
+            *held = (counter, held.1 || falls);
         }
         let mut place = BTreeMap::new();
+        if !any {
+            return DayOrder { place };
+        }
+        last.retain(|_, (_, falls)| *falls);
+        let mut groups: BTreeMap<Sequence<'_>, Vec<(u64, VoucherId)>> = BTreeMap::new();
+        for v in books.vouchers.values().filter(|v| wanted(v.date)) {
+            if let Some((sequence, counter)) = counted(books, v)
+                && last.contains_key(&sequence)
+            {
+                groups.entry(sequence).or_default().push((counter, v.id));
+            }
+        }
         for members in groups.values() {
             let mut ranked = members.clone();
             ranked.sort_unstable();

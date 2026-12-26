@@ -37,9 +37,9 @@
 use std::collections::BTreeSet;
 
 use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, Period};
-use ledgerly_model::{BaseVoucherKind, Books, MsmeHistory, Voucher};
+use ledgerly_model::{Books, MsmeHistory};
 
-use super::bills::{Account, Bill, How, accounts, counted, label};
+use super::bills::{Account, Bill, How, accounts, counted, label, moved};
 use super::year_end::{
     ACT_2025, FIRST_YEAR, Place, YearEndInput, disallowed, place_in, unclear, unrecorded,
 };
@@ -120,7 +120,9 @@ pub fn msme_paid_later(
         Ok(years) => years,
         Err(reason) => return Ok(Outcome::unsupported(TITLE, reason)),
     };
-    let vouchers = counted(books, input.today)?;
+    let debited = moved(&counted(books, input.today)?, DrCr::Dr, |d| {
+        year.contains(d)
+    });
     let mut rows = Vec::new();
     let mut total = Sums::ZERO;
     for account in accounts(books, input.facts, input.today)? {
@@ -135,7 +137,7 @@ pub fn msme_paid_later(
             year,
             earlier: &earlier,
         };
-        let (sum, mut lines) = work.supplier(&vouchers)?;
+        let (sum, mut lines) = work.supplier(&debited)?;
         if lines.is_empty() {
             continue;
         }
@@ -152,7 +154,7 @@ pub fn msme_paid_later(
     let mut named = BTreeSet::new();
     for before in &earlier {
         for ledger in unrecorded(books, *before, input.facts)? {
-            if !debited(&vouchers, ledger.id, year) || !named.insert(ledger.id) {
+            if !debited.contains(&ledger.id) || !named.insert(ledger.id) {
                 continue;
             }
             let reason = format!(
@@ -245,16 +247,6 @@ fn row(key: DrillKey, label: &str, kind: RowKind, lead: [Cell; 2], sums: Sums) -
     }
 }
 
-/// Whether `vouchers` debit `ledger` in `year`.
-fn debited(vouchers: &[(BaseVoucherKind, &Voucher)], ledger: LedgerId, year: Period) -> bool {
-    vouchers.iter().any(|(_, v)| {
-        year.contains(v.date)
-            && v.ledger_lines
-                .iter()
-                .any(|l| l.ledger == ledger && l.amount.side == DrCr::Dr)
-    })
-}
-
 /// A financial year as "2024-25".
 fn year_name(year: Period) -> String {
     format!(
@@ -279,16 +271,17 @@ struct Work<'a> {
 }
 
 impl Work<'_> {
+    /// The supplier's lines and their sums; `debited` are the ledgers debited in the chosen year.
     fn supplier(
         &self,
-        vouchers: &[(BaseVoucherKind, &Voucher)],
+        debited: &BTreeSet<LedgerId>,
     ) -> Result<(Sums, Vec<ReportRow>), ReportError> {
         let account = self.account;
         let ledger = DrillKey::Ledger(account.ledger.id);
         let mut sum = Sums::ZERO;
         let mut rows = Vec::new();
         if let Some(fault) = &account.fault {
-            if debited(vouchers, account.ledger.id, self.year) {
+            if debited.contains(&account.ledger.id) {
                 let sums = Sums::refused(fault);
                 sum.add(&sums)?;
                 let blank = [Cell::Empty, Cell::Empty];

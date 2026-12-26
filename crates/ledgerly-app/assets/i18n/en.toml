@@ -5444,6 +5444,8 @@ name = "English"
 "s111.batch.no_mfg" = "a period such as 3 months counts from the Mfg date; type that first, or type the expiry as a date"
 "lit.side_stock_journal" = "Side (stock journal)"
 "lit.side" = "Side"
+"lit.journal_source" = "Source (Consumption)"
+"lit.journal_destination" = "Destination (Production)"
 # S111: registers, ageing method, cash and bank book, scenarios.
 "lit.msme_interest" = "MSME Interest on Late Payment"
 "lit.msme_interest_crumb" = "MSME interest on late payment"

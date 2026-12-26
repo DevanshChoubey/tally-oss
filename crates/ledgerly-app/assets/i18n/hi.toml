@@ -5477,6 +5477,8 @@ name = "हिन्दी"
 "s111.batch.no_mfg" = "3 months जैसी अवधि निर्माण तिथि से गिनी जाती है; पहले वह लिखें, या समाप्ति की तारीख लिखें"  # unsourced
 "lit.side_stock_journal" = "पक्ष (स्टॉक जर्नल)"  # unsourced
 "lit.side" = "पक्ष"  # s18: see glossary
+"lit.journal_source" = "स्रोत (खपत)"  # s111: as voucher_view.item, unsourced
+"lit.journal_destination" = "गंतव्य (उत्पादन)"  # s111: as voucher_view.item, unsourced
 # S111: registers, ageing method, cash and bank book, scenarios.
 "lit.msme_interest" = "एमएसएमई देर से भुगतान पर ब्याज"  # unsourced
 "lit.msme_interest_crumb" = "एमएसएमई देर से भुगतान पर ब्याज"  # unsourced

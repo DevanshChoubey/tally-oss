@@ -57,7 +57,7 @@ use ledgerly_model::{
 use ledgerly_store::Event;
 
 use crate::EngineError;
-use crate::bills::{forex_bills, open_bills};
+use crate::bills::BillIndex;
 
 /// A bill past its due date.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -319,7 +319,9 @@ fn early_receipts(
     if early.is_empty() {
         return Ok(out);
     }
-    for p in &books.postings {
+    // The postings are in date order: those up to `today` are passed over without reading them.
+    let later = books.postings.partition_point(|p| p.date <= today);
+    for p in books.postings.iter_from(later) {
         if early.contains(&p.ledger)
             && p.amount.side == DrCr::Cr
             && is_early_receipt(books, p.type_id, p.status, p.date, today)?
@@ -422,7 +424,7 @@ fn opened(vouchers: &[&Voucher]) -> BTreeSet<(LedgerId, String)> {
 /// leaving out `own`. A bill in a foreign currency that is settled in full there, with only an
 /// exchange difference left on it, is not owed.
 fn overdue_bills(
-    books: &Books,
+    read: &BillIndex<'_>,
     ledger: &Ledger,
     today: Date,
     own: &BTreeSet<(LedgerId, String)>,
@@ -436,8 +438,9 @@ fn overdue_bills(
     if ledger.bill_wise.is_none() {
         return unread("the ledger no longer keeps balances bill by bill".to_owned());
     }
-    let bills = open_bills(books, ledger.id, today)
-        .and_then(|bills| Ok((bills, forex_bills(books, ledger.id, today)?)));
+    let bills = read
+        .open_bills(ledger.id, today)
+        .and_then(|bills| Ok((bills, read.forex_bills(ledger.id, today)?)));
     let (bills, forex) = match bills {
         Ok(read) => read,
         Err(e) => return unread(e.to_string()),
@@ -463,6 +466,17 @@ fn overdue_bills(
         .collect();
     out.sort_by(|a, b| (a.due, &a.name).cmp(&(b.due, &b.name)));
     Outcome::Value(out)
+}
+
+/// The vouchers of the parties in `ledgers` whose overdue bills are checked, read once for all of
+/// them.
+fn read_bills(books: &Books, ledgers: impl Iterator<Item = LedgerId>) -> BillIndex<'_> {
+    let checked = |id: &LedgerId| {
+        let terms = books.masters.credit_terms.get(id);
+        terms.is_some_and(|t| t.check_overdue)
+    };
+    let ledgers: BTreeSet<LedgerId> = ledgers.filter(checked).collect();
+    BillIndex::of(books, &ledgers)
 }
 
 /// How far `owed` (Dr positive) is above `limit`.
@@ -528,6 +542,7 @@ pub fn check_events_counting(
     let own = opened(&vouchers);
     let standing = balances(books, &moved.keys().copied().collect(), None, today)?;
     let receipts = early_receipts(books, early, today)?;
+    let read = read_bills(books, moved.keys().copied());
     let mut out = Vec::new();
     for (id, m) in moved {
         let (Some(terms), Some(ledger), Some(now)) = (
@@ -550,7 +565,7 @@ pub fn check_events_counting(
             limit: terms.limit,
             excess: above(after, terms.limit)?,
             overdue: if terms.check_overdue {
-                overdue_bills(books, ledger, today, &own)
+                overdue_bills(&read, ledger, today, &own)
             } else {
                 Outcome::Value(Vec::new())
             },
@@ -584,6 +599,7 @@ pub fn positions_counting(
     let wanted = books.masters.credit_terms.keys().copied().collect();
     let standing = balances(books, &wanted, Some(as_of), as_of)?;
     let receipts = early_receipts(books, early, as_of)?;
+    let read = read_bills(books, standing.keys().copied());
     let mut out = Vec::new();
     for (id, owed) in standing {
         let (Some(terms), Some(ledger)) = (
@@ -600,7 +616,7 @@ pub fn positions_counting(
             post_dated,
             excess: above(owed.checked_sub(post_dated)?, terms.limit)?,
             overdue: if terms.check_overdue {
-                overdue_bills(books, ledger, as_of, &BTreeSet::new())
+                overdue_bills(&read, ledger, as_of, &BTreeSet::new())
             } else {
                 Outcome::Value(Vec::new())
             },
