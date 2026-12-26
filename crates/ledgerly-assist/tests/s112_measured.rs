@@ -28,7 +28,7 @@ use ledgerly_model::Masters;
 use support::bills::{Bill, Drawn, Layout, Want, all};
 use support::draw::{PHOTOS, as_ocr, as_pdf, texts};
 use support::measure::{Score, measure, read, show};
-use support::unseen::{Unseen, again, unseen};
+use support::unseen::{Unseen, again, third, unseen};
 
 fn by_layout(scores: &BTreeMap<Layout, Score>) -> Vec<(String, Score)> {
     Layout::ALL
@@ -203,6 +203,12 @@ fn unseen_designs() {
 #[test]
 fn unseen_designs_again() {
     measure_designs("PDFs in designs never tuned for, five more", again());
+}
+
+/// Six more by other tools, measured once: see `support::unseen::third`.
+#[test]
+fn unseen_designs_by_another_tool() {
+    measure_designs("PDFs by another tool, never tuned for", third());
 }
 
 fn measure_designs(title: &str, designs: Vec<Unseen>) {

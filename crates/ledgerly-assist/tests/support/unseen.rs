@@ -336,3 +336,240 @@ pub(crate) fn again() -> Vec<Unseen> {
         },
     ]
 }
+
+/// Six more, drawn on 2026-12-26 after the reader of commit cff5fbd32 was finished, by other tools:
+/// `fixtures/pdf/third.py` (`ReportLab` 5.1.3) and `LibreOffice`. The values were copied by hand from
+/// the script before the first reading, and the reader was not changed after it.
+#[allow(clippy::too_many_lines, reason = "one table of cases")]
+pub(crate) fn third() -> Vec<Unseen> {
+    vec![
+        // 120 x 540 = 64,800; 80 x 310 = 24,800; with 1,200 for loading 90,800; 18% is 16,344.
+        Unseen {
+            name: "tile dealer",
+            pdf: include_bytes!("../fixtures/pdf/third-tiles.pdf"),
+            want: Want {
+                number: "TH/26-27/0394",
+                date: "2026-10-11",
+                gstin: "08ZZZZZ1111Z1ZK",
+                name: "ARAVALLI TILE HOUSE",
+                place: "Karnataka",
+                taxable: "90800.00",
+                igst: "16344.00",
+                total: "107144.00",
+                items: &[
+                    [
+                        "Vitrified tile 600 x 600, ivory",
+                        "6907",
+                        "120",
+                        "Boxes",
+                        "540",
+                        "",
+                        "",
+                        "64800.00",
+                    ],
+                    [
+                        "Wall tile 300 x 450, blue",
+                        "6907",
+                        "80",
+                        "Boxes",
+                        "310",
+                        "",
+                        "",
+                        "24800.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+        // 20 x 245 = 4,900 at 6% a head 294; 10 x 180 less 5% = 1,710 at 9% a head 153.90; 7,505.80 rounded.
+        Unseen {
+            name: "office supplies",
+            pdf: include_bytes!("../fixtures/pdf/third-office.pdf"),
+            want: Want {
+                number: "NOM/5521",
+                date: "2026-09-23",
+                gstin: "29ZZZZZ1111Z1ZG",
+                name: "Netravati Office Mart",
+                taxable: "6610.00",
+                cgst: "447.90",
+                sgst: "447.90",
+                round_off: "0.20",
+                total: "7506.00",
+                items: &[
+                    [
+                        "Copier paper A4 75 GSM",
+                        "4802",
+                        "20",
+                        "Ream",
+                        "245",
+                        "0%",
+                        "",
+                        "4900.00",
+                    ],
+                    [
+                        "Stapler, heavy duty",
+                        "8472",
+                        "10",
+                        "Nos",
+                        "180",
+                        "5%",
+                        "",
+                        "1710.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+        // 18,000 + 1,500 = 19,500; 18% is 3,510.
+        Unseen {
+            name: "lift maintenance",
+            pdf: include_bytes!("../fixtures/pdf/third-lift.pdf"),
+            want: Want {
+                number: "LC-2026-1187",
+                date: "2026-11-28",
+                gstin: "36ZZZZZ1111Z1ZL",
+                name: "Musi Lift Care Private Limited",
+                taxable: "19500.00",
+                igst: "3510.00",
+                total: "23010.00",
+                items: &[
+                    [
+                        "Lift maintenance, October to December 2026",
+                        "998718",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "18000.00",
+                    ],
+                    [
+                        "Emergency visit, 14 November",
+                        "998718",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "1500.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+        // 48 x 112.50 = 5,400 at 5%; 144 x 21.25 = 3,060 at 18%; 135 + 275.40 a head; 9,280.80 rounded.
+        Unseen {
+            name: "grocery distributor, fixed letters",
+            pdf: include_bytes!("../fixtures/pdf/third-grocery.pdf"),
+            want: Want {
+                number: "KN8820",
+                date: "2026-12-09",
+                gstin: "29ZZZZZ1111Z1ZG",
+                name: "KALI NADI AGENCIES",
+                taxable: "8460.00",
+                cgst: "410.40",
+                sgst: "410.40",
+                round_off: "0.20",
+                total: "9281.00",
+                items: &[
+                    [
+                        "TOOR DAL 1KG",
+                        "0713",
+                        "48",
+                        "",
+                        "112.5",
+                        "",
+                        "5",
+                        "5400.00",
+                    ],
+                    [
+                        "BATH SOAP 100G",
+                        "3401",
+                        "144",
+                        "",
+                        "21.25",
+                        "",
+                        "18",
+                        "3060.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+        // 3 x 2,150 = 6,450; 980; 18% of 7,430 is 1,337.40.
+        Unseen {
+            name: "printer supplies",
+            pdf: include_bytes!("../fixtures/pdf/third-toner.pdf"),
+            want: Want {
+                number: "R-552",
+                date: "2026-11-19",
+                gstin: "07ZZZZZ1111Z1ZM",
+                name: "Yamuna Print Supplies",
+                taxable: "7430.00",
+                igst: "1337.40",
+                total: "8767.40",
+                items: &[
+                    [
+                        "Toner cartridge, black",
+                        "8443",
+                        "3",
+                        "pcs",
+                        "2150",
+                        "",
+                        "",
+                        "6450.00",
+                    ],
+                    [
+                        "Paper tray, 250 sheets",
+                        "8443",
+                        "1",
+                        "pc",
+                        "980",
+                        "",
+                        "",
+                        "980.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+        // 1,250.5 x 46 = 57,523; 500 x 38.50 = 19,250; 18% of 76,773 is 13,819.14; 90,592.14 rounded.
+        Unseen {
+            name: "chemicals (LibreOffice)",
+            pdf: include_bytes!("../fixtures/pdf/third-chemical.pdf"),
+            want: Want {
+                number: "MCI/G/2093",
+                date: "2026-11-02",
+                gstin: "24ZZZZZ1111Z1ZQ",
+                name: "Mahi Chem Industries LLP",
+                taxable: "76773.00",
+                igst: "13819.14",
+                round_off: "-0.14",
+                total: "90592.00",
+                items: &[
+                    [
+                        "Caustic soda flakes",
+                        "2815",
+                        "1250.5",
+                        "Kg",
+                        "46",
+                        "",
+                        "",
+                        "57523.00",
+                    ],
+                    [
+                        "Soda ash, light",
+                        "2836",
+                        "500",
+                        "Kg",
+                        "38.5",
+                        "",
+                        "",
+                        "19250.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+    ]
+}
