@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 
 use ledgerly_core::{Decimal, Paise};
 
-use super::columns::{Column, Kind, column_under, heading_at, kind_of, widen};
+use super::columns::{Column, Kind, column_under, heading_at, kind_of, reach_out, widen};
 use super::labels::{Field, Label};
-use super::layout::{Layout, Row, Segment};
+use super::layout::{Layout, Piece, Row, Segment};
 use super::values::{parse_cell_amount, parse_hsn, parse_percent, parse_price, parse_quantity};
 use crate::proposal::DraftDiscount;
 
@@ -303,9 +303,9 @@ struct Table<'a> {
 }
 
 /// A cell of a row, given to its column.
-struct Placed<'a> {
+struct Placed {
     column: Option<usize>,
-    segment: &'a Segment,
+    segment: Segment,
 }
 
 impl<'a> Table<'a> {
@@ -358,32 +358,64 @@ impl<'a> Table<'a> {
 
     fn read(&mut self, out: &mut Tables) {
         let rows = self.span();
-        let cells: Vec<&Segment> = rows
+        let cells: Vec<Segment> = rows
             .iter()
             .filter(|(_, sort)| matches!(sort, RowSort::Body | RowSort::Total))
             .filter_map(|(n, _)| self.row(*n))
-            .flat_map(|r| self.layout.row_segments(r).map(|(_, s)| s))
+            .flat_map(|r| self.cells(r))
+            .map(|(_, c)| c.segment)
             .collect();
+        reach_out(&mut self.columns, &cells);
         widen(&mut self.columns, &cells);
         match self.sort {
             Sort::Items => {
                 out.found = true;
                 self.read_items(&rows, out);
+                self.total_after_tax(out);
             }
             Sort::TaxSummary => self.read_summary(&rows, out),
         }
     }
 
     /// The cells of a row, each given to its column. A segment that stands under several columns
-    /// is tried piece by piece.
-    fn cells(&self, row: &'a Row) -> Vec<(usize, Placed<'a>)> {
-        self.layout
-            .row_segments(row)
-            .map(|(i, segment)| {
-                let column = column_under(&self.columns, segment.x0, segment.x1);
-                (i, Placed { column, segment })
-            })
-            .collect()
+    /// is cells set close together: its pieces are given to their columns one by one.
+    fn cells(&self, row: &Row) -> Vec<(usize, Placed)> {
+        let mut out: Vec<(usize, Placed)> = Vec::new();
+        for (i, segment) in self.layout.row_segments(row) {
+            let column = column_under(&self.columns, segment.x0, segment.x1);
+            if column.is_some() || segment.pieces.len() < 2 {
+                let segment = segment.clone();
+                out.push((i, Placed { column, segment }));
+                continue;
+            }
+            let mut group: Vec<Piece> = Vec::new();
+            let mut under = None;
+            for piece in &segment.pieces {
+                let next = column_under(&self.columns, piece.x0, piece.x1);
+                if !group.is_empty() && (next != under || next.is_none()) {
+                    let segment = segment.part(&group);
+                    out.push((
+                        i,
+                        Placed {
+                            column: under,
+                            segment,
+                        },
+                    ));
+                    group.clear();
+                }
+                under = next;
+                group.push(piece.clone());
+            }
+            let segment = segment.part(&group);
+            out.push((
+                i,
+                Placed {
+                    column: under,
+                    segment,
+                },
+            ));
+        }
+        out
     }
 
     fn kind(&self, column: Option<usize>) -> Option<Kind> {
@@ -391,60 +423,42 @@ impl<'a> Table<'a> {
     }
 
     fn read_items(&self, rows: &[(usize, RowSort)], out: &mut Tables) {
-        let mut open: Option<(i64, i64)> = None;
-        let mut before: Option<Cell<String>> = None;
+        // Lines of words since the last row with figures, with their height on the page.
+        let mut words: Vec<Line> = Vec::new();
+        let mut above: Option<(i64, i64)> = None;
         for (n, sort) in rows {
             let Some(row) = self.row(*n) else { continue };
+            let cells = self.cells(row);
             match sort {
                 RowSort::Body => {}
-                RowSort::Between | RowSort::End => {
-                    open = None;
-                    continue;
-                }
-                RowSort::Total => {
-                    self.total_row(row, out);
+                RowSort::Between | RowSort::End | RowSort::Total => {
+                    share_out(&mut words, above.take(), None, out);
+                    if *sort == RowSort::Total {
+                        self.total_row(row, out);
+                    }
                     continue;
                 }
             }
-            let cells = self.cells(row);
-            let figures = cells.iter().any(|(_, c)| self.is_figure(c));
-            if figures {
-                let mut item = self.item(&cells);
-                if let Some(words) = before.take() {
-                    // Words above the row's figures: whether they belong to this row or stand
-                    // over a group is not known.
-                    item.lead_with(words);
-                }
-                out.items.push(item);
+            if cells.iter().any(|(_, c)| self.is_figure(c)) {
                 out.covered.extend(cells.iter().map(|(i, _)| *i));
-                open = Some((row.y, row.height));
+                let item = self.item(&cells);
+                share_out(&mut words, above, Some((item, row.y)), out);
+                above = Some((row.y, row.height));
                 continue;
             }
-            let near = open.is_some_and(|(y, h)| (row.y - y) * 5 <= 9 * h.max(row.height));
-            let words = self.words(&cells);
-            match (words, near, out.items.last_mut()) {
-                (Some(words), true, Some(item)) => {
-                    item.go_on_with(words);
-                    out.covered.extend(cells.iter().map(|(i, _)| *i));
-                    open = Some((row.y, row.height));
-                }
-                (Some(words), _, None) if before.is_none() => {
-                    before = Some(words);
-                    out.covered.extend(cells.iter().map(|(i, _)| *i));
-                }
-                (_, true, Some(item)) => {
-                    let text = row_text(&cells);
-                    item.problems
-                        .push(format!("'{text}' under the row was not read"));
-                    out.covered.extend(cells.iter().map(|(i, _)| *i));
-                }
-                _ => open = None,
-            }
+            words.push(Line {
+                y: row.y,
+                height: row.height,
+                words: self.words(&cells),
+                text: row_text(&cells),
+                segments: cells.iter().map(|(i, _)| *i).collect(),
+            });
         }
+        share_out(&mut words, above, None, out);
     }
 
     /// Whether a cell makes its row an item row: a digit under a quantity, price or value.
-    fn is_figure(&self, cell: &Placed<'_>) -> bool {
+    fn is_figure(&self, cell: &Placed) -> bool {
         let digit = cell.segment.text.chars().any(|c| c.is_ascii_digit());
         let valued = matches!(
             self.kind(cell.column),
@@ -463,17 +477,17 @@ impl<'a> Table<'a> {
     }
 
     /// The words of a row that carries nothing but words under the description.
-    fn words(&self, cells: &[(usize, Placed<'_>)]) -> Option<Cell<String>> {
+    fn words(&self, cells: &[(usize, Placed)]) -> Option<Cell<String>> {
         let [(_, only)] = cells else {
             return None;
         };
         (self.kind(only.column) == Some(Kind::Description)).then(|| Cell {
             value: only.segment.text.trim().to_owned(),
-            place: Place::of(only.segment),
+            place: Place::of(&only.segment),
         })
     }
 
-    fn item(&self, cells: &[(usize, Placed<'_>)]) -> ItemRow {
+    fn item(&self, cells: &[(usize, Placed)]) -> ItemRow {
         let mut item = ItemRow {
             text: row_text(cells),
             ..ItemRow::default()
@@ -494,7 +508,7 @@ impl<'a> Table<'a> {
             if astray && kind != Kind::Description {
                 continue;
             }
-            self.take(&mut item, kind, cell.segment);
+            self.take(&mut item, kind, &cell.segment);
         }
         if astray {
             item.problems
@@ -635,7 +649,42 @@ impl<'a> Table<'a> {
         self.take_totals(&cells, out);
     }
 
-    fn take_totals(&self, cells: &[(usize, Placed<'_>)], out: &mut Tables) {
+    /// Some bills print the tax as rows of the item table and its total row under them. That
+    /// row's value is then the bill's whole value, whatever the column is headed.
+    fn total_after_tax(&self, out: &mut Tables) {
+        let Some(page) = self.row(self.end).map(|r| r.page) else {
+            return;
+        };
+        for (n, row) in self.layout.rows.iter().enumerate().skip(self.end).take(12) {
+            if row.page != page || heading_at(self.layout, &self.layout.rows, n).is_some() {
+                return;
+            }
+            if row_sort(self.layout, self.labels, row) != RowSort::Total {
+                continue;
+            }
+            let cells = self.cells(row);
+            let figure = |c: &Placed| c.segment.text.chars().any(|x| x.is_ascii_digit());
+            let figures = cells.iter().filter(|(_, c)| figure(c)).count();
+            let astray = cells.iter().any(|(_, c)| c.column.is_none() && figure(c));
+            if figures < 2 || astray {
+                return;
+            }
+            let value = cells
+                .iter()
+                .find(|(_, c)| self.kind(c.column).is_some_and(|k| self.is_value(k)));
+            if let Some((i, cell)) = value {
+                out.totals.push(TableTotal {
+                    field: Field::PlainTotal,
+                    value: parse_cell_amount(cell.segment.text.trim()),
+                    segment: *i,
+                });
+                out.covered.extend(cells.iter().map(|(i, _)| *i));
+            }
+            return;
+        }
+    }
+
+    fn take_totals(&self, cells: &[(usize, Placed)], out: &mut Tables) {
         let astray = cells
             .iter()
             .any(|(_, c)| c.column.is_none() && c.segment.text.chars().any(|x| x.is_ascii_digit()));
@@ -665,7 +714,7 @@ impl<'a> Table<'a> {
     /// The tax summary: the figures of its total row, or of its only row. With several rows and
     /// no total row nothing is taken, since the reader adds nothing up.
     fn read_summary(&self, rows: &[(usize, RowSort)], out: &mut Tables) {
-        let mut body: Vec<Vec<(usize, Placed<'_>)>> = Vec::new();
+        let mut body: Vec<Vec<(usize, Placed)>> = Vec::new();
         let mut total = None;
         for (n, sort) in rows {
             let Some(row) = self.row(*n) else { continue };
@@ -691,11 +740,98 @@ impl<'a> Table<'a> {
     }
 }
 
+/// A line of a table with no figure in it.
+struct Line {
+    y: i64,
+    height: i64,
+    /// Its words, when they stand under the description and nothing else does.
+    words: Option<Cell<String>>,
+    text: String,
+    segments: Vec<usize>,
+}
+
+/// Gives the lines of words between two rows with figures to the row they belong to, then adds
+/// the next row. A wrapped description runs on under its row, or stands around it when the
+/// figures are centred beside it, so the widest gap parts the two rows. When no gap is clearly
+/// the widest, the words go to the row above, as a description that runs on, and both rows'
+/// descriptions wait for the person.
+fn share_out(
+    lines: &mut Vec<Line>,
+    above: Option<(i64, i64)>,
+    next: Option<(ItemRow, i64)>,
+    out: &mut Tables,
+) {
+    let lines = std::mem::take(lines);
+    let mut heights: Vec<i64> = above.iter().map(|(y, _)| *y).collect();
+    heights.extend(lines.iter().map(|l| l.y));
+    heights.extend(next.iter().map(|(_, y)| *y));
+    let gaps: Vec<i64> = heights
+        .windows(2)
+        .map(|w| w.iter().rev().copied().reduce(|a, b| a - b).unwrap_or(0))
+        .collect();
+    let mut unsure = false;
+    // How many of the lines go to the row above.
+    let up = match (above, &next) {
+        (None, _) => 0,
+        (Some((_, height)), None) => {
+            // Nothing follows: the lines set close under the row, one after the other.
+            lines
+                .iter()
+                .zip(&gaps)
+                .take_while(|(l, gap)| **gap * 5 <= 9 * height.max(l.height))
+                .count()
+        }
+        (Some(_), Some(_)) => {
+            let widest = gaps.iter().copied().max().unwrap_or(0);
+            let at = gaps.iter().position(|g| *g == widest).unwrap_or(0);
+            let clear = gaps
+                .iter()
+                .enumerate()
+                .all(|(i, g)| i == at || g * 5 <= widest * 4);
+            unsure = !clear && !lines.is_empty();
+            if clear { at } else { lines.len() }
+        }
+    };
+    let follows = next.is_some();
+    let mut lead: Vec<Cell<String>> = Vec::new();
+    for (n, line) in lines.into_iter().enumerate() {
+        if n < up {
+            let Some(item) = out.items.last_mut() else {
+                continue;
+            };
+            match line.words {
+                Some(words) => item.go_on_with(words),
+                None => item
+                    .problems
+                    .push(format!("'{}' under the row was not read", line.text)),
+            }
+            if unsure {
+                item.doubt_name();
+            }
+        } else if follows {
+            lead.extend(line.words);
+        } else {
+            // Words after the table's last row are no part of it.
+            continue;
+        }
+        out.covered.extend(line.segments);
+    }
+    if let Some((mut item, _)) = next {
+        for words in lead.into_iter().rev() {
+            item.lead_with(words);
+        }
+        if unsure {
+            item.doubt_name();
+        }
+        out.items.push(item);
+    }
+}
+
 fn percent_off(value: Decimal) -> DraftDiscount {
     DraftDiscount::Percent(ledgerly_core::Rate(value))
 }
 
-fn row_text(cells: &[(usize, Placed<'_>)]) -> String {
+fn row_text(cells: &[(usize, Placed)]) -> String {
     cells
         .iter()
         .map(|(_, c)| c.segment.text.trim())
@@ -740,6 +876,11 @@ impl ItemRow {
         } else {
             self.problems.retain(|p| p != "no description");
         }
+        self.doubt_name();
+    }
+
+    /// Sends the description to the person.
+    fn doubt_name(&mut self) {
         if let Some(name) = &mut self.name {
             name.place.confidence = crate::review::NEEDS_REVIEW_PERMILLE;
         }

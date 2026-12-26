@@ -1,6 +1,7 @@
 //! The assistant (spec 6.8). It proposes; the engine computes; a person confirms. It never writes
 //! to the store and never supplies a derived number (rule A10).
 
+pub mod bill_file;
 pub mod cloud;
 pub mod nl_entry;
 pub mod ocr;

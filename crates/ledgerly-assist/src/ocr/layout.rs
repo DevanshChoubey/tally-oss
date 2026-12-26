@@ -43,6 +43,27 @@ pub(super) struct Segment {
 }
 
 impl Segment {
+    /// Some of this segment's pieces as a segment of their own.
+    pub(super) fn part(&self, pieces: &[Piece]) -> Segment {
+        let least = |f: fn(&Piece) -> i64| pieces.iter().map(f).min().unwrap_or(0);
+        let most = |f: fn(&Piece) -> i64| pieces.iter().map(f).max().unwrap_or(0);
+        let (x0, x1) = (least(|p| p.x0), most(|p| p.x1));
+        let (top, bottom) = (least(|p| p.top), most(|p| p.bottom));
+        let whole = |v: i64| u32::try_from(v.max(0)).unwrap_or(u32::MAX);
+        Segment {
+            page: self.page,
+            text: joined(pieces.iter().map(|p| p.text.as_str())),
+            x0,
+            x1,
+            y: self.y,
+            height: self.height,
+            bbox: [whole(x0), whole(top), whole(x1 - x0), whole(bottom - top)],
+            confidence: pieces.iter().map(|p| p.confidence).min().unwrap_or(0),
+            placed: self.placed,
+            pieces: pieces.to_vec(),
+        }
+    }
+
     /// Whether the two ranges share at least a third of the narrower one.
     pub(super) fn stands_over(&self, other: &Segment) -> bool {
         let shared = self.x1.min(other.x1) - self.x0.max(other.x0);
@@ -133,11 +154,7 @@ impl Layout {
     }
 
     fn add_segment(&mut self, page: u32, run: &[Placed], placed: bool) -> usize {
-        let text = run
-            .iter()
-            .map(|p| p.piece.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let text = joined(run.iter().map(|p| p.piece.text.as_str()));
         let least = |f: fn(&Piece) -> i64| run.iter().map(|p| f(&p.piece)).min().unwrap_or(0);
         let most = |f: fn(&Piece) -> i64| run.iter().map(|p| f(&p.piece)).max().unwrap_or(0);
         let (x0, x1) = (least(|p| p.x0), most(|p| p.x1));
@@ -172,6 +189,10 @@ impl Layout {
             .iter()
             .filter_map(|i| self.segments.get(*i).map(|s| (*i, s)))
     }
+}
+
+fn joined<'a>(texts: impl Iterator<Item = &'a str>) -> String {
+    texts.collect::<Vec<_>>().join(" ")
 }
 
 /// A piece on its way into a row.

@@ -379,10 +379,9 @@ fn join(upper: Vec<Cell>, lower: Vec<Cell>) -> Vec<Cell> {
             .min_by_key(|(_, u)| (u.centre() - cell.centre()).abs());
         let home = nearest.filter(|(_, u)| {
             let overlaps = u.x1.min(cell.x1) > u.x0.max(cell.x0);
-            let taxed = matches!(
-                kind_of(&u.text),
-                Some(Kind::HeadTax(_) | Kind::GstRate | Kind::TotalTax)
-            );
+            // `Rate` and `Amount` stand to the left and right of the head centred over them.
+            let taxed = matches!(kind_of(&u.text), Some(Kind::HeadTax(_) | Kind::GstRate))
+                && matches!(plain(&cell.text).as_str(), "rate" | "amount" | "amt" | "%");
             overlaps || taxed
         });
         match home.and_then(|(i, _)| under.get_mut(i)) {
@@ -416,31 +415,47 @@ fn has_digit(text: &str) -> bool {
     text.chars().any(|c| c.is_ascii_digit())
 }
 
+/// The most rows a heading takes: words set one under the other, centred beside others.
+const HEADING_ROWS: usize = 5;
+
 /// The heading that starts at `rows[at]`: its columns and how many rows it takes. `None` when
-/// the row is no heading. A heading needs at least three known columns.
+/// the row is no heading. A heading needs at least three known columns, and every row of it holds
+/// heading words only.
 pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Vec<Column>, usize)> {
-    let first = rows.get(at)?;
-    let mut heading = cells(layout, first);
-    let known = |cells: &[Cell]| cells.iter().filter(|c| kind_of(&c.text).is_some()).count();
-    if known(&heading) < 2 || heading.iter().any(|c| has_digit(&c.text)) {
-        return None;
-    }
-    let mut taken = 1;
-    for next in rows.iter().skip(at + 1).take(2) {
-        let near = next.page == first.page
-            && next.y - first.y <= 2 * first.height.max(next.height) * i64::try_from(taken).ok()?;
-        let lower = cells(layout, next);
-        let heads = !lower.is_empty()
-            && lower
-                .iter()
-                .all(|c| !has_digit(&c.text) && (finishes(&c.text) || kind_of(&c.text).is_some()));
-        if !(near && heads) {
+    let mut heading: Vec<Cell> = Vec::new();
+    let mut taken = 0;
+    let mut last: Option<&Row> = None;
+    for row in rows.iter().skip(at).take(HEADING_ROWS) {
+        let near = last.is_none_or(|l| {
+            l.page == row.page && (row.y - l.y) * 2 <= 3 * l.height.max(row.height)
+        });
+        let next = cells(layout, row);
+        let known = next.iter().filter(|c| kind_of(&c.text).is_some()).count();
+        // The first row may have columns the reader does not know; the rows under it only finish.
+        let heads = if taken == 0 {
+            known >= 1 && (known >= 2 || next.len() == 1)
+        } else {
+            next.iter()
+                .all(|c| finishes(&c.text) || kind_of(&c.text).is_some())
+                || (known >= 3 && heading.len() < 3)
+        };
+        if !near || !heads || next.is_empty() || next.iter().any(|c| has_digit(&c.text)) {
             break;
         }
-        heading = join(heading, lower);
+        heading = if taken == 0 {
+            next
+        } else {
+            join(heading, next)
+        };
         taken += 1;
+        last = Some(row);
     }
-    if known(&heading) < 3 {
+    if heading
+        .iter()
+        .filter(|c| kind_of(&c.text).is_some())
+        .count()
+        < 3
+    {
         return None;
     }
     let columns = heading
@@ -467,10 +482,25 @@ pub(super) fn column_under(columns: &[Column], x0: i64, x1: i64) -> Option<usize
     }
 }
 
+/// Lets the first and last columns reach the figures set past their headings: with no heading
+/// further out, a cell there can stand under no other. Eight letter heights is as far as a
+/// centred heading and a figure set to the edge stand apart.
+pub(super) fn reach_out(columns: &mut [Column], cells: &[Segment]) {
+    let height = cells.iter().map(|c| c.height).max().unwrap_or(0);
+    if let Some(first) = columns.first_mut() {
+        let least = cells.iter().map(|c| c.x0).min().unwrap_or(first.x0);
+        first.x0 = first.x0.min(least.max(first.x0 - 8 * height));
+    }
+    if let Some(last) = columns.last_mut() {
+        let most = cells.iter().map(|c| c.x1).max().unwrap_or(last.x1);
+        last.x1 = last.x1.max(most.min(last.x1 + 8 * height));
+    }
+}
+
 /// Widens each column by the cells that stand clearly under it, so that a short figure set to
 /// the right of a wide column is still placed. A cell under two headings widens none, and a
 /// column never grows over its neighbour's heading.
-pub(super) fn widen(columns: &mut [Column], cells: &[&Segment]) {
+pub(super) fn widen(columns: &mut [Column], cells: &[Segment]) {
     let headings: Vec<(i64, i64)> = columns.iter().map(|c| (c.x0, c.x1)).collect();
     for _ in 0..3 {
         let mut grew = false;
