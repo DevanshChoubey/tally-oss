@@ -110,7 +110,7 @@ impl Api {
             None => Some("the file is not a PNG, JPEG or PDF".to_owned()),
         };
         let text = self
-            .local_lines(bytes, media_type, input_hash, cancel)
+            .local_lines(bytes, input_hash, cancel)
             .and_then(|lines| {
                 client
                     .preview_bill(&BillToSend::Text { lines: &lines })
@@ -146,11 +146,10 @@ impl Api {
         }
     }
 
-    /// The local reader's lines of a PNG, or why there are none.
+    /// The local reader's lines of the bill, or why there are none.
     fn local_lines(
         &self,
         bytes: &[u8],
-        media_type: Option<&str>,
         input_hash: &str,
         cancel: &CancelToken,
     ) -> Result<OcrOutput, String> {
@@ -163,12 +162,13 @@ impl Api {
                 return Err(reason);
             }
         }
-        if media_type != Some("image/png") {
-            return Err("the local text reader reads PNG images only".to_owned());
-        }
-        reader
-            .read_png(bytes, input_hash, cancel)
-            .map_err(|e| reason_of(&e))
+        crate::ai_features::lines_of(
+            |png| reader.read_png(png, input_hash, cancel),
+            bytes,
+            input_hash,
+            cancel,
+        )
+        .map_err(|e| reason_of(&e))
     }
 
     /// Sends the one bill `consent` was shown for, as `choice`, after logging the consent; then

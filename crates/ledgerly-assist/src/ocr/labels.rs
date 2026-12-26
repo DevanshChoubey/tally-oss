@@ -314,6 +314,8 @@ const LABELS: &[(&str, Field)] = &[
     ("terms of payment", Field::Other),
     ("mode of payment", Field::Other),
     ("mode/terms of payment", Field::Other),
+    ("mode/terms of", Field::Other),
+    ("payment", Field::Other),
     ("terms", Field::Other),
     ("terms and conditions", Field::Other),
     ("payment terms", Field::Other),

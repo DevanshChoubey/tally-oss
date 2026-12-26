@@ -12,6 +12,8 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
+#[path = "../../ledgerly-assist/tests/support/mod.rs"]
+mod pdf_support;
 #[path = "../../ledgerly-api/tests/s112_fixture/mod.rs"]
 mod s112_fixture;
 
@@ -114,6 +116,17 @@ fn drawn(shapes: &[ClippedShape]) -> String {
     out
 }
 
+/// The middle of the text `name`, when `shape` draws it.
+fn text_at(shape: &Shape, name: &str) -> Option<egui::Pos2> {
+    if let Shape::Text(text) = shape {
+        (text.galley.text() == name).then(|| text.visual_bounding_rect().center())
+    } else if let Shape::Vec(shapes) = shape {
+        shapes.iter().find_map(|s| text_at(s, name))
+    } else {
+        None
+    }
+}
+
 impl Harness {
     fn new(dir: tempfile::TempDir, api: Api) -> Self {
         ledgerly_app::release::set_ai_enabled(true);
@@ -133,6 +146,10 @@ impl Harness {
     }
 
     fn run(&mut self, input: RawInput) -> String {
+        drawn(&self.shapes(input))
+    }
+
+    fn shapes(&mut self, input: RawInput) -> Vec<ClippedShape> {
         let input = RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -145,9 +162,9 @@ impl Harness {
                 self.pushed = Some(screen);
             }
         });
-        let text = drawn(&out.shapes);
+        let shapes = out.shapes.clone();
         out.drop_without_applying_deltas();
-        text
+        shapes
     }
 
     fn frame(&mut self) -> String {
@@ -166,6 +183,27 @@ impl Harness {
             events: vec![event(true), event(false)],
             ..RawInput::default()
         })
+    }
+
+    /// Clicks the words `name` where they are drawn.
+    fn click(&mut self, name: &str) {
+        let out = self.shapes(RawInput::default());
+        let at = out
+            .iter()
+            .find_map(|s| text_at(&s.shape, name))
+            .unwrap_or_else(|| panic!("{name:?} is not drawn"));
+        for pressed in [true, false] {
+            let press = Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            let _ = self.run(RawInput {
+                events: vec![Event::PointerMoved(at), press],
+                ..RawInput::default()
+            });
+        }
     }
 
     fn settle(&mut self, wanted: &str) -> String {
@@ -386,4 +424,57 @@ fn a_supplier_not_in_the_books_is_created_from_the_bill() {
     assert!(text.contains("Sundry Creditors"), "{text}");
     assert!(text.contains(gstin_of("29QRSTU4321V1Z").as_str()), "{text}");
     assert!(text.contains("Karnataka"), "{text}");
+}
+
+/// A PDF of two pages: its words are shown where they stand, read without the assistant's OCR, and
+/// each page can be turned to. Amounts by hand: 9% of 10,000.00 is 900.00, twice.
+#[test]
+fn a_pdf_shows_its_words_and_its_pages_are_turned() {
+    let lines = local("11,800.00");
+    let mut pages = [pdf_support::Page::default(), pdf_support::Page::default()];
+    for (n, line) in (0_u32..).zip(&lines) {
+        let page = usize::from(n >= 4);
+        pages[page].text(40, 60 + 20 * n, 10, line);
+    }
+    let (dir, mut api) = books(true);
+    let path = dir.path().join("bill.pdf");
+    std::fs::write(&path, pdf_support::pdf(&pages)).unwrap();
+    api.attach_assistant(Box::new(FixedAnswers::new()));
+    let mut h = Harness::new(dir, api);
+    h.read(&path);
+    let text = h.settle("Give the place of supply");
+    assert!(text.contains("bill.pdf, 2 pages"), "{text}");
+    assert!(text.contains("Page 1 of 2"), "{text}");
+    assert!(text.contains("Invoice No: TE/118"), "{text}");
+    assert!(!text.contains("CGST @ 9% 900.00"), "{text}");
+    h.click("Next page");
+    let text = h.settle("Page 2 of 2");
+    assert!(text.contains("CGST @ 9% 900.00"), "{text}");
+    assert!(!text.contains("Invoice No: TE/118"), "{text}");
+    h.place("29");
+    h.screen.choose_ledger(0, PURCHASES);
+    let _ = h.settle("Every figure read from the bill is the engine's.");
+}
+
+#[test]
+fn a_jpeg_photo_is_read_and_a_file_that_is_no_bill_is_refused_unlogged() {
+    let (dir, mut api) = books(true);
+    let path = dir.path().join("bill.jpg");
+    image::RgbImage::from_pixel(56, 76, image::Rgb([250, 247, 240]))
+        .save(&path)
+        .unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let lines = local("11,800.00");
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let known = FixedAnswers::new().with_document(recorded(&bytes, 940, &lines));
+    api.attach_assistant(Box::new(known));
+    let other = dir.path().join("notes.txt");
+    std::fs::write(&other, "no bill").unwrap();
+    let mut h = Harness::new(dir, api);
+    h.read(&other);
+    let _ = h.settle("the file is not a PNG or JPEG photo or a PDF.");
+    assert_eq!(h.ask(|api| api.ai_activity().unwrap().len()), 0);
+    h.click("Choose another file");
+    h.read(&path);
+    let _ = h.settle("Give the place of supply");
 }

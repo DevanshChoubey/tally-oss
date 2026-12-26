@@ -10,6 +10,33 @@ use super::{
     godavari_bill_lines, shot,
 };
 
+/// The English table: a shot names a widget in English, whatever language it is taken in.
+const ENGLISH: &str = include_str!("../../assets/i18n/en.toml");
+
+/// `name` in every wording the shot's language can give it (`Taxable Value: Choose a ledger` is
+/// put together of two). Empty in English, where the name is the one on the screen.
+pub(super) fn in_words_shown(name: &str) -> Vec<String> {
+    let tr = ledgerly_app::i18n::current();
+    if tr.code() == "en" {
+        return Vec::new();
+    }
+    let wordings = |part: &str| {
+        let ends = format!(" = \"{part}\"");
+        let keys = ENGLISH.lines().filter_map(|l| l.strip_suffix(&ends));
+        let mut words: Vec<String> = keys.map(|key| tr.t(key.trim_matches('"'))).collect();
+        words.push(part.to_owned());
+        words
+    };
+    let mut out = wordings(name);
+    if let Some((left, right)) = name.split_once(": ") {
+        let rights = wordings(right);
+        for left in wordings(left) {
+            out.extend(rights.iter().map(|right| format!("{left}: {right}")));
+        }
+    }
+    out
+}
+
 /// The line with the bill's printed total, and that line with two digits changed places.
 const TOTAL: &str = "Total 80,240.00";
 const OTHER_TOTAL: &str = "Total 80,420.00";

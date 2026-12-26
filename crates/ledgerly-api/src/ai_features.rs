@@ -9,8 +9,10 @@
 //! A read that runs is always logged: a draft as `DraftStored` (it then waits in the review
 //! queue), a failure as `ReadFailed`. A refused read runs nothing and logs nothing.
 
+use ledgerly_assist::bill_file::{BillFileError, PageContent, open_bill};
+use ledgerly_assist::cloud::media_type_of;
 use ledgerly_assist::nl_entry::MasterLedger;
-use ledgerly_assist::ocr::{RejectedField, read_bill_for};
+use ledgerly_assist::ocr::{OcrLine, OcrOutput, OcrReading, RejectedField, read_bill_for};
 use ledgerly_assist::provider::{AiProvider, ProviderInfo, ProviderStatus};
 use ledgerly_assist::{AssistError, Proposal};
 use ledgerly_core::{CancelToken, EventSeq, Outcome};
@@ -91,6 +93,44 @@ pub enum WordsRead {
     Refused(AiGate),
     /// The provider ran and could not read the sentence; logged as a failed read.
     Failed(String),
+}
+
+/// The lines of a bill's file: a PDF's own words, and what `read_png` reads of every picture, a
+/// photo turned upright first. A file that is no PNG, JPEG or PDF, or a PNG that does not open,
+/// goes to `read_png` as it is: it is the reader's to refuse.
+pub(crate) fn lines_of(
+    read_png: impl Fn(&[u8]) -> Result<OcrOutput, AssistError>,
+    bytes: &[u8],
+    sha256: &str,
+    cancel: &CancelToken,
+) -> Result<OcrOutput, AssistError> {
+    let kind = media_type_of(bytes);
+    let pages = match open_bill(bytes, cancel) {
+        Ok(pages) => pages,
+        Err(BillFileError::Cancelled) => return Err(AssistError::Cancelled),
+        Err(_) if kind.is_none() || kind == Some("image/png") => return read_png(bytes),
+        Err(e) => return Err(e.into()),
+    };
+    let mut lines = Vec::new();
+    for page in pages {
+        if cancel.is_cancelled() {
+            return Err(AssistError::Cancelled);
+        }
+        match page.content {
+            PageContent::Text(words) => lines.extend(words),
+            PageContent::Picture { png } => {
+                let read = read_png(&png)?.lines.into_iter();
+                lines.extend(read.map(|line| OcrLine {
+                    page: page.number,
+                    ..line
+                }));
+            }
+        }
+    }
+    Ok(OcrOutput {
+        doc_hash: sha256.to_owned(),
+        lines,
+    })
 }
 
 impl Api {
@@ -265,8 +305,18 @@ impl Api {
             Some(Ok(None)) | None => {}
         }
         let ocr = match (self.assistant(), self.bill_ocr()) {
-            (Some(provider), _) => provider.ocr(bytes, &input_hash, cancel),
-            (None, Some(reader)) => reader.read_png(bytes, &input_hash, cancel),
+            (Some(provider), _) => lines_of(
+                |png| provider.ocr(png, &input_hash, cancel),
+                bytes,
+                &input_hash,
+                cancel,
+            ),
+            (None, Some(reader)) => lines_of(
+                |png| reader.read_png(png, &input_hash, cancel),
+                bytes,
+                &input_hash,
+                cancel,
+            ),
             (None, None) => Err(AssistError::Output {
                 reason: "no provider is attached".to_owned(),
             }),
@@ -278,6 +328,17 @@ impl Api {
             },
             Err(e) => Err(e),
         };
+        self.store_reading(info, label, input_hash, read)
+    }
+
+    /// Stores what the bill reader made of a file: the draft, or the failure in the log.
+    fn store_reading(
+        &mut self,
+        info: ProviderInfo,
+        label: &str,
+        input_hash: String,
+        read: Result<OcrReading, AssistError>,
+    ) -> Result<BillRead, ApiError> {
         match read {
             Ok(reading) => {
                 let proposal = Proposal::VoucherDraft(Box::new(reading.draft));

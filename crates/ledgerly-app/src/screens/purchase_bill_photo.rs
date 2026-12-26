@@ -1,0 +1,462 @@
+//! The bill as the bill photo screen shows it (round s112): the photo, or the words of a PDF where
+//! they stand on its pages, with a box over every value read.
+//!
+//! The file is opened by the reader's own `open_bill`, so what is shown is what was read: a photo
+//! turned upright, a PDF page as its text layer has it. A page of words is drawn on plain paper
+//! and the screen says that the PDF's lines and pictures are not shown.
+
+use std::sync::Arc;
+
+use egui::{
+    Align2, Color32, ColorImage, FontId, Rect, RichText, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Ui, vec2,
+};
+use ledgerly_api::{
+    BillFileError, BillPage, DraftField, MAX_FILE_BYTES, MAX_PDF_PAGES, OcrLine, PageContent,
+    SourceRef, VoucherDraft, open_bill,
+};
+use ledgerly_core::CancelToken;
+
+use crate::i18n::{lit, t, tf};
+use crate::theme::TEXT_META;
+use crate::ui::button::{ButtonKind, button};
+use crate::ui::tokens;
+
+/// The longest side of the picture kept for the screen, in pixels: every graphics card takes a
+/// texture of this size, and a phone's photo is larger.
+const SCREEN_SIDE: u32 = 2048;
+/// An A4 page in half points, the measure of a PDF's boxes: 595 by 842 points.
+const A4: [u32; 2] = [1190, 1684];
+/// The paper left past the last word of a page larger than A4.
+const PAPER_MARGIN: u32 = 40;
+/// The paper and the ink of a PDF's page, the same in the light and the dark theme as a photo is.
+const PAPER: Color32 = Color32::from_rgb(250, 247, 240);
+const INK: Color32 = Color32::from_rgb(28, 26, 24);
+
+/// The bill opened on the worker, and the boxes of the values read from it.
+#[derive(Debug, Clone)]
+pub(crate) struct Photo {
+    /// The file name, as the AI log keeps it.
+    pub(crate) file: String,
+    /// Its pages, in order: one for a photo.
+    pages: Arc<Vec<Page>>,
+    /// Each value read, with where it stands.
+    pub(crate) boxes: Vec<PhotoBox>,
+}
+
+/// Where a value stands on the bill.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PhotoBox {
+    /// The values read from it.
+    fields: Vec<DraftField>,
+    /// Their names.
+    label: String,
+    /// The page (1-based).
+    page: u32,
+    /// `[x, y, w, h]` in the page's own measure.
+    bbox: [u32; 4],
+}
+
+/// One page of the bill.
+#[derive(Debug)]
+struct Page {
+    /// Its width and height in the measure of its boxes.
+    size: [u32; 2],
+    /// What it shows.
+    face: Face,
+}
+
+/// What a page shows.
+#[derive(Debug)]
+enum Face {
+    /// A photo or a scanned page, no larger than [`SCREEN_SIDE`].
+    Picture(ColorImage),
+    /// The words of a PDF.
+    Words(Vec<OcrLine>),
+}
+
+impl Photo {
+    /// Opens the bill `bytes` of the file named `file`. `Err(None)` when the person cancelled,
+    /// else why it does not open.
+    pub(crate) fn open(
+        file: String,
+        bytes: &[u8],
+        cancel: &CancelToken,
+    ) -> Result<Self, Option<String>> {
+        let pages = open_bill(bytes, cancel).map_err(|e| refusal(&e))?;
+        let pages: Result<Vec<Page>, String> = pages.into_iter().map(page).collect();
+        Ok(Self {
+            file,
+            pages: Arc::new(pages?),
+            boxes: Vec::new(),
+        })
+    }
+
+    /// The file's name and the pages it has.
+    pub(crate) fn title(&self) -> String {
+        match self.pages.len() {
+            0 | 1 => format!("{}, {}", self.file, lit("page 1")),
+            n => tf(
+                "s112.photo.title",
+                &[("file", &self.file), ("pages", &n.to_string())],
+            ),
+        }
+    }
+}
+
+/// A page of the file made ready for the screen.
+fn page(page: BillPage) -> Result<Page, String> {
+    match page.content {
+        PageContent::Text(words) => {
+            let far = |at: usize, len: usize, least: u32| {
+                let ends = words
+                    .iter()
+                    .filter_map(|w| w.bbox.get(at)?.checked_add(*w.bbox.get(len)?))
+                    .filter(|end| *end > least)
+                    .map(|end| end.saturating_add(PAPER_MARGIN));
+                ends.max().unwrap_or(least)
+            };
+            Ok(Page {
+                size: [far(0, 2, A4[0]), far(1, 3, A4[1])],
+                face: Face::Words(words),
+            })
+        }
+        PageContent::Picture { png } => {
+            let decoded = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+                .map_err(|e| tf("s112.file.damaged", &[("reason", &e.to_string())]))?;
+            let size = [decoded.width(), decoded.height()];
+            let shown = if size.iter().any(|side| *side > SCREEN_SIDE) {
+                decoded.thumbnail(SCREEN_SIDE, SCREEN_SIDE)
+            } else {
+                decoded
+            };
+            let rgba = shown.to_rgba8();
+            let count = |n: u32| usize::try_from(n).unwrap_or(0);
+            let sides = [count(rgba.width()), count(rgba.height())];
+            Ok(Page {
+                size,
+                face: Face::Picture(ColorImage::from_rgba_unmultiplied(sides, rgba.as_raw())),
+            })
+        }
+    }
+}
+
+/// Why the file does not open, in words; `None` when the person cancelled.
+fn refusal(e: &BillFileError) -> Option<String> {
+    Some(match e {
+        BillFileError::Cancelled => return None,
+        BillFileError::NotABill => t("s112.file.not_a_bill"),
+        BillFileError::TooLarge => {
+            let mb = (MAX_FILE_BYTES / 1024 / 1024).to_string();
+            tf("s112.file.too_large", &[("mb", &mb)])
+        }
+        BillFileError::PictureTooLarge { width, height } => tf(
+            "s112.file.many_pixels",
+            &[
+                ("width", &width.to_string()),
+                ("height", &height.to_string()),
+            ],
+        ),
+        BillFileError::DamagedPicture { reason } => tf("s112.file.damaged", &[("reason", reason)]),
+        BillFileError::PdfPassword => t("s112.file.password"),
+        BillFileError::DamagedPdf { reason } => tf("s112.file.damaged_pdf", &[("reason", reason)]),
+        BillFileError::TooManyPages { pages } => tf(
+            "s112.file.many_pages",
+            &[
+                ("pages", &pages.to_string()),
+                ("most", &MAX_PDF_PAGES.to_string()),
+            ],
+        ),
+        BillFileError::TooComplex { what } => tf("s112.file.complex", &[("what", what)]),
+        BillFileError::UnreadablePage { page, reason } => tf(
+            "s112.file.page",
+            &[("page", &page.to_string()), ("reason", reason)],
+        ),
+    })
+}
+
+/// The bill on the screen: the page it is turned to and that page's picture.
+#[derive(Default)]
+pub(crate) struct PhotoView {
+    /// The page shown, from 0.
+    page: usize,
+    /// The value whose box the page was last turned to.
+    turned_to: Option<DraftField>,
+    /// The picture of a page, once uploaded.
+    texture: Option<(usize, TextureHandle)>,
+}
+
+// egui's texture handle has no `Debug`.
+impl std::fmt::Debug for PhotoView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PhotoView")
+            .field("page", &self.page)
+            .field("turned_to", &self.turned_to)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PhotoView {
+    /// Draws `photo`, `width` points wide, with its boxes; `hot` is the value being confirmed, and
+    /// its page is turned to. The boxes' names are drawn when `named`.
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        photo: &Photo,
+        width: f32,
+        hot: Option<DraftField>,
+        named: bool,
+    ) {
+        if hot != self.turned_to {
+            self.turned_to = hot;
+            let place = photo
+                .boxes
+                .iter()
+                .find(|b| hot.is_some_and(|f| b.fields.contains(&f)));
+            if let Some(at) = place.and_then(|b| usize::try_from(b.page).ok()) {
+                self.page = at.saturating_sub(1);
+            }
+        }
+        let count = photo.pages.len();
+        self.page = self.page.min(count.saturating_sub(1));
+        if count > 1 {
+            self.turn(ui, count);
+        }
+        let Some(page) = photo.pages.get(self.page) else {
+            return;
+        };
+        let [w, h] = page.size;
+        if w == 0 || h == 0 {
+            return;
+        }
+        let scale = width / points(w);
+        let size = vec2(width, points(h) * scale);
+        let rect = match &page.face {
+            Face::Picture(image) => {
+                let texture = self.texture(ui, &photo.file, image);
+                ui.add(egui::Image::new((texture.id(), size))).rect
+            }
+            Face::Words(words) => {
+                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                draw_words(ui, rect, words, scale);
+                rect
+            }
+        };
+        let number = u32::try_from(self.page.saturating_add(1)).unwrap_or(u32::MAX);
+        for place in photo.boxes.iter().filter(|b| b.page == number) {
+            let hot = hot.is_some_and(|f| place.fields.contains(&f));
+            draw_box(ui, rect, place, scale, (hot, named));
+        }
+        if matches!(page.face, Face::Words(_)) {
+            ui.add_space(6.0);
+            let faint = tokens(ui).text_3;
+            let line = RichText::new(t("s112.photo.words")).size(TEXT_META);
+            ui.add(egui::Label::new(line.color(faint)).wrap());
+        }
+    }
+
+    /// The buttons that turn the page.
+    fn turn(&mut self, ui: &mut Ui, count: usize) {
+        ui.horizontal_wrapped(|ui| {
+            let number = self.page.saturating_add(1).to_string();
+            let of = count.to_string();
+            ui.label(tf("s112.photo.page", &[("page", &number), ("pages", &of)]));
+            let last = count.saturating_sub(1);
+            for (key, open, to) in [
+                (
+                    "s112.photo.back",
+                    self.page > 0,
+                    self.page.saturating_sub(1),
+                ),
+                (
+                    "s112.photo.next",
+                    self.page < last,
+                    self.page.saturating_add(1),
+                ),
+            ] {
+                ui.add_enabled_ui(open, |ui| {
+                    if button(ui, &t(key), None, ButtonKind::Secondary).clicked() {
+                        self.page = to;
+                    }
+                });
+            }
+        });
+        ui.add_space(6.0);
+    }
+
+    /// The picture of the page shown, uploaded once.
+    fn texture(&mut self, ui: &Ui, file: &str, image: &ColorImage) -> TextureHandle {
+        if let Some((page, texture)) = &self.texture
+            && *page == self.page
+        {
+            return texture.clone();
+        }
+        let name = format!("bill-{file}-{}", self.page);
+        let texture = ui
+            .ctx()
+            .load_texture(name, image.clone(), TextureOptions::LINEAR);
+        self.texture = Some((self.page, texture.clone()));
+        texture
+    }
+}
+
+/// The words of a PDF's page where they stand, each no wider than its own box.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "layout: a word is drawn at the size its box has on the screen"
+)]
+fn draw_words(ui: &Ui, paper: Rect, words: &[OcrLine], scale: f32) {
+    let painter = ui.painter_at(paper);
+    painter.rect_filled(paper, 0.0, PAPER);
+    for word in words {
+        let rect = on_page(paper, word.bbox, scale);
+        let font = |size: f32| FontId::proportional(size.max(1.0));
+        let galley = painter.layout_no_wrap(word.text.clone(), font(rect.height()), INK);
+        let wide = galley.size().x;
+        let galley = if wide > rect.width() && wide > 0.0 {
+            let fits = rect.height() * rect.width() / wide;
+            painter.layout_no_wrap(word.text.clone(), font(fits), INK)
+        } else {
+            galley
+        };
+        let at = Align2::LEFT_CENTER.anchor_size(rect.left_center(), galley.size());
+        painter.galley(at.min, galley, INK);
+    }
+}
+
+/// The box round a value, and its name beside it when there is room for names. The box of the
+/// value being confirmed stands out.
+fn draw_box(ui: &Ui, page: Rect, place: &PhotoBox, scale: f32, (hot, named): (bool, bool)) {
+    let t = tokens(ui);
+    let painter = ui.painter_at(page.expand(4.0));
+    let rect = on_page(page, place.bbox, scale).expand(3.0);
+    painter.rect(
+        rect,
+        2.0,
+        t.ai_soft.gamma_multiply(if hot { 0.45 } else { 0.12 }),
+        Stroke::new(if hot { 3.0 } else { 1.5 }, t.ai),
+        StrokeKind::Outside,
+    );
+    if named {
+        painter.text(
+            rect.right_center() + vec2(4.0, 0.0),
+            Align2::LEFT_CENTER,
+            &place.label,
+            FontId::proportional(10.0),
+            t.ai_ink,
+        );
+    }
+}
+
+/// A box of the page as it stands on the screen.
+fn on_page(page: Rect, [x, y, w, h]: [u32; 4], scale: f32) -> Rect {
+    Rect::from_min_size(
+        page.min + vec2(points(x), points(y)) * scale,
+        vec2(points(w), points(h)) * scale,
+    )
+}
+
+/// A box's measure as points, for scaling the page.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a page's sides are far below 2^24, where f32 is exact"
+)]
+fn points(n: u32) -> f32 {
+    n as f32
+}
+
+/// The box of every value the draft read from the bill. Values read from one place share a box,
+/// which has both names. A bill read by a cloud provider comes with no boxes.
+pub(crate) fn boxes_of(draft: &VoucherDraft) -> Vec<PhotoBox> {
+    let mut boxes = Boxes(Vec::new());
+    if let Some(p) = &draft.party_name {
+        boxes.add(DraftField::PartyName, lit("Supplier"), &p.source);
+    }
+    if let Some(p) = &draft.supplier_gstin {
+        boxes.add(DraftField::SupplierGstin, "GSTIN".to_owned(), &p.source);
+    }
+    if let Some(p) = &draft.invoice_number {
+        boxes.add(DraftField::InvoiceNumber, lit("Bill no."), &p.source);
+    }
+    if let Some(p) = &draft.date {
+        boxes.add(DraftField::Date, lit("Date"), &p.source);
+    }
+    if let Some(p) = &draft.place_of_supply {
+        boxes.add(DraftField::PlaceOfSupply, t("s112.place"), &p.source);
+    }
+    for (n, row) in draft.items.iter().enumerate() {
+        let number = n.saturating_add(1).to_string();
+        let label = tf("s112.row_box", &[("row", &number)]);
+        let amount = row.amount.as_ref().map(|a| &a.source);
+        boxes.put(
+            DraftField::Item(n),
+            label,
+            whole_row(&row.name.source, amount),
+        );
+    }
+    if let Some(p) = &draft.document_total {
+        boxes.add(DraftField::DocumentTotal, lit("Total"), &p.source);
+    }
+    if let Some(p) = &draft.document_tax {
+        boxes.add(DraftField::DocumentTax, t("s112.fig.tax"), &p.source);
+    }
+    if let Some(p) = &draft.round_off {
+        boxes.add(DraftField::RoundOff, t("s112.fig.round_off"), &p.source);
+    }
+    for (n, line) in draft.lines.iter().enumerate() {
+        let label = line.ledger_name.value.clone();
+        boxes.add(DraftField::LineAmount(n), label, &line.amount.source);
+    }
+    boxes.0
+}
+
+/// The boxes found so far.
+struct Boxes(Vec<PhotoBox>);
+
+impl Boxes {
+    fn add(&mut self, field: DraftField, label: String, source: &SourceRef) {
+        self.put(field, label, on_bill(source));
+    }
+
+    fn put(&mut self, field: DraftField, label: String, place: Option<(u32, [u32; 4])>) {
+        let Some((page, bbox)) = place else { return };
+        let same = |b: &&mut PhotoBox| b.page == page && b.bbox == bbox;
+        if let Some(held) = self.0.iter_mut().find(same) {
+            held.fields.push(field);
+            // The supplier's own line repeats the total.
+            if !held.label.contains(&label) && !matches!(field, DraftField::LineAmount(_)) {
+                held.label = format!("{}, {label}", held.label);
+            }
+        } else {
+            self.0.push(PhotoBox {
+                fields: vec![field],
+                label,
+                page,
+                bbox,
+            });
+        }
+    }
+}
+
+/// The page and the box a value was read from, when it was read from a place on the bill.
+fn on_bill(source: &SourceRef) -> Option<(u32, [u32; 4])> {
+    match source {
+        SourceRef::Document { page, bbox, .. } => {
+            Some((*page, *bbox)).filter(|(_, [_, _, w, h])| *w > 0 && *h > 0)
+        }
+        SourceRef::Typed { .. } | SourceRef::StatementLine { .. } | SourceRef::Edited => None,
+    }
+}
+
+/// One box round an item row, from its name to its amount.
+fn whole_row(name: &SourceRef, amount: Option<&SourceRef>) -> Option<(u32, [u32; 4])> {
+    let (page, [x, y, w, h]) = on_bill(name)?;
+    let Some((_, [ax, ay, aw, ah])) = amount.and_then(on_bill).filter(|(on, _)| *on == page) else {
+        return Some((page, [x, y, w, h]));
+    };
+    let (left, top) = (x.min(ax), y.min(ay));
+    let right = x.saturating_add(w).max(ax.saturating_add(aw));
+    let foot = y.saturating_add(h).max(ay.saturating_add(ah));
+    let size = [right.saturating_sub(left), foot.saturating_sub(top)];
+    Some((page, [left, top, size[0], size[1]]))
+}

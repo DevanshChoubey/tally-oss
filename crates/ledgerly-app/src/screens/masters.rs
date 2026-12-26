@@ -559,9 +559,9 @@ pub struct MastersScreen {
     /// A ledger name to open the create form with, on the first frame that has books (the
     /// palette's `Create ledger "<name>"`).
     pending_create: Option<String>,
-    /// What a supplier's bill prints of the ledger the form is opened for (round s112): `Some(None)`
-    /// is a supplier with no GSTIN.
-    pending_supplier: Option<Option<String>>,
+    /// What a supplier's bill prints of the ledger the form is opened for (round s112): its GSTIN,
+    /// empty for a supplier that prints none.
+    pending_supplier: Option<String>,
     /// A ledger whose alter form opens as soon as the books are there (the ledger drill's Alter
     /// ledger button).
     pending_alter: Option<LedgerId>,
@@ -668,7 +668,7 @@ impl MastersScreen {
     /// [`Self::one_for_a_voucher`] for the supplier of a bill, with the GSTIN it prints.
     pub(crate) fn one_supplier(name: &str, gstin: Option<&str>) -> Self {
         let mut screen = Self::one_for_a_voucher(MasterKind::Ledger, name);
-        screen.pending_supplier = Some(gstin.map(str::to_owned));
+        screen.pending_supplier = Some(gstin.unwrap_or_default().to_owned());
         screen
     }
 
@@ -721,7 +721,7 @@ impl MastersScreen {
         if let Some(draft) = self.draft_mut() {
             draft.set_name(name);
             if let (MasterDraft::Ledger(ledger), Some(gstin)) = (draft, supplier) {
-                ledger.fill_supplier(books, gstin);
+                ledger.fill_supplier(books, Some(gstin).filter(|g| !g.is_empty()));
             }
         }
         // The name came from the voucher's field: Esc on a form nothing was typed in closes it.

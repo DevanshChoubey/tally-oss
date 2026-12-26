@@ -207,6 +207,9 @@ pub use gstr9::{gstr9_text, gstr9_to_put_right};
 pub use insert_voucher::{InsertionPreview, duplicate_in, duplicate_of};
 pub use itc_adjustment::ItcAdjustmentDraft;
 pub use ledgerly_assist::AssistError;
+pub use ledgerly_assist::bill_file::{
+    BillFileError, BillPage, MAX_FILE_BYTES, MAX_PDF_PAGES, PageContent, open_bill,
+};
 pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
     MemoryVault, UreqTransport,

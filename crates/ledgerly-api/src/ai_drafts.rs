@@ -25,6 +25,10 @@ use crate::command::{Command, CommandResult};
 use crate::error::ApiError;
 use crate::facade::Api;
 
+mod log;
+use log::decision_on;
+pub use log::{AiDecision, AiLogRow, AiOutput};
+
 /// The least confidence, in per-mille, at which a transcribed value is kept. A value read with
 /// less is blank and the person types it (spec 6.8: "below threshold → blank"). This is the
 /// product's own setting, not a figure from any law or help page.
@@ -260,58 +264,6 @@ impl Api {
         self.check_as_read(draft, edits)
     }
 
-    /// `draft` with the person's values in it: the ledgers chosen for its lines, the supplier's
-    /// ledger, and the fields confirmed. `Unsupported` for a value the draft has no place for.
-    pub(crate) fn with_edits(
-        &self,
-        draft: &VoucherDraft,
-        edits: &DraftEdits,
-        books: &Books,
-    ) -> Outcome<VoucherDraft> {
-        let mut draft = draft.clone();
-        for &field in &edits.confirmed {
-            if !ledgerly_assist::review::confirm(&mut draft, field) {
-                return Outcome::unsupported(
-                    "a confirmed draft field",
-                    format!("the draft has no {}", field.name()),
-                );
-            }
-        }
-        if edits.place_of_supply.is_some() {
-            // The person's own place stands instead of the printed one, which needs no confirming.
-            draft.place_of_supply = None;
-        }
-        if let Some(party) = edits.bill.party {
-            let was = draft.party;
-            draft.party = Some(party);
-            let name = ledger_words(books, party);
-            for line in &mut draft.lines {
-                let supplier =
-                    line.side == DrCr::Cr && (line.ledger.is_none() || line.ledger == was);
-                if supplier {
-                    line.ledger = Some(party);
-                    if let Some(name) = &name {
-                        line.ledger_name = name.clone();
-                    }
-                }
-            }
-            draft.party_name = name.or(draft.party_name);
-        }
-        for &(index, ledger) in &edits.line_ledgers {
-            let Some(line) = draft.lines.get_mut(index) else {
-                return Outcome::unsupported(
-                    "a ledger chosen for a draft line",
-                    format!("the draft has no line {index}"),
-                );
-            };
-            line.ledger = Some(ledger);
-            if let Some(name) = ledger_words(books, ledger) {
-                line.ledger_name = name;
-            }
-        }
-        Outcome::Value(draft)
-    }
-
     /// The check of a draft whose lines post as they were read: every kind but the bills
     /// [`Api::is_bill_entry`] sends through the purchase form's path.
     pub(crate) fn check_as_read(
@@ -323,7 +275,7 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let mut draft = match self.with_edits(draft, edits, books) {
+        let mut draft = match with_edits(draft, edits, books) {
             Outcome::Value(draft) => draft,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -402,7 +354,7 @@ impl Api {
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let result = self.post_for_draft(&draft, voucher, None, edits_json(edits))?;
+        let result = self.post_for_draft(&draft, voucher, None, edits_json(edits).as_deref())?;
         match result {
             Outcome::Value(result) => match result.posted {
                 Some(voucher) => Ok(Outcome::Value(Accepted::Posted(Box::new(voucher)))),
@@ -421,7 +373,7 @@ impl Api {
         draft: &AiDraft,
         voucher: Voucher,
         shown: Option<&str>,
-        human_edits_json: Option<String>,
+        human_edits_json: Option<&str>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
         let id = draft.id;
         let base = draft_activity(draft);
@@ -452,7 +404,7 @@ impl Api {
                 kind: AiActivityKind::DraftAccepted {
                     draft: id,
                     voucher: posted,
-                    human_edits_json: human_edits_json.clone(),
+                    human_edits_json: human_edits_json.map(str::to_owned),
                 },
                 ..base.clone()
             })]
@@ -535,6 +487,56 @@ pub enum Accepted {
         /// Why, in words the screen shows.
         reason: String,
     },
+}
+
+/// `draft` with the person's values in it: the ledgers chosen for its lines, the supplier's
+/// ledger, and the fields confirmed. `Unsupported` for a value the draft has no place for.
+pub(crate) fn with_edits(
+    draft: &VoucherDraft,
+    edits: &DraftEdits,
+    books: &Books,
+) -> Outcome<VoucherDraft> {
+    let mut draft = draft.clone();
+    for &field in &edits.confirmed {
+        if !ledgerly_assist::review::confirm(&mut draft, field) {
+            return Outcome::unsupported(
+                "a confirmed draft field",
+                format!("the draft has no {}", field.name()),
+            );
+        }
+    }
+    if edits.place_of_supply.is_some() {
+        // The person's own place stands instead of the printed one, which needs no confirming.
+        draft.place_of_supply = None;
+    }
+    if let Some(party) = edits.bill.party {
+        let was = draft.party;
+        draft.party = Some(party);
+        let name = ledger_words(books, party);
+        for line in &mut draft.lines {
+            let supplier = line.side == DrCr::Cr && (line.ledger.is_none() || line.ledger == was);
+            if supplier {
+                line.ledger = Some(party);
+                if let Some(name) = &name {
+                    line.ledger_name = name.clone();
+                }
+            }
+        }
+        draft.party_name = name.or(draft.party_name);
+    }
+    for &(index, ledger) in &edits.line_ledgers {
+        let Some(line) = draft.lines.get_mut(index) else {
+            return Outcome::unsupported(
+                "a ledger chosen for a draft line",
+                format!("the draft has no line {index}"),
+            );
+        };
+        line.ledger = Some(ledger);
+        if let Some(name) = ledger_words(books, ledger) {
+            line.ledger_name = name;
+        }
+    }
+    Outcome::Value(draft)
 }
 
 /// A value the person typed or chose.
@@ -670,268 +672,6 @@ fn edits_json(edits: &DraftEdits) -> Option<String> {
     }
     edits.bill.log(&mut map);
     Some(serde_json::Value::Object(map).to_string())
-}
-
-/// What an assistant event produced, as the AI activity log's Output column names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AiOutput {
-    /// A draft voucher of this kind.
-    DraftVoucher(ledgerly_model::BaseVoucherKind),
-    /// A bank-match suggestion.
-    MatchSuggestion,
-    /// A report query (the engine runs it).
-    ReportQuery,
-    /// A column-mapping suggestion.
-    MappingSuggestion,
-    /// A 2B difference explanation (a cause; the figures are the engine's).
-    ReconExplanation,
-    /// An answer, as stored JSON.
-    Answered,
-    /// Nothing was read; the reason.
-    ReadFailed(String),
-    /// The provider answered but the engine could not run it; the reason.
-    NotRun(String),
-    /// A cloud consent, granted or not.
-    CloudConsent(bool),
-}
-
-/// What the person decided about an assistant event, as the log's last column says it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AiDecision {
-    /// A draft still open in the review queue.
-    Waiting,
-    /// Accepted; the engine posted this voucher (its number, or its id when it has none).
-    Accepted(Option<String>),
-    /// Rejected, with the reason given.
-    Rejected(Option<String>),
-    /// Nothing to decide (an answer, a failed read, a consent).
-    NoDecision,
-}
-
-/// One row of the AI activity log: an assistant event and what became of it. Accept and reject
-/// events are folded into the row of the draft they decide.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AiLogRow {
-    /// When the event was recorded.
-    pub at: OffsetDateTime,
-    /// The feature that produced it.
-    pub feature: AiFeature,
-    /// The provider's name and model version.
-    pub provider: String,
-    /// The input's name (a file name or the typed words).
-    pub input_label: String,
-    /// SHA-256 of the input, hex.
-    pub input_hash: String,
-    /// What it produced.
-    pub output: AiOutput,
-    /// What the person decided.
-    pub decision: AiDecision,
-}
-
-impl Api {
-    /// The AI activity log as rows, oldest first: one per draft, answer, failed read or consent,
-    /// each with the decision taken on it.
-    ///
-    /// # Errors
-    /// - [`ApiError::Store`] when the audit log cannot be read.
-    /// - [`ApiError::AiDraftUnreadable`] when a stored proposal is not one this build can read.
-    pub fn ai_log_rows(&self) -> Result<Vec<AiLogRow>, ApiError> {
-        let entries = self.ai_activity()?;
-        let books = match self.books()? {
-            Outcome::Value(b) => Some(b),
-            Outcome::Unsupported(_) => None,
-        };
-        let mut rows = Vec::new();
-        for entry in &entries {
-            let output = match &entry.activity.kind {
-                AiActivityKind::DraftStored { proposal_json, .. } => {
-                    match parse_proposal(entry.seq, proposal_json)? {
-                        Proposal::VoucherDraft(d) => AiOutput::DraftVoucher(d.kind),
-                        Proposal::MatchSuggestion(_) => AiOutput::MatchSuggestion,
-                        Proposal::ReportQuery(_) => AiOutput::ReportQuery,
-                        Proposal::MappingSuggestion(_) => AiOutput::MappingSuggestion,
-                        Proposal::ReconExplanation(_) => AiOutput::ReconExplanation,
-                    }
-                }
-                AiActivityKind::Answered { .. } => AiOutput::Answered,
-                AiActivityKind::ReadFailed { reason } => AiOutput::ReadFailed(reason.clone()),
-                AiActivityKind::CloudConsent { granted } => AiOutput::CloudConsent(*granted),
-                AiActivityKind::NotRun { reason } => AiOutput::NotRun(reason.clone()),
-                AiActivityKind::DraftAccepted { .. } | AiActivityKind::DraftRejected { .. } => {
-                    continue;
-                }
-            };
-            let decision = match &output {
-                AiOutput::DraftVoucher(_)
-                | AiOutput::MatchSuggestion
-                | AiOutput::ReportQuery
-                | AiOutput::MappingSuggestion
-                | AiOutput::ReconExplanation => decision_on(&entries, entry.seq, books.as_ref()),
-                AiOutput::Answered
-                | AiOutput::ReadFailed(_)
-                | AiOutput::NotRun(_)
-                | AiOutput::CloudConsent(_) => AiDecision::NoDecision,
-            };
-            rows.push(AiLogRow {
-                at: entry.at,
-                feature: entry.activity.feature,
-                provider: format!(
-                    "{} {}",
-                    entry.activity.provider, entry.activity.model_version
-                ),
-                input_label: entry.activity.input_label.clone(),
-                input_hash: entry.activity.input_hash.clone(),
-                output,
-                decision,
-            });
-        }
-        Ok(rows)
-    }
-}
-
-/// What the later events decide about the draft stored at `draft`.
-fn decision_on(entries: &[AiActivityEntry], draft: EventSeq, books: Option<&Books>) -> AiDecision {
-    let id = draft;
-    entries
-        .iter()
-        .find_map(|e| match &e.activity.kind {
-            AiActivityKind::DraftAccepted { draft, voucher, .. } if *draft == id => {
-                let number = voucher.map(|id| {
-                    books
-                        .and_then(|b| b.vouchers.get(&id))
-                        .and_then(|v| v.number.as_deref().map(str::to_owned))
-                        .unwrap_or_else(|| id.0.to_string())
-                });
-                Some(AiDecision::Accepted(number))
-            }
-            AiActivityKind::DraftRejected { draft, reason } if *draft == id => {
-                Some(AiDecision::Rejected(reason.clone()))
-            }
-            AiActivityKind::DraftAccepted { .. }
-            | AiActivityKind::DraftRejected { .. }
-            | AiActivityKind::DraftStored { .. }
-            | AiActivityKind::Answered { .. }
-            | AiActivityKind::ReadFailed { .. }
-            | AiActivityKind::CloudConsent { .. }
-            | AiActivityKind::NotRun { .. } => None,
-        })
-        .unwrap_or(AiDecision::Waiting)
-}
-
-impl Api {
-    /// Writes the assistant's activity log to `path` as CSV: a header, then one line per
-    /// [`AiLogRow`] with the time, feature, provider, input, full input hash, output and decision.
-    /// Nothing is written when there is no row.
-    ///
-    /// # Errors
-    /// - As [`Api::ai_log_rows`].
-    /// - [`ApiError::AiLogWrite`] when the file cannot be written.
-    pub fn export_ai_activity(&self, path: &std::path::Path) -> Result<Outcome<()>, ApiError> {
-        use std::io::Write as _;
-        self.guard_report(
-            crate::security::ReportFacility::EditLog,
-            crate::security::Action::Print,
-        )?;
-        let rows = self.ai_log_rows()?;
-        if rows.is_empty() {
-            return Ok(Outcome::unsupported(
-                "AI activity log export",
-                "no assistant event has been recorded for this company yet",
-            ));
-        }
-        let write_err = |source| ApiError::AiLogWrite {
-            path: path.to_path_buf(),
-            source,
-        };
-        let when = time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]");
-        let mut out = String::from("When,Feature,Provider,Input,Input hash,Output,Your decision\n");
-        for row in &rows {
-            let at = row
-                .at
-                .format(&when)
-                .map_err(|e| write_err(std::io::Error::other(e)))?;
-            let cells = [
-                at,
-                feature_words(row.feature).to_owned(),
-                row.provider.clone(),
-                row.input_label.clone(),
-                row.input_hash.clone(),
-                output_words(&row.output),
-                decision_words(&row.decision),
-            ];
-            let line: Vec<String> = cells.iter().map(|c| crate::ai::csv_field(c)).collect();
-            out.push_str(&line.join(","));
-            out.push('\n');
-        }
-        std::fs::File::create(path)
-            .and_then(|mut file| file.write_all(out.as_bytes()))
-            .map_err(write_err)?;
-        Ok(Outcome::Value(()))
-    }
-}
-
-/// The export's word for a feature (the AI settings log's words).
-fn feature_words(feature: AiFeature) -> &'static str {
-    match feature {
-        AiFeature::BillReading => "Bill reader",
-        AiFeature::PlainWords => "Plain words",
-        AiFeature::BankSuggestion => "Bank matching",
-        AiFeature::Ask => "Ask your books",
-        AiFeature::Gstr2bExplanation => "2B assistant",
-    }
-}
-
-/// The export's words for what an event produced.
-fn output_words(output: &AiOutput) -> String {
-    match output {
-        AiOutput::DraftVoucher(kind) => format!("Draft {}", kind_word(*kind)),
-        AiOutput::MatchSuggestion => "Match suggestion".to_owned(),
-        AiOutput::ReportQuery => "Report query, run by the engine".to_owned(),
-        AiOutput::MappingSuggestion => "Column mapping".to_owned(),
-        AiOutput::ReconExplanation => "2B explanation".to_owned(),
-        AiOutput::Answered => "Answer".to_owned(),
-        AiOutput::ReadFailed(reason) => format!("Not read: {reason}"),
-        AiOutput::NotRun(reason) => format!("Not run: {reason}"),
-        AiOutput::CloudConsent(true) => "Sending allowed".to_owned(),
-        AiOutput::CloudConsent(false) => "Sending refused".to_owned(),
-    }
-}
-
-/// The voucher kind in lower-case words, for the export.
-fn kind_word(kind: ledgerly_model::BaseVoucherKind) -> &'static str {
-    use ledgerly_model::BaseVoucherKind as K;
-    match kind {
-        K::Purchase => "purchase",
-        K::Payment => "payment",
-        K::Receipt => "receipt",
-        K::Sales => "sales",
-        K::Contra => "contra",
-        K::Journal => "journal",
-        K::CreditNote => "credit note",
-        K::DebitNote => "debit note",
-        K::Memorandum => "memorandum",
-        K::ReversingJournal => "reversing journal",
-        K::ReceiptNote => "receipt note",
-        K::DeliveryNote => "delivery note",
-        K::RejectionIn => "rejection in",
-        K::RejectionOut => "rejection out",
-        K::StockJournal => "stock journal",
-        K::PhysicalStock => "physical stock",
-        K::SalesOrder => "sales order",
-        K::PurchaseOrder => "purchase order",
-    }
-}
-
-/// The export's words for a decision.
-fn decision_words(decision: &AiDecision) -> String {
-    match decision {
-        AiDecision::Waiting => "Waiting in review".to_owned(),
-        AiDecision::Accepted(Some(number)) => format!("Accepted as {number}"),
-        AiDecision::Accepted(None) => "Accepted".to_owned(),
-        AiDecision::Rejected(Some(reason)) => format!("Rejected: {reason}"),
-        AiDecision::Rejected(None) => "Rejected".to_owned(),
-        AiDecision::NoDecision => "Nothing to decide".to_owned(),
-    }
 }
 
 /// The first read value of `draft` still waiting for the person's confirmation. A line that names

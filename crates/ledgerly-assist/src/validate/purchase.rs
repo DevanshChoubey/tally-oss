@@ -443,13 +443,8 @@ pub fn compare_printed(
     })
 }
 
-fn compared(
-    d: &VoucherDraft,
-    books: &Books,
-    threshold: u16,
-    figures: &EngineFigures,
-) -> Step<Vec<PrintedFigure>> {
-    let mut out = Vec::new();
+/// The printed amounts of the lines that are neither the supplier's nor a tax head's, together.
+fn taxable_read(d: &VoucherDraft, books: &Books, threshold: u16) -> Step<Option<Paise>> {
     let mut taxable: Option<Paise> = None;
     for (index, line) in d.lines.iter().enumerate() {
         if line_is(line, &books.masters) != LineIs::Particular {
@@ -460,6 +455,17 @@ fn compared(
             taxable = Some(taxable.unwrap_or(Paise::ZERO).checked_add(*amount)?);
         }
     }
+    Ok(taxable)
+}
+
+fn compared(
+    d: &VoucherDraft,
+    books: &Books,
+    threshold: u16,
+    figures: &EngineFigures,
+) -> Step<Vec<PrintedFigure>> {
+    let mut out = Vec::new();
+    let taxable = taxable_read(d, books, threshold)?;
     if let Some(printed) = taxable {
         out.push(PrintedFigure {
             field: "taxable_value".to_owned(),
@@ -576,7 +582,7 @@ pub fn charges_no_tax(
     Ok(compare_printed(d, books, threshold_permille, &nil)?
         .iter()
         .filter(|f| f.field.starts_with("lines.") || f.field == "document_tax")
-        .all(|f| f.printed.is_none_or(|p| p.is_zero())))
+        .all(|f| f.printed.is_none_or(Paise::is_zero)))
 }
 
 /// The State a bill prints as its place of supply (`Karnataka (29)`, `29-Karnataka`, `Karnataka`),
@@ -607,8 +613,8 @@ pub fn printed_place(text: &str) -> Option<StateCode> {
             .ok()
             .filter(|s| s.get() != 99),
         ([code], false) => {
-            let coded = StateCode::new(code.parse().ok()?).ok()?;
-            (by_name == Some(coded)).then_some(coded)
+            let printed = StateCode::new(code.parse().ok()?).ok()?;
+            (by_name == Some(printed)).then_some(printed)
         }
         ([], true) | ([_, _, ..], _) => None,
     }

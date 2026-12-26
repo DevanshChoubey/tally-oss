@@ -11905,7 +11905,7 @@ impl Snapshots {
             .map_or_default(|stack| stack.top_title(&ledgerly_app::i18n::Tr::default()));
         let key_bar = self.shell.top_key_bar_name();
         let cursor = self.shell.top_cursor_label();
-        let reached = title == expect.title
+        let reached = (title == expect.title || s112::in_words_shown(expect.title).contains(&title))
             && expect
                 .key_bar
                 .is_none_or(|k| key_bar == k || key_bar == ledgerly_app::i18n::lit(k))
@@ -11952,7 +11952,13 @@ impl Snapshots {
         let found = match list {
             Some(list) => ledgerly_app::ui::capture::find_named_in(&self.named, list, name),
             None if at_start => ledgerly_app::ui::capture::find_named_start(&self.named, name),
-            None => ledgerly_app::ui::capture::find_named(&self.named, name),
+            None => s112::in_words_shown(name)
+                .iter()
+                .find_map(|shown| ledgerly_app::ui::capture::find_named(&self.named, shown).ok())
+                .map_or_else(
+                    || ledgerly_app::ui::capture::find_named(&self.named, name),
+                    Ok,
+                ),
         };
         match found {
             Ok(pos) => {

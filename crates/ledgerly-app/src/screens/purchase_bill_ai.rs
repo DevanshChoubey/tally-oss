@@ -1,8 +1,8 @@
 //! Purchase from a bill photo with the assistant (round s21, plan round D; mock states
 //! `purchase-bill.choose`, `.reading`, `.ledger-lines`, `.rejected`, `.error` and `.accepted`).
 //!
-//! The person types the path of a PNG bill photo. The file is read on the worker: a file that is
-//! not a PNG is refused with what failed, before anything reaches the assistant. The bytes go
+//! The person chooses a PNG or JPEG photo or a PDF. The file is opened on the worker: one that does
+//! not open is refused with what failed, before anything reaches the assistant. The bytes go
 //! through the engine's one gate (`Api::read_bill_photo`); the provider returns the bill's text
 //! lines and the bill reader drafts a purchase, which is stored and waits in the review queue. The
 //! card shows the printed figures as read, each labelled "from bill", with a box on the image for
@@ -11,16 +11,11 @@
 //! is the party line of the engine's voucher and is shown only when the engine made one; the
 //! screen computes no figure. Ctrl+A accepts through the engine, Alt+D rejects; both are logged.
 
-use std::sync::Arc;
-
-use egui::{
-    Align2, Color32, ColorImage, FontId, Frame, Key, Margin, Modifiers, Rect, RichText, Stroke,
-    StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, vec2,
-};
+use egui::{Color32, Frame, Key, Margin, Modifiers, RichText, Stroke, TextEdit, Ui};
 use ledgerly_api::{
     Accepted, AiDecision, AiGate, Api, BillCheck, BillRead, CloudBillChoice, CloudBillConsent,
     DraftCheck, DraftEdits, DraftField, EarlierRead, Proposal, ProviderPlace, RejectedField,
-    SourceRef, VoucherDraft, needs_review, printed_head,
+    VoucherDraft, needs_review, printed_head,
 };
 use ledgerly_core::{CancelToken, Date, DrCr, EventSeq, LedgerId, Outcome, Paise, VoucherId};
 
@@ -31,6 +26,7 @@ use crate::screens::ai_gate;
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::purchase_bill_answers::{self as answers, Bill, Lists, Pick, Texts};
 use crate::screens::purchase_bill_cloud as cloud;
+use crate::screens::purchase_bill_photo::{Photo, PhotoView, boxes_of};
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_H2, TEXT_META, border_width};
 use crate::ui::button::{ButtonKind, button};
@@ -45,6 +41,11 @@ use crate::ui::{bold_font, format, kind, para_text, tokens};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, ScreenAction};
 
+mod card;
+mod read;
+use card::bill_card;
+use read::{check, file_name, read, reopen, send};
+
 /// The image column's width inside its padding (400 points less 2 x 18, as the screen without
 /// the assistant).
 const IMAGE_WIDTH: f32 = 364.0;
@@ -58,8 +59,6 @@ const NARROW: f32 = 860.0;
 const NARROW_IMAGE_WIDTH: f32 = 150.0;
 /// The files the dialog lists.
 const KINDS: [&str; 4] = ["png", "jpg", "jpeg", "pdf"];
-/// The eight bytes every PNG file starts with.
-const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 /// One draft line as the card shows it: the printed amount and the ledger, or the choice to make.
 #[derive(Debug, Clone)]
@@ -136,17 +135,6 @@ impl BillView {
     }
 }
 
-/// The photo, decoded on the worker, and the boxes of the values read from it.
-#[derive(Debug, Clone)]
-struct Photo {
-    /// The file name, as the AI log keeps it.
-    file: String,
-    /// The decoded image.
-    image: Arc<ColorImage>,
-    /// The value, a label and a box `[x, y, w, h]` in image pixels for each value read.
-    boxes: Vec<(DraftField, String, [u32; 4])>,
-}
-
 /// What a read gave the screen.
 #[derive(Debug)]
 enum ReadDone {
@@ -174,7 +162,7 @@ enum Reply {
     /// The read of a file.
     Read(Result<ReadDone, String>),
     /// The engine's check after the person chose a ledger.
-    Checked(Result<Checked, String>),
+    Checked(Result<Box<Checked>, String>),
     /// The accept: the posted voucher's number, or why nothing was posted.
     Accepted(Result<Result<String, String>, String>),
     /// The reject was recorded.
@@ -213,6 +201,10 @@ enum Phase {
 }
 
 /// The assistant half of the Purchase from bill photo screen.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is about another thing: a cancel, an answer, the keyboard twice, the path"
+)]
 #[derive(Debug)]
 pub(crate) struct AiBill {
     /// The gate, once read.
@@ -245,18 +237,8 @@ pub(crate) struct AiBill {
     photo_width: f32,
     /// Whether the path field took focus once it could be typed in.
     focused_once: bool,
-    /// The photo's texture, once uploaded.
-    texture: Option<Texture>,
-}
-
-/// The photo's texture (egui's handle has no `Debug`).
-#[derive(Clone)]
-struct Texture(TextureHandle);
-
-impl std::fmt::Debug for Texture {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("Texture").field(&self.0.id()).finish()
-    }
+    /// The page of the bill shown.
+    photo: PhotoView,
 }
 
 impl Default for AiBill {
@@ -277,12 +259,13 @@ impl Default for AiBill {
             creating: None,
             photo_width: IMAGE_WIDTH,
             focused_once: false,
-            texture: None,
+            photo: PhotoView::default(),
         }
     }
 }
 
 /// What the screen asked the stack for.
+#[derive(Clone, Copy)]
 enum Ask {
     /// Nothing.
     Nothing,
@@ -391,17 +374,14 @@ impl AiBill {
     pub(crate) fn answer(&mut self, pick: Pick) {
         if let Phase::Draft(_, view) = &mut self.phase {
             // The supplier's line is the supplier's ledger, whichever list it was chosen in.
-            let pick = match pick {
-                Pick::Ledger(line, ledger)
-                    if view
-                        .draft
-                        .lines
-                        .get(line)
-                        .is_some_and(|l| l.side == DrCr::Cr) =>
-                {
-                    Pick::Supplier(ledger)
-                }
-                other => other,
+            let lines = &view.draft.lines;
+            let credit = |n: usize| lines.get(n).is_some_and(|l| l.side == DrCr::Cr);
+            let pick = if let Pick::Ledger(line, ledger) = pick
+                && credit(line)
+            {
+                Pick::Supplier(ledger)
+            } else {
+                pick
             };
             let confirmed = matches!(pick, Pick::Confirm(_));
             if pick.apply(&mut view.edits) {
@@ -431,7 +411,7 @@ impl AiBill {
         self.cancelled = false;
         self.phase = Phase::Reading(file);
         self.notice = None;
-        self.texture = None;
+        self.photo = PhotoView::default();
         self.latest.start(worker, move |api: &mut Api| {
             Reply::Read(read(api, &path, &cancel, again).map_err(|e| e.to_string()))
         });
@@ -473,7 +453,11 @@ impl AiBill {
         let edits = view.edits.clone();
         self.recheck = false;
         self.latest.start(worker, move |api: &mut Api| {
-            Reply::Checked(check(api, &draft, &edits).map_err(|e| e.to_string()))
+            Reply::Checked(
+                check(api, &draft, &edits)
+                    .map(Box::new)
+                    .map_err(|e| e.to_string()),
+            )
         });
     }
 
@@ -525,7 +509,7 @@ impl AiBill {
             Reply::Checked(result) => {
                 if let Phase::Draft(_, view) = &mut self.phase {
                     match result {
-                        Ok(checked) => view.checked = checked,
+                        Ok(checked) => view.checked = *checked,
                         Err(reason) => self.notice = Some(reason),
                     }
                 }
@@ -612,21 +596,7 @@ impl AiBill {
     /// Draws the screen with the assistant and returns what it asked the stack for.
     pub(crate) fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick();
-        if let Some(worker) = ctx.api.as_ref()
-            && !self.latest.is_pending()
-        {
-            if self.gate.is_none() {
-                self.start_gate(worker);
-            } else if self.recheck {
-                self.start_check(worker);
-            } else if let Phase::InForm(_, view) = &self.phase {
-                // This screen is drawn again, so the form over it was closed.
-                let id = view.id;
-                self.latest.start(worker, move |api: &mut Api| {
-                    Reply::Decided(api.ai_draft_decision(id).map_err(|e| e.to_string()))
-                });
-            }
-        }
+        self.next_call(ctx);
         if self.create_ui(ui, ctx) {
             return ScreenAction::Stay;
         }
@@ -643,39 +613,10 @@ impl AiBill {
             Some(&lit(super::purchase_bill::SUBTITLE)),
             |_| {},
         );
-        let mut action = None;
-        let mut chose = None;
-        let keys_free = !ui.ctx().memory(|m| m.focused().is_some());
-        // Two cells of fixed widths, as the plain-words screen lays out its card: the card's
-        // head chips would otherwise widen it past the window. In a narrow window the photo
-        // gives way to the card.
-        self.photo_width = if ui.available_width() < NARROW {
-            NARROW_IMAGE_WIDTH
-        } else {
-            IMAGE_WIDTH
-        };
-        egui_extras::StripBuilder::new(ui)
-            .size(egui_extras::Size::exact(self.photo_width + 36.0))
-            .size(egui_extras::Size::exact(COLUMN_GAP))
-            .size(egui_extras::Size::remainder())
-            .horizontal(|mut strip| {
-                strip.cell(|ui| self.image_column(ui));
-                strip.empty();
-                strip.cell(|ui| {
-                    // A bill with rows is longer than the window.
-                    egui::ScrollArea::vertical()
-                        .id_salt("bill-card")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            let (a, act, c) = self.right(ui, &ctx.tr, keys_free);
-                            if !matches!(a, Ask::Nothing) {
-                                asked = a;
-                            }
-                            action = act;
-                            chose = c;
-                        });
-                });
-            });
+        let (from_card, action, chose) = self.columns(ui, ctx);
+        if !matches!(from_card, Ask::Nothing) {
+            asked = from_card;
+        }
         answers::drop_confirm_focus(ui.ctx());
         let hot = answers::take_hot(ui.ctx());
         self.confirm_has_keys = hot.is_some_and(|(_, keys)| keys);
@@ -703,6 +644,67 @@ impl AiBill {
                 cloud::Answer::None => {}
             }
         }
+        self.do_asked(asked, ctx)
+    }
+
+    /// Starts the call the screen waits for, when none is in flight.
+    fn next_call(&mut self, ctx: &AppCtx) {
+        if let Some(worker) = ctx.api.as_ref()
+            && !self.latest.is_pending()
+        {
+            if self.gate.is_none() {
+                self.start_gate(worker);
+            } else if self.recheck {
+                self.start_check(worker);
+            } else if let Phase::InForm(_, view) = &self.phase {
+                // This screen is drawn again, so the form over it was closed.
+                let id = view.id;
+                self.latest.start(worker, move |api: &mut Api| {
+                    Reply::Decided(api.ai_draft_decision(id).map_err(|e| e.to_string()))
+                });
+            }
+        }
+    }
+
+    /// The photo and the card beside it. Returns what the card asked for.
+    fn columns(&mut self, ui: &mut Ui, ctx: &AppCtx) -> (Ask, Option<PropAction>, Option<Pick>) {
+        let mut asked = Ask::Nothing;
+        let mut action = None;
+        let mut chose = None;
+        let keys_free = !ui.ctx().memory(|m| m.focused().is_some());
+        // Two cells of fixed widths, as the plain-words screen lays out its card: the card's
+        // head chips would otherwise widen it past the window. In a narrow window the photo
+        // gives way to the card.
+        self.photo_width = if ui.available_width() < NARROW {
+            NARROW_IMAGE_WIDTH
+        } else {
+            IMAGE_WIDTH
+        };
+        egui_extras::StripBuilder::new(ui)
+            .size(egui_extras::Size::exact(self.photo_width + 36.0))
+            .size(egui_extras::Size::exact(COLUMN_GAP))
+            .size(egui_extras::Size::remainder())
+            .horizontal(|mut strip| {
+                strip.cell(|ui| self.image_column(ui));
+                strip.empty();
+                strip.cell(|ui| {
+                    // A bill with rows is longer than the window.
+                    egui::ScrollArea::vertical()
+                        .id_salt("bill-card")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            let (a, act, c) = self.right(ui, &ctx.tr, keys_free);
+                            asked = a;
+                            action = act;
+                            chose = c;
+                        });
+                });
+            });
+        (asked, action, chose)
+    }
+
+    /// Does what the card or a key asked for.
+    fn do_asked(&mut self, asked: Ask, ctx: &mut AppCtx) -> ScreenAction {
         match asked {
             Ask::Nothing => ScreenAction::Stay,
             Ask::ChooseFile => {
@@ -737,7 +739,7 @@ impl AiBill {
             Ask::Another => {
                 self.phase = Phase::Choose;
                 self.path.clear();
-                self.texture = None;
+                self.photo = PhotoView::default();
                 self.focused_once = false;
                 self.notice = None;
                 ScreenAction::Stay
@@ -974,7 +976,7 @@ impl AiBill {
             return Some(Ask::Nothing);
         }
         self.path = first.display().to_string();
-        self.texture = None;
+        self.photo = PhotoView::default();
         Some(Ask::Read)
     }
 
@@ -1019,62 +1021,13 @@ impl AiBill {
                 ui.set_width(self.photo_width);
                 ui.set_min_height(IMAGE_HEIGHT);
                 if let Some(photo) = photo {
-                    self.draw_photo(ui, &photo);
+                    let named = self.photo_width >= IMAGE_WIDTH;
+                    let width = self.photo_width;
+                    self.photo.show(ui, &photo, width, self.hot, named);
                 } else {
                     empty_photo(ui, &self.phase);
                 }
             });
-    }
-
-    /// The photo scaled to the column, with the boxes over it.
-    fn draw_photo(&mut self, ui: &mut Ui, photo: &Photo) {
-        let t = tokens(ui);
-        let texture = self
-            .texture
-            .get_or_insert_with(|| {
-                Texture(ui.ctx().load_texture(
-                    format!("bill-{}", photo.file),
-                    ColorImage::clone(&photo.image),
-                    TextureOptions::LINEAR,
-                ))
-            })
-            .0
-            .clone();
-        let [w, h] = photo.image.size;
-        if w == 0 || h == 0 {
-            return;
-        }
-        let scale = self.photo_width / pixels(w);
-        let size = vec2(self.photo_width, pixels(h) * scale);
-        let response = ui.add(egui::Image::new((texture.id(), size)));
-        let origin = response.rect.min;
-        let painter = ui.painter_at(response.rect.expand(4.0));
-        for (field, label, [x, y, bw, bh]) in &photo.boxes {
-            // The box of the value being confirmed stands out.
-            let hot = self.hot == Some(*field);
-            let rect = Rect::from_min_size(
-                origin + vec2(box_pixels(*x) * scale, box_pixels(*y) * scale),
-                vec2(box_pixels(*bw) * scale, box_pixels(*bh) * scale),
-            )
-            .expand(3.0);
-            painter.rect(
-                rect,
-                2.0,
-                t.ai_soft.gamma_multiply(if hot { 0.45 } else { 0.12 }),
-                Stroke::new(if hot { 3.0 } else { 1.5 }, t.ai),
-                StrokeKind::Outside,
-            );
-            // A small photo has no room for the names.
-            if self.photo_width >= IMAGE_WIDTH {
-                painter.text(
-                    rect.right_center() + vec2(4.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    label,
-                    FontId::proportional(10.0),
-                    t.ai_ink,
-                );
-            }
-        }
     }
 
     /// The right column for where the screen is. Returns what it asked for, the proposal action
@@ -1147,25 +1100,7 @@ impl AiBill {
                 (false, true) => asked = Ask::Purchase,
                 (false, false) => {}
             },
-            (Some(Ok(refused)), Phase::Choose) => {
-                card(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if refusal_note(ui, refused, tr) {
-                        asked = Ask::Settings;
-                    }
-                    ui.add_space(12.0);
-                    if button(
-                        ui,
-                        &lit("Type the bill instead"),
-                        Some("F9"),
-                        ButtonKind::Secondary,
-                    )
-                    .clicked()
-                    {
-                        asked = Ask::Purchase;
-                    }
-                });
-            }
+            (Some(Ok(refused)), Phase::Choose) => asked = refused_card(ui, refused, tr),
         }
         (asked, action, chose)
     }
@@ -1401,6 +1336,23 @@ fn rejected_note(ui: &mut Ui) -> Ask {
     asked
 }
 
+/// The card of a bill reader that may not read now, with the way on.
+fn refused_card(ui: &mut Ui, refused: &AiGate, tr: &crate::i18n::Tr) -> Ask {
+    let mut asked = Ask::Nothing;
+    card(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if refusal_note(ui, refused, tr) {
+            asked = Ask::Settings;
+        }
+        ui.add_space(12.0);
+        let label = lit("Type the bill instead");
+        if button(ui, &label, Some("F9"), ButtonKind::Secondary).clicked() {
+            asked = Ask::Purchase;
+        }
+    });
+    asked
+}
+
 /// The note for a refused gate. Returns whether its AI and privacy button was clicked.
 fn refusal_note(ui: &mut Ui, gate: &AiGate, tr: &crate::i18n::Tr) -> bool {
     let line = match gate {
@@ -1454,879 +1406,6 @@ fn opened(notice: &mut Option<String>, result: Result<ScreenAction, String>) -> 
             ScreenAction::Stay
         }
     }
-}
-
-/// The source chip's word for where the provider runs.
-fn place_word(place: ProviderPlace) -> String {
-    match place {
-        ProviderPlace::ThisComputer => lit("Local model"),
-        ProviderPlace::Cloud => lit("Your cloud provider"),
-        ProviderPlace::Test => lit("Test provider"),
-    }
-}
-
-/// The confidence band (the review queue's rule).
-fn band(permille: u16) -> Confidence {
-    if permille >= 850 {
-        Confidence::High
-    } else if permille >= ledgerly_api::AI_CONFIDENCE_THRESHOLD_PERMILLE {
-        Confidence::Medium
-    } else {
-        Confidence::Low
-    }
-}
-
-/// The proposal card (mock `purchase-bill.ledger-lines`). Returns the action and a ledger the
-/// person chose for an open line.
-fn bill_card(
-    ui: &mut Ui,
-    photo: &Photo,
-    view: &BillView,
-    state: PropState,
-    keys: bool,
-    texts: &mut Texts,
-    tr: &crate::i18n::Tr,
-) -> (Option<PropAction>, Option<Pick>) {
-    let blocked = view.checked.verdict.as_ref().err().map(String::as_str);
-    let why = if blocked.is_some() {
-        lit("Fix the red items first.")
-    } else {
-        t("s112.until_accept")
-    };
-    let (accept, edit, reject) = (lit("Accept"), t("s112.open_form"), lit("Reject"));
-    let mut chose = None;
-    let action = Prop::new(&why)
-        .state(state)
-        .accept(blocked.is_none(), blocked)
-        .labels(&accept, &edit, &reject)
-        .handles_keys(keys)
-        .show(
-            ui,
-            |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    let head = match state {
-                        PropState::Open => lit("Draft purchase voucher"),
-                        PropState::Done => lit("Accepted"),
-                        PropState::Rejected => lit("Rejected"),
-                    };
-                    ui.label(RichText::new(head).strong());
-                    if state == PropState::Open {
-                        ui.label(
-                            RichText::new(lit("suggested by the bill reader")).size(TEXT_META),
-                        );
-                    }
-                    // The sources on their own row: in one row with the kind they widen the
-                    // card past its cell.
-                    ui.end_row();
-                    ui.label(
-                        RichText::new(format!("{}, {}", photo.file, lit("page 1"))).size(TEXT_META),
-                    );
-                    ui.label(RichText::new(place_word(view.place)).size(TEXT_META));
-                    if state == PropState::Open {
-                        let _ = conf(ui, band(view.confidence), tr);
-                    }
-                });
-            },
-            |ui| chose = bill_body(ui, photo, view, state == PropState::Open, texts, tr),
-            |ui| bill_checks(ui, view, tr),
-        );
-    (action, chose)
-}
-
-/// The values read from the bill head, each with where it came from.
-fn bill_fields(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option<Pick> {
-    let c = tokens(ui);
-    let draft = &view.draft;
-    let mut picked = None;
-    let unread = lit("Not read");
-    let date = draft
-        .date
-        .as_ref()
-        .map_or_else(|| unread.clone(), |d| format::date(d.value));
-    let text = |t: Option<&String>| t.cloned().unwrap_or_else(|| unread.clone());
-    let doc = ProvKind::FromBill;
-    let fields = [
-        (
-            "Supplier",
-            Some((ProvKind::Ai, DraftField::PartyName)),
-            text(draft.party_name.as_ref().map(|p| &p.value)),
-        ),
-        (
-            "Supplier bill no.",
-            Some((doc, DraftField::InvoiceNumber)),
-            text(draft.invoice_number.as_ref().map(|p| &p.value)),
-        ),
-        ("Bill date", Some((doc, DraftField::Date)), date),
-        ("File", None, photo.file.clone()),
-        (
-            "Supplier GSTIN",
-            // A value not read has no source to show.
-            draft
-                .supplier_gstin
-                .as_ref()
-                .map(|_| (doc, DraftField::SupplierGstin)),
-            text(draft.supplier_gstin.as_ref().map(|g| &g.value)),
-        ),
-    ];
-    let (columns, width) = answers::columns(ui);
-    egui::Grid::new(("bill-fields", view.id.0))
-        .num_columns(columns)
-        .spacing([24.0, 8.0])
-        .show(ui, |ui| {
-            for (n, (label, kind, value)) in fields.into_iter().enumerate() {
-                if n > 0 && n.is_multiple_of(columns) {
-                    ui.end_row();
-                }
-                ui.vertical(|ui| {
-                    ui.set_width(width);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(lit(label)).size(TEXT_META).color(c.text_3));
-                        if let Some((kind, f)) = kind {
-                            picked = review_tag(ui, view, f, kind, open).or(picked.take());
-                        }
-                    });
-                    ui.label(RichText::new(value).size(TEXT_BODY).color(c.text));
-                });
-            }
-        });
-    picked
-}
-
-/// The tag beside a value read from the bill: its usual provenance, or, for a value that needs
-/// review, "needs review" and a Confirm button until the person confirms it, then "you
-/// confirmed". Returns the confirmation when the button was pressed.
-fn review_tag(
-    ui: &mut Ui,
-    view: &BillView,
-    field: DraftField,
-    usual: ProvKind,
-    open: bool,
-) -> Option<Pick> {
-    if !view.review.contains(&field) {
-        let _ = prov(ui, usual);
-        return None;
-    }
-    if view.edits.confirmed.contains(&field) {
-        let _ = prov(ui, ProvKind::YouConfirmed);
-        return None;
-    }
-    let _ = prov(ui, ProvKind::NeedsReview);
-    if !open {
-        return None;
-    }
-    answers::confirm_button(ui, field, &crate::i18n::current())
-}
-
-/// The draft lines; an open line has a ledger list the person chooses from.
-fn bill_lines(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
-    let c = tokens(ui);
-    let by_items = view.bill(open).by_items();
-    let mut chose = None;
-    egui::Grid::new(("bill-lines", view.id.0))
-        .num_columns(3)
-        .spacing([16.0, 6.0])
-        .min_col_width(40.0)
-        .show(ui, |ui| {
-            for head in ["Dr / Cr", "Ledger", "Amount"] {
-                ui.label(RichText::new(lit(head)).size(TEXT_META).color(c.text_3));
-            }
-            ui.end_row();
-            for (n, line) in view.checked.lines.iter().enumerate() {
-                ui.label(match line.side {
-                    DrCr::Dr => "Dr",
-                    DrCr::Cr => "Cr",
-                });
-                ui.vertical(|ui| {
-                    if line.open && open && !by_items {
-                        chose = ledger_chooser(ui, view, n, line).or(chose.take());
-                    } else {
-                        ui.horizontal(|ui| {
-                            match &line.ledger {
-                                Some(name) => ui.label(name),
-                                None if line.head => ui.label(&line.read),
-                                None if line.side == DrCr::Cr => ui
-                                    .label(RichText::new(t("s112.supplier_above")).color(c.text_2)),
-                                None if by_items => {
-                                    ui.label(RichText::new(t("s112.rows_above")).color(c.text_2))
-                                }
-                                None => ui.label(
-                                    RichText::new(format!(
-                                        "{} {}",
-                                        lit("No ledger named"),
-                                        line.read
-                                    ))
-                                    .color(c.bad),
-                                ),
-                            };
-                            if !line.open && view.review.contains(&DraftField::LineLedger(n)) {
-                                chose = review_tag(
-                                    ui,
-                                    view,
-                                    DraftField::LineLedger(n),
-                                    ProvKind::FromBill,
-                                    open,
-                                )
-                                .or(chose.take());
-                            }
-                        });
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(format::amount(line.amount));
-                    chose = review_tag(
-                        ui,
-                        view,
-                        DraftField::LineAmount(n),
-                        ProvKind::FromBill,
-                        open,
-                    )
-                    .or(chose.take());
-                });
-                ui.end_row();
-            }
-        });
-    chose
-}
-
-/// The ledger list of an open line, with the words it was read from. Returns the ledger chosen.
-fn ledger_chooser(ui: &mut Ui, view: &BillView, n: usize, line: &BillLine) -> Option<Pick> {
-    let c = tokens(ui);
-    let shown = line
-        .ledger
-        .clone()
-        .unwrap_or_else(|| lit("Choose a ledger"));
-    let id = egui::Id::unique(("bill-line", view.id.0, n));
-    let accounts = &view.checked.lists.accounts;
-    let chose = answers::choose(ui, (id, &line.read), &shown, 220.0, accounts)
-        .map(|ledger| Pick::Ledger(n, ledger));
-    ui.add(
-        egui::Label::new(
-            RichText::new(format!(
-                "{} \"{}\": {}",
-                lit("Read"),
-                line.read,
-                lit("the bill names no ledger for it")
-            ))
-            .size(TEXT_META)
-            .color(c.text_3),
-        )
-        .wrap(),
-    );
-    chose
-}
-
-/// The card's fields, lines and totals. Returns a ledger chosen for an open line.
-fn bill_body(
-    ui: &mut Ui,
-    photo: &Photo,
-    view: &BillView,
-    open: bool,
-    texts: &mut Texts,
-    tr: &crate::i18n::Tr,
-) -> Option<Pick> {
-    let c = tokens(ui);
-    let bill = view.bill(open);
-    let mut chose = bill_fields(ui, photo, view, open);
-    ui.add_space(10.0);
-    chose = answers::questions(ui, &bill, texts, tr).or(chose.take());
-    chose = answers::item_rows(ui, &bill, &view.review, tr).or(chose.take());
-    ui.add_space(10.0);
-    chose = bill_lines(ui, view, open).or(chose.take());
-    answers::figures(ui, &bill, tr);
-    ui.add_space(10.0);
-    ui.add(
-        egui::Label::new(para_text(
-            &if view.review.is_empty() {
-                t("s112.masters_note")
-            } else {
-                lit("The OCR reader gives no confidence, so nothing it read is kept until you confirm it against the photo. Tab to a Confirm button; Space confirms.")
-            },
-            TEXT_META,
-            c.text_2,
-        ))
-        .wrap(),
-    );
-    // The table above has the same totals once the engine made its own.
-    if view.checked.bill.figures.is_empty() {
-        ui.add_space(6.0);
-        chose = totals_box(ui, view, open).or(chose.take());
-    }
-    // In a company with GST the supplier and the tax ledgers are asked for above.
-    let missing = view.draft.create_ledgers.iter();
-    for name in missing.filter(|_| !view.checked.lists.gst && bill.party().is_none()) {
-        ui.add_space(6.0);
-        note(
-            ui,
-            NoteKind::Warn,
-            &format!(
-                "{} \"{name}\". {}",
-                lit("No ledger named"),
-                lit("The assistant does not invent ledgers. Pick one, or create it in Masters.")
-            ),
-        );
-    }
-    chose
-}
-
-/// An amount as read from the bill, or "Not read".
-fn read_amount(ui: &Ui, read: Option<&ledgerly_api::Transcribed<Paise>>) -> RichText {
-    let t = tokens(ui);
-    read.map_or_else(
-        || {
-            RichText::new(lit("Not read"))
-                .size(TEXT_META)
-                .color(t.text_3)
-        },
-        |p| {
-            RichText::new(format::amount(p.value))
-                .size(TEXT_BODY)
-                .color(t.text)
-        },
-    )
-}
-
-/// The printed total and tax as read, and the engine's total only when the engine made one, side by
-/// side.
-fn totals_box(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
-    let mut picked = None;
-    let c = tokens(ui);
-    let draft = &view.draft;
-    let printed = [
-        (
-            lit("Printed total"),
-            DraftField::DocumentTotal,
-            draft.document_total.as_ref(),
-            true,
-        ),
-        (
-            lit("Printed tax"),
-            DraftField::DocumentTax,
-            draft.document_tax.as_ref(),
-            true,
-        ),
-        (
-            t("s112.fig.round_off"),
-            DraftField::RoundOff,
-            draft.round_off.as_ref(),
-            false,
-        ),
-    ];
-    Frame::new()
-        .fill(c.surface_2)
-        .stroke(Stroke::new(border_width(kind(ui)), c.border))
-        .corner_radius(RADIUS_M)
-        .inner_margin(Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            egui::Grid::new(("bill-totals", view.id.0))
-                .num_columns(2)
-                .spacing([16.0, 4.0])
-                .show(ui, |ui| {
-                    for (label, field, read, always) in printed {
-                        if read.is_none() && !always {
-                            continue;
-                        }
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
-                            if read.is_some() {
-                                picked = review_tag(ui, view, field, ProvKind::FromBill, open)
-                                    .or(picked.take());
-                            }
-                        });
-                        let value = read_amount(ui, read);
-                        ui.label(value);
-                        ui.end_row();
-                    }
-                    ui.horizontal(|ui| {
-                        let label = lit("Engine total");
-                        ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
-                        let _ = prov(ui, ProvKind::Engine);
-                    });
-                    ui.label(view.checked.engine_total.map_or_else(
-                        || {
-                            RichText::new(lit("Shown when the engine makes the voucher"))
-                                .size(TEXT_META)
-                                .color(c.text_3)
-                        },
-                        |total| {
-                            RichText::new(format::amount(total))
-                                .size(TEXT_BODY)
-                                .color(c.text)
-                                .strong()
-                        },
-                    ));
-                    ui.end_row();
-                });
-        });
-    picked
-}
-
-/// The engine's checks under the card.
-fn bill_checks(ui: &mut Ui, view: &BillView, tr: &crate::i18n::Tr) {
-    let t = tokens(ui);
-    let waiting = view
-        .review
-        .iter()
-        .filter(|f| !view.edits.confirmed.contains(f) && !chosen_covers(view, **f))
-        .count();
-    let mut lines: Vec<(Icon, Color32, String)> = Vec::new();
-    if waiting > 0 {
-        let words = if waiting == 1 {
-            lit("value read from the bill needs review: confirm it against the photo.")
-        } else {
-            lit("values read from the bill need review: confirm each against the photo.")
-        };
-        lines.push((Icon::X, t.bad, format!("{waiting} {words}")));
-    }
-    for (sure, line) in answers::outcome_lines(&view.bill(true), tr) {
-        lines.push(if sure {
-            (Icon::Check, t.ok, line)
-        } else {
-            (Icon::Info, t.text_2, line)
-        });
-    }
-    for found in &view.rejected {
-        let words = [("text", found.text.as_str()), ("reason", &found.reason)];
-        lines.push((Icon::Info, t.text_2, tr.tf("s112.not_used", &words)));
-    }
-    lines.push(match &view.checked.verdict {
-        Ok(()) => (Icon::Check, t.ok, lit("Dr equals Cr (engine).")),
-        Err(_) if waiting > 0 => (
-            Icon::X,
-            t.bad,
-            lit("Confirm each value read from the bill."),
-        ),
-        Err(reason) => (Icon::X, t.bad, sentence_case(reason)),
-    });
-    if let (Some(date), Some(lock)) = view.checked.dates {
-        lines.push(if date > lock {
-            (
-                Icon::Check,
-                t.ok,
-                format!("{} {}", format::date(date), lit("is after the lock date.")),
-            )
-        } else {
-            (
-                Icon::X,
-                t.bad,
-                format!(
-                    "{} {} {}{}",
-                    format::date(date),
-                    lit("is on or before the lock date,"),
-                    format::date(lock),
-                    lit("; the engine refuses it.")
-                ),
-            )
-        });
-    }
-    for (glyph, color, line) in lines {
-        ui.horizontal_wrapped(|ui| {
-            icon(ui, glyph, color);
-            ui.label(RichText::new(line).size(TEXT_META).color(color));
-        });
-    }
-}
-
-/// Whether `field` is settled by a ledger choice rather than a confirmation: the ledger of a line
-/// the person chose one for, or of a line that names none and waits for their choice.
-fn chosen_covers(view: &BillView, field: DraftField) -> bool {
-    match field {
-        // A line that names no ledger is the person's choice, made in its select and checked
-        // as "Choose a ledger": it is not a value to confirm (the mock's count leaves it out).
-        DraftField::LineLedger(n) => {
-            view.edits.line_ledgers.iter().any(|(i, _)| *i == n)
-                || (view.edits.bill.party.is_some()
-                    && view.draft.lines.get(n).is_some_and(|l| l.side == DrCr::Cr))
-                || view.draft.lines.get(n).is_some_and(|l| l.ledger.is_none())
-        }
-        // A ledger the person chose stands instead of the name read, and a place they gave instead
-        // of the one printed.
-        DraftField::PartyName => view.edits.bill.party.is_some(),
-        DraftField::PlaceOfSupply => view.edits.place_of_supply.is_some(),
-        DraftField::Date
-        | DraftField::InvoiceNumber
-        | DraftField::SupplierGstin
-        | DraftField::LineAmount(_)
-        | DraftField::DocumentTotal
-        | DraftField::DocumentTax
-        | DraftField::RoundOff
-        | DraftField::Item(_) => false,
-    }
-}
-
-/// `text` with its first letter upper case, for an engine reason that starts a sentence.
-fn sentence_case(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
-}
-
-/// A pixel count as points, for scaling the photo.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "image sides are far below 2^24, where f32 is exact"
-)]
-fn pixels(n: usize) -> f32 {
-    n as f32
-}
-
-/// A box coordinate as points, for scaling the photo.
-fn box_pixels(n: u32) -> f32 {
-    pixels(usize::try_from(n).unwrap_or(usize::MAX))
-}
-
-/// The file name of `path`, as the AI log keeps it.
-fn file_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-/// Why this build does not read `bytes`, or `None` for a PNG.
-fn not_read(bytes: &[u8]) -> Option<String> {
-    if bytes.starts_with(&PNG_SIGNATURE) {
-        None
-    } else if bytes.starts_with(b"%PDF") {
-        Some(lit(
-            "a PDF is not read in this build; save the page as a PNG, or type the bill.",
-        ))
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some(lit(
-            "a JPEG photo is not read in this build; save it as a PNG, or type the bill.",
-        ))
-    } else {
-        Some(lit(
-            "the file is not a PNG image; this build reads PNG bill photos.",
-        ))
-    }
-}
-
-/// Reads the file at `path` on the worker: the file, the gate's read, and the engine's check.
-fn read(
-    api: &mut Api,
-    path: &std::path::Path,
-    cancel: &CancelToken,
-    again: bool,
-) -> Result<ReadDone, ledgerly_api::ApiError> {
-    let file = file_name(path);
-    let place = match api.ai_gate(ledgerly_api::AiFeature::BillReading)? {
-        AiGate::Ready(info) => info.place,
-        refused @ (AiGate::NotChosen
-        | AiGate::Off
-        | AiGate::FeatureOff
-        | AiGate::NotInstalled(_)
-        | AiGate::NotConfigured(_)) => return Ok(ReadDone::Refused(refused)),
-    };
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            return Ok(ReadDone::FileError(
-                file,
-                format!("{} {e}", lit("the file could not be opened:")),
-            ));
-        }
-    };
-    if let Some(reason) = not_read(&bytes) {
-        return Ok(ReadDone::FileError(file, reason));
-    }
-    let image = match decode_png(&bytes) {
-        Ok(image) => image,
-        Err(reason) => return Ok(ReadDone::FileError(file, reason)),
-    };
-    let photo = Photo {
-        file,
-        image: Arc::new(image),
-        boxes: Vec::new(),
-    };
-    let read = if again {
-        api.read_bill_again(&bytes, &photo.file, cancel)?
-    } else {
-        api.read_bill_photo(&bytes, &photo.file, cancel)?
-    };
-    drafted(api, photo, read, place)
-}
-
-/// Sends the photo `consent` was shown for to the cloud provider as `choice`, on the worker.
-fn send(
-    api: &mut Api,
-    photo: Photo,
-    consent: &CloudBillConsent,
-    choice: CloudBillChoice,
-    cancel: &CancelToken,
-) -> Result<ReadDone, ledgerly_api::ApiError> {
-    let read = api.send_bill_to_cloud(consent, choice, cancel)?;
-    drafted(api, photo, read, ProviderPlace::Cloud)
-}
-
-/// What a read gave, with the engine's check of a draft.
-fn drafted(
-    api: &mut Api,
-    photo: Photo,
-    read: BillRead,
-    place: ProviderPlace,
-) -> Result<ReadDone, ledgerly_api::ApiError> {
-    let file = photo.file.clone();
-    let (id, proposal, rejected) = match read {
-        BillRead::Drafted {
-            id,
-            proposal,
-            rejected,
-        } => (id, proposal, rejected),
-        BillRead::Refused(gate) => return Ok(ReadDone::Refused(gate)),
-        BillRead::Failed(reason) => return Ok(ReadDone::Failed(file, reason)),
-        BillRead::Cancelled => return Ok(ReadDone::Cancelled),
-        BillRead::ReadBefore(earlier) => return Ok(ReadDone::ReadBefore(Box::new(photo), earlier)),
-        BillRead::NeedsConsent(consent) => {
-            return Ok(ReadDone::NeedsConsent(Box::new(photo), consent));
-        }
-    };
-    let draft = match proposal {
-        Proposal::VoucherDraft(d) => d,
-        Proposal::MatchSuggestion(_)
-        | Proposal::ReportQuery(_)
-        | Proposal::MappingSuggestion(_)
-        | Proposal::ReconExplanation(_) => {
-            return Ok(ReadDone::Failed(
-                file,
-                lit("the assistant did not draft a voucher"),
-            ));
-        }
-    };
-    show_draft(api, photo, (id, draft, rejected), place)
-}
-
-/// The draft an earlier read of the same file stored, on the photo just opened.
-fn reopen(api: &mut Api, photo: Photo, id: EventSeq) -> Result<ReadDone, ledgerly_api::ApiError> {
-    let place = match api.ai_gate(ledgerly_api::AiFeature::BillReading)? {
-        AiGate::Ready(info) => info.place,
-        refused @ (AiGate::NotChosen
-        | AiGate::Off
-        | AiGate::FeatureOff
-        | AiGate::NotInstalled(_)
-        | AiGate::NotConfigured(_)) => return Ok(ReadDone::Refused(refused)),
-    };
-    match api.ai_draft(id)?.proposal {
-        Proposal::VoucherDraft(draft) => show_draft(api, photo, (id, draft, Vec::new()), place),
-        Proposal::MatchSuggestion(_)
-        | Proposal::ReportQuery(_)
-        | Proposal::MappingSuggestion(_)
-        | Proposal::ReconExplanation(_) => Ok(ReadDone::Failed(
-            photo.file,
-            lit("the assistant did not draft a voucher"),
-        )),
-    }
-}
-
-/// The draft with the engine's first check of it.
-fn show_draft(
-    api: &mut Api,
-    photo: Photo,
-    (id, draft, rejected): (EventSeq, Box<VoucherDraft>, Vec<RejectedField>),
-    place: ProviderPlace,
-) -> Result<ReadDone, ledgerly_api::ApiError> {
-    let edits = DraftEdits::default();
-    let checked = check(api, &draft, &edits)?;
-    let photo = Photo {
-        boxes: boxes_of(&draft),
-        ..photo
-    };
-    let view = BillView {
-        id,
-        review: needs_review(&draft),
-        rejected,
-        edits,
-        confidence: lowest_confidence(&draft),
-        draft,
-        place,
-        checked,
-    };
-    Ok(ReadDone::Drafted(Box::new(photo), Box::new(view)))
-}
-
-/// The PNG decoded for the screen, or why it could not be.
-fn decode_png(bytes: &[u8]) -> Result<ColorImage, String> {
-    match image::load_from_memory_with_format(bytes, image::ImageFormat::Png) {
-        Ok(decoded) => {
-            let rgba = decoded.to_rgba8();
-            let size = [
-                usize::try_from(rgba.width()).unwrap_or(0),
-                usize::try_from(rgba.height()).unwrap_or(0),
-            ];
-            Ok(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
-        }
-        Err(e) => Err(format!("{} {e}", lit("the PNG could not be decoded:"))),
-    }
-}
-
-/// The engine's check of the draft with the person's answers, and the lines as the card shows
-/// them.
-fn check(
-    api: &Api,
-    draft: &VoucherDraft,
-    edits: &DraftEdits,
-) -> Result<Checked, ledgerly_api::ApiError> {
-    let bill = api.check_bill(draft, edits)?;
-    let books = match api.books()? {
-        Outcome::Value(books) => Some(books),
-        Outcome::Unsupported(_) => None,
-    };
-    let lists = books.as_ref().map(Lists::of).unwrap_or_default();
-    let name_of = |id: LedgerId| {
-        let ledgers = &books.as_ref()?.masters.ledgers;
-        ledgers.get(&id).map(|l| l.name.clone())
-    };
-    let lines = draft
-        .lines
-        .iter()
-        .enumerate()
-        .map(|(n, l)| {
-            let mut answers = edits.line_ledgers.iter().rev();
-            let picked = answers.find(|(i, _)| *i == n).map(|(_, id)| *id);
-            let supplier = l.side == DrCr::Cr;
-            // The engine makes the tax lines of a company with GST from its tax ledgers.
-            let head = lists.gst
-                && books
-                    .as_ref()
-                    .is_some_and(|b| printed_head(l, &b.masters).is_some());
-            BillLine {
-                side: l.side,
-                ledger: edits
-                    .bill
-                    .party
-                    .filter(|_| supplier)
-                    .or(picked)
-                    .or(l.ledger)
-                    .and_then(name_of),
-                read: l.ledger_name.value.clone(),
-                amount: l.amount.value,
-                open: l.ledger.is_none() && !supplier && !head,
-                head,
-            }
-        })
-        .collect();
-    let bill_date = edits.date.or(draft.date.as_ref().map(|d| d.value));
-    let (engine_total, verdict, blocked_on, date) = match &bill.outcome {
-        Outcome::Value(DraftCheck::Ok(voucher)) => {
-            // The value of the bill: what the supplier is owed, before any tax deducted.
-            let owed = voucher
-                .ledger_lines
-                .iter()
-                .find(|l| Some(l.ledger) == voucher.party && l.amount.side == DrCr::Cr)
-                .map(|l| l.amount.amount);
-            let total = bill.engine.map(|e| e.total).or(owed);
-            (total, Ok(()), None, Some(voucher.date))
-        }
-        Outcome::Value(DraftCheck::Blocked { field, reason }) => (
-            bill.engine.map(|e| e.total),
-            Err(reason.clone()),
-            Some(field.clone()),
-            bill_date,
-        ),
-        Outcome::Unsupported(u) => (None, Err(unsupported_text(u)), None, bill_date),
-    };
-    Ok(Checked {
-        lines,
-        engine_total,
-        verdict,
-        blocked_on,
-        bill,
-        lists,
-        dates: (date, api.lock_date()),
-    })
-}
-
-/// The reader's lowest confidence over the draft's amounts and ledger names, per mille.
-fn lowest_confidence(draft: &VoucherDraft) -> u16 {
-    draft
-        .lines
-        .iter()
-        .map(|l| {
-            l.amount
-                .confidence_permille
-                .min(l.ledger_name.confidence_permille)
-        })
-        .min()
-        .unwrap_or(0)
-}
-
-/// The value, a label and a box for each value the draft read from the photo, once per box. An
-/// image read by a cloud provider comes with no boxes.
-fn boxes_of(draft: &VoucherDraft) -> Vec<(DraftField, String, [u32; 4])> {
-    let on_photo = |s: &SourceRef| match s {
-        SourceRef::Document { bbox, .. } => Some(*bbox).filter(|[_, _, w, h]| *w > 0 && *h > 0),
-        SourceRef::Typed { .. } | SourceRef::StatementLine { .. } | SourceRef::Edited => None,
-    };
-    let mut boxes: Vec<(DraftField, String, [u32; 4])> = Vec::new();
-    let mut add = |field: DraftField, label: String, source: &SourceRef| {
-        if let Some(bbox) = on_photo(source)
-            && !boxes.iter().any(|(_, _, b)| *b == bbox)
-        {
-            boxes.push((field, label, bbox));
-        }
-    };
-    if let Some(p) = &draft.party_name {
-        add(DraftField::PartyName, lit("Supplier"), &p.source);
-    }
-    if let Some(p) = &draft.supplier_gstin {
-        add(DraftField::SupplierGstin, "GSTIN".to_owned(), &p.source);
-    }
-    if let Some(p) = &draft.invoice_number {
-        add(DraftField::InvoiceNumber, lit("Bill no."), &p.source);
-    }
-    if let Some(p) = &draft.date {
-        add(DraftField::Date, lit("Date"), &p.source);
-    }
-    if let Some(p) = &draft.place_of_supply {
-        add(DraftField::PlaceOfSupply, t("s112.place"), &p.source);
-    }
-    for (n, row) in draft.items.iter().enumerate() {
-        let number = n.saturating_add(1).to_string();
-        let label = crate::i18n::tf("s112.row_box", &[("row", &number)]);
-        // One box round the row, from its name to its amount.
-        let whole = match (on_photo(&row.name.source), &row.amount) {
-            (Some([x, y, w, h]), Some(amount)) => {
-                on_photo(&amount.source).map(|[ax, ay, aw, ah]| {
-                    let (left, top) = (x.min(ax), y.min(ay));
-                    let right = x.saturating_add(w).max(ax.saturating_add(aw));
-                    let foot = y.saturating_add(h).max(ay.saturating_add(ah));
-                    [
-                        left,
-                        top,
-                        right.saturating_sub(left),
-                        foot.saturating_sub(top),
-                    ]
-                })
-            }
-            (name, _) => name,
-        };
-        if let Some(bbox) = whole {
-            boxes.push((DraftField::Item(n), label, bbox));
-        }
-    }
-    let mut add = |field: DraftField, label: String, source: &SourceRef| {
-        if let Some(bbox) = on_photo(source)
-            && !boxes.iter().any(|(_, _, b)| *b == bbox)
-        {
-            boxes.push((field, label, bbox));
-        }
-    };
-    if let Some(p) = &draft.document_total {
-        add(DraftField::DocumentTotal, lit("Total"), &p.source);
-    }
-    if let Some(p) = &draft.document_tax {
-        add(DraftField::DocumentTax, t("s112.fig.tax"), &p.source);
-    }
-    if let Some(p) = &draft.round_off {
-        add(DraftField::RoundOff, t("s112.fig.round_off"), &p.source);
-    }
-    for (n, line) in draft.lines.iter().enumerate() {
-        let label = line.ledger_name.value.clone();
-        add(DraftField::LineAmount(n), label, &line.amount.source);
-    }
-    boxes
 }
 
 /// The image column before a photo is read: what the column will show, or what is happening.

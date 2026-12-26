@@ -233,14 +233,9 @@ fn item_row(
     notes: &mut Vec<String>,
     tr: &Tr,
 ) -> InvoiceRow {
-    let chosen = edits
-        .bill
-        .items
-        .iter()
-        .rev()
-        .find(|(n, _)| *n == index)
-        .map(|(_, id)| *id);
+    let chosen = edits.bill.items.iter().rev().find(|(n, _)| *n == index);
     let item: Option<(StockItemId, &StockItem)> = chosen
+        .map(|(_, id)| *id)
         .or(row.stock_item)
         .and_then(|id| masters.stock_items.get(&id).map(|i| (id, i)));
     let number = (index.saturating_add(1)).to_string();
@@ -248,16 +243,8 @@ fn item_row(
     let mut out = InvoiceRow {
         item: item.map(|(id, _)| id),
         item_text: item.map_or_else(|| row.name.value.clone(), |(_, i)| i.name.clone()),
-        qty_text: row
-            .qty
-            .as_ref()
-            .map(|q| text(q.value.0))
-            .unwrap_or_default(),
-        rate_text: row
-            .rate
-            .as_ref()
-            .map(|r| text(r.value.0))
-            .unwrap_or_default(),
+        qty_text: row.qty.as_ref().map_or_default(|q| text(q.value.0)),
+        rate_text: row.rate.as_ref().map_or_default(|r| text(r.value.0)),
         ..InvoiceRow::default()
     };
     if item.is_none() {
@@ -272,23 +259,16 @@ fn item_row(
     {
         // The quantity is in another unit: it is the person's to work out.
         out.qty_text = String::new();
-        notes.push(
-            tr.tf(
-                "s112.form.unit",
-                &[
-                    ("row", &number),
-                    (
-                        "qty",
-                        &row.qty
-                            .as_ref()
-                            .map(|q| text(q.value.0))
-                            .unwrap_or_default(),
-                    ),
-                    ("unit", &unit.value),
-                    ("held", &held.symbol),
-                ],
-            ),
-        );
+        let qty = row.qty.as_ref().map_or_default(|q| text(q.value.0));
+        notes.push(tr.tf(
+            "s112.form.unit",
+            &[
+                ("row", &number),
+                ("qty", &qty),
+                ("unit", &unit.value),
+                ("held", &held.symbol),
+            ],
+        ));
     }
     let percent = match row.discount.as_ref().map(|d| d.value) {
         Some(DraftDiscount::Percent(p)) => {
@@ -342,8 +322,7 @@ fn particulars(masters: &Masters, draft: &VoucherDraft, edits: &DraftEdits) -> V
                 ledger,
                 ledger_text: ledger
                     .and_then(|id| masters.ledgers.get(&id))
-                    .map(|l| l.name.clone())
-                    .unwrap_or_default(),
+                    .map_or_default(|l| l.name.clone()),
                 amount_text: line.amount.value.to_rupees().normalize().to_string(),
                 ..ParticularRow::default()
             }

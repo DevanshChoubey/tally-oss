@@ -27,30 +27,33 @@
 //! invoice number is compared as the GSTR-2B match compares it: letters and digits only, in one
 //! case. "A consecutive serial number ... unique for a financial year" is CGST Rules r.46(b).
 
-use ledgerly_assist::VoucherDraft;
 use ledgerly_assist::review::DraftField;
 use ledgerly_assist::validate::DraftCheck;
 use ledgerly_assist::validate::purchase::{
     EngineFigures, PrintedFigure, PurchaseChoices, by_items, charges_no_tax, compare_printed,
     first_difference, item_notes, printed_head, printed_place, purchase_entry, rate_difference,
 };
+use ledgerly_assist::{AssistError, VoucherDraft};
 use ledgerly_core::{
-    Date, Decimal, EventSeq, FinancialYear, Gstin, LedgerId, Outcome, Paise, StockItemId, VoucherId,
+    Date, Decimal, EventSeq, Gstin, LedgerId, Outcome, Paise, StockItemId, VoucherId,
 };
 use ledgerly_gst::rcm::{RcmLiability, reverse_charge_for_company};
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
-    AiActivityKind, AiFeature, BaseVoucherKind, BillRefKind, Books, LineForex, StoredGst,
-    TaxLedgerKind, Voucher, VoucherStatus,
+    BaseVoucherKind, BillRefKind, Books, LineForex, StoredGst, TaxLedgerKind, Voucher,
 };
 
-use crate::ai_drafts::{AI_CONFIDENCE_THRESHOLD_PERMILLE, DraftEdits, still_to_confirm};
+use crate::ai_drafts::{
+    AI_CONFIDENCE_THRESHOLD_PERMILLE, DraftEdits, still_to_confirm, with_edits,
+};
 use crate::command::CommandResult;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::tax_pick::{MissingTaxLedger, TaxLedgerPicks, TaxLedgerQuestion, missing_reason};
-use crate::tds::voucher::shown_name;
 use crate::voucher_gst::PartyBill;
+
+mod same_bill;
+use same_bill::{Sought, gstins_of, same_bills};
 
 /// What [`Api::post_from_draft`] calls a bill that is in the books already.
 pub const SAME_BILL: &str = "the same bill twice";
@@ -230,7 +233,7 @@ fn block(field: impl Into<String>, reason: impl Into<String>) -> Outcome<DraftCh
 
 /// The engine's lines for an entry, from either kind of company.
 struct Lines {
-    ledger_lines: Vec<ledgerly_model::LedgerLine>,
+    ledgers: Vec<ledgerly_model::LedgerLine>,
     stored: Option<StoredGst>,
     forex: Vec<LineForex>,
     figures: EngineFigures,
@@ -239,55 +242,6 @@ struct Lines {
 }
 
 impl Api {
-    /// The latest read of the file with this SHA-256 whose draft still waits or became a voucher
-    /// that is in the books. A draft that was rejected, or whose voucher was deleted or cancelled,
-    /// is no reason to stop.
-    pub(crate) fn earlier_read(&self, input_hash: &str) -> Result<Option<EarlierRead>, ApiError> {
-        let entries = self.ai_activity()?;
-        let books = match self.cached_books()? {
-            Outcome::Value(books) => books,
-            Outcome::Unsupported(_) => return Ok(None),
-        };
-        for entry in entries.iter().rev() {
-            let stored = matches!(entry.activity.kind, AiActivityKind::DraftStored { .. })
-                && entry.activity.feature == AiFeature::BillReading
-                && entry.activity.input_hash == input_hash;
-            if !stored {
-                continue;
-            }
-            let decided = entries.iter().find_map(|e| match &e.activity.kind {
-                AiActivityKind::DraftAccepted { draft, voucher, .. } if *draft == entry.seq => {
-                    Some(*voucher)
-                }
-                AiActivityKind::DraftRejected { draft, .. } if *draft == entry.seq => Some(None),
-                AiActivityKind::DraftAccepted { .. }
-                | AiActivityKind::DraftRejected { .. }
-                | AiActivityKind::DraftStored { .. }
-                | AiActivityKind::Answered { .. }
-                | AiActivityKind::ReadFailed { .. }
-                | AiActivityKind::CloudConsent { .. }
-                | AiActivityKind::NotRun { .. } => None,
-            });
-            let voucher = match decided {
-                None => None,
-                Some(became) => {
-                    let kept = became
-                        .and_then(|id| books.vouchers.get(&id))
-                        .filter(|v| v.status != VoucherStatus::Cancelled);
-                    let Some(v) = kept else { continue };
-                    Some(same_bill(books, v))
-                }
-            };
-            return Ok(Some(EarlierRead {
-                draft: entry.seq,
-                label: entry.activity.input_label.clone(),
-                at: entry.at,
-                voucher,
-            }));
-        }
-        Ok(None)
-    }
-
     /// Whether `draft` is a supplier's bill that goes through the purchase form's path: a purchase
     /// in a company with GST, or one with item rows. (A purchase by ledgers in a company without
     /// GST posts its lines as they were read, with the bill reference.)
@@ -316,7 +270,7 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(BillCheck::new(Outcome::Unsupported(u))),
         };
-        let edited = match self.with_edits(draft, edits, books) {
+        let edited = match with_edits(draft, edits, books) {
             Outcome::Value(draft) => draft,
             Outcome::Unsupported(u) => return Ok(BillCheck::new(Outcome::Unsupported(u))),
         };
@@ -400,7 +354,7 @@ impl Api {
             "finished_in": "purchase form",
             "another_bill": another_bill,
         });
-        self.post_for_draft(&draft, voucher, shown, Some(edits.to_string()))
+        self.post_for_draft(&draft, voucher, shown, Some(&edits.to_string()))
     }
 
     fn work_out_bill(
@@ -413,22 +367,7 @@ impl Api {
         if let Some(blocked) = still_to_confirm(draft) {
             return Ok(BillCheck::new(Outcome::Value(blocked)));
         }
-        let choices = PurchaseChoices {
-            voucher_date: edits.date,
-            place_of_supply: edits.place_of_supply.or_else(|| {
-                // Printed on the bill counts only once the person confirmed it.
-                let confirmed = edits.confirmed.contains(&DraftField::PlaceOfSupply);
-                let printed = draft.place_of_supply.as_ref().filter(|_| confirmed)?;
-                printed_place(&printed.value)
-            }),
-            registration: edits.bill.registration.clone(),
-            reverse_charge: edits.bill.reverse_charge,
-            supply_date: edits.bill.supply_date,
-            account: edits.bill.account,
-            items: edits.bill.items.clone(),
-            units_checked: edits.bill.units_checked.clone(),
-            by_ledger: edits.bill.by_ledger,
-        };
+        let choices = choices_of(draft, edits);
         let entry = match purchase_entry(draft, books, AI_CONFIDENCE_THRESHOLD_PERMILLE, &choices) {
             Ok(DraftCheck::Ok(entry)) => entry,
             Ok(blocked @ DraftCheck::Blocked { .. }) => {
@@ -439,7 +378,7 @@ impl Api {
         if let Some(reason) = self.locked(entry.date) {
             return Ok(BillCheck::blocked("date", reason));
         }
-        if let Some(reason) = self.untaxed_notified_supply(draft, &entry, edits, books)? {
+        if let Some(reason) = untaxed_notified_supply(draft, &entry, edits, books)? {
             return Ok(BillCheck::blocked("reverse_charge", reason));
         }
         let mut out = BillCheck::new(block("lines", "the engine gave this bill no lines"));
@@ -507,41 +446,6 @@ impl Api {
         ))
     }
 
-    /// Why a bill that charges no tax cannot be posted as it is: its supply is notified for
-    /// reverse charge, so the company owes the tax and the bill is right not to charge it. Asked
-    /// once: an answer from the person, or a ledger marked for reverse charge, settles it.
-    fn untaxed_notified_supply(
-        &self,
-        draft: &VoucherDraft,
-        entry: &Voucher,
-        edits: &DraftEdits,
-        books: &Books,
-    ) -> Result<Option<String>, ApiError> {
-        let asked = entry.reverse_charge || edits.bill.reverse_charge.is_some();
-        let untaxed = charges_no_tax(draft, books, AI_CONFIDENCE_THRESHOLD_PERMILLE);
-        if asked || !books.company.features.gst || !matches!(untaxed, Ok(true)) {
-            return Ok(None);
-        }
-        let day = books.masters.rate_day(entry);
-        let rules = match crate::gst::bundled_pack()?.for_time_of_supply(day) {
-            Outcome::Value(rules) => rules,
-            Outcome::Unsupported(_) => return Ok(None),
-        };
-        let mut tried = entry.clone();
-        tried.rare.supply_date = Some(day);
-        // What cannot be told here is not lost: a registered supplier's bill without tax then
-        // differs from the engine's figure, and the engine refuses an unregistered one's itself.
-        Ok(
-            match reverse_charge_for_company(&tried, &books.masters, &rules, &books.company)? {
-                Outcome::Value(RcmLiability::Payable(payable)) => Some(format!(
-                    "the bill charges no tax, and what it is for is notified for reverse charge ({}): the company owes the tax on it. Mark it reverse charge and give the date of supply, or say that reverse charge does not apply",
-                    payable.legal_ref
-                )),
-                Outcome::Value(RcmLiability::NotApplicable(_)) | Outcome::Unsupported(_) => None,
-            },
-        )
-    }
-
     /// The tax ledger of each head: the only one that fits, the person's choice, or the one the
     /// reader matched to the bill's tax line. `Err` holds the block when a head has none.
     fn tax_ledgers_for(
@@ -606,7 +510,7 @@ impl Api {
                         round_off: Paise::ZERO,
                         total: plain.invoice_total,
                     },
-                    ledger_lines: plain.ledger_lines,
+                    ledgers: plain.ledger_lines,
                     stored: None,
                     forex: plain.forex,
                     rates: Vec::new(),
@@ -625,7 +529,7 @@ impl Api {
                     round_off: gst.breakup.round_off,
                     total: gst.invoice_total,
                 },
-                ledger_lines: gst.ledger_lines,
+                ledgers: gst.ledger_lines,
                 stored: Some(gst.stored),
                 forex: gst.forex,
                 rates: gst.breakup.lines.iter().map(|l| l.rate_percent).collect(),
@@ -634,11 +538,71 @@ impl Api {
     }
 }
 
+/// What the person answered, as the purchase entry takes it.
+fn choices_of(draft: &VoucherDraft, edits: &DraftEdits) -> PurchaseChoices {
+    PurchaseChoices {
+        voucher_date: edits.date,
+        place_of_supply: edits.place_of_supply.or_else(|| {
+            // Printed on the bill counts only once the person confirmed it.
+            let confirmed = edits.confirmed.contains(&DraftField::PlaceOfSupply);
+            let printed = draft.place_of_supply.as_ref().filter(|_| confirmed)?;
+            printed_place(&printed.value)
+        }),
+        registration: edits.bill.registration.clone(),
+        reverse_charge: edits.bill.reverse_charge,
+        supply_date: edits.bill.supply_date,
+        account: edits.bill.account,
+        items: edits.bill.items.clone(),
+        units_checked: edits.bill.units_checked.clone(),
+        by_ledger: edits.bill.by_ledger,
+    }
+}
+
+/// Why a bill that charges no tax cannot be posted as it is: its supply is notified for
+/// reverse charge, so the company owes the tax and the bill is right not to charge it. Asked
+/// once: an answer from the person, or a ledger marked for reverse charge, settles it.
+fn untaxed_notified_supply(
+    draft: &VoucherDraft,
+    entry: &Voucher,
+    edits: &DraftEdits,
+    books: &Books,
+) -> Result<Option<String>, ApiError> {
+    let asked = entry.reverse_charge || edits.bill.reverse_charge.is_some();
+    let untaxed = charges_no_tax(draft, books, AI_CONFIDENCE_THRESHOLD_PERMILLE);
+    if asked || !books.company.features.gst || !matches!(untaxed, Ok(true)) {
+        return Ok(None);
+    }
+    let day = books.masters.rate_day(entry);
+    let rules = match crate::gst::bundled_pack()?.for_time_of_supply(day) {
+        Outcome::Value(rules) => rules,
+        Outcome::Unsupported(_) => return Ok(None),
+    };
+    let mut tried = entry.clone();
+    tried.rare.supply_date = Some(day);
+    // What cannot be told here is not lost: a registered supplier's bill without tax then
+    // differs from the engine's figure, and the engine refuses an unregistered one's itself.
+    Ok(
+        match reverse_charge_for_company(&tried, &books.masters, &rules, &books.company)? {
+            Outcome::Value(RcmLiability::Payable(payable)) => Some(format!(
+                "the bill charges no tax, and what it is for is notified for reverse charge ({}): the company owes the tax on it. Mark it reverse charge and give the date of supply, or say that reverse charge does not apply",
+                payable.legal_ref
+            )),
+            Outcome::Value(RcmLiability::NotApplicable(_)) | Outcome::Unsupported(_) => None,
+        },
+    )
+}
+
 /// An error of the check that is not the person's to answer.
-fn not_checked(e: ledgerly_assist::AssistError) -> Outcome<DraftCheck> {
+fn not_checked(e: AssistError) -> Outcome<DraftCheck> {
     match e {
-        ledgerly_assist::AssistError::Unsupported(u) => Outcome::Unsupported(u),
-        other => Outcome::unsupported("an engine check of this draft", other.to_string()),
+        AssistError::Unsupported(u) => Outcome::Unsupported(u),
+        other @ (AssistError::Cancelled
+        | AssistError::Disabled
+        | AssistError::Output { .. }
+        | AssistError::Network { .. }
+        | AssistError::Key { .. }) => {
+            Outcome::unsupported("an engine check of this draft", other.to_string())
+        }
     }
 }
 
@@ -718,7 +682,7 @@ fn proposed_reference(entry: &Voucher, edits: &DraftEdits, books: &Books) -> Vec
 
 /// The entry with the engine's lines on it, as the purchase form puts them.
 fn with_lines(mut voucher: Voucher, lines: Lines) -> Voucher {
-    voucher.ledger_lines = lines.ledger_lines.into();
+    voucher.ledger_lines = lines.ledgers.into();
     voucher.rare.forex.extend(lines.forex);
     voucher.gst = lines.stored.map(Box::new);
     voucher
@@ -758,94 +722,4 @@ fn tax_at_source_lines(voucher: &Voucher, books: &Books) -> Vec<(String, Paise)>
             }
         })
         .collect()
-}
-
-/// An invoice number as two documents are compared: letters and digits, in one case.
-fn number_key(number: &str) -> String {
-    number
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_uppercase())
-        .collect()
-}
-
-/// The purchases in the books with the draft's supplier and invoice number, in the financial year
-/// of its date.
-fn same_bills(books: &Books, draft: &VoucherDraft) -> Vec<SameBill> {
-    let mut gstins: Vec<String> = draft
-        .supplier_gstin
-        .iter()
-        .filter(|g| g.is_confident(AI_CONFIDENCE_THRESHOLD_PERMILLE))
-        .map(|g| g.value.trim().to_ascii_uppercase())
-        .collect();
-    gstins.extend(gstins_of(books, draft.party));
-    Sought {
-        number: draft.invoice_number.as_ref().map(|n| n.value.as_str()),
-        date: draft.date.as_ref().map(|d| d.value),
-        party: draft.party,
-        gstins,
-    }
-    .among(books)
-}
-
-/// The bill looked for among the purchases in the books.
-struct Sought<'a> {
-    number: Option<&'a str>,
-    /// The bill's date; without one it is compared with every year and the person decides.
-    date: Option<Date>,
-    party: Option<LedgerId>,
-    gstins: Vec<String>,
-}
-
-impl Sought<'_> {
-    fn among(&self, books: &Books) -> Vec<SameBill> {
-        let Some(number) = self.number.map(number_key).filter(|n| !n.is_empty()) else {
-            return Vec::new();
-        };
-        let year = |date: Date| FinancialYear::containing(date).ok();
-        let sought = self.date.and_then(year);
-        books
-            .vouchers
-            .values()
-            .filter(|v| match v.status {
-                VoucherStatus::Cancelled => false,
-                VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => true,
-            })
-            .filter(|v| {
-                books
-                    .masters
-                    .voucher_types
-                    .get(&v.type_id)
-                    .is_some_and(|t| t.base == BaseVoucherKind::Purchase)
-            })
-            .filter(|v| {
-                v.reference
-                    .as_deref()
-                    .is_some_and(|r| number_key(r) == number)
-            })
-            .filter(|v| sought.is_none() || year(v.reference_date.unwrap_or(v.date)) == sought)
-            .filter(|v| {
-                (v.party.is_some() && v.party == self.party)
-                    || gstins_of(books, v.party)
-                        .iter()
-                        .any(|g| self.gstins.contains(g))
-            })
-            .map(|v| same_bill(books, v))
-            .collect()
-    }
-}
-
-fn same_bill(books: &Books, v: &Voucher) -> SameBill {
-    SameBill {
-        voucher: v.id,
-        name: shown_name(books, v.id),
-        date: v.date,
-    }
-}
-
-fn gstins_of(books: &Books, party: Option<LedgerId>) -> Vec<String> {
-    party
-        .and_then(|id| books.masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref())
-        .map_or_else(Vec::new, |p| p.gstins().map(ToString::to_string).collect())
 }

@@ -12,7 +12,8 @@
 //! [`ProviderStatus::NotInstalled`], with the reason in words the screen shows.
 //!
 //! [`OcrModels::read_png`] reads a PNG bill with the loaded models into an [`OcrOutput`], one
-//! [`OcrLine`] per line `ocrs` recognised, boxed by its characters. `ocrs` gives no confidence, so
+//! [`OcrLine`] per stretch of text `ocrs` recognised with no column's gap in it, boxed by its
+//! characters. `ocrs` gives no confidence, so
 //! every line carries [`OCRS_CONFIDENCE_PERMILLE`], the lowest ("needs review", owner decision
 //! 2026-11-27): the validator keeps none of these values until the person confirms each one.
 
@@ -27,6 +28,7 @@ use ledgerly_core::CancelToken;
 use ocrs::TextItem as _;
 
 use crate::AssistError;
+use crate::bill_file::decode_picture;
 use crate::ocr::{OcrLine, OcrOutput};
 use crate::provider::{ProviderInfo, ProviderPlace, ProviderStatus};
 
@@ -151,14 +153,8 @@ impl OcrModels {
         sha256: &str,
         cancel: &CancelToken,
     ) -> Result<OcrOutput, AssistError> {
-        let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-            .map_err(|e| {
-                AssistError::Unsupported(ledgerly_core::Unsupported {
-                    what: "reading this image".to_owned(),
-                    reason: format!("it is not a PNG the reader can open: {e}"),
-                })
-            })?
-            .into_rgb8();
+        // Within the size limits of `bill_file`: a small PNG can state a huge picture.
+        let image = decode_picture(png, image::ImageFormat::Png, false)?.into_rgb8();
         let (width, height) = image.dimensions();
         let failed = |e: &dyn fmt::Display| AssistError::Output {
             reason: format!("the OCR engine failed: {e}"),
@@ -181,7 +177,7 @@ impl OcrModels {
         let lines = recognised
             .iter()
             .flatten()
-            .filter_map(|line| ocr_line(line, width, height))
+            .flat_map(|line| ocr_lines(line.chars(), width, height))
             .collect();
         Ok(OcrOutput {
             doc_hash: sha256.to_owned(),
@@ -194,19 +190,50 @@ impl OcrModels {
 /// none, and a made-up one would be a silent default.
 pub const OCRS_CONFIDENCE_PERMILLE: u16 = crate::review::NEEDS_REVIEW_PERMILLE;
 
-/// One recognised line as an [`OcrLine`] on page 1, or `None` when it has no characters.
-fn ocr_line(line: &ocrs::TextLine, width: u32, height: u32) -> Option<OcrLine> {
-    let chars = line.chars();
+/// One recognised line as [`OcrLine`]s on page 1. `ocrs` can join the cells of a table's row into
+/// one line: the line is parted again wherever two characters stand further apart than their
+/// height, which no word space does.
+fn ocr_lines(chars: &[ocrs::TextChar], width: u32, height: u32) -> Vec<OcrLine> {
+    let mut parts: Vec<Vec<&ocrs::TextChar>> = Vec::new();
+    for c in chars {
+        if c.char.is_whitespace() {
+            if let Some(part) = parts.last_mut() {
+                part.push(c);
+            }
+            continue;
+        }
+        let ends = parts
+            .last()
+            .and_then(|p| p.iter().rfind(|c| !c.char.is_whitespace()));
+        let apart = ends.is_some_and(|last| {
+            let tall = last.rect.height().max(c.rect.height());
+            c.rect.left().saturating_sub(last.rect.right()) > tall
+        });
+        match parts.last_mut() {
+            Some(part) if !apart => part.push(c),
+            _ => parts.push(vec![c]),
+        }
+    }
+    parts
+        .iter()
+        .filter_map(|part| ocr_line(part, width, height))
+        .collect()
+}
+
+/// A stretch of characters as an [`OcrLine`] on page 1, or `None` when it has none.
+fn ocr_line(chars: &[&ocrs::TextChar], width: u32, height: u32) -> Option<OcrLine> {
     let clamp = |v: i32, max: u32| u32::try_from(v.max(0)).map_or(max, |v| v.min(max));
-    let left = chars.iter().map(|c| c.rect.left()).min()?;
-    let top = chars.iter().map(|c| c.rect.top()).min()?;
-    let right = chars.iter().map(|c| c.rect.right()).max()?;
-    let bottom = chars.iter().map(|c| c.rect.bottom()).max()?;
+    // A space's box is a guess between its neighbours; the letters say where the text stands.
+    let letters = || chars.iter().filter(|c| !c.char.is_whitespace());
+    let left = letters().map(|c| c.rect.left()).min()?;
+    let top = letters().map(|c| c.rect.top()).min()?;
+    let right = letters().map(|c| c.rect.right()).max()?;
+    let bottom = letters().map(|c| c.rect.bottom()).max()?;
     let (x, y) = (clamp(left, width), clamp(top, height));
     let (r, b) = (clamp(right, width), clamp(bottom, height));
     Some(OcrLine {
         page: 1,
-        text: line.to_string(),
+        text: chars.iter().map(|c| c.char).collect(),
         bbox: [x, y, r.saturating_sub(x), b.saturating_sub(y)],
         confidence_permille: OCRS_CONFIDENCE_PERMILLE,
     })
@@ -460,4 +487,29 @@ fn hex(bytes: &[u8]) -> String {
         let _ = write!(out, "{b:02x}");
         out
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rten_imageproc::Rect;
+
+    /// Characters 10 wide and 20 high at the places given.
+    fn line(text: &str, places: &[i32]) -> Vec<ocrs::TextChar> {
+        text.chars()
+            .zip(places)
+            .map(|(char, x)| ocrs::TextChar {
+                char,
+                rect: Rect::from_tlhw(100, *x, 20, 10),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_line_is_parted_at_a_column_and_not_at_a_space() {
+        // `A 1` with a word space of 10, then `9` 50 further on, past the 20 of the height.
+        let read = ocr_lines(&line("A 1 9", &[0, 10, 20, 50, 80]), 500, 500);
+        let got: Vec<(&str, [u32; 4])> = read.iter().map(|l| (l.text.trim(), l.bbox)).collect();
+        assert_eq!(got, [("A 1", [0, 100, 30, 20]), ("9", [80, 100, 10, 20])]);
+    }
 }

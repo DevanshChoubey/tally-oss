@@ -54,6 +54,7 @@ pub mod purchase_bill;
 mod purchase_bill_ai;
 mod purchase_bill_answers;
 mod purchase_bill_cloud;
+mod purchase_bill_photo;
 pub mod quick_entry;
 mod quick_entry_ai;
 pub mod report_view;
