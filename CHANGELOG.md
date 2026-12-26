@@ -111,6 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows separately, and tax is worked without it), an advance for goods above Rs 50 lakh in the year
   and the bill set against it, and bills that part-use two taxed advances with one reference. An
   advance the party pays back can be entered as a receipt against it; the tax already deducted stays.
+  Where a later bill's tax turns on whether the sum paid back still counts, the TDS card (Alt+T) shows
+  the tax both ways and asks; the answer is kept on the voucher.
 - **TDS on rent from 1 April 2025** (round s111; section 194-I), with its Form 26Q codes.
 - **TDS from the bank statement** (round s111): a payment that tax was taken off can be made from its
   bank statement line.

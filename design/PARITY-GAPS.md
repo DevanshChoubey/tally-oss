@@ -5279,6 +5279,10 @@ rate.
   technical fees and director remuneration; a bill set against it is taxed only on the part the
   advance did not cover, so the sum is taxed once. Each deduction is rounded on its own base, so
   the total can differ by a paisa from one rounding of the whole.
+- **BUILT (round s111)** whether what a party paid back of an advance still counts towards the year's
+  limits is asked where the tax turns on it, and kept on the voucher: neither Act nor ICAI's chapter 13
+  says. A later voucher of the party and year follows the earlier answer, and asks again where they
+  differ.
 - **BUILT, PARTLY REFUSED** (round s111) TDS on an advance: one with GST on services shown
   separately (CBDT Circular 23/2017 as ICAI quotes it,
   <https://resource.cdn.icai.org/94601bos-aps5939-ch13.pdf>, 13.60 and 13.66, read 2026-12-25; the
@@ -5287,8 +5291,8 @@ rate.
   for goods or not shown separately, a bill whose GST is in another proportion or that follows a
   part refund of such an advance, a voucher other than a bill or receipt set against an advance, a
   shared reference whose advances differ or were not taxed, a bill when the link to an open advance
-  is not known, a voucher whose tax depends on counting a sum paid back or an earlier year's
-  advance, and other natures.
+  is not known, a voucher whose tax depends on counting an earlier year's advance, and other
+  natures.
 - **BUILT, PARTLY REFUSED** (round s110) several natures in one voucher, each
   worked with its own limit and rate, and TDS on an item (purchase) invoice
   (<https://help.tallysolutions.com/tds-on-purchase-of-goods-under-section-194q/>, read
@@ -5305,13 +5309,17 @@ rate.
 - **DELIBERATE** (round s110) tax under 194Q found late goes on the original bill and the next bill
   waits; one challan is for one financial year; and a bill whose tax a later bill caught up is
   cancelled only after that later bill.
-- **Built (s111)** rows with no tax: Y (optional) in Forms 26Q and 140, A and B in 27EQ and 143;
-  layouts found valid by the official File Validation Utility 9.5 and 1.2 on hand-written files,
-  2026-12-25. Y is not taken for section codes 94Q, 1008, 1009 and 1028. **DELIBERATE** Y is off by
-  default: a later catch-up row repeats the amount. **NOT VERIFIED** taxed rows under a bank challan
-  (they need the department's `.csi` file), and Form 27Q in the utility; the transporter provision
-  was read in ICAI's text. **NOT BUILT** a warning when fewer than 85% of a statement's rows have a
-  valid PAN, which the utility rejects (T-FV-4276).
+- **Built (s111)** rows with no tax: Y (optional) in Forms 26Q and 140, A and B in 27EQ and 143. Y is
+  not taken for section codes 94Q, 1008, 1009 and 1028. **DELIBERATE** Y is off by default: a later
+  catch-up row repeats the amount. The transporter provision was read in ICAI's text. **NOT BUILT** a
+  warning when fewer than 85% of a statement's rows have a valid PAN, which the utility rejects
+  (T-FV-4276).
+- **OBSERVED (s111)** the engine's own files of Forms 26Q and 27EQ (2023-24 to 2025-26), 138, 140 and
+  143, and the writer's of 27Q and 144, were accepted offline by the File Validation Utility 9.5 and
+  1.2 on 2026-12-26: rows with tax under a Government office's book entry, and rows with none under a
+  nil challan (`crates/ledgerly-tds/tests/fvu/README.md`). **NOT VERIFIED** rows with tax under a bank
+  challan: the utility stops for the department's challan (`.csi`) file (T-FV-1041), which only a
+  portal sign-in gives.
 - **NOT VERIFIED** (round s110) a party's PAN is taken from its GSTIN when none is typed: no source
   read says that counts as furnished under s.206AA.
 - **DELIBERATE** (round s110) a deposit is rounded up to the whole rupee and the difference goes to
@@ -6553,7 +6561,7 @@ native reader or government body has approved any of it.
   owner to decide.
 - **OPEN (round s111)** professional and technical fees together over Rs 50,000: ICAI's answer
   (tax year 2026-27) applies the limit to each; the app refuses. It also refuses an advance for
-  goods over Rs 50 lakh or with GST in it, for which ICAI prints an answer.
+  goods with GST in it, for which ICAI prints an answer.
 - **REFUSED (round s111)** ESI for wages up to Rs 176 a day in June to November 2026: the Rules of
   8-5-2026 supersede the 1950 Rules, which held the exemption, and no official text read says that it
   held until the notification of 20-11-2026, itself seen only in search summaries. From December the
@@ -6564,7 +6572,7 @@ native reader or government body has approved any of it.
   read), the September 2026 PF split and the scrap reverse charge of November 2026 were compared
   with secondary sources only.
 - **NOT BUILT (round s111)** GST on sales before 22-9-2025 (the old rates are pending), GST TDS
-  under s.51 and GSTR-7, TDS on payments to partners, rent TDS before April 2026, TCS on motor
+  under s.51 and GSTR-7, TDS on payments to partners, rent TDS before April 2025, TCS on motor
   vehicles, EPS after 58, interest under s.50 and late fees.
 - **PARTLY VERIFIED (round s111)** a trial balance row with both sides: a vendor sample of 2009 has
   group rows with both columns, each the sum of the rows under it. No TallyPrime export was seen.

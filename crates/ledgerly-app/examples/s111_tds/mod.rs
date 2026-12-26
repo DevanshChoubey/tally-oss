@@ -86,11 +86,15 @@ fn advance(state: &'static str, rupees: &'static str) -> Shot {
         .type_text("Advance")
         .press(&[ENTER])
         .type_text("ADV-1")
-        .press(&[ENTER; 3])
+        .press(&[ENTER; 4])
         .wait(20)
         .press(&[(Key::J, Modifiers::ALT)])
         .wait(20)
+        // The tool's first click after the bill-wise details is not taken; the second is.
         .click_named("Payments to contractors")
+        .wait(20)
+        .click_named("Payments to contractors")
+        .wait(10)
 }
 
 /// Alt+J on a payment with an Advance reference (rounds s98 and s111).
@@ -101,6 +105,7 @@ fn advances() -> Vec<Shot> {
         // 59,000.00 with 9,000.00 of GST in it: the tax is on 50,000.00.
         advance("payment.advance-tds-gst", "59000")
             .click_named("With GST in it")
+            .wait(10)
             .click_named("GST in it, as the agreement shows separately")
             .type_text("9000"),
         advance("payment.advance-tds-gst-missing", "59000").click_named("With GST in it"),
@@ -199,6 +204,9 @@ fn payroll() -> Vec<Shot> {
             .press(&[(Key::Q, NONE)])
             .wait(30)
             .press(&[(Key::C, Modifiers::ALT)])
+            .wait(60)
+            .click_named("Transaction type")
+            .type_text("NEFT")
             .wait(60)
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)
