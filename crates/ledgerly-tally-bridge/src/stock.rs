@@ -1497,6 +1497,8 @@ pub(crate) struct VoucherStock {
     pub(crate) enable_batches: Vec<StockItemId>,
     /// Fields read but not imported.
     pub(crate) dropped: Vec<String>,
+    /// The tracking numbers of a credit note's lines ([`crate::tracked`]).
+    pub(crate) credit_tracking: Vec<String>,
 }
 
 /// Inward or outward stock.
@@ -1512,16 +1514,17 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::CreditNote => Ok(Way::In),
-        BaseVoucherKind::Sales | BaseVoucherKind::DeliveryNote | BaseVoucherKind::RejectionOut => {
-            Ok(Way::Out)
-        }
+        // A debit note sends goods back to the supplier (round s111, `crate::debit_note`).
+        BaseVoucherKind::Sales
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::DebitNote => Ok(Way::Out),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
         | BaseVoucherKind::Journal
         | BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::DebitNote
         | BaseVoucherKind::StockJournal
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
@@ -1584,13 +1587,8 @@ pub(crate) fn voucher_stock(
     if v.inventory_entries.is_empty() && voucher_mode.is_empty() {
         return Ok(out);
     }
-    // Round s111: a debit note under a receipt note's tracking number moves no stock, so what it
-    // does is known.
-    let way = if kind == BaseVoucherKind::DebitNote && tracked::has_number(v) {
-        Way::Out
-    } else {
-        way_of(label, kind)?
-    };
+    let way = way_of(label, kind)?;
+    let party_named = v.party.as_deref().is_some_and(|p| !p.trim().is_empty());
     let mut next_batch = first_batch;
     for entry in &v.inventory_entries {
         let allocations: Vec<&RawNode> = entry
@@ -1685,9 +1683,10 @@ pub(crate) fn voucher_stock(
             ));
         }
         let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
+        check_debit_note(label, kind, m, entry, &line)?;
         // The item keeps its own cost centres: its ledger line may hold those of other items too.
         line.refs.cost = item_cost.into();
-        let lines = tracked::with_numbers(label, kind, entry, line, m, &mut out.dropped)?;
+        let lines = tracked::with_numbers(label, (kind, party_named), entry, line, m, &mut out)?;
         out.inventory.extend(lines);
     }
     for (ledger_entry, node) in voucher_mode {
@@ -1709,18 +1708,31 @@ pub(crate) fn voucher_stock(
             &mut out,
             &mut next_batch,
         )?;
-        let lines = tracked::with_numbers(label, kind, &entry, line, m, &mut out.dropped)?;
+        check_debit_note(label, kind, m, &entry, &line)?;
+        let lines = tracked::with_numbers(label, (kind, party_named), &entry, line, m, &mut out)?;
         out.inventory.extend(lines);
     }
-    let unnumbered = |l: &InventoryLine| l.refs.tracking.is_none();
-    if kind == BaseVoucherKind::DebitNote && out.inventory.iter().any(unnumbered) {
-        return Err(unsupported(
-            format!("{label} has an item with no tracking number beside one that has it"),
-            "the stock effect of a debit note's item with no tracking number is not imported yet \
-             (pending)",
-        ));
-    }
     Ok(out)
+}
+
+/// Refuses a stock line of a debit note that is not read ([`crate::debit_note::refusal`]).
+fn check_debit_note(
+    label: &str,
+    kind: BaseVoucherKind,
+    m: &Masters,
+    entry: &TInventoryEntry,
+    line: &InventoryLine,
+) -> Result<(), MapError> {
+    if kind != BaseVoucherKind::DebitNote {
+        return Ok(());
+    }
+    match crate::debit_note::refusal(m, line) {
+        None => Ok(()),
+        Some(reason) => Err(unsupported(
+            format!("{label}: stock item '{}'", entry.stock_item),
+            reason,
+        )),
+    }
 }
 
 /// Whether an element says nothing: an export writes every field a line could have, the unset ones

@@ -48,6 +48,7 @@ fn masters() -> String {
         "Purchase",
         "Receipt Note",
         "Rejection Out",
+        "Rejection In",
         "Debit Note",
     ]
     .map(|t| master("VOUCHERTYPE", t, ""));
@@ -70,8 +71,14 @@ fn masters() -> String {
 /// A voucher of `kind` on `day` May 2026 for Pens at 60.00: one allocation of each (quantity,
 /// tracking number).
 fn voucher(kind: &str, number: &str, day: u32, places: &[(u32, &str)]) -> String {
-    let inward = matches!(kind, "Credit Note" | "Purchase" | "Receipt Note");
-    let (party, ledger) = if matches!(kind, "Sales" | "Delivery Note" | "Credit Note") {
+    let inward = matches!(
+        kind,
+        "Credit Note" | "Purchase" | "Receipt Note" | "Rejection In"
+    );
+    let (party, ledger) = if matches!(
+        kind,
+        "Sales" | "Delivery Note" | "Credit Note" | "Rejection In"
+    ) {
         ("Buyer", "Sales")
     } else {
         ("Supplier", "Purchase")
@@ -83,7 +90,10 @@ fn voucher(kind: &str, number: &str, day: u32, places: &[(u32, &str)]) -> String
     };
     let qty: u32 = places.iter().map(|p| p.0).sum();
     let amount = qty * 60;
-    let (theirs, ours) = if matches!(kind, "Delivery Note" | "Receipt Note" | "Rejection Out") {
+    let (theirs, ours) = if matches!(
+        kind,
+        "Delivery Note" | "Receipt Note" | "Rejection Out" | "Rejection In"
+    ) {
         (String::new(), String::new())
     } else {
         (
@@ -355,24 +365,25 @@ fn an_order_number_set_here_outlives_a_pull_again() {
     assert!(note.contains("SO/7"), "{note}");
 }
 
-// derived: an item credit note with a tracking number is left out by name; the note before it and
-// the sale after it come in.
+// derived: a credit note brings its goods back itself, so one with a delivery note's number comes in:
+// 2 - 10 - 3 = -11. When a rejection in of the same party, item and number brought them back before
+// it, the credit note is left out, naming both: the rejection's 2 come back once, -11 again.
 #[test]
-fn a_credit_note_with_a_tracking_number_stops_nothing_else() {
-    let (got, books) = first(&[
-        voucher("Delivery Note", "DN1", 1, &[(10, "DN1")]),
-        voucher("Credit Note", "C1", 3, &[(2, "DN1")]),
-        voucher("Sales", "S2", 4, &[(3, "")]),
-    ]);
-    assert_eq!(books.vouchers.len(), 2);
-    assert!(
-        got.events
-            .iter()
-            .all(|e| !matches!(e, Event::VoucherPosted(v)
-        if v.number.as_deref() == Some("C1")))
-    );
+fn a_credit_note_with_a_tracking_number_is_left_out_only_after_a_rejection() {
+    let note = voucher("Delivery Note", "DN1", 1, &[(10, "DN1")]);
+    let credit = voucher("Credit Note", "C1", 3, &[(2, "DN1")]);
+    let sale = voucher("Sales", "S2", 4, &[(3, "")]);
+    let (got, books) = first(&[note.clone(), credit.clone(), sale.clone()]);
+    assert!(got.left_out.is_empty(), "{:?}", got.left_out);
+    assert_eq!(moved(&books), Decimal::from(-11));
+
+    let back = voucher("Rejection In", "R1", 2, &[(2, "DN1")]);
+    let (got, books) = first(&[note, credit, sale, back]);
+    assert_eq!(books.vouchers.len(), 3);
+    assert_eq!(moved(&books), Decimal::from(-11));
     assert_eq!(objects(&got), ["Credit Note voucher C1 dated 2026-05-03"]);
-    assert!(got.left_out[0].reason.contains("DN1"), "{:?}", got.left_out);
+    let why = &got.left_out[0].reason;
+    assert!(why.contains("DN1") && why.contains("voucher R1"), "{why}");
 }
 
 fn objects(got: &ImportedTally) -> Vec<String> {
@@ -458,7 +469,8 @@ fn a_pull_again_takes_what_was_left_out_and_keeps_what_is_here() {
 // derived from the average cost page's example (`ledgerly_stock::tracking`): 10 received and billed
 // under RN1, 2 rejected out, and a debit note for the 2 at the same 60.00. The goods went back with the
 // rejection, so 10 - 2 = 8 are left. A second debit note for 1 more would take back 3 of the 2
-// rejected: it is left out with that reason. One with no number is not known to be of the note.
+// rejected: it is left out with that reason. One with no number is a purchase
+// return of its own (`debit_note`) and sends its 1 back: 8 - 1 = 7.
 #[test]
 fn a_debit_note_under_a_receipt_notes_number_is_taken_when_it_fits() {
     let (got, books) = first(&[
@@ -469,18 +481,10 @@ fn a_debit_note_under_a_receipt_notes_number_is_taken_when_it_fits() {
         voucher("Debit Note", "D2", 5, &[(1, "RN1")]),
         voucher("Debit Note", "D3", 6, &[(1, "")]),
     ]);
-    assert_eq!(moved(&books), Decimal::from(8));
+    assert_eq!(moved(&books), Decimal::from(7));
     let line = &numbered(&books, "D1").inventory_lines[0];
     assert_eq!(line.refs.tracking.as_deref(), Some("RN1"));
-    let mut named = objects(&got);
-    named.sort();
-    assert_eq!(
-        named,
-        [
-            "Debit Note voucher D2 dated 2026-05-05",
-            "Debit Note voucher D3 dated 2026-05-06",
-        ]
-    );
+    assert_eq!(objects(&got), ["Debit Note voucher D2 dated 2026-05-05"]);
     let d2 = got
         .left_out
         .iter()
@@ -515,4 +519,36 @@ fn facts_entered_here_stay_when_the_amount_changes() {
     assert!(!extra.contains_key("gst.delivery.address"));
     let note = said(&got, "Sales voucher S1");
     assert!(note.contains("could not be kept"), "{note}");
+}
+
+// derived: 10 received at 60.00 under RN1 and billed at 70.00, for an item at FIFO: no page says what
+// the difference does to a FIFO layer, so the bill is left out and named; the receipt and the sale of 3
+// beside it come in: 10 - 3 = 7.
+#[test]
+fn a_bill_at_another_rate_than_its_receipt_note_stops_nothing_else() {
+    let fifo = "<BASEUNITS>Nos</BASEUNITS><COSTINGMETHOD>FIFO</COSTINGMETHOD>";
+    let all = [
+        voucher("Receipt Note", "RN1", 1, &[(10, "RN1")]),
+        voucher("Purchase", "P1", 2, &[(10, "RN1")])
+            .replace("60.00/Nos", "70.00/Nos")
+            .replace("600.00", "700.00"),
+        voucher("Sales", "S1", 3, &[(3, "")]),
+    ];
+    let xml = export(&all).replace("<BASEUNITS>Nos</BASEUNITS>", fifo);
+    let Outcome::Value(got) = ledgerly_tally_bridge::import::import_export_file(
+        xml.as_bytes(),
+        "books.xml",
+        ledgerly_core::Period::new(date!(2026 - 04 - 01), date!(2027 - 03 - 31)).unwrap(),
+    )
+    .unwrap() else {
+        panic!("the whole file is refused");
+    };
+    assert_eq!(objects(&got), ["Purchase voucher P1 dated 2026-05-02"]);
+    let posted = got.events.iter();
+    assert_eq!(
+        posted
+            .filter(|e| matches!(e, Event::VoucherPosted(_)))
+            .count(),
+        2
+    );
 }

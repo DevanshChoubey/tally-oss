@@ -286,6 +286,7 @@ impl Api {
         events: &[Event],
         meta: &AuditMeta,
     ) -> Result<CommitReceipt, ApiError> {
+        self.may_save()?;
         let at = self.at;
         let Some(upstream) = self.upstream.as_mut() else {
             let receipt = self.store_mut().commit_at(at, events, meta)?;

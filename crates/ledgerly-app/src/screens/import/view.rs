@@ -821,7 +821,14 @@ impl ImportScreen {
                 ),
             );
             ui.add_space(8.0);
-            if button(ui, "Back to setup", Some("Esc"), ButtonKind::Secondary).clicked() {
+            if button(
+                ui,
+                &crate::i18n::lit("Back to setup"),
+                Some("Esc"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
                 clicks.push(Click::Close);
             }
             ui.add_space(14.0);
@@ -1273,7 +1280,11 @@ fn draw_detect(
                 );
             }
             DetectState::Failed(reason) => {
-                note(ui, NoteKind::Bad, &format!("Error: {reason}"));
+                note(
+                    ui,
+                    NoteKind::Bad,
+                    &crate::i18n::tf("s111.import.error", &[("reason", reason.as_ref())]),
+                );
             }
         }
     });
@@ -1979,7 +1990,7 @@ fn draw_pull(ui: &mut Ui, wizard: &ImportWizard, clicks: &mut Vec<Click>) {
     heading(ui, &crate::i18n::lit("Pull"));
     match wizard.pull_state() {
         PullState::Idle => {
-            meta(ui, "Not started.");
+            meta(ui, &crate::i18n::lit("Not started."));
         }
         PullState::Running(progress) => {
             draw_progress(ui, progress);
@@ -2003,17 +2014,22 @@ fn draw_pull(ui: &mut Ui, wizard: &ImportWizard, clicks: &mut Vec<Click>) {
             note(
                 ui,
                 NoteKind::Ok,
-                &format!(
-                    "Pulled {} vouchers in {} batches. Raw XML saved in {}. Nothing is imported yet.",
-                    summary.vouchers,
-                    summary.batches,
-                    crate::ui::shown_path::shown_path(&summary.capture_dir)
+                &crate::i18n::tf(
+                    "s111.import.pulled",
+                    &[
+                        ("vouchers", &summary.vouchers.to_string()),
+                        ("batches", &summary.batches.to_string()),
+                        (
+                            "folder",
+                            &crate::ui::shown_path::shown_path(&summary.capture_dir),
+                        ),
+                    ],
                 ),
             );
             nav(
                 ui,
                 Some(Click::Back),
-                Some(("Continue to mapping", Click::ToMap, true)),
+                Some((&crate::i18n::lit("Continue to mapping"), Click::ToMap, true)),
                 clicks,
             );
         }
@@ -2021,14 +2037,19 @@ fn draw_pull(ui: &mut Ui, wizard: &ImportWizard, clicks: &mut Vec<Click>) {
             note(
                 ui,
                 NoteKind::Warn,
-                &format!(
-                    "Pull cancelled. Nothing was imported. {batches_kept} batches of raw XML stay on disk."
+                &crate::i18n::tf(
+                    "s111.import.pull_cancelled",
+                    &[("batches", &batches_kept.to_string())],
                 ),
             );
             nav(ui, Some(Click::Back), None, clicks);
         }
         PullState::Failed(reason) => {
-            note(ui, NoteKind::Bad, &format!("Error: {reason}"));
+            note(
+                ui,
+                NoteKind::Bad,
+                &crate::i18n::tf("s111.import.error", &[("reason", reason.as_ref())]),
+            );
             nav(ui, Some(Click::Back), None, clicks);
         }
     }
@@ -2080,7 +2101,7 @@ fn draw_map(ui: &mut Ui, wizard: &ImportWizard, clicks: &mut Vec<Click>) {
     heading(ui, &crate::i18n::lit("Map"));
     match wizard.map_state() {
         MapState::NotStarted => {
-            meta(ui, "Not started.");
+            meta(ui, &crate::i18n::lit("Not started."));
         }
         MapState::Working => {
             note(
@@ -2090,10 +2111,28 @@ fn draw_map(ui: &mut Ui, wizard: &ImportWizard, clicks: &mut Vec<Click>) {
             );
         }
         MapState::Failed(reason) => {
-            note(ui, NoteKind::Bad, &format!("Error: {reason}"));
+            note(
+                ui,
+                NoteKind::Bad,
+                &crate::i18n::tf("s111.import.error", &[("reason", reason.as_ref())]),
+            );
             nav(ui, Some(Click::Back), None, clicks);
         }
         MapState::Ready(report) => draw_map_report(ui, report, clicks),
+    }
+}
+
+/// The line over the map: how many rows are not mapped, how many carry a warning, and that nothing
+/// is imported while one is unmapped.
+fn mapped_words(unmapped: usize, warnings: usize) -> (NoteKind, String) {
+    let (unmapped, warnings) = (unmapped.to_string(), warnings.to_string());
+    let words = [("unmapped", unmapped.as_str()), ("warnings", &warnings)];
+    if unmapped == "0" {
+        let text = crate::i18n::tf("s111.import.mapped", &words);
+        (NoteKind::Ok, text)
+    } else {
+        let text = crate::i18n::tf("s111.import.unmapped", &words);
+        (NoteKind::Bad, text)
     }
 }
 
@@ -2107,19 +2146,7 @@ fn draw_map_report(ui: &mut Ui, report: &MapReport, clicks: &mut Vec<Click>) {
     meta(ui, &counts.join(", "));
     let unmapped = report.unmapped_count();
     let warnings = report.warning_count();
-    let (kind_of, text) = if unmapped == 0 {
-        (
-            NoteKind::Ok,
-            format!("{unmapped} unmapped, {warnings} with warnings."),
-        )
-    } else {
-        (
-            NoteKind::Bad,
-            format!(
-                "{unmapped} unmapped, {warnings} with warnings. Nothing is imported until none is unmapped."
-            ),
-        )
-    };
+    let (kind_of, text) = mapped_words(unmapped, warnings);
     note(ui, kind_of, &text);
     ui.add_space(10.0);
     egui::ScrollArea::vertical()
@@ -2145,7 +2172,14 @@ fn draw_map_report(ui: &mut Ui, report: &MapReport, clicks: &mut Vec<Click>) {
                                 badge(ui, BadgeKind::Ok, &crate::i18n::lit("Mapped"));
                             }
                             MapStatus::Warning(w) => {
-                                badge(ui, BadgeKind::Warn, &format!("Warning: {w}"));
+                                badge(
+                                    ui,
+                                    BadgeKind::Warn,
+                                    &crate::i18n::tf(
+                                        "s111.import.warning",
+                                        &[("warning", w.as_ref())],
+                                    ),
+                                );
                             }
                             MapStatus::Unmapped(w) => {
                                 badge(ui, BadgeKind::Bad, &format!("UNMAPPED: {w}"));
@@ -2156,13 +2190,21 @@ fn draw_map_report(ui: &mut Ui, report: &MapReport, clicks: &mut Vec<Click>) {
                 });
             for warning in &report.warnings {
                 ui.add_space(6.0);
-                note(ui, NoteKind::Warn, &format!("Warning: {warning}"));
+                note(
+                    ui,
+                    NoteKind::Warn,
+                    &crate::i18n::tf("s111.import.warning", &[("warning", warning.as_ref())]),
+                );
             }
         });
     nav(
         ui,
         Some(Click::Back),
-        Some(("Import into books", Click::ConfirmMap, unmapped == 0)),
+        Some((
+            &crate::i18n::lit("Import into books"),
+            Click::ConfirmMap,
+            unmapped == 0,
+        )),
         clicks,
     );
 }
@@ -2176,7 +2218,7 @@ fn draw_reconcile(
     heading(ui, &crate::i18n::lit("Reconciliation"));
     match wizard.recon_state() {
         ReconState::NotStarted => {
-            meta(ui, "Not started.");
+            meta(ui, &crate::i18n::lit("Not started."));
         }
         ReconState::Committing => {
             note(
@@ -2189,10 +2231,7 @@ fn draw_reconcile(
             note(
                 ui,
                 NoteKind::Bad,
-                &format!(
-                    "Error: {}. Nothing was written.",
-                    crate::i18n::unstopped(reason)
-                ),
+                &crate::i18n::tf("s111.import.not_written", &[("reason", reason)]),
             );
             nav(ui, Some(Click::Back), None, clicks);
         }
@@ -2207,13 +2246,17 @@ fn draw_reconcile(
             note(
                 ui,
                 NoteKind::Bad,
-                &format!(
-                    "Error: {}. The data is in the books; the comparison did not finish.",
-                    crate::i18n::unstopped(reason)
-                ),
+                &crate::i18n::tf("s111.import.not_compared", &[("reason", reason)]),
             );
             ui.add_space(8.0);
-            if button(ui, "Run the comparison again", None, ButtonKind::Secondary).clicked() {
+            if button(
+                ui,
+                &crate::i18n::lit("Run the comparison again"),
+                None,
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
                 clicks.push(Click::RetryReconcile);
             }
         }
@@ -2228,9 +2271,9 @@ fn draw_report(ui: &mut Ui, report: &ReconReport, differences_only: &mut bool) {
         note(
             ui,
             NoteKind::Ok,
-            &format!(
-                "All {} figures match the source app's own reports.",
-                summary.rows
+            &crate::i18n::tf(
+                "s111.import.all_match",
+                &[("rows", &summary.rows.to_string())],
             ),
         );
     } else {

@@ -945,7 +945,7 @@ impl GstScreen {
             .filter(|s| s.code != "held" && s.status != ledgerly_api::Bucket::NeedsCorrection)
             .filter_map(|s| {
                 let note = s.note.as_ref()?;
-                Some(format!("{} {}: {note}", s.code, s.name))
+                Some(format!("{} {}: {note}", s.code, crate::i18n::lit(s.name)))
             })
             .collect()
     }
@@ -978,7 +978,10 @@ impl GstScreen {
     #[must_use]
     pub fn side_card_title(&self) -> String {
         if let Some(section) = self.selected_needs_correction() {
-            return crate::i18n::tf("s110.say.section_needs", &[("section", section.name)]);
+            return crate::i18n::tf(
+                "s110.say.section_needs",
+                &[("section", &crate::i18n::lit(section.name))],
+            );
         }
         match self.selected_section() {
             Some(s) if s.code == "held" => crate::i18n::lit("Vouchers held back"),

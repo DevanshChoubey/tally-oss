@@ -1043,9 +1043,10 @@ impl SheetImportScreen {
                 SheetJob::Preview => {
                     let plan = api
                         .preview_sheet_import(&template, &file)
-                        .map_err(|e| format!("{e}."))
+                        .map_err(|e| i18n::sentence(&e.to_string()))
                         .and_then(value)?;
-                    let sheets = ledgerly_api::sheet_names(&file).map_err(|e| format!("{e}."))?;
+                    let sheets = ledgerly_api::sheet_names(&file)
+                        .map_err(|e| i18n::sentence(&e.to_string()))?;
                     Ok(SheetAnswer::Preview(
                         plan,
                         sheets,
@@ -1083,7 +1084,9 @@ impl SheetImportScreen {
             let ran = import(api);
             api.set_import_watch(None);
             let part = matches!(ran, Err(ledgerly_api::ApiError::ImportStopped { .. }));
-            let done = ran.map_err(|e| format!("{e}.")).and_then(value);
+            let done = ran
+                .map_err(|e| i18n::sentence(&e.to_string()))
+                .and_then(value);
             if done.is_ok() || part {
                 // Also when the screen was left: the shell reads the books again.
                 crate::shell::submit::note_changed();

@@ -6,10 +6,10 @@
 //!   is worked out from its own ledger closings: the income ledgers' credit balances less the
 //!   expense ledgers' debit balances, Profit & Loss A/c left out (the other program's own profit
 //!   and loss account is not fetched: no public source documents its export layout). With stock
-//!   the profit also needs the closing stock value, which the other program's stock item
-//!   closings do not give (its `ClosingBalance` is a quantity, TDL reference appendix,
-//!   <https://help.tallysolutions.com/developer-reference/tally-definition-language/appendix/>,
-//!   read 2026-11-28), so the figure is not compared and says why.
+//!   the profit also needs the opening and closing stock values. The closing value of an item may
+//!   be in the other program's answer and is then compared by itself (`super::stock_value`); no
+//!   page read gives an opening value to fetch for a period, so the figure is not compared and
+//!   says why.
 //! * **Bill-wise outstanding against party balances.** For each of our bill-wise ledgers under
 //!   Sundry Debtors or Sundry Creditors, ours is the party's net outstanding in our bills
 //!   receivable or payable (open bills plus on-account amounts,
@@ -375,8 +375,8 @@ fn profit_can_be_compared(books: &Books, theirs: &TheirFigures) -> Result<(), Un
     if holds_stock(books) || !theirs.items.is_empty() {
         return Err(not_compared(
             NET_PROFIT,
-            "the books hold stock, and the profit needs the closing stock value, which the \
-             other program's stock item closings do not give (they are quantities)",
+            "the books hold stock, and the profit needs the value of the stock the period opened \
+             with, which no public source says how to ask the other program for",
         ));
     }
     Ok(())

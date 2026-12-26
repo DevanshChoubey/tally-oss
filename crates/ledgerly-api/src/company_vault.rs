@@ -52,6 +52,7 @@ impl Api {
     /// empty password or a file that is already encrypted.
     pub fn may_encrypt(&self, password: &str) -> Result<(), ApiError> {
         self.guard_kept_here("encrypt the company file")?;
+        self.may_save()?;
         self.guard_admin_when_secured("encrypt the company file")?;
         if password.is_empty() {
             return Err(ApiError::Security("enter a vault password".to_owned()));
@@ -106,6 +107,7 @@ impl Api {
     /// encrypted or cannot be written.
     pub fn change_vault_password(&self, password: &str) -> Result<(), ApiError> {
         self.guard_kept_here("change the vault password")?;
+        self.may_save()?;
         self.guard_admin_when_secured("change the vault password")?;
         Ok(self.store().change_vault_password(password)?)
     }

@@ -142,7 +142,7 @@ impl ItemInvoiceScreen {
     /// with no ledger behind it yet, and moves on.
     pub fn confirm_create(&mut self, masters: &Masters, name: &str, group: Option<GroupId>) {
         let Some(target) = self.create.as_ref().map(|(t, _)| *t) else {
-            return self.fail("Press Alt+C on the party or ledger field first.".to_owned());
+            return self.fail(crate::i18n::t("s111.create.where"));
         };
         let queued: Vec<CreateLedgerRequest> = self
             .master_requests
@@ -184,7 +184,10 @@ impl ItemInvoiceScreen {
         self.create = None;
         self.focus = target.field();
         self.advance();
-        self.notice = Some(Notice::Info(format!("Creating ledger '{name}'.")));
+        self.notice = Some(Notice::Info(crate::i18n::tf(
+            "s111.create.doing",
+            &[("name", &name)],
+        )));
     }
 
     /// Ledgers the user asked to create since the last call, for the host to create.
@@ -223,7 +226,10 @@ impl ItemInvoiceScreen {
     /// and the screen says why.
     pub fn reject_created_ledger(&mut self, name: &str, reason: &str) {
         let _cleared = self.take_waiting(name);
-        self.fail(format!("Ledger '{name}' was not created: {reason}"));
+        self.fail(crate::i18n::tf(
+            "voucher.ledger_not_created",
+            &[("name", name), ("reason", reason)],
+        ));
     }
 
     fn take_waiting(&mut self, name: &str) -> Vec<(CreateFor, String)> {

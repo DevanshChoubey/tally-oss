@@ -126,7 +126,7 @@ impl ItemInvoiceScreen {
             }
             AllocColumn::Qty => parse_decimal(&alloc.qty_text)
                 .map(|_| ())
-                .map_err(|e| format!("Quantity: {e}.")),
+                .map_err(|e| format!("Quantity: {}", crate::i18n::stopped(&e))),
         };
         if let Err(message) = done {
             self.fail(message);
@@ -216,7 +216,7 @@ impl ItemInvoiceScreen {
         let picked = match choice {
             BatchHit::Existing(id, name) => (Some(id), name),
             BatchHit::NewNumber if name.is_empty() => {
-                return Err("Type the new batch number, then choose New Number.".to_owned());
+                return Err(crate::i18n::t("s111.alloc.batch_first"));
             }
             BatchHit::NewNumber => match masters
                 .batches
@@ -280,7 +280,7 @@ impl ItemInvoiceScreen {
                 Step::Stay
             }
             Ok(None) => {
-                self.fail("Enter at least one allocation, or press Esc.".to_owned());
+                self.fail(crate::i18n::t("s111.alloc.none"));
                 Step::Stay
             }
             Ok(Some(sum)) => {
@@ -601,7 +601,7 @@ impl ItemInvoiceScreen {
 fn check_date(text: &str, label: &str) -> Result<(), String> {
     super::allocation::parse_full_date(text)
         .map(|_| ())
-        .map_err(|e| format!("{label}: {e}."))
+        .map_err(|e| format!("{label}: {}", crate::i18n::stopped(&e)))
 }
 
 /// The heading of a panel column.

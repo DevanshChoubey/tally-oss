@@ -27,6 +27,7 @@
     reason = "developer tool, not product code: it stops on any setup failure"
 )]
 
+mod s111;
 mod s30;
 
 use std::collections::VecDeque;
@@ -779,6 +780,10 @@ enum Fixture {
     /// The sample company with the mock's two saved bank rules ([`godavari_bank_rules_file`]):
     /// the mock's `bank.rules` and `bank.rule-voucher` (round s48).
     GodavariBankRules,
+    /// The sample company with a second GSTIN (round s111).
+    GodavariTwoGstins,
+    /// The sample company with a payment that a line of its statement may stand for (round s111).
+    GodavariInBooks,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -1037,6 +1042,8 @@ impl Fixture {
             Fixture::GodavariExplain => Some(godavari_explain_file(dir)),
             Fixture::GodavariBankAi => Some(godavari_bank_ai_file(dir)),
             Fixture::GodavariBankRules => Some(godavari_bank_rules_file(dir)),
+            Fixture::GodavariTwoGstins => Some(s111::two_gstins_file(dir)),
+            Fixture::GodavariInBooks => Some(s111::in_books_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -1298,6 +1305,8 @@ impl Fixture {
                     | Fixture::GodavariExplain
                     | Fixture::GodavariBankAi
                     | Fixture::GodavariBankRules
+                    | Fixture::GodavariTwoGstins
+                    | Fixture::GodavariInBooks
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -1485,6 +1494,8 @@ impl Fixture {
             | Fixture::GodavariExplain
             | Fixture::GodavariBankAi
             | Fixture::GodavariBankRules
+            | Fixture::GodavariTwoGstins
+            | Fixture::GodavariInBooks
             | Fixture::GodavariOcrReady
             | Fixture::GodavariOcrHeld
             | Fixture::Main
@@ -6084,6 +6095,7 @@ fn shots() -> Vec<Shot> {
     let mut light = light_shots();
     light.extend(s13_shots());
     light.extend(s30::shots());
+    light.extend(s111::shots());
     light.extend(hindi_shots(&light));
     light.extend(small_shots(&light));
     light.extend(wide_shots(&light));

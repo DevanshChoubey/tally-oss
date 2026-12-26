@@ -92,6 +92,7 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be replayed, when the projection tables already
     /// hold rows that no writer of this build made, or when the file cannot be written.
     pub fn enable_projections(&self) -> Result<bool, ApiError> {
+        self.may_save()?;
         Ok(self.store().enable_projections()?)
     }
 

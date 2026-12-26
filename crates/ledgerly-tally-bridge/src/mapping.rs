@@ -81,7 +81,7 @@ use ledgerly_model::{
 use ledgerly_store::{Event, StoreError};
 
 use crate::customer_note::{self, NoteSide};
-use crate::left_out::{LeftOutVoucher, take_out_misfit_notes, take_out_refused};
+use crate::left_out::{LeftOutVoucher, take_out_misfits, take_out_refused};
 use crate::stock::{self, Fields};
 use ledgerly_tally_xml::masters::{ImportMasterKind, MasterRecord, RawElement, TallyMaster};
 use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
@@ -342,9 +342,11 @@ pub fn map_above(
         ..Reuse::default()
     })?;
     state.map_all(masters, vouchers)?;
+    state.leave_out_misfits(|_| None);
     let refused = take_out_refused(&state.masters, &mut state.vouchers, |_| None, |_| true)?;
     state.leave_out(refused);
-    state.leave_out_misfit_notes();
+    // A debit note rests on the receipt note, bill and rejection out that may have gone just now.
+    state.leave_out_misfits(|_| None);
     state.name_untracked();
     Ok(state.into_mapped())
 }
@@ -370,7 +372,7 @@ pub fn map_onto(
         ..Reuse::of(base, base_vouchers)
     })?;
     state.map_all(masters, vouchers)?;
-    state.leave_out_misfit_notes();
+    state.leave_out_misfits(|id| base_vouchers.get(&id).cloned());
     state.name_untracked();
     Ok(state.into_mapped())
 }
@@ -629,9 +631,17 @@ impl State {
         self.map_stock_masters(masters, vouchers)?;
         self.map_ledgers(masters)?;
         self.map_voucher_types(masters)?;
-        for voucher in vouchers {
+        let mut untold = self.untold(vouchers);
+        for (at, voucher) in vouchers.iter().enumerate() {
             let (events, warnings) = (self.events.len(), self.warnings.len());
-            let Err(why) = self.map_voucher(voucher) else {
+            let mapped = match untold.remove(&at) {
+                Some(reason) => Err(MapError::Unsupported {
+                    what: voucher_label(voucher),
+                    reason,
+                }),
+                None => self.map_voucher(voucher),
+            };
+            let Err(why) = mapped else {
                 continue;
             };
             // A voucher is refused before it changes anything. Running out of ids meets every
@@ -666,8 +676,8 @@ impl State {
         }
     }
 
-    fn leave_out_misfit_notes(&mut self) {
-        let refused = take_out_misfit_notes(&self.masters, &mut self.vouchers);
+    fn leave_out_misfits(&mut self, held: impl Fn(VoucherId) -> Option<Voucher>) {
+        let refused = take_out_misfits(&self.masters, &mut self.vouchers, held);
         self.leave_out(refused);
     }
 
@@ -1436,7 +1446,23 @@ impl State {
     /// voucher whose stock effect they refuse is refused here, so the import never leaves a
     /// company that cannot be opened.
     fn check_stock(&self) -> Result<(), MapError> {
+        let mut all = self.vouchers.clone();
+        if let Some((_, left)) = take_out_misfits(&self.masters, &mut all, |_| None).pop_first() {
+            return Err(MapError::Unsupported {
+                what: left.object(),
+                reason: left.reason,
+            });
+        }
         check_stock(&self.masters, &self.vouchers)
+    }
+
+    /// The invoices whose goods may have moved with a note the export does not tie them to
+    /// ([`crate::tracked::untold`]).
+    fn untold(&self, vouchers: &[TVoucher]) -> BTreeMap<usize, String> {
+        crate::tracked::untold(vouchers, &|name| {
+            let id = self.voucher_types.get(name)?;
+            self.masters.voucher_types.get(id).map(|t| t.base)
+        })
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1485,6 +1511,7 @@ impl State {
         self.warn_all(&label, supply.notes.clone());
         let mut extra = voucher_extra(v);
         supply.consume(&mut extra);
+        crate::tracked::keep_numbers(&mut extra, &stock.credit_tracking);
         self.register_guid(guid)?;
         let id = VoucherId(Self::id_for(
             &self.reuse,
@@ -1905,8 +1932,8 @@ pub(crate) fn base_kind(name: &str) -> Option<BaseVoucherKind> {
         "Reversing Journal" => BaseVoucherKind::ReversingJournal,
         "Receipt Note" => BaseVoucherKind::ReceiptNote,
         "Delivery Note" => BaseVoucherKind::DeliveryNote,
-        "Rejection In" => BaseVoucherKind::RejectionIn,
-        "Rejection Out" => BaseVoucherKind::RejectionOut,
+        "Rejection In" | "Rejections In" => BaseVoucherKind::RejectionIn,
+        "Rejection Out" | "Rejections Out" => BaseVoucherKind::RejectionOut,
         "Stock Journal" => BaseVoucherKind::StockJournal,
         "Physical Stock" => BaseVoucherKind::PhysicalStock,
         "Sales Order" => BaseVoucherKind::SalesOrder,

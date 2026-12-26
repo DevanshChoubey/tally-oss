@@ -545,15 +545,7 @@ fn reach(address: &str, code: &str, computer: &str) -> Result<Line, String> {
 
 /// The API's words as a sentence: a capital first, a full stop last (as the gate's refusals).
 fn sentence(e: &ApiError) -> String {
-    let words = e.to_string();
-    let mut chars = words.chars();
-    let mut out = chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect::<String>()
-    });
-    if !out.ends_with(['.', '!', '?']) {
-        out.push('.');
-    }
-    out
+    crate::i18n::sentence(&e.to_string())
 }
 
 /// Opens the company shared at `address`, or says that a user signs in first.

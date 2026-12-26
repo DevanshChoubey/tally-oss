@@ -1135,8 +1135,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reason, never a figure: 4G1, and 4H which adds it, until the company records whether it pays tax
   as an e-commerce operator (`ledgerly gst-facts operator`, round s110; nil when it does not,
   refused when it does, as Table 15 is not worked out); 5C1 when the months' Table 14(b) cannot be
-  placed, naming the voucher; 4G when GSTR-3B cannot work out 3.1(d)
-  of a month; 4K, 4L, 5J and 5K, the amendments made in returns filed, since GSTR-9 does not read
+  placed, naming the voucher; 4G when a voucher holds back 3.1(d) of a
+  month (since round s111 a month whose notes take 3.1(a) or 4(A)(5) below zero does not); 4K, 4L, 5J and 5K, the amendments made in returns filed, since GSTR-9 does not read
   the record of a filed GSTR-1 that round s110 added (4B-5F
   hold the books' figures as amended); and 4M, 4N, 5L, 5M and 5N, which add
   them. Tables 6 to 16 are figures of returns already filed or of the next year, and 18 is optional
@@ -1175,8 +1175,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   read 2026-11-25).
 - **DIFFERENT** (round s110) an item's dated GST entries are rows in the item form, not a History
   screen, and a saved entry changes only with "Correct a past entry" on.
-- **NOT BUILT** (round s110) credit periods in weeks, months or years on opening bills: only days
-  or a date are taken. A bill name with a comma cannot be typed there.
+- **FIXED (round s111; was NOT BUILT)** credit periods on opening bills in weeks, months or years
+  (`2 w`, `3 m`, `1 y`; help.tallysolutions.com/set-up-receivables-and-payables-tracking-in-tallyprime/,
+  read 2026-12-25), and bill names with a comma, typed in double quotes. **DELIBERATE** when the
+  later month has no such day, the due date is asked for: no page gives the rule.
 
 ## Bank reconciliation (`bank.*`)
 
@@ -1361,7 +1363,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   **DELIBERATE** lines of two files are compared by balance, reference and count per day, and a
   file with the newest line first is accepted when its running balance proves the order: both are
   our own rules. **NOT BUILT** finding bank charges already booked twice.
-- **OPEN** `bank.in-books` is drawn in the mock (round s110) and has no app or mock capture.
+- **FIXED (round s111)** `bank.in-books` has its app and mock captures.
 
 ## Payment, receipt, contra, journal (`payment.*`, `receipt.*`, `contra.*`, `journal.*`)
 
@@ -1549,7 +1551,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Values beside valued stock items (the sample company's shape) are refused too, because the stock
   would count twice; so the sample company's months after the first stay refused.
 - **NOT BUILT** dated closing values from the live pull and the file import (no source read gives
-  their tags; a pull again keeps the ones typed here). The app capture of the mock's
+  their tags, looked for again 2026-12-25: the stock valuation FAQ describes only the entry; a pull
+  again keeps the ones typed here). The app capture of the mock's
   `profit-and-loss.monthly` waits for a capture fixture that enters values.
 - **FIXED (round s41)** Auto Column on the trial balance (mock `trial-balance.auto-column`,
   `.monthly`): Alt+N lists None, Monthly and Quarterly (Daily added in round s43), as on the profit and loss. Sources, read
@@ -2578,7 +2581,7 @@ Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-back
 - **DELIBERATE** a scheduled backup while the app is closed: Ledgerly runs no background service.
   `ledgerly backup <file> --if-due` is the answer for a system scheduler (cron, Task Scheduler),
   under Advanced on the screen.
-- **NOT BUILT** the Once frequency: help.tallysolutions.com/local-backup/ (re-read 2026-12-06)
+- **NOT BUILT** the Once frequency: help.tallysolutions.com/local-backup/ (re-read 2026-12-25)
   lists Once beside Daily, Weekly and Monthly but does not say what it does (one backup at a set
   time, or one at the next opening); building it would be a guess.
 - **FIXED (round s32)** Weekly or Monthly on chosen days or dates: "For Weekly or Monthly
@@ -3326,7 +3329,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   on the screen, not the mock's fixed list.
 - **DELIBERATE** (round s110) Post-dated is Ctrl+Shift+T, as Ctrl+T is New tab here, and only a
   payment, receipt or contra takes it (the product: Ctrl+T, help.tallysolutions.com).
-- **OPEN** (round s110) a very wide table on a small window scrolls sideways with the mouse only.
+- **FIXED (round s111; was OPEN)** a wide table scrolls sideways with Alt+PgDn and Alt+PgUp,
+  our own keys (`ledgerly-app/src/ui/sideways.rs`). The message box of a bill sent to a cloud model
+  still takes the mouse only.
+- **OPEN** (round s111) some notes and messages are still in English under Hindi, most in GST return
+  notes, report notes, the audit screen and engine reasons.
 
 ## Import (`import.*`)
 
@@ -3489,10 +3496,16 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   in a sample, so it is not read. **NOT VERIFIED** `LEDMAILINGDETAILS.LIST` and
   `LEDGSTREGDETAILS.LIST` are read as dated lists since round s110; their spelling is derived from
   the help's field names and was not seen in an export.
-- **FIXED** (round s111) tracking numbers in the import and the pull: a note and its invoice under
-  one number move the goods once. An invoice whose note is not there moves none and is named. A
-  debit note's number is taken when it fits the receipt note. **NOT BUILT** a number on a credit
-  note: that voucher is left out by name (the sales return page has only Rejections In).
+- **FIXED** (round s111) tracking numbers in the import and the pull, by one rule
+  (`ledgerly_tally_bridge::tracked`): a note and its invoice under one number move the goods once,
+  whatever other party has the same number. A line with several numbers becomes a line for each. An
+  invoice whose note is not there moves none and is named. A debit note's number is taken when it
+  fits the receipt note. A credit note's number is kept beside it, and the credit note brings its
+  goods back itself; when a rejection in of the same party, item and number brings them back too,
+  the later of the two is left out, naming both. An invoice at another rate than its receipt note,
+  for an item not at average cost, is left out by name. **DELIBERATE** a note and an invoice of one
+  party and item with no `TRACKINGNUMBER` on either, not even Not Applicable, may be the same goods
+  or not: the invoice is left out and both are named.
 - **BUILT** (round s111) a voucher that cannot be taken is left out of a pull and listed; the
   result says NOT COMPLETE. Masters, unreadable replies and changes to locked or relied-on vouchers
   still refuse the whole pull (DELIBERATE, as before).
@@ -3540,13 +3553,16 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   opening bills here, or with bills in a foreign currency, is listed by name as not compared and
   the other parties are compared; when every party is such, the section is not compared. An opening
   balance on an income or expense ledger leaves the net profit not compared and names the ledger.
-- **NOT BUILT** the check does not compare the closing stock value, bills one by one, or GSTR-1,
-  and says so on screen and on the printout. A stock item's `ClosingBalance` is a quantity in the
-  TDL reference appendix (read 2026-11-28), which has no value method for it and no bill object
-  with a closing balance (only a ledger's opening bill details); no public source documents the
-  layout of the Stock Summary or Bills Receivable and Bills Payable exports. GSTR-1: pulled
-  ledgers and vouchers carry no tax classification, and the other program exports GSTR-1 as the
-  portal's JSON. The net profit with stock needs the closing stock value, so it is not compared
+- **FIXED (round s111; was NOT BUILT)** the check compares each stock item's closing value, fetched
+  as `ClosingValue` (help.tallysolutions.com/line-definition-attributes/, read 2026-12-25). An
+  answer without it is said to be not compared. **NOT VERIFIED** the tag `CLOSINGVALUE` and its
+  sign.
+- **NOT BUILT** bills one by one and GSTR-1 in the check, said on screen and on the printout. The
+  help gives a bill's name and date (help.tallysolutions.com/symbols-and-prefixes-in-tdl/, read
+  2026-12-25) but no closing balance, and no public source documents the layout of the Bills
+  Receivable and Bills Payable exports. GSTR-1: pulled ledgers and vouchers carry no tax
+  classification, and the other program exports GSTR-1 as the portal's JSON. The net profit with
+  stock needs the opening stock value, which no source says how to fetch, so it is not compared
   either. The closing-balance field's name, its meaning for a period other than the current one,
   whether a collection honours `SVTODATE`, and its sign (debit negative, read as the pull reads a
   master's `OPENINGBALANCE`) are pending observation.
@@ -3560,15 +3576,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **DELIBERATE** the file check takes the date from the user, and says so: neither the help nor the
   file states the date of the exported closing balances.
 - **NOT BUILT** the file check does not compare income and expense ledgers, Profit & Loss A/c or
-  stock (they are listed as not compared): the help does not say what the option writes for them.
-  The import screen has the same check since round s110, cancelled with Esc; its result has no
+  stock (they are listed as not compared): the help does not say what the option writes for them
+  (looked for again 2026-12-25). The import screen has the same check since round s110, cancelled with Esc; its result has no
   printout (**NOT BUILT**). An exported Trial Balance
   report file is not used: its layout as a file is not documented.
 - **FIXED (round s46)** the import screen's step-by-step wizard: choose a company and the check as
   its reconcile step are connected (see the import screen's lines above). Its map step is built too
   (round s46, under Setup).
-- **NOT BUILT** (round s110) a debit note with stock lines in the XML import and the live pull. A
-  voucher tag the import does not know still makes the voucher read-only. An item whose dated GST
+- **FIXED (round s111; was NOT BUILT)** a debit note with stock lines in the XML import and the live
+  pull. **NOT BUILT** goods on a sales ledger of a debit note, and a line with no quantity: refused,
+  naming the voucher and item.
+- **NOT BUILT** (round s110) a voucher
+  tag the import does not know still makes the voucher read-only. An item whose dated GST
   rates include an entry that is not taxable has its rates taken only up to that entry.
 - **DELIBERATE** (round s110) two ledgers whose names differ only in capitals are both kept and
   named.
@@ -3655,10 +3674,15 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   when the file changed since it was opened here, and after a failed save every later change is
   refused until the company is opened again. A plain file keeps SQLite's own locking. **NOT
   VERIFIED** the lock over a network folder.
-- **OPEN** (round s110) the desktop app does not open a company in a folder it cannot write to; the
-  command line verifies it, reports on it and backs it up.
-- **NOT BUILT** (round s110) a repair when a company's stored tables disagree with its log: the
-  check names the fault and a backup is refused.
+- **FIXED (round s111)** the desktop app opens a company it cannot write for reading only, with a
+  banner in English and Hindi; changes are refused with the reason
+  (`ledgerly-app/tests/s111_read_only_company.rs`). **NOT VERIFIED** on Windows or a read-only disk.
+- **FIXED (round s111)** `ledgerly repair` builds the stored tables again from the log after a
+  checked copy (`ledgerly-api/tests/s111_repair.rs`). **DELIBERATE** a damaged log, damaged pages,
+  or tables holding entries the log never had are refused.
+- **FIXED (round s111)** creating a company and posting ledger-line vouchers from the command line
+  (`ledgerly-cli/tests/s111_entry_cli.rs`). **NOT BUILT** stock lines, foreign currency, cost
+  centres, payroll and reverse charge in that form: refused.
 - **FIXED (round s32)** the CLI opens an encrypted file: `--vault-password-stdin` reads the vault
   password as one line of standard input (the first line when `--password-stdin` is given too), and
   `verify` and every company command open the vault with it (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
@@ -6420,8 +6444,8 @@ What fits no section above.
 - **NOT VERIFIED** the tag `CMPGSTIN`, from the help's list of tags
   (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21); no export
   carrying it was seen.
-- **OPEN** no mock state shows the GSTIN row of the entry screens, and the captures of the GSTINs
-  screen are not taken.
+- **FIXED (round s111)** `sales-invoice.gstin-choose`, `.gstin-chosen` and `payment.gstin-choose`
+  show the GSTIN row of the entry screens, and the captures of the GSTINs screen are taken.
 
 ### Credit limits per party
 
@@ -6448,13 +6472,14 @@ What fits no section above.
 - **DELIBERATE** the letters are saved as PDF files and not sent, and are in English unless the
   company words them otherwise.
 - **NOT VERIFIED** the keys (Alt+L, Alt+W, 1 to 3) are Ledgerly's own.
-- **OPEN** the mock has no state for the Statements and letters screen or its Alt+L button.
+- **FIXED (round s111)** the mock has `party-docs.*` and the Alt+L button, with captures.
 
 ### The ledger's vouchers and the card beside them (`balance-sheet.ledger`)
 
 - **DELIBERATE** the mock (index.html:1609) has the ledger's card at the right of its vouchers. The
   app puts it there only when the particulars keep 150 points, as on a 1920 window; on narrower
-  ones (1024, 1280, 1366) the card is under the table, reached by the wheel or Tab. Beside the card
+  ones (1024, 1280, 1366) the card is under the table, reached by the wheel or Tab; since round s111 a
+  line under the table says so while the card is out of sight, and a click goes there. Beside the card
   a name was cut to "Sapta..." and the card's bills to "SI/0...". Coordinator's decision of
   2026-12-22. `ledgerly-app/tests/s110_figures_fit.rs`.
 - **DELIBERATE** the edit log (`audit.default`) leaves out Reason, Field, Before and After while no

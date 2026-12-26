@@ -51,6 +51,7 @@
 //! (`ledgerly-api` gives a sales invoice and a credit or debit note the file's number back, since
 //! the law makes it a particular of the document.)
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 pub use crate::tracked::without_note;
@@ -1349,6 +1350,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
     dropped.extend(supply.notes.iter().cloned());
     let mut extra = voucher_extra(v);
     supply.consume(&mut extra);
+    crate::tracked::keep_numbers(&mut extra, &stock.credit_tracking);
     let number = match vt.numbering.method {
         // A Manual Override type takes a typed number, so the file's number is kept (round s38).
         NumberingMethod::Manual | NumberingMethod::AutomaticManualOverride => v.number.clone(),
@@ -1394,12 +1396,27 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         NoteSide::Unsure(note) => dropped.push(note),
     }
     dropped.extend(kept_gstin_note(masters, vt.base, &voucher));
+    crate::tracked::check_brought_back(masters, &books.vouchers, &voucher)
+        .map_err(|e| from_map(&label, &e))?;
     Ok(VoucherPlan {
         voucher,
         new_batches: stock.new_batches,
         enable_batches: stock.enable_batches,
         dropped,
     })
+}
+
+/// The invoices among a file's `vouchers`, by position, that may bill goods a delivery or receipt
+/// note of the file has moved already, and nothing in the file says whether they do, with the
+/// reason each is refused (round s111, `crate::tracked`).
+#[must_use]
+pub fn untold_movements(vouchers: &[TVoucher], masters: &Masters) -> BTreeMap<usize, String> {
+    let kinds: BTreeMap<&str, ledgerly_model::BaseVoucherKind> = masters
+        .voucher_types
+        .values()
+        .map(|t| (t.name.as_str(), t.base))
+        .collect();
+    crate::tracked::untold(vouchers, &|name| kinds.get(name).copied())
 }
 
 /// Gives `after`, the file's voucher that overwrites `before`, what `before` holds here and no

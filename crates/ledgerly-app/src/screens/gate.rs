@@ -490,14 +490,11 @@ fn refusal(e: &ApiError, then: &str) -> String {
     } else {
         e.to_string()
     };
-    let mut chars = reason.chars();
-    let sentence = chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect::<String>()
-    });
+    let sentence = crate::i18n::sentence(&reason);
     if then.is_empty() {
-        format!("{sentence}.")
+        sentence
     } else {
-        format!("{sentence}. {then}")
+        format!("{sentence} {then}")
     }
 }
 

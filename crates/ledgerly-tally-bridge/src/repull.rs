@@ -52,7 +52,7 @@ use ledgerly_model::{Books, GstHistory, MasterSnapshot, Masters, Voucher};
 use ledgerly_store::Event;
 
 use crate::import::ImportWarning;
-use crate::left_out::{LeftOutVoucher, take_out_refused};
+use crate::left_out::{LeftOutVoucher, take_out_refused, take_out_returned_twice};
 use crate::mapping::{MapError, describe_voucher};
 use crate::own_gstin::{OWN_GSTIN_TAG, OwnGstins};
 use crate::same_goods::{forex_stays, only_numbered, unnumbered_note};
@@ -137,9 +137,44 @@ pub(crate) fn rebase_leaving(
     );
     let mut vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
-    let refused = take_out_refused(
-        &fin,
-        &mut vouchers,
+    let refused = take_out_of(&fin, &mut vouchers, &fresh, base)?;
+    mark_kept(&mut left_out, &fresh, base);
+    out.retain(|e| {
+        !matches!(e, Event::VoucherPosted(v) | Event::VoucherAltered { after: v, .. }
+            if refused.contains_key(&v.id))
+    });
+    left_out.extend(refused.into_iter().map(|(id, left)| LeftOutVoucher {
+        kept: base.vouchers.contains_key(&id),
+        ..left
+    }));
+    Ok(Rebased {
+        events: out,
+        warnings: missing(&fresh, base, &left_out)
+            .into_iter()
+            .chain(addresses_not_taken(&fresh, base))
+            .chain(kept)
+            .collect(),
+        left_out,
+    })
+}
+
+/// Takes out of `vouchers`, the books as the pull again leaves them, what the export brought and the
+/// books would count twice or refuse to load, each with why; the version held stands in its place.
+fn take_out_of(
+    fin: &Masters,
+    vouchers: &mut SharedMap<VoucherId, Voucher>,
+    fresh: &Fresh,
+    base: &Books,
+) -> Result<BTreeMap<VoucherId, LeftOutVoucher>, Unsupported> {
+    let mut refused = take_out_returned_twice(
+        fin,
+        vouchers,
+        |id| base.vouchers.get(&id).cloned(),
+        |id| fresh.vouchers.contains_key(&id),
+    );
+    let more = take_out_refused(
+        fin,
+        vouchers,
         |id| base.vouchers.get(&id).cloned(),
         |id| fresh.vouchers.contains_key(&id),
     )
@@ -171,24 +206,8 @@ pub(crate) fn rebase_leaving(
             reason: format!("{reason}. Nothing was imported."),
         }
     })?;
-    mark_kept(&mut left_out, &fresh, base);
-    out.retain(|e| {
-        !matches!(e, Event::VoucherPosted(v) | Event::VoucherAltered { after: v, .. }
-            if refused.contains_key(&v.id))
-    });
-    left_out.extend(refused.into_iter().map(|(id, left)| LeftOutVoucher {
-        kept: base.vouchers.contains_key(&id),
-        ..left
-    }));
-    Ok(Rebased {
-        events: out,
-        warnings: missing(&fresh, base, &left_out)
-            .into_iter()
-            .chain(addresses_not_taken(&fresh, base))
-            .chain(kept)
-            .collect(),
-        left_out,
-    })
+    refused.extend(more);
+    Ok(refused)
 }
 
 /// Marks the vouchers of `left_out` that the books hold. One whose GUID another voucher of the
@@ -437,6 +456,23 @@ fn read_differently_only(masters: &Masters, before: &Voucher, after: &Voucher) -
             same.rare
                 .extra
                 .with_map(|m| m.insert(OWN_GSTIN_TAG.to_owned(), tag.clone()));
+        }
+    }
+    if !before
+        .rare
+        .extra
+        .keys()
+        .any(|k| crate::tracked::is_kept_number(k))
+    {
+        let read: Vec<String> = same
+            .rare
+            .extra
+            .keys()
+            .filter(|k| crate::tracked::is_kept_number(k))
+            .cloned()
+            .collect();
+        for key in read {
+            same.rare.extra.remove(&key);
         }
     }
     same.rare.shrink();

@@ -530,3 +530,15 @@ fn the_tds_outstandings_name_the_tax_pending_on_salary() {
     let o = value(api.tds_outstandings(TaxKind::Tds, date!(2026 - 06 - 30)));
     assert_eq!(o.salary, Outcome::Value(None));
 }
+
+/// Round s111: a payment dated after the day had not been made on it. `derived`: 13,867 a month
+/// for April and May, both paid on 7 June: on 6 June 27,734 is still owed.
+#[test]
+fn salary_tax_paid_after_the_day_is_outstanding_on_it() {
+    let (_dir, api) = paid_books();
+    let o = value(api.tds_outstandings(TaxKind::Tds, date!(2026 - 06 - 06)));
+    let Outcome::Value(Some(s)) = o.salary else {
+        panic!("{:?}", o.salary)
+    };
+    assert_eq!(s.pending, rs(27_734));
+}

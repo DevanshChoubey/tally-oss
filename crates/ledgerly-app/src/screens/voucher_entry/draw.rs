@@ -630,7 +630,11 @@ impl VoucherEntryScreen {
                         cell_text(ui, &r.saturating_add(1).to_string());
                     } else if c == 1 {
                         let t = tokens(ui);
-                        ui.label(para_text(NEXT_LEDGER_HINT, TEXT_BODY, t.text_3));
+                        ui.label(para_text(
+                            &crate::i18n::lit(NEXT_LEDGER_HINT),
+                            TEXT_BODY,
+                            t.text_3,
+                        ));
                     }
                     return;
                 };
@@ -798,10 +802,10 @@ impl VoucherEntryScreen {
         let Some(totals) = totals else {
             return Some(FootBox {
                 rows: vec![
-                    ("Debit total".to_owned(), not_computed()),
-                    ("Credit total".to_owned(), not_computed()),
+                    (crate::i18n::lit("Debit total"), not_computed()),
+                    (crate::i18n::lit("Credit total"), not_computed()),
                 ],
-                label: "Difference".to_owned(),
+                label: crate::i18n::lit("Difference"),
                 value: not_computed(),
                 bad: false,
             });
@@ -809,10 +813,13 @@ impl VoucherEntryScreen {
         let difference = totals.difference().ok()?;
         Some(FootBox {
             rows: vec![
-                ("Debit total".to_owned(), format_amount(totals.debit)),
-                ("Credit total".to_owned(), format_amount(totals.credit)),
+                (crate::i18n::lit("Debit total"), format_amount(totals.debit)),
+                (
+                    crate::i18n::lit("Credit total"),
+                    format_amount(totals.credit),
+                ),
             ],
-            label: "Difference".to_owned(),
+            label: crate::i18n::lit("Difference"),
             value: format_amount(difference.map_or(ledgerly_core::Paise::ZERO, |d| d.amount)),
             bad: difference.is_some(),
         })
@@ -824,8 +831,11 @@ impl VoucherEntryScreen {
         if self.contra_refused() {
             // Nothing can be transferred yet, so the engine has no figure (index.html:2161).
             return Some(FootBox {
-                rows: vec![("Transfer".to_owned(), crate::ui::format::EMPTY.to_owned())],
-                label: "Cash after".to_owned(),
+                rows: vec![(
+                    crate::i18n::lit("Transfer"),
+                    crate::ui::format::EMPTY.to_owned(),
+                )],
+                label: crate::i18n::lit("Cash after"),
                 value: crate::ui::format::EMPTY.to_owned(),
                 bad: false,
             });
@@ -837,8 +847,8 @@ impl VoucherEntryScreen {
         let totals = ledgerly_model::validate::LineTotals::of(&voucher.ledger_lines).ok()?;
         let name = masters.ledgers.get(&account)?.name.clone();
         Some(FootBox {
-            rows: vec![("Transfer".to_owned(), format_amount(totals.debit))],
-            label: format!("{name} after"),
+            rows: vec![(crate::i18n::lit("Transfer"), format_amount(totals.debit))],
+            label: crate::i18n::tf("s111.foot.after", &[("name", &name)]),
             value: format_closing(change.after),
             bad: overdrawn(change.after),
         })
@@ -861,10 +871,10 @@ impl VoucherEntryScreen {
         };
         Some(FootBox {
             rows: vec![
-                (label.to_owned(), format_amount(total)),
-                ("Balance now".to_owned(), format_closing(change.now)),
+                (crate::i18n::lit(label), format_amount(total)),
+                (crate::i18n::lit("Balance now"), format_closing(change.now)),
             ],
-            label: "Balance after".to_owned(),
+            label: crate::i18n::lit("Balance after"),
             value: format_closing(change.after),
             // Below zero is drawn in the error colour, as the mock's overdraft state draws it.
             bad: overdrawn(change.after),

@@ -6,8 +6,9 @@
 //! it touches differ from the other program's, so the list is a part of the result of its own, not
 //! one of the warnings, and the check against the other program's figures shows the differences.
 //!
-//! Left out: a voucher the reader cannot read, one the mapping refuses, a debit note whose tracking
-//! number does not fit its receipt note, and one whose stock the books would refuse to load.
+//! Left out: a voucher the reader cannot read, one the mapping refuses, one whose tracking number does
+//! not fit the others or whose goods another voucher moves already, and one whose stock the books would
+//! refuse to load.
 //!
 //! Still refused whole, with nothing written:
 //! - a master that cannot be taken: every voucher that uses it would be wrong or left out;
@@ -24,12 +25,13 @@ use std::fmt;
 
 use ledgerly_core::{Date, VoucherId};
 use ledgerly_model::shared_rows::SharedMap;
-use ledgerly_model::{BaseVoucherKind, Masters, Voucher};
+use ledgerly_model::{Masters, Voucher};
 use ledgerly_store::StoreError;
 use ledgerly_store::stock_load::moves_from_vouchers;
 use ledgerly_tally_xml::vouchers::{TVoucher, UnreadVoucher};
 
 use crate::mapping::{MapError, check_stock, describe_voucher, voucher_label};
+use crate::tracked::brought_back_twice;
 
 /// A voucher of the other program that an import did not take.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,35 +195,53 @@ fn refused_alone(masters: &Masters, v: &Voucher) -> bool {
     )
 }
 
-/// Takes out of `vouchers` each debit note whose tracking number does not fit the receipt note,
-/// bill and rejection out under it, with why: the rule of one entered here
-/// ([`ledgerly_stock::tracking`]). The notes are met by date, so of two that take back more than was
-/// rejected out the later one is left out.
-pub(crate) fn take_out_misfit_notes(
+/// Takes out of `vouchers` each one whose tracking number does not fit the others, with why: a
+/// credit note and a rejection in that bring the same goods back ([`crate::tracked`]; the later one is
+/// taken out), and a voucher that would be refused if it were entered here
+/// ([`ledgerly_stock::tracking::misfits`]). `held` gives the version of a voucher the books hold.
+pub(crate) fn take_out_misfits(
     masters: &Masters,
     vouchers: &mut SharedMap<VoucherId, Voucher>,
+    held: impl Fn(VoucherId) -> Option<Voucher>,
 ) -> BTreeMap<VoucherId, LeftOutVoucher> {
-    let base = |v: &Voucher| masters.voucher_types.get(&v.type_id).map(|t| t.base);
-    let mut notes: Vec<Voucher> = vouchers
-        .values()
-        .filter(|v| base(v) == Some(BaseVoucherKind::DebitNote) && crate::tracked::counts(v))
-        .filter(|v| v.inventory_lines.iter().any(|l| l.refs.tracking.is_some()))
-        .cloned()
-        .collect();
-    notes.sort_by_key(|v| (v.date, v.id));
-    for note in &notes {
-        vouchers.remove(&note.id);
-    }
     let mut out = BTreeMap::new();
-    for note in notes {
-        match ledgerly_stock::tracking::check_lines(&note, masters, vouchers) {
-            Ok(()) => {
-                vouchers.insert(note.id, note);
-            }
-            Err(why) => {
-                let left = LeftOutVoucher::mapped(masters, &note, why.to_string());
-                out.insert(note.id, left);
-            }
+    let mut take = |vouchers: &mut SharedMap<VoucherId, Voucher>, id, mut why: String| {
+        let Some(v) = vouchers.remove(&id) else {
+            return;
+        };
+        if held(id).is_some_and(|before| crate::tracked::moved_unnumbered(masters, &before, &v)) {
+            why.push_str(
+                ". The one in these books was read without its number, so its goods are counted \
+                 twice in the stock here until that is put right",
+            );
+        }
+        out.insert(id, LeftOutVoucher::mapped(masters, &v, why));
+    };
+    for (id, why) in brought_back_twice(masters, vouchers, |_| true) {
+        take(vouchers, id, why);
+    }
+    for (id, why) in ledgerly_stock::tracking::misfits(masters, vouchers) {
+        take(vouchers, id, why.to_string());
+    }
+    out
+}
+
+/// Takes out of `vouchers`, the books as a pull again leaves them, each voucher the pull brought
+/// (`may`) that brings back goods another one brings back already, with why. `held` gives the version
+/// the books hold, which then stands in its place.
+pub(crate) fn take_out_returned_twice(
+    masters: &Masters,
+    vouchers: &mut SharedMap<VoucherId, Voucher>,
+    held: impl Fn(VoucherId) -> Option<Voucher>,
+    may: impl Fn(VoucherId) -> bool,
+) -> BTreeMap<VoucherId, LeftOutVoucher> {
+    let mut out = BTreeMap::new();
+    for (id, why) in brought_back_twice(masters, vouchers, may) {
+        if let Some(v) = vouchers.remove(&id) {
+            out.insert(id, LeftOutVoucher::mapped(masters, &v, why));
+        }
+        if let Some(before) = held(id) {
+            vouchers.insert(id, before);
         }
     }
     out

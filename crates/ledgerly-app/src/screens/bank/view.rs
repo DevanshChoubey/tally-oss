@@ -39,6 +39,8 @@ use ledgerly_model::MatchKind;
 
 /// The least width of the statement lines table.
 const MIN_LINES_WIDTH: f32 = 420.0;
+/// The width the table of statement lines needs for its columns side by side.
+const LINES_NEED: f32 = 680.0;
 
 /// Width of the card beside the statement lines.
 const FOCUS_WIDTH: f32 = 260.0;
@@ -722,7 +724,16 @@ impl BankScreen {
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     ui.set_width(left);
-                    self.draw_lines(ui, events);
+                    // Its columns need more than a 1024 window leaves beside the card: the table
+                    // scrolls sideways there and the card stays whole (round s111).
+                    if left < LINES_NEED {
+                        crate::ui::sideways::table(ui, "bank-lines-wide", |ui| {
+                            ui.set_width(LINES_NEED);
+                            self.draw_lines(ui, events);
+                        });
+                    } else {
+                        self.draw_lines(ui, events);
+                    }
                 },
             );
             ui.allocate_ui_with_layout(
@@ -1372,7 +1383,7 @@ fn statement_font(ui: &Ui, kind: BrsRowKind) -> FontId {
 fn statement_label_galley(ui: &Ui, row: &BrsRow, width: f32) -> std::sync::Arc<egui::Galley> {
     let room = (width - BRS_AMOUNT_WIDTH - table::indent(statement_depth(row.kind))).max(40.0);
     ui.painter().layout(
-        row.label.clone(),
+        crate::i18n::lit(&row.label),
         statement_font(ui, row.kind),
         tokens(ui).text,
         room,

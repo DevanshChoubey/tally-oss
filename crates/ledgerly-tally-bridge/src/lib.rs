@@ -4,6 +4,7 @@
 mod alt_unit;
 mod batch_dates;
 mod customer_note;
+mod debit_note;
 pub mod discover;
 pub mod file_export;
 mod file_export_gst;

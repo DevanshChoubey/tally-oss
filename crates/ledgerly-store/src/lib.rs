@@ -17,6 +17,7 @@ pub mod commit;
 mod credentials;
 pub mod follow;
 pub mod load;
+pub mod repair;
 pub mod schema;
 pub mod shared;
 pub mod stock_load;

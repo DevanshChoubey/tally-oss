@@ -44,6 +44,7 @@ mod einvoice_export;
 mod einvoice_exported;
 mod einvoice_irn;
 mod einvoice_report;
+mod entry;
 mod error;
 mod events;
 mod eway_bill;
@@ -74,6 +75,7 @@ mod maintenance;
 mod manufacture;
 mod migration_check;
 mod msme;
+mod new_company;
 mod nudges;
 mod optional_guard;
 mod own_transfers;
@@ -88,6 +90,7 @@ mod rcm_documents;
 mod rcm_einvoice;
 mod rcm_issued;
 mod rcm_journal;
+mod read_only;
 mod received_in;
 mod recon;
 mod record_changed;
@@ -95,6 +98,7 @@ mod records_about;
 mod registration;
 mod registration_change;
 mod registration_history;
+mod repair;
 mod repeats;
 mod report;
 mod return_against;
@@ -282,6 +286,7 @@ pub use delivery_address::{
     DELIVERY_ADDRESS_KEY, DELIVERY_GSTIN_KEY, DELIVERY_NAME_KEY, DELIVERY_PIN_KEY,
     DELIVERY_PLACE_KEY, DELIVERY_STATE_KEY, URP, delivery_gstin, delivery_pin,
 };
+pub use entry::{ENTRY_FORM, EntriesSaved, EntryFile};
 pub use error::ApiError;
 pub use facade::Api;
 pub use gst::{
@@ -338,9 +343,11 @@ pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{
     BackupFile, BackupKind, BackupMethod, RebuildOutcome, RebuildReport,
 };
+pub use ledgerly_store::repair::Repaired;
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
 pub use registration_change::registration_change_duty;
+pub use repair::{RepairOutcome, repair_company};
 
 /// The company record of the plain company file at `path`, read without changing the file (the
 /// company switch names the files of the data folder with it).
@@ -359,6 +366,7 @@ pub use ledgerly_tally_bridge::left_out::LeftOutVoucher;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
 pub use ledgerly_tally_bridge::pull::{MASTER_PARTS, PartCount, PullCounts, PullWatch};
 pub use maintenance::{VoucherCheck, verify_file};
+pub use new_company::{CompanyRefusal, NewCompany};
 pub use nudges::{
     DUPLICATE_NARRATION_KEY, DUPLICATE_WINDOW_KEY, DuplicatePayment, DuplicateRule, Gstr1Due,
     HomeNudges, MAX_DUPLICATE_WINDOW, PaymentRef, gstr1_next_due,

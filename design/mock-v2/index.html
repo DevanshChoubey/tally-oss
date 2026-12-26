@@ -914,6 +914,13 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "contra.validation-error", "kind": "validation-error", "hash": "screen=contra&state=validation-error", "title": "Contra, no account and zero amount", "description": "Neither account is picked and the amount is zero: both errors shown, Save blocked."},
  {"id": "bank-chooser.default", "kind": "happy", "hash": "screen=bank-chooser&state=default", "title": "Choose bank account", "description": "Two bank accounts: balances per books and whether a statement is imported, with Enter to open the one selected."},
  {"id": "start.recent", "kind": "happy", "hash": "screen=start&state=recent", "title": "Start, recent companies", "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."},
+ {"id":"sales-invoice.gstin-choose","kind":"happy","hash":"screen=sales-invoice&state=gstin-choose","title":"Sales invoice, GSTIN not chosen","description":"The company holds two GSTINs: the row under the head asks which one the invoice belongs to; none is filled in."},
+ {"id":"sales-invoice.gstin-chosen","kind":"happy","hash":"screen=sales-invoice&state=gstin-chosen","title":"Sales invoice, GSTIN chosen","description":"The GSTIN chosen, with its State; the tax, the number and the return follow it."},
+ {"id":"payment.gstin-choose","kind":"happy","hash":"screen=payment&state=gstin-choose","title":"Payment, GSTIN not chosen","description":"The company holds two GSTINs: the row says it is needed only when the voucher carries GST or takes an advance."},
+ {"id":"party-docs.statement","kind":"happy","hash":"screen=party-docs&state=statement","title":"Statements and letters, statement","description":"Opened from a customer's vouchers with Alt+L: that customer is marked; the period, the folder and the parties."},
+ {"id":"party-docs.reminder","kind":"happy","hash":"screen=party-docs&state=reminder","title":"Statements and letters, reminder","description":"The payment reminder has one date and lists customers only."},
+ {"id":"party-docs.wording","kind":"happy","hash":"screen=party-docs&state=wording","title":"Statements and letters, wording","description":"Alt+W: the company's own words above and under the figures, with the names filled in for each party."},
+ {"id":"party-docs.done","kind":"happy","hash":"screen=party-docs&state=done","title":"Statements and letters, saved","description":"How many PDFs were saved, the folder, and the file of each party."},
  {"id":"gst-registrations.one","kind":"happy","hash":"screen=gst-registrations&state=one","title":"GSTINs of the company, one held","description":"Opened from Company details: the one GSTIN the company holds, and the fields of another. With one GSTIN there is no voucher to record."},
  {"id":"gst-registrations.refused","kind":"validation-error","hash":"screen=gst-registrations&state=refused","title":"Another GSTIN, refused","description":"A GSTIN whose check character does not match is not added; the reason is shown and what was typed stays."},
  {"id":"gst-registrations.added","kind":"happy","hash":"screen=gst-registrations&state=added","title":"Another GSTIN, added","description":"The company holds two. The vouchers entered before record none, so the count of them is shown with the dates and the GSTIN to record."},
@@ -4025,7 +4032,7 @@ function bsGroupMonthly(g){
 function bsLedgerCard(l){const L=LED[l]; const bills=openBills().filter(x=>x.led===l);
   return `<div class="card pad"><h2>${esc(L.name)}</h2><table class="t"><tbody><tr><td class="t2">Group</td><td>${esc(groupOf(L.group).name)}</td></tr>${L.gstin!==undefined?`<tr><td class="t2">GSTIN</td><td>${L.gstin||'Unregistered'}</td></tr><tr><td class="t2">Credit days</td><td>${L.days??''}</td></tr>`:''}</tbody></table>
     ${bills.length?`<h3 style="margin-top:12px">Open bills</h3><table class="t"><tbody>${bills.map(x=>`<tr><td>${x.ref}</td><td class="t2">${fmtDate(x.date)}</td><td class="num">${inr(x.open)}</td><td>${x.overdue>0?badge(x.overdue+' days overdue','b-warn'):badge('Not due','b-n')}</td></tr>`).join('')}</tbody></table>`:''}
-    <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('masters','ledger-detail')}">Alter ledger ${kb('Ctrl+Enter')}</button></div></div>`}
+    <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('masters','ledger-detail')}">Alter ledger ${kb('Ctrl+Enter')}</button></div>${L.gstin!==undefined?`<div class="actions" style="margin-top:8px">${partyDocsButton()}</div>`:''}</div>`}
 SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
  render(st,p){
   if(st==='monthly')return bsMonthly();
@@ -5125,7 +5132,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
 
 /* ---------- keyboard map ---------- */
 const KEYMAP=[
- ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+Shift+F6','Ctrl+Shift+F6','Next part of the window'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
+ ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+Shift+F6','Ctrl+Shift+F6','Next part of the window'],['Alt+PgUp','Alt+PgUp','Wide table: columns on the left'],['Alt+PgDn','Alt+PgDn','Wide table: columns on the right'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
  ['Vouchers',[['F8','Ctrl+Shift+S','Sales'],['F9','Ctrl+Shift+P','Purchase'],['F5','Ctrl+Shift+Y','Payment'],['F6','Ctrl+Shift+R','Receipt'],['F4','Ctrl+Shift+C','Contra'],['F7','Ctrl+Shift+J','Journal'],['Alt+F7','Alt+F7','Stock journal'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Ctrl+Alt+O','Read a bill photo or PDF']]:[])]],
  ['Inside a voucher',[['Enter','Enter','Next field (Tab works too)'],['Shift+Enter','Shift+Tab','Previous field'],['Ctrl+A','Ctrl+S','Save'],['Alt+C','Alt+C','Create a master from the field'],['Ctrl+Enter','Ctrl+Enter','Alter the master in the field'],['Ctrl+D','Ctrl+D','Delete line'],['Alt+R','Alt+R','Recall last narration'],['F2','F2','Voucher date'],['Ctrl+H','Ctrl+H','Change mode'],['F12','F12','Reverse charge on a purchase']]],
  ['Reports',[['Enter','Enter','Drill in'],['Esc','Esc','Back up'],['Alt+F1','Alt+F1','Detailed or condensed'],['Alt+F2','Alt+F2','Period'],['Ctrl+E','Ctrl+E','Export'],['Ctrl+J','Ctrl+J','Exceptions only'],['Ctrl+P','Ctrl+P','Print']]],
@@ -7221,7 +7228,7 @@ function outstandingScreen(){
   const bucket=b=>!LED[b.led].days?'No due date':b.overdue<0?'Not yet due':b.overdue===0?'Due today':b.overdue<=30?'0-30 days':b.overdue<=60?'31-60 days':b.overdue<=90?'61-90 days':'Over 90 days';
   const total = bills.reduce((s,b)=>s+Math.abs(b.open),0);
   const tabs = `<div class="tabs" style="margin:0;border:0"><button data-go="${hashFor('outstanding','receivables')}" aria-selected="${rec}">Receivables</button><button data-go="${hashFor('outstanding','payables')}" aria-selected="${!rec}">Payables</button></div>`;
-  return `${phead([['Home',hashFor('home')],[rec?'Bills receivable':'Bills payable']],rec?'Bills receivable':'Bills payable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days',tabs)}
+  return `${phead([['Home',hashFor('home')],[rec?'Bills receivable':'Bills payable']],rec?'Bills receivable':'Bills payable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days',tabs+partyDocsButton())}
    <div class="card"><table class="t" id="ob"><thead><tr><th>${rec?'Customer':'Supplier'}</th><th>Bill</th><th>Bill date</th><th>Due</th><th class="num">Open</th><th class="num">Overdue</th></tr></thead><tbody>
     ${bills.map((b,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(LED[b.led].name)}</td><td>${b.ref}</td><td>${fmtDate(b.date)}</td><td>${fmtDate(addDays(b.date,LED[b.led].days||0))}</td><td class="num">${inr(Math.abs(b.open))}</td><td class="num">${b.overdue>0?`<span style="color:var(--bad)">${bucket(b)}</span>`:bucket(b)}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td colspan="3">${bills.length} open bills</td><td class="num">${inr(total)}</td><td></td></tr></tbody></table></div>
@@ -7233,6 +7240,42 @@ function outstandingScreen(){
  };
 }
 SCREENS.outstanding = outstandingScreen();
+/* ---------- statements and letters (s111) ----------
+   Ledgerly's own screen and keys: statements of account, payment reminders and balance confirmations as PDFs in a folder.
+   It opens with Alt+L from a customer's or supplier's vouchers (that party is marked) and from the bills receivable and
+   payable (the parties listed are marked). Nothing is sent. The wordings are the app's standard ones. */
+const PDOC=[['Statement of account','statement'],['Payment reminder','reminder'],['Balance confirmation','confirmation']];
+const partyDocsButton=()=>`<button class="btn" data-go="${hashFor('party-docs')}">Statement or letter ${kb('Alt+L')}</button>`;
+SCREENS['party-docs']={title:'Statements and letters',default:'statement',
+ render(st){
+  const at=st==='reminder'||st==='wording'?1:0, sent=st==='done', f=(l,v,w)=>`<div class="fld" style="width:${w}px"><label>${l}</label><input value="${v}" aria-label="${l}"></div>`;
+  const of=g=>LEDGERS.filter(l=>LED[l.id].group===g).map(l=>({id:l.id,name:l.name,kind:g==='debtors'?'Customer':'Supplier'}));
+  const list=[...of('debtors'),...(at===1?[]:of('creditors'))].sort((a,b)=>a.name.localeCompare(b.name)), marked=['sgt'];
+  return phead([['Home',hashFor('home')],['Statements and letters']],'Statements and letters','PDFs for customers and suppliers, saved in a folder. Nothing is sent.','')
+   +`<div class="tabs">${PDOC.map(([t,s],i)=>`<button data-go="${s==='confirmation'?'':hashFor('party-docs',s)}" aria-selected="${i===at}">${t} ${kb(String(i+1))}</button>`).join('')}</div>
+   <div class="row" style="display:flex;gap:12px;align-items:end;margin-bottom:10px">${at===1?f('As on','20-11-2026',130):f('From','01-04-2026',130)+f('To','20-11-2026',130)}${f('Folder','~/Documents',320)}<button class="btn">Browse</button></div>
+   <div class="row" style="display:flex;gap:8px;margin-bottom:12px"><button class="btn primary" data-go="${hashFor('party-docs','done')}">Make PDFs ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('party-docs','wording')}">Wording ${kb('Alt+W')}</button></div>`
+   +(sent?`<div class="note ok" role="status" style="margin-bottom:8px">${ic('check')}<span>PDFs saved in ~/Documents: 1. Parties skipped: 0.</span></div><div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Party</th><th>PDF</th></tr></thead><tbody><tr><td>Shree Ganesh Traders</td><td>Statement of account - Shree Ganesh Traders - 2026-04-01 to 2026-11-20.pdf</td></tr></tbody></table></div>`:'')
+   +(st==='wording'?`<div class="card pad" style="margin-bottom:12px"><h2>Wording: Payment reminder</h2><div class="fld" style="margin-top:8px"><label>Text above the figures</label><textarea rows="4" aria-label="Text above the figures">Dear Sir or Madam,
+
+Our books show that the bills listed below were due on or before {as_on} and are not fully paid. Please arrange payment. Amounts are in rupees.</textarea></div><div class="fld" style="margin-top:8px"><label>Text under the figures</label><textarea rows="4" aria-label="Text under the figures">If you have already paid, please send us the date and reference of the payment and the bills it is for. If any bill does not agree with your books, please write to us with the details.</textarea></div><p class="meta" style="margin:8px 0">Filled in for each party: {party}, {company}, {as_on}, {overdue}, {net}</p><div class="actions"><button class="btn primary">Save wording ${kb('Ctrl+A')}</button><button class="btn">Standard wording</button><button class="btn" data-go="${hashFor('party-docs','reminder')}">Close ${kb('Esc')}</button></div></div>`:'')
+   +`<div class="row" style="display:flex;gap:12px;align-items:end;margin-bottom:6px">${f('Find','',200)}<button class="btn">All customers</button>${at===1?'':'<button class="btn">All suppliers</button>'}<button class="btn">Clear</button><span class="meta">1 chosen</span></div>
+   <div class="card" style="max-height:300px;overflow-y:auto"><table class="t" id="pdl"><tbody>${list.map((l,i)=>`<tr data-row="${l.id}" class="${i===0?'sel':''}"><td style="width:28px;color:var(--accent)">${marked.includes(l.id)?'•':''}</td><td>${esc(l.name)}</td><td class="num t2">${l.kind}</td></tr>`).join('')}</tbody></table></div>`},
+ key(k,e,st){if(k==='1'){go(hashFor('party-docs','statement'));return true}if(k==='2'){go(hashFor('party-docs','reminder'));return true}if(k==='Alt+W'){go(hashFor('party-docs','wording'));return true}return listKeys('#pdl',k)},
+ back(st){return st==='wording'?hashFor('party-docs','reminder'):hashFor('home')},
+ keys(st){return st==='wording'?[['','Statements and letters'],['Ctrl+A','Save wording'],['Esc','Close']]:[['','Statements and letters'],['J / K','Move'],['Space','Select'],['Alt+W','Wording'],['Ctrl+A','Make PDFs'],['Esc','Back']]}
+};
+/* ---------- which GSTIN a voucher belongs to (s111) ----------
+   A company with several GSTINs chooses one on each voucher that carries GST (CGST Act s.25(4): each is a distinct
+   person); a company with one is asked nothing. The row stands under the voucher's head. */
+const gstinRow=(chosen,hint)=>`<div style="padding:8px 16px 0"><div style="display:flex;gap:8px;align-items:center"><label class="meta" for="v-gstin">GSTIN ${kb('Alt+F3')}</label><select id="v-gstin" style="width:260px"><option>${chosen||'Choose a GSTIN'}</option></select></div>${chosen?'':`<span class="hint meta">${hint}</span>`}</div>`;
+{ const row=(id,hint)=>{const s=SCREENS[id], render=s.render;
+   s.render=function(st,p){ if(st!=='gstin-choose'&&st!=='gstin-chosen')return render.call(this,st,p);
+    const chosen=st==='gstin-chosen'?`${CO.gstin} · Maharashtra`:'';
+    const html=render.call(this,'default',p), at=html.indexOf('<table class="lines"'); if(at<0)return html;
+    return html.slice(0,at)+gstinRow(chosen,hint)+html.slice(at); }; };
+  row('sales-invoice','Choose the GSTIN this voucher belongs to. The tax, the number and the return follow it.');
+  row('payment','Needed only when the voucher carries GST or takes an advance.'); }
 
 /* stock summary: quantities from the stock engine, value at average cost; a quantity that went below zero makes the value Provisional.
    Provisional state: Steel pickaxe 2.5 kg is 144 on hand (150 - 6), a sale of 174 on 19 Nov takes it to -30, a purchase of 100 on

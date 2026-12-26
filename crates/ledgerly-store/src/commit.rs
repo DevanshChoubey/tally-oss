@@ -138,7 +138,12 @@ fn keep_company(conn: &Connection, event: &Event) -> Result<(), StoreError> {
     if key != COMPANY_RECORD_KEY {
         return Ok(());
     }
-    let company: Company = serde_json::from_str(after)
+    write_company(conn, after)
+}
+
+/// Writes the company record `json` and its seal, in the caller's transaction.
+pub(crate) fn write_company(conn: &Connection, json: &str) -> Result<(), StoreError> {
+    let company: Company = serde_json::from_str(json)
         .map_err(|e| StoreError::Encoding(format!("company record: {e}")))?;
     conn.execute(
         "UPDATE meta SET value = ?1 WHERE key = 'company'",
@@ -344,6 +349,17 @@ fn backfill(store: &SqliteStore) -> Result<bool, StoreError> {
             )));
         }
     }
+    project_log(store)?;
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES (?1, ?2)",
+        rusqlite::params![PROJECTION_FLAG, b"maintained".as_slice()],
+    )?;
+    Ok(true)
+}
+
+/// Fills the empty projection tables from the whole log, in the caller's transaction.
+pub(crate) fn project_log(store: &SqliteStore) -> Result<(), StoreError> {
+    let conn = &store.conn;
     let mut from = EventSeq(1);
     loop {
         let page = read_events(store, from, PAGE)?;
@@ -361,11 +377,7 @@ fn backfill(store: &SqliteStore) -> Result<bool, StoreError> {
                 StoreError::Encoding("event sequence number overflow".to_owned())
             })?);
     }
-    conn.execute(
-        "INSERT INTO meta(key, value) VALUES (?1, ?2)",
-        rusqlite::params![PROJECTION_FLAG, b"maintained".as_slice()],
-    )?;
-    Ok(true)
+    Ok(())
 }
 
 fn projection_error(seq: u64, message: &str) -> StoreError {

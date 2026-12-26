@@ -84,3 +84,8 @@ import-file = ["Alt+O"]
 
 # The next part of the window: content, sidebar, top bar (UX review F-13). Ctrl+F6 is Rejection in.
 next-region = ["Ctrl+Shift+F6"]
+
+# A table wider than the window: one screen of columns to the left or right (round s111). No text
+# field uses these keys, so they work while typing.
+scroll-left = ["Alt+PgUp"]
+scroll-right = ["Alt+PgDn"]

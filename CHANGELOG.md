@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Check after upgrading
+
+- **Imported delivery and receipt notes** (round s111): in books imported earlier, a note and the
+  invoice billed against it both moved the goods, so closing stock and profit can be wrong. Pull
+  again, or import the file again with overwrite.
+- **TDS and TCS outstanding on a past day** (round s111): the list left out tax that was paid after
+  the day. If you used it for a year end, look at it again.
+
 ### Added
 
 - **e-Invoice: Exported section** (round s111): an invoice exported for IRN generation moves from
@@ -62,6 +70,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rate.
 - **Godown and batch summaries** (round s111): an item that cannot be valued no longer stops the
   report; its values and the totals that include it say why.
+- **Debit notes with items in the import** (round s111): a purchase return with stock lines comes in
+  from a file and from the live pull. Goods on a sales ledger are still refused.
+- **Closing stock value in the check** (round s111): after a live pull, each item's closing value is
+  compared with the other program's when its answer has one.
+- **Credit periods on opening bills** (round s111): type weeks, months or years, such as 2 w, 3 m or
+  1 y.
+- **Repair a company** (round s111): `ledgerly repair` builds the stored tables again from the event
+  log, after a checked copy of the file. A file whose log is damaged, cut or altered is refused and
+  not changed.
+- **New company from the command line** (round s111): `ledgerly create-company` makes a company file
+  as the setup screen does.
+- **Post from the command line** (round s111): `ledgerly post` saves groups, ledgers and vouchers
+  written as JSON, all or none, and prints the voucher numbers. Stock lines are not taken.
+- **Open for reading only** (round s111): the app opens a company it cannot write, says so above
+  every screen, and refuses changes with the reason.
+- **Wide tables by keyboard** (round s111): Alt+PgDn and Alt+PgUp scroll them sideways, also
+  while typing. The keys are in the keyboard map.
+- **A long ledger says that its card is under the table** (round s111): a click on the line goes to
+  the card.
 
 ### Changed
 
@@ -82,6 +109,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an address of delivery no longer stop the pull. Stored GST and an Order No. entered here are kept,
   and what cannot be kept is named.
 - **Debit notes with a tracking number** (round s111) are imported when they fit the receipt note.
+- **Rejections In and Rejections Out in the import** (round s111): voucher types under these names,
+  which our own export writes, were refused. They come in now.
+- **Opening bills with a comma in the name** (round s111): they can be saved again. Put such a name
+  in double quotes.
+- **TDS and TCS outstanding on a past day** (round s111): tax paid after the day is shown as
+  outstanding on it, salary tax too. It was left out, so the tax of March paid in April was missing
+  on 31 March.
+- **GSTR-9 rows 4G and 4H** (round s111): a month whose credit notes are more than its sales no
+  longer holds them back.
+- **Refusals name the voucher** (round s111): when a bill cannot be changed because another voucher
+  settles it, that voucher is named by type, number and date. The TDS working names earlier bills by
+  type and number.
+- **TDS lists and refusals name the voucher** (round s111): `ledgerly tds` lists end each row with
+  its type and number, and the return and statement file name payments the same way.
+- **Assistant answers** (round s111): an answer in several parts, or after the model's thinking, is
+  read. One that was cut off or declined is not used, and the message says so. The assistant stays
+  off unless you turn it on.
+- **Words and columns are whole on a 1024 window** (round s111): the count of open bills, the day
+  book's Origin column, CMP-08's rows, the bank lines' card and a ledger's open bills.
+- **More of the app is in Hindi** (round s111): GSTR-1 table names, the bill and cost centre boxes,
+  the import steps, the audit card and the totals of a voucher.
+- **A message ends with one full stop** (round s111): a reason that brought its own no longer gets a
+  second.
 
 ## [1.1.0] - 2026-12-22
 

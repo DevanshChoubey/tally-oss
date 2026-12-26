@@ -1342,7 +1342,7 @@ impl VoucherEntryScreen {
         let i = panel.row;
         let amount = match self.draft.line_amount(i) {
             Ok(Some(amount)) => amount,
-            Ok(None) => return self.fail("Type an amount."),
+            Ok(None) => return self.fail(self.tr.t("voucher.type_amount")),
             Err(e) => return self.fail(e.to_string()),
         };
         let mut settled = ledgerly_core::Paise::ZERO;
@@ -1359,7 +1359,10 @@ impl VoucherEntryScreen {
                 Err(e) => return self.fail(format!("{}: {e}", bill.name)),
             };
             if part.is_zero() {
-                return self.fail(format!("{}: an amount of zero settles nothing.", bill.name));
+                return self.fail(crate::i18n::tf(
+                    "s111.refs.zero_bill",
+                    &[("name", &bill.name)],
+                ));
             }
             settled = match settled.checked_add(part) {
                 Ok(sum) => sum,
@@ -1387,10 +1390,12 @@ impl VoucherEntryScreen {
             };
         }
         if !(typed.is_empty() && refs.is_empty()) && settled != amount {
-            return self.fail(format!(
-                "The bills settle {} of {}. Make them add up to the line, or clear them to leave it On Account.",
-                crate::ui::format::amount(settled),
-                crate::ui::format::amount(amount),
+            return self.fail(crate::i18n::tf(
+                "s111.refs.sum",
+                &[
+                    ("part", &crate::ui::format::amount(settled)),
+                    ("whole", &crate::ui::format::amount(amount)),
+                ],
             ));
         }
         if let Some(row) = self.draft.rows.get_mut(i) {

@@ -13,7 +13,8 @@
 //!   read 2026-11-28). The amount is read as a master amount is, negative for a debit, as the
 //!   pull reads `OPENINGBALANCE`;
 //! * the **closing quantity of every stock item**, a collection of Stock Item objects fetching
-//!   `ClosingBalance`, "Closing Balance in Quantity" in the appendix, read as `ACTUALQTY` is.
+//!   `ClosingBalance`, "Closing Balance in Quantity" in the appendix, read as `ACTUALQTY` is, and
+//!   its closing value, `ClosingValue` (round s111, `stock_value`).
 //!
 //! [`check_period`] then compares those figures with ours for the same period:
 //!
@@ -21,7 +22,8 @@
 //! * every ledger's closing balance, listed in the section of its primary group's nature:
 //!   balance sheet (assets and liabilities) or profit and loss (income and expenses); the ledgers
 //!   under Sundry Debtors and Sundry Creditors are listed again as party balances;
-//! * every stock item's closing quantity in its base unit, from our stock positions.
+//! * every stock item's closing quantity in its base unit, from our stock positions, and its
+//!   closing value when the answer has one ([`PeriodCheck::with_stock_values`]).
 //!
 //! Every line is listed with both figures, matching or not. Our side is never made zero to fill a
 //! gap: when our trial balance or our stock positions cannot be produced the section says so and
@@ -36,11 +38,12 @@
 //! line of its own; either way the period says it is not complete and the check is not green.
 //!
 //! [`NOT_COMPARED`] lists what this check leaves out, with the reason, and the report prints it:
-//! the closing stock value (the other program's stock item closing balance is a quantity, TDL
-//! reference appendix, read 2026-11-28, and no public source documents its Stock Summary export),
-//! bills one by one (the appendix has no bill object with a closing balance, and no layout of the
-//! Bills reports is documented) and GSTR-1 (pulled ledgers and vouchers carry no tax
-//! classification, and the other program exports GSTR-1 as the portal's JSON, not as XML).
+//! the closing stock value when the answer has none (then it is left out of the list,
+//! [`MigrationCheck::not_compared`]), bills one by one (the help lists a bill's name and date,
+//! <https://help.tallysolutions.com/symbols-and-prefixes-in-tdl/>, read 2026-12-25, but no
+//! closing balance of a bill, and no layout of the Bills reports is documented) and GSTR-1
+//! (pulled ledgers and vouchers carry no tax classification, and the other program exports
+//! GSTR-1 as the portal's JSON, not as XML).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -69,9 +72,11 @@ use crate::seam::TallyTransport;
 
 mod figures;
 mod file;
+mod stock_value;
 
 pub use figures::{BILL_WISE, NET_PROFIT, REST_PROFIT};
 pub use file::{FILE_NOT_COMPARED, FileCheck, check_masters_file};
+pub use stock_value::{OurStockValues, STOCK_VALUE};
 
 /// Deepest group nesting followed when walking from a ledger to its primary group.
 const MAX_GROUP_DEPTH: usize = 256;
@@ -79,15 +84,14 @@ const MAX_GROUP_DEPTH: usize = 256;
 /// What the check leaves out, and why. Printed with every report.
 pub const NOT_COMPARED: [(&str, &str); 3] = [
     (
-        "Closing stock value",
-        "the other program's stock item closing balance is a quantity, no public source \
-         documents a value field for it nor the layout of its Stock Summary export; stock \
-         quantities are compared instead",
+        STOCK_VALUE,
+        "the other program's answer has no closing value of a stock item; stock quantities are \
+         compared instead",
     ),
     (
         "Bills one by one",
-        "the other program offers no bill with a closing balance to fetch, only a ledger's \
-         opening bills, and no public source documents the layout of its Bills Receivable and \
+        "no public source documents a bill with a closing balance to fetch, only its name and \
+         date and a ledger's opening bills, nor the layout of the other program's Bills Receivable and \
          Bills Payable exports; each party's open bills are compared in total with its closing \
          balance instead",
     ),
@@ -157,6 +161,9 @@ pub struct ItemClosing {
     pub guid: Option<String>,
     /// The quantity and its unit as written, or why it cannot be read.
     pub qty: Result<(Decimal, String), String>,
+    /// The closing value, a debit for stock held, or why it cannot be read; `None` when the
+    /// answer has no such field for the item.
+    pub value: Option<Result<ReconAmount, String>>,
 }
 
 /// The other program's figures for one period.
@@ -247,6 +254,8 @@ pub struct PeriodCheck {
     pub unplaced: SectionReport,
     /// Closing quantities of stock items.
     pub stock: StockSection,
+    /// Closing values of stock items; `None` when the other program's answer has none.
+    pub stock_value: Option<SectionReport>,
     /// Our net profit against the other program's income less expenses; `None` when it is not
     /// worked out (see [`PeriodCheck::not_compared`]).
     pub net_profit: Option<SectionReport>,
@@ -265,7 +274,7 @@ pub struct PeriodCheck {
 }
 
 impl PeriodCheck {
-    /// Every compared section but the stock, with its name, in the order they are shown.
+    /// Every compared section but the stock quantities, with its name, in the order they are shown.
     pub fn sections(&self) -> Vec<(&'static str, &SectionReport)> {
         let mut out = vec![
             ("Trial balance", &self.trial_balance),
@@ -282,6 +291,9 @@ impl PeriodCheck {
         }
         if let Some(s) = &self.bill_wise {
             out.push((BILL_WISE, s));
+        }
+        if let Some(s) = &self.stock_value {
+            out.push((STOCK_VALUE, s));
         }
         out
     }
@@ -375,6 +387,16 @@ pub struct MigrationCheck {
 }
 
 impl MigrationCheck {
+    /// What this check leaves out, and why: [`NOT_COMPARED`], without the closing stock value
+    /// when some period compared it.
+    pub fn not_compared(&self) -> Vec<(&'static str, &'static str)> {
+        let valued = self.periods.iter().any(|p| p.stock_value.is_some());
+        NOT_COMPARED
+            .into_iter()
+            .filter(|(what, _)| !(valued && *what == STOCK_VALUE))
+            .collect()
+    }
+
     /// `true` when every section of every period was compared, no party or figure was left out
     /// and every line matches. What [`NOT_COMPARED`] lists is never compared and does not count.
     pub fn is_green(&self) -> bool {
@@ -556,6 +578,7 @@ fn read_closing(master: TallyMaster, object: ClosingObject, file: &str, out: &mu
                     .map_err(|e| e.to_string()),
             };
             out.items.push(ItemClosing {
+                value: stock_value::read(&rec),
                 guid: guid_of(&rec),
                 name: rec.name,
                 qty,
@@ -854,6 +877,7 @@ pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> Peri
         outstanding,
         unplaced,
         stock: stock_section(ours, &theirs.items, period),
+        stock_value: None,
         net_profit: worked.net_profit,
         rest_profit: worked.rest_profit,
         bill_wise: worked.bill_wise,
@@ -876,16 +900,9 @@ fn our_quantities(books: &Books, as_of: Date) -> Result<BTreeMap<StockItemId, De
     Ok(ours)
 }
 
-fn stock_section(books: &Books, theirs: &[ItemClosing], period: Period) -> StockSection {
-    let ours = match our_quantities(books, period.to()) {
-        Ok(ours) => ours,
-        Err(reason) => {
-            return StockSection {
-                status: SectionStatus::Failed { reason },
-                lines: Vec::new(),
-            };
-        }
-    };
+/// Our item each row of `theirs` stands for, by GUID then name: `None` when we have none, and why
+/// not when more than one matches.
+fn item_ids(books: &Books, theirs: &[ItemClosing]) -> Vec<Result<Option<StockItemId>, String>> {
     let mut by_guid: BTreeMap<&str, Vec<StockItemId>> = BTreeMap::new();
     let mut by_name: BTreeMap<&str, Vec<StockItemId>> = BTreeMap::new();
     for item in books.masters.stock_items.values() {
@@ -909,9 +926,22 @@ fn stock_section(books: &Books, theirs: &[ItemClosing], period: Period) -> Stock
             )),
         }
     };
+    theirs.iter().map(resolve).collect()
+}
+
+fn stock_section(books: &Books, theirs: &[ItemClosing], period: Period) -> StockSection {
+    let ours = match our_quantities(books, period.to()) {
+        Ok(ours) => ours,
+        Err(reason) => {
+            return StockSection {
+                status: SectionStatus::Failed { reason },
+                lines: Vec::new(),
+            };
+        }
+    };
     let mut seen: BTreeMap<StockItemId, usize> = BTreeMap::new();
     let resolved: Vec<(&ItemClosing, Result<Option<StockItemId>, String>)> =
-        theirs.iter().map(|row| (row, resolve(row))).collect();
+        theirs.iter().zip(item_ids(books, theirs)).collect();
     for (_, r) in &resolved {
         if let Ok(Some(id)) = r {
             let n = seen.entry(*id).or_insert(0);
@@ -1171,7 +1201,7 @@ impl fmt::Display for MigrationCheck {
             }
         }
         writeln!(f, "Not compared:")?;
-        for (what, why) in NOT_COMPARED {
+        for (what, why) in self.not_compared() {
             writeln!(f, "  {what}: not compared, because {why}")?;
         }
         Ok(())

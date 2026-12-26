@@ -264,8 +264,8 @@ fn a_line_against_several_notes_becomes_a_line_for_each() {
 }
 
 // derived: the note is not in the file, so the invoice moves nothing (100 stay) and is named. A
-// credit note takes no tracking number here: it is refused, and the sale beside it, with none,
-// still comes in and moves 3: 100 - 3 = 97.
+// credit note with a number no rejection in has brings its 2 back itself, and the sale beside it moves
+// 3: 100 + 2 - 3 = 99.
 #[test]
 fn what_cannot_be_matched_is_named_and_stops_nothing_else() {
     let (s, b) = bring(&[voucher("Sales", "S1", 2, &[(10, "DN9")])]);
@@ -281,9 +281,9 @@ fn what_cannot_be_matched_is_named_and_stops_nothing_else() {
         voucher("Credit Note", "C1", 3, &[(2, "RI1")]),
         voucher("Sales", "S2", 4, &[(3, "")]),
     ]);
-    assert_eq!(s.errors, 1, "{:?}", s.exceptions);
-    assert!(s.exceptions[0].reason.contains("second time"));
-    assert_eq!(closing(&b), Decimal::from(97));
+    assert_eq!(s.errors, 0, "{:?}", s.exceptions);
+    assert!(notes(&s).contains("RI1"), "{}", notes(&s));
+    assert_eq!(closing(&b), Decimal::from(99));
 }
 
 // derived: the live pull reads the same: the note's line moves stock and the invoice's does not; an

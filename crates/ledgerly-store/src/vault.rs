@@ -672,7 +672,20 @@ impl SqliteStore {
             .ok_or_else(|| StoreError::FileBusy(self.path.display().to_string()))?;
         let last = *vault.last_written.lock().map_err(|_| refused(NOT_SAVED))?;
         self.check_unchanged(last)?;
+        // Asked before the database in memory changes: a change that cannot reach the file would
+        // stop every later one until the company is opened again.
+        self.folder_takes_a_file()?;
         Ok(WriteTurn { _lock: Some(lock) })
+    }
+
+    /// Whether a new file can be made beside this one, as every save of an encrypted file does.
+    ///
+    /// # Errors
+    /// [`StoreError::Io`] when it cannot.
+    pub(crate) fn folder_takes_a_file(&self) -> Result<(), StoreError> {
+        let probe = write_part(&real_path(&self.path), &[])?;
+        remove_if_there(&probe);
+        Ok(())
     }
 
     fn check_unchanged(&self, last: [u8; 32]) -> Result<(), StoreError> {
