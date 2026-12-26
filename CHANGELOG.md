@@ -82,12 +82,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Debit notes with items in the import** (round s111): a purchase return with stock lines comes in
   from a file and from the live pull. Goods on a sales ledger are still refused.
 - **Closing stock value in the check** (round s111): after a live pull, each item's closing value is
-  compared with the other program's when its answer has one.
+  compared with the other program's when its answer has one. A year whose answer has none is named.
 - **Credit periods on opening bills** (round s111): type weeks, months or years, such as 2 w, 3 m or
   1 y.
 - **Repair a company** (round s111): `ledgerly repair` builds the stored tables again from the event
-  log, after a checked copy of the file. A file whose log is damaged, cut or altered is refused and
-  not changed.
+  log, after a checked copy of the file. It lists every difference first, and adds one entry to the
+  log that says who repaired it, when, what differed, and the name and SHA-256 of the copy. A file
+  whose log is damaged, cut or altered is refused and not changed. One whose tables may be newer
+  than its log is refused too, unless you give `--trust-log`: a log whose newest entries were cut
+  off looks the same, so compare the entries listed with your papers and backups first.
 - **New company from the command line** (round s111): `ledgerly create-company` makes a company file
   as the setup screen does.
 - **Post from the command line** (round s111): `ledgerly post` saves groups, ledgers and vouchers
@@ -135,6 +138,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Assistant answers** (round s111): an answer in several parts, or after the model's thinking, is
   read. One that was cut off or declined is not used, and the message says so. The assistant stays
   off unless you turn it on.
+- **Cheque Register** (round s111): a cheque the bank cleared after the period's last day is shown as
+  unreconciled, as the bank reconciliation of that day has it. A cheque dated before its voucher
+  counts from the voucher's date.
 - **Words and columns are whole on a 1024 window** (round s111): the count of open bills, the day
   book's Origin column, CMP-08's rows, the bank lines' card and a ledger's open bills.
 - **More of the app is in Hindi** (round s111): GSTR-1 table names, the bill and cost centre boxes,

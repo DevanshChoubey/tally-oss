@@ -294,6 +294,12 @@ fn repair_says_what_it_did_and_where_the_copy_is() {
     let run = repair();
     assert_eq!(run.status.code(), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
+    // What differs comes before what was done. Rent paid: Rs 200.00.
+    let (before, after) = out.split_once("Copy of the file").unwrap();
+    assert!(before.contains("Rent Dr 200.00"), "{out}");
+    assert!(before.contains("Dr 0.01"), "{out}");
+    assert!(before.contains("cut off looks the same"), "{out}");
+    assert!(after.contains("One entry was added to the log"), "{out}");
     let copy = out
         .lines()
         .find_map(|l| l.strip_prefix("Copy of the file as it was before: "))

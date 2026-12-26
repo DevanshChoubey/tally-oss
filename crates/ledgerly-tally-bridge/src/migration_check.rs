@@ -387,13 +387,27 @@ pub struct MigrationCheck {
 }
 
 impl MigrationCheck {
-    /// What this check leaves out, and why: [`NOT_COMPARED`], without the closing stock value
-    /// when some period compared it.
-    pub fn not_compared(&self) -> Vec<(&'static str, &'static str)> {
-        let valued = self.periods.iter().any(|p| p.stock_value.is_some());
+    /// What this check leaves out, and why: [`NOT_COMPARED`]. When some periods compared the closing
+    /// stock value, the ones that did not are named, and it is left out of the list when all did.
+    pub fn not_compared(&self) -> Vec<(String, &'static str)> {
+        let without: Vec<String> = self
+            .periods
+            .iter()
+            .filter(|p| p.stock_value.is_none())
+            .map(|p| format!("{} to {}", dmy(p.period.from()), dmy(p.period.to())))
+            .collect();
+        let none = without.len() == self.periods.len();
         NOT_COMPARED
             .into_iter()
-            .filter(|(what, _)| !(valued && *what == STOCK_VALUE))
+            .filter_map(|(what, why)| {
+                if what != STOCK_VALUE || none {
+                    Some((what.to_owned(), why))
+                } else if without.is_empty() {
+                    None
+                } else {
+                    Some((format!("{what} for {}", without.join(", ")), why))
+                }
+            })
             .collect()
     }
 

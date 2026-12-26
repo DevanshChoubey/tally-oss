@@ -215,9 +215,10 @@ enum Cmd {
     },
     /// Repair a company whose stored tables (masters, vouchers, postings) or company record do not
     /// agree with its event log: they are built again from the log, after a checked copy of the
-    /// file as it is. A sound file is left alone. A file whose log is damaged, cut or altered is
-    /// refused and not changed. Exit 0 when sound or repaired, 1 when refused, 2 when the command
-    /// could not run.
+    /// file as it is, and one entry is added to the log that says so. Every difference is printed
+    /// first. A sound file is left alone. A file whose log is damaged, cut or altered is refused
+    /// and not changed, and so is one whose tables may be newer than its log, unless --trust-log
+    /// is given. Exit 0 when sound or repaired, 1 when refused, 2 when the command could not run.
     Repair(repair::RepairArgs),
     /// Create a new company file, as the setup screen does.
     CreateCompany(create_company::CreateCompanyArgs),

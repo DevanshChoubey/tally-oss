@@ -100,6 +100,7 @@ mod registration;
 mod registration_change;
 mod registration_history;
 mod repair;
+mod repair_words;
 mod repeats;
 mod report;
 mod return_against;
@@ -344,11 +345,11 @@ pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{
     BackupFile, BackupKind, BackupMethod, RebuildOutcome, RebuildReport,
 };
-pub use ledgerly_store::repair::Repaired;
+pub use ledgerly_store::repair::{Listed, REPAIR_KEY, RepairRecord, Repaired};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
 pub use registration_change::registration_change_duty;
-pub use repair::{RepairOutcome, repair_company};
+pub use repair::{RepairOutcome, RepairRequest, repair_company};
 
 /// The company record of the plain company file at `path`, read without changing the file (the
 /// company switch names the files of the data folder with it).

@@ -236,7 +236,9 @@ fn each_kind_lists_its_own_fields() {
             "Rate",
             "Amount",
             "Godown",
-            "Narration"
+            "Narration",
+            // derived: round s111 added the side of a stock journal's line after these.
+            "Side (stock journal)"
         ]
     );
 }
