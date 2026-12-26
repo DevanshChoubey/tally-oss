@@ -27,10 +27,24 @@
 //! of those reports; the two totals must agree and the profit must be the Profit & Loss A/c's, or
 //! the report is an error.
 //!
-//! **Line XI.** The Schedule prints "Profit (Loss) for the period from continuing operations
-//! (VII-VIII)". VII less VIII is line IX, the profit before tax, and with it line XV would leave
-//! the tax of line X out of the profit for the period and out of the Surplus in the Balance Sheet.
-//! It is worked here as IX less X, and the report says so in a note.
+//! **Line XI.** Division I, Part II (page 296 of that copy) prints:
+//!
+//! > IX. Profit before tax (VII- VIII)
+//! > X. Tax expense: (1) Current tax (2) Deferred tax
+//! > XI. Profit (Loss) for the period from continuing operations (VII-VIII)
+//!
+//! and Division II, Part II (page 321), where these lines are numbered two lower, prints:
+//!
+//! > VII Profit/(loss) before tax (V-VI)
+//! > VIII Tax expense: (1) Current tax (2) Deferred tax
+//! > IX Profit (Loss) for the period from continuing operations (VII-VIII)
+//!
+//! (both read 2026-12-25). In Division II "(VII-VIII)" is the profit before tax less the tax. The
+//! same words beside line XI of Division I are, by its own numbers, line IX over again: the profit
+//! before tax, with the tax of line X deducted nowhere, though line XIV is stated "(after tax)" and
+//! line XV adds the two. So line XI is worked here as IX less X, and the report says so in a note.
+//! Line XV is then the profit of our own Profit & Loss A/c and the movement of the Surplus in the
+//! Balance Sheet.
 //!
 //! **What is not given**: earnings per share (the number of shares is not in the books), the notes
 //! to accounts, and the rounding instruction 4 asks for (figures are in rupees and paise).
@@ -456,6 +470,17 @@ pub fn schedule3_profit(
         .iter()
         .map(|(period, _)| crate::params::period_column(*period))
         .collect();
+    if let [this, last] = headers.as_slice()
+        && ledgerly_core::FinancialYear::containing(params.period.from())?.period()?
+            != params.period
+    {
+        // The year before is always a whole one.
+        notes.push(format!(
+            "The two columns cover periods of different lengths, {} and the whole year {}, so they \
+             cannot be compared like for like.",
+            this.label, last.label
+        ));
+    }
     let columns: Vec<Column> = dated.into_iter().map(|(_, c)| c).collect();
     if let Some(list) = unplaced(PROFIT_TITLE, params, &headers, &columns)? {
         return Ok(Outcome::Value(list));

@@ -145,8 +145,8 @@ fn bill_wise(b: &mut Books, id: LedgerId) {
     });
 }
 
-/// The books of the module's comment.
-fn customer() -> Books {
+/// The entries of the module's comment.
+fn entries() -> Vec<Voucher> {
     let sold = (CUSTOMER, SALES);
     let received = (CUSTOMER, BANK);
     let new = |name, due, n| vec![reference(BillRefKind::New, name, due, dr(n))];
@@ -215,7 +215,12 @@ fn customer() -> Books {
     all[5].status = VoucherStatus::PostDated;
     all[6].status = VoucherStatus::PostDated;
     all[7].status = VoucherStatus::Optional;
-    let mut b = with(all);
+    all
+}
+
+/// The books of the module's comment.
+fn customer() -> Books {
+    let mut b = with(entries());
     bill_wise(&mut b, CUSTOMER);
     b.masters.ledgers.get_mut(&CUSTOMER).unwrap().opening = dr(700);
     let opening = OpeningBills {
@@ -256,8 +261,10 @@ fn total(report: &Report, label: &str) -> i64 {
         .unwrap();
     match &report.totals[at] {
         Cell::Amount(a) => a.to_signed().unwrap().get() / 100,
-        Cell::Empty => 0,
-        other => panic!("{label}: {other:?}"),
+        cell => {
+            assert_eq!(*cell, Cell::Empty, "{label}");
+            0
+        }
     }
 }
 

@@ -35,6 +35,8 @@ mod composition;
 mod copy_choice;
 mod cost_class;
 mod credit_limit;
+#[cfg(test)]
+mod damaged_settings_tests;
 mod day_book_meta;
 mod delete_voucher;
 mod deleted_names;
