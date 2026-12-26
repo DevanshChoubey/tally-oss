@@ -79,7 +79,26 @@ pub(crate) fn commit_on(
     if expected.is_some_and(|at| (at.seq.0, at.hash) != (last_seq, last_hash)) {
         return Err(StoreError::Moved);
     }
-    let project = projections_enabled(&tx)?;
+    let seqs;
+    (seqs, last_hash) = chain(&tx, (last_seq, last_hash), events, meta, keeps_checkpoints)?;
+    last_seq = seqs.last().map_or(last_seq, |seq| seq.0);
+    tx.commit()?;
+    store.finish_write(turn)?;
+    tracing::debug!(count = seqs.len(), head = last_seq, "events committed");
+    Ok(CommitReceipt { seqs, last_hash })
+}
+
+/// Appends `events` after `head`, the newest record, in the caller's transaction, with the
+/// checkpoint of the day when `keeps_checkpoints`. Gives their numbers and the newest hash.
+pub(crate) fn chain(
+    tx: &Connection,
+    head: (u64, [u8; 32]),
+    events: &[Event],
+    meta: &AuditMeta,
+    keeps_checkpoints: bool,
+) -> Result<(Vec<EventSeq>, [u8; 32]), StoreError> {
+    let (mut last_seq, mut last_hash) = head;
+    let project = projections_enabled(tx)?;
     let mut seqs = Vec::with_capacity(events.len());
     for event in events {
         let seq = last_seq
@@ -93,18 +112,15 @@ pub(crate) fn commit_on(
             meta: meta.clone(),
             event: event.clone(),
         };
-        append(&tx, &record, project)?;
+        append(tx, &record, project)?;
         seqs.push(seq);
         (last_seq, last_hash) = (seq.0, record.hash);
     }
     if keeps_checkpoints && let Some(seq) = seqs.last() {
-        crate::verify::keep_checkpoint(&tx, meta.at.date(), *seq, &last_hash)?;
-        crate::company_seal::write_if_missing(&tx)?;
+        crate::verify::keep_checkpoint(tx, meta.at.date(), *seq, &last_hash)?;
+        crate::company_seal::write_if_missing(tx)?;
     }
-    tx.commit()?;
-    store.finish_write(turn)?;
-    tracing::debug!(count = seqs.len(), head = last_seq, "events committed");
-    Ok(CommitReceipt { seqs, last_hash })
+    Ok((seqs, last_hash))
 }
 
 /// Writes one record of the log, and what it changes in the tables kept beside the log.

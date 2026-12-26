@@ -15,6 +15,7 @@ pub mod backup;
 pub mod check;
 pub mod commit;
 mod credentials;
+pub mod differences;
 pub mod follow;
 pub mod load;
 pub mod repair;
