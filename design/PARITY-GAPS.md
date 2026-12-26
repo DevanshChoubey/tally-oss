@@ -3325,7 +3325,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   our own keys (`ledgerly-app/src/ui/sideways.rs`). The message box of a bill sent to a cloud model
   still takes the mouse only.
 - **OPEN** (round s111) some notes and messages are still in English under Hindi, most in GST return
-  notes, report notes, the audit screen and engine reasons.
+  notes, report notes, the audit screen and engine reasons. A table of the engine's reasons was
+  begun and not finished.
 
 ## Import (`import.*`)
 
@@ -3658,8 +3659,12 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   banner in English and Hindi; changes are refused with the reason
   (`ledgerly-app/tests/s111_read_only_company.rs`). **NOT VERIFIED** on Windows or a read-only disk.
 - **FIXED (round s111)** `ledgerly repair` builds the stored tables again from the log after a
-  checked copy (`ledgerly-api/tests/s111_repair.rs`). **DELIBERATE** a damaged log, damaged pages,
-  or tables holding entries the log never had are refused.
+  checked copy, lists every difference first and adds one entry to the log
+  (`ledgerly-api/tests/s111_repair.rs`). **DELIBERATE** a damaged log, damaged pages, or tables
+  holding entries the log never had are refused; a row that may be newer than the log needs
+  `--trust-log`, because a stored row carries nothing that says which of the two is newer.
+- **OPEN** (round s111) the entry a repair adds is in the event log and has no screen of its own in
+  the app. **NOT VERIFIED** `ledgerly repair` and `ledgerly post` stopped by force in the middle.
 - **FIXED (round s111)** creating a company and posting ledger-line vouchers from the command line
   (`ledgerly-cli/tests/s111_entry_cli.rs`). **NOT BUILT** stock lines, foreign currency, cost
   centres, payroll and reverse charge in that form: refused.
