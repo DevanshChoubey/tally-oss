@@ -26,6 +26,12 @@ use crate::ui::{format, para_text, tokens};
 
 /// How many choices a list shows before it offers a box to type in.
 const LIST_WITHOUT_FILTER: usize = 10;
+/// The card's width from which three fields stand side by side.
+const THREE_COLUMNS: f32 = 600.0;
+/// The gap between two fields side by side.
+const FIELD_GAP: f32 = 24.0;
+/// The width of a column of amounts.
+const NUMBER_WIDTH: f32 = 90.0;
 
 /// What the person did on the card.
 #[derive(Debug, Clone, PartialEq)]
@@ -332,23 +338,65 @@ fn refused(ui: &mut Ui, texts: &Texts, field: &str) {
     }
 }
 
+/// How many of the card's fields stand side by side in its width,
+/// and how wide each is.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "layout: the card's width less the gaps, shared out"
+)]
+pub(crate) fn columns(ui: &Ui) -> (usize, f32) {
+    let width = ui.available_width();
+    if width >= THREE_COLUMNS {
+        (3, (width - 2.0 * FIELD_GAP) / 3.0)
+    } else {
+        (2, (width - FIELD_GAP) / 2.0)
+    }
+}
+
+/// An amount at the right of its column.
+fn number(ui: &mut Ui, text: RichText) {
+    let size = egui::vec2(NUMBER_WIDTH, ui.spacing().interact_size.y);
+    // In a cell of its own a grid puts it at the top of the row and keeps its width.
+    ui.vertical(|ui| {
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let cell = egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::right_to_left(egui::Align::Center));
+        ui.scope_builder(cell, |ui| ui.label(text));
+    });
+}
+
 /// The supplier's ledger, the place of supply, the day it is entered on and the other questions, in
 /// two columns.
 pub(crate) fn questions(ui: &mut Ui, bill: &Bill<'_>, texts: &mut Texts, tr: &Tr) -> Option<Pick> {
     let mut pick = None;
     ui.add_enabled_ui(bill.open, |ui| {
+        let (columns, width) = columns(ui);
+        // Each question keeps its own width, so none is squeezed by the next.
+        let cell = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui) -> Option<Pick>| {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                add(ui)
+            })
+            .inner
+        };
         Grid::new(("bill-questions", bill.id))
-            .num_columns(2)
+            .num_columns(columns)
             .spacing([24.0, 8.0])
             .show(ui, |ui| {
-                ui.vertical(|ui| pick = supplier(ui, bill, tr).or(pick.take()));
+                pick = cell(ui, &mut |ui| supplier(ui, bill, tr)).or(pick.take());
                 if bill.lists.gst {
-                    ui.vertical(|ui| pick = place(ui, bill, texts, tr).or(pick.take()));
+                    pick = cell(ui, &mut |ui| place(ui, bill, texts, tr)).or(pick.take());
+                    if columns < 3 {
+                        ui.end_row();
+                    }
+                }
+                pick = cell(ui, &mut |ui| enter_on(ui, bill, texts, tr)).or(pick.take());
+                if columns >= 3 && !bill.lists.gstins.is_empty() {
                     ui.end_row();
                 }
-                ui.vertical(|ui| pick = enter_on(ui, bill, texts, tr).or(pick.take()));
                 if !bill.lists.gstins.is_empty() {
-                    ui.vertical(|ui| pick = registration(ui, bill, tr).or(pick.take()));
+                    pick = cell(ui, &mut |ui| registration(ui, bill, tr)).or(pick.take());
                 }
                 ui.end_row();
             });
@@ -620,7 +668,8 @@ pub(crate) fn item_rows(
     }
     let mut pick = None;
     ui.add_enabled_ui(bill.open, |ui| {
-        if bill.by_items() {
+        // With no row read there is nothing to choose: the checks say what to do.
+        if bill.by_items() && !bill.draft.items.is_empty() {
             ui.add_space(10.0);
             ui.label(RichText::new(tr.t("s112.rows")).size(TEXT_BODY).strong());
             pick = rows_table(ui, bill, review, tr);
@@ -652,64 +701,57 @@ pub(crate) fn item_rows(
     pick
 }
 
+/// What the quantity, the rate and the amount leave for the item.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "layout: the card's width less the other columns"
+)]
+fn item_width(ui: &Ui) -> f32 {
+    (ui.available_width() - 3.0 * NUMBER_WIDTH - 60.0).clamp(170.0, 330.0)
+}
+
 fn rows_table(ui: &mut Ui, bill: &Bill<'_>, review: &[DraftField], tr: &Tr) -> Option<Pick> {
     let mut pick = None;
     let first_open = bill.row_without_item();
+    let item_width = item_width(ui);
     Grid::new(("bill-rows", bill.id))
         .num_columns(4)
         .spacing([14.0, 8.0])
         .show(ui, |ui| {
-            for key in ["s112.item", "s112.qty", "s112.rate", "s112.amount"] {
-                caption(ui, &tr.t(key));
+            caption(ui, &tr.t("s112.item"));
+            caption(ui, &tr.t("s112.qty"));
+            let faint = tokens(ui).text_3;
+            for key in ["s112.rate", "s112.amount"] {
+                number(ui, RichText::new(tr.t(key)).size(TEXT_META).color(faint));
             }
             ui.end_row();
             for (n, row) in bill.draft.items.iter().enumerate() {
                 let held = bill.item_of(n);
                 ui.vertical(|ui| {
-                    let shown = bill
-                        .lists
-                        .items
-                        .iter()
-                        .find(|(id, _)| Some(*id) == held)
-                        .map_or_else(|| tr.t("s112.choose_item"), |(_, name)| name.clone());
-                    let number = n.saturating_add(1).to_string();
-                    let label = tr.tf("s112.item_of_row", &[("row", &number)]);
-                    let id = Id::unique(("bill-item", bill.id, n));
-                    pick = choose(ui, (id, &label), &shown, 180.0, &bill.lists.items)
-                        .map(|item| Pick::Item(n, item))
-                        .or(pick.take());
-                    if held.is_none() {
-                        // Alt+C is for the first of them.
-                        let key = (first_open == Some(n)).then_some("Alt+C");
-                        if button(ui, &tr.t("s112.create_item"), key, ButtonKind::Secondary)
-                            .clicked()
-                        {
-                            pick = Some(Pick::NewItem(n));
-                        }
-                    }
-                    hint(ui, &tr.tf("s112.read_as", &[("name", &row.name.value)]));
-                    let field = DraftField::Item(n);
-                    if !review.contains(&field) {
-                        let _ = prov(ui, ProvKind::FromBill);
-                    } else if bill.edits.confirmed.contains(&field) {
-                        let _ = prov(ui, ProvKind::YouConfirmed);
-                    } else {
-                        ui.horizontal_wrapped(|ui| {
+                    ui.set_width(item_width);
+                    pick = row_item(ui, bill, n, first_open, tr).or(pick.take());
+                    ui.horizontal_wrapped(|ui| {
+                        let field = DraftField::Item(n);
+                        if !review.contains(&field) {
+                            let _ = prov(ui, ProvKind::FromBill);
+                        } else if bill.edits.confirmed.contains(&field) {
+                            let _ = prov(ui, ProvKind::YouConfirmed);
+                        } else {
                             let _ = prov(ui, ProvKind::NeedsReview);
                             if bill.open {
                                 pick = confirm_button(ui, field, tr).or(pick.take());
                             }
-                        });
-                    }
+                        }
+                    });
+                    // Under its tag: the name read can be longer than the column.
+                    hint(ui, &tr.tf("s112.read_as", &[("name", &row.name.value)]));
                 });
                 ui.vertical(|ui| pick = quantity(ui, bill, n, held, tr).or(pick.take()));
                 let unread = || tr.lit("Not read");
                 ui.vertical(|ui| {
-                    ui.label(
-                        row.rate
-                            .as_ref()
-                            .map_or_else(unread, |r| r.value.0.normalize().to_string()),
-                    );
+                    let rate = row.rate.as_ref();
+                    let rate = rate.map_or_else(unread, |r| rate_text(r.value.0));
+                    number(ui, RichText::new(rate));
                     if let Some(less) = &row.discount {
                         let off = match less.value {
                             DraftDiscount::Percent(p) => format!("{}%", p.0.normalize()),
@@ -722,15 +764,53 @@ fn rows_table(ui: &mut Ui, bill: &Bill<'_>, review: &[DraftField], tr: &Tr) -> O
                         hint(ui, &tr.tf("s112.gst_rate", &[("rate", &rate)]));
                     }
                 });
-                ui.label(
-                    row.amount
-                        .as_ref()
-                        .map_or_else(unread, |a| format::amount(a.value)),
-                );
+                let amount = row.amount.as_ref();
+                let amount = amount.map_or_else(unread, |a| format::amount(a.value));
+                number(ui, RichText::new(amount));
                 ui.end_row();
             }
         });
     pick
+}
+
+/// The stock item of a row, with the button that creates it. Alt+C is for the first row without one.
+fn row_item(
+    ui: &mut Ui,
+    bill: &Bill<'_>,
+    n: usize,
+    first_open: Option<usize>,
+    tr: &Tr,
+) -> Option<Pick> {
+    let held = bill.item_of(n);
+    let shown = bill
+        .lists
+        .items
+        .iter()
+        .find(|(id, _)| Some(*id) == held)
+        .map_or_else(|| tr.t("s112.choose_item"), |(_, name)| name.clone());
+    let number = n.saturating_add(1).to_string();
+    let label = tr.tf("s112.item_of_row", &[("row", &number)]);
+    let id = Id::unique(("bill-item", bill.id, n));
+    let mut pick = None;
+    ui.horizontal_wrapped(|ui| {
+        pick = choose(ui, (id, &label), &shown, 160.0, &bill.lists.items)
+            .map(|item| Pick::Item(n, item));
+        if held.is_none() {
+            let key = (first_open == Some(n)).then_some("Alt+C");
+            if button(ui, &tr.t("s112.create_item"), key, ButtonKind::Secondary).clicked() {
+                pick = Some(Pick::NewItem(n));
+            }
+        }
+    });
+    pick
+}
+
+/// A rate as the bill has it: to the paisa, or with the more decimals it is printed with.
+fn rate_text(rate: ledgerly_core::Decimal) -> String {
+    ledgerly_core::round_rupees_to_paise(rate, ledgerly_core::RoundingRule::HalfUpToPaise)
+        .ok()
+        .filter(|p| p.to_rupees() == rate)
+        .map_or_else(|| rate.normalize().to_string(), format::amount)
 }
 
 /// The quantity with the unit the bill prints, or the question whether it is in the item's.
@@ -834,11 +914,11 @@ pub(crate) fn figures(ui: &mut Ui, bill: &Bill<'_>, tr: &Tr) {
         .min_col_width(60.0)
         .show(ui, |ui| {
             caption(ui, &tr.t("s112.figure"));
-            caption(ui, &tr.t("s112.on_bill"));
-            ui.horizontal(|ui| {
-                caption(ui, &tr.t("s112.engine"));
-                let _ = prov(ui, ProvKind::Engine);
-            });
+            let on_bill = RichText::new(tr.t("s112.on_bill"));
+            number(ui, on_bill.size(TEXT_META).color(t.text_3));
+            let engine = RichText::new(tr.t("s112.engine"));
+            number(ui, engine.size(TEXT_META).color(t.text_3));
+            let _ = prov(ui, ProvKind::Engine);
             ui.end_row();
             for figure in &bill.check.figures {
                 let color = if figure.differs() { t.bad } else { t.text };
@@ -846,8 +926,9 @@ pub(crate) fn figures(ui: &mut Ui, bill: &Bill<'_>, tr: &Tr) {
                 let printed = figure
                     .printed
                     .map_or_else(|| tr.lit("Not read"), format::amount);
-                ui.label(RichText::new(printed).color(color));
-                ui.label(RichText::new(format::amount(figure.engine)).color(color));
+                number(ui, RichText::new(printed).color(color));
+                let engine = format::amount(figure.engine);
+                number(ui, RichText::new(engine).color(color));
                 if figure.differs() {
                     icon(ui, Icon::X, t.bad);
                 } else {
@@ -883,7 +964,7 @@ pub(crate) fn outcome_lines(bill: &Bill<'_>, tr: &Tr) -> Vec<(bool, String)> {
             tr.tf("s112.deducted", &[("ledger", name), ("amount", &amount)]),
         ));
     }
-    if let Some(opened) = &bill.check.bill {
+    if let Some(opened) = bill.check.bill.as_ref().filter(|_| bill.blocked.is_none()) {
         let amount = format::amount(opened.amount);
         let name = if opened.name.trim().is_empty() {
             tr.t("s112.voucher_number")

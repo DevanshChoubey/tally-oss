@@ -29,6 +29,7 @@
 
 mod s111;
 mod s111_tds;
+mod s112;
 mod s30;
 
 use std::collections::VecDeque;
@@ -788,6 +789,16 @@ enum Fixture {
     GodavariInBooks,
     /// The sample company with Actual and Billed quantities on (round s111).
     GodavariBilled,
+    /// [`s112::rows_file`].
+    GodavariBillRows,
+    /// [`s112::total_file`].
+    GodavariBillTotal,
+    /// [`s112::stranger_file`].
+    GodavariBillStranger,
+    /// [`s112::before_file`].
+    GodavariBillBefore,
+    /// [`s112::again_file`].
+    GodavariBillAgain,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -1058,6 +1069,11 @@ impl Fixture {
             Fixture::GodavariTwoGstins => Some(s111::two_gstins_file(dir)),
             Fixture::GodavariInBooks => Some(s111::in_books_file(dir)),
             Fixture::GodavariBilled => Some(s111::billed_file(dir)),
+            Fixture::GodavariBillRows => Some(s112::rows_file(dir)),
+            Fixture::GodavariBillTotal => Some(s112::total_file(dir)),
+            Fixture::GodavariBillStranger => Some(s112::stranger_file(dir)),
+            Fixture::GodavariBillBefore => Some(s112::before_file(dir)),
+            Fixture::GodavariBillAgain => Some(s112::again_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -1325,6 +1341,11 @@ impl Fixture {
                     | Fixture::GodavariTwoGstins
                     | Fixture::GodavariInBooks
                     | Fixture::GodavariBilled
+                    | Fixture::GodavariBillRows
+                    | Fixture::GodavariBillTotal
+                    | Fixture::GodavariBillStranger
+                    | Fixture::GodavariBillBefore
+                    | Fixture::GodavariBillAgain
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -1518,6 +1539,11 @@ impl Fixture {
             | Fixture::GodavariTwoGstins
             | Fixture::GodavariInBooks
             | Fixture::GodavariBilled
+            | Fixture::GodavariBillRows
+            | Fixture::GodavariBillTotal
+            | Fixture::GodavariBillStranger
+            | Fixture::GodavariBillBefore
+            | Fixture::GodavariBillAgain
             | Fixture::GodavariOcrReady
             | Fixture::GodavariOcrHeld
             | Fixture::Main
@@ -3079,18 +3105,19 @@ fn godavari_bill_file_read_at(dir: &Path, confidence_permille: u16) -> Api {
     api
 }
 
+/// The SHA-256 of the file at `path`, as the provider's recording is keyed.
+fn sha256_of(path: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(std::fs::read(path).unwrap())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 /// The text lines of the fixture bill photo `examples/fixtures/rupa-bill.png`, each at
 /// `confidence_permille`.
 fn godavari_bill_lines(confidence_permille: u16) -> ledgerly_api::OcrOutput {
-    use sha2::{Digest, Sha256};
-    use std::fmt::Write as _;
-    let bytes = std::fs::read(BILL_PNG).unwrap();
-    let doc_hash = Sha256::digest(&bytes)
-        .iter()
-        .fold(String::new(), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        });
+    let doc_hash = sha256_of(BILL_PNG);
     let lines = [
         ("RUPA POLYMERS", [193, 35, 172, 16]),
         (
@@ -6191,6 +6218,7 @@ fn shots() -> Vec<Shot> {
     light.extend(s13_shots());
     light.extend(s30::shots());
     light.extend(s111::shots());
+    light.extend(s112::shots());
     light.extend(s111_tds::shots());
     light.extend(hindi_shots(&light));
     light.extend(small_shots(&light));

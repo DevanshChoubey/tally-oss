@@ -11,8 +11,31 @@ use time::Month;
 fn is_filler(token: &str) -> bool {
     matches!(
         token.to_ascii_lowercase().as_str(),
-        "@" | ":" | "rs" | "rs." | "inr" | "\u{20b9}"
+        "@" | ":"
+            | "rs"
+            | "rs."
+            | "inr"
+            | "\u{20b9}"
+            | "(rs)"
+            | "(rs.)"
+            | "(inr)"
+            | "(\u{20b9})"
+            | "\u{930}\u{941}."
+            | "(\u{930}\u{941}.)"
     )
+}
+
+/// `9 %` as `9%`: a bill set in columns often prints the sign apart.
+fn close_percent(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for token in text.split_whitespace() {
+        let after_digit = out.ends_with(|c: char| c.is_ascii_digit());
+        if !(out.is_empty() || after_digit && token.starts_with('%')) {
+            out.push(' ');
+        }
+        out.push_str(token);
+    }
+    out
 }
 
 /// A rate token such as `9%`, `@9%` or `(2.5%)`.
@@ -34,7 +57,7 @@ pub(super) fn parse_amount_tail(
 ) -> Result<(Paise, Option<Decimal>), String> {
     let mut amount: Option<Paise> = None;
     let mut rate: Option<Decimal> = None;
-    for token in tail.split_whitespace() {
+    for token in close_percent(tail).split_whitespace() {
         if is_filler(token) {
             continue;
         }
@@ -69,6 +92,8 @@ fn parse_amount(raw: &str) -> Result<Paise, String> {
             }
         }
     }
+    // The stroke and dash that close a figure in rupees (`17,700/-`).
+    s = s.strip_suffix("/-").unwrap_or(s);
     let (int_part, frac) = match s.split_once('.') {
         Some((i, f)) if !f.is_empty() => (i, f),
         Some(_) => return Err(bad()),
@@ -166,4 +191,163 @@ pub(super) fn parse_date(text: &str) -> Result<Date, String> {
     let day: u8 = day.parse().map_err(|_| bad())?;
     let year: i32 = year.parse().map_err(|_| bad())?;
     Date::from_calendar_date(year, month, day).map_err(|e| format!("'{text}': {e}"))
+}
+
+/// A figure in a table's cell: rupees, with nothing before or after it.
+pub(super) fn parse_cell_amount(cell: &str) -> Result<Paise, String> {
+    parse_amount_tail(cell, false).map(|(paise, _)| paise)
+}
+
+/// A number with commas only as thousands separators and at most `places` decimals.
+fn parse_number(raw: &str, places: usize) -> Result<Decimal, String> {
+    let bad = || format!("'{raw}' is not a number");
+    let (whole, frac) = match raw.split_once('.') {
+        Some((w, f)) if !f.is_empty() => (w, f),
+        Some(_) => return Err(bad()),
+        None => (raw, ""),
+    };
+    let groups: Vec<&str> = whole.split(',').collect();
+    let digits = groups.iter().all(|g| all_digits(g));
+    if !digits
+        || !grouping_is_valid(&groups)
+        || frac.len() > places
+        || !frac.chars().all(|c| c.is_ascii_digit())
+    {
+        return Err(bad());
+    }
+    let mut plain = groups.concat();
+    if !frac.is_empty() {
+        plain.push('.');
+        plain.push_str(frac);
+    }
+    Decimal::from_str(&plain).map_err(|_| bad())
+}
+
+/// A number followed by an optional unit word (`100 Nos`, `2.500 kg`, `100Nos`).
+pub(super) fn parse_quantity(cell: &str) -> Result<(Decimal, Option<String>), String> {
+    let cell = cell.trim();
+    let end = cell
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, ',' | '.')))
+        .unwrap_or(cell.len());
+    let (number, unit) = cell.split_at_checked(end).unwrap_or((cell, ""));
+    let unit = unit.trim();
+    // A digit inside the unit means the number was cut or misread (`1O0 Nos`, `1 00`).
+    if unit.chars().any(|c| c.is_ascii_digit()) || unit.starts_with(['-', '%', '/']) {
+        return Err(format!("'{cell}' is not a quantity"));
+    }
+    let value = parse_number(number, 6)?;
+    let unit = unit.trim_end_matches('.');
+    // Letters that are misread digits and nothing else are no unit (`1OO` is not 1 "OO").
+    let misread = |c: char| matches!(c, 'O' | 'o' | 'l' | 'I' | 'S' | 'B' | 'Z' | '|');
+    if !unit.is_empty() && unit.chars().all(misread) {
+        return Err(format!("'{cell}' is not a quantity"));
+    }
+    Ok((value, (!unit.is_empty()).then(|| unit.to_owned())))
+}
+
+/// A price per unit (`150.00`, `Rs. 150.00`, `150.00/Nos`).
+pub(super) fn parse_price(cell: &str) -> Result<Decimal, String> {
+    let mut parts = cell.split_whitespace().filter(|t| !is_filler(t));
+    let (Some(one), None) = (parts.next(), parts.next()) else {
+        return Err(format!("'{cell}' is not a price"));
+    };
+    let number = match one.split_once('/') {
+        Some((n, unit)) if unit == "-" || unit.chars().all(char::is_alphabetic) => n,
+        Some(_) => return Err(format!("'{cell}' is not a price")),
+        None => one,
+    };
+    let number = number.trim_start_matches('\u{20b9}');
+    parse_number(number, 6)
+}
+
+/// A percentage, with its sign unless `bare` allows a plain number (the heading says per cent).
+pub(super) fn parse_percent(cell: &str, bare: bool) -> Result<Decimal, String> {
+    let closed = close_percent(cell);
+    let number = match closed.strip_suffix('%') {
+        Some(n) => n,
+        None if bare => closed.as_str(),
+        None => return Err(format!("'{cell}' has no per cent sign")),
+    };
+    let value = parse_number(number, 3)?;
+    if value > Decimal::ONE_HUNDRED {
+        return Err(format!("'{cell}' is more than 100 per cent"));
+    }
+    Ok(value)
+}
+
+/// A round-off with the direction the bill prints: a minus before or after the figure, `(-)`,
+/// brackets, a plus, or `less` said by the label. A figure that says neither is refused.
+pub(super) fn parse_round_off(tail: &str, label_says_less: bool) -> Result<Paise, String> {
+    let bare: String = tail
+        .split_whitespace()
+        .filter(|t| !is_filler(t))
+        .collect::<Vec<_>>()
+        .join("");
+    let signs = [("(-)", true), ("(+)", false), ("-", true), ("+", false)];
+    let prefixed = signs
+        .iter()
+        .find_map(|(sign, less)| bare.strip_prefix(sign).map(|rest| (rest, *less)));
+    let bracketed = bare
+        .strip_prefix('(')
+        .and_then(|r| r.strip_suffix(')'))
+        .map(|rest| (rest, true));
+    let (figure, less) = match (prefixed.or(bracketed), label_says_less) {
+        (Some((rest, less)), _) => (rest, Some(less)),
+        (None, true) => (bare.as_str(), Some(true)),
+        (None, false) => (bare.as_str(), None),
+    };
+    let amount = parse_amount(figure)?;
+    match less {
+        _ if amount == Paise::ZERO => Ok(amount),
+        Some(true) => Ok(Paise::new(-amount.get())),
+        Some(false) => Ok(amount),
+        None => Err(format!(
+            "'{tail}' does not say whether it is added or taken off"
+        )),
+    }
+}
+
+/// An HSN or SAC: 2, 4, 6 or 8 digits.
+pub(super) fn parse_hsn(cell: &str) -> Result<String, String> {
+    let cell = cell.trim();
+    if all_digits(cell) && matches!(cell.len(), 2 | 4 | 6 | 8) {
+        Ok(cell.to_owned())
+    } else {
+        Err(format!(
+            "'{cell}' is not an HSN or SAC of 2, 4, 6 or 8 digits"
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_round_off_needs_its_direction() {
+        // Rupees x 100: 0.40 is 40 paise.
+        assert_eq!(parse_round_off("-0.40", false), Ok(Paise::new(-40)));
+        assert_eq!(parse_round_off("(-) 0.40", false), Ok(Paise::new(-40)));
+        assert_eq!(parse_round_off("(0.40)", false), Ok(Paise::new(-40)));
+        assert_eq!(parse_round_off("+0.40", false), Ok(Paise::new(40)));
+        assert_eq!(parse_round_off("0.40", true), Ok(Paise::new(-40)));
+        assert_eq!(parse_round_off("0.00", false), Ok(Paise::ZERO));
+        assert!(parse_round_off("0.40", false).is_err());
+        assert!(parse_round_off("(+/-) 0.40", false).is_err());
+    }
+
+    #[test]
+    fn a_misread_letter_in_a_number_is_refused() {
+        for cell in ["1O0 Nos", "l00", "1 00", "10,0", "", "1OO", "5 O"] {
+            assert!(parse_quantity(cell).is_err(), "{cell}");
+        }
+        assert_eq!(
+            parse_quantity("1,000 Nos."),
+            Ok((Decimal::from(1000), Some("Nos".to_owned())))
+        );
+        assert!(parse_price("15O.00").is_err());
+        assert!(parse_percent("18", false).is_err());
+        assert_eq!(parse_percent("18", true), Ok(Decimal::from(18)));
+        assert!(parse_hsn("48201").is_err());
+    }
 }

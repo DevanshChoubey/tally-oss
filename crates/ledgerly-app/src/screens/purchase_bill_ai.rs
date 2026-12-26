@@ -19,8 +19,8 @@ use egui::{
 };
 use ledgerly_api::{
     Accepted, AiDecision, AiGate, Api, BillCheck, BillRead, CloudBillChoice, CloudBillConsent,
-    DraftCheck, DraftEdits, DraftField, EarlierRead, Proposal, ProviderPlace, SourceRef,
-    VoucherDraft, needs_review, printed_head,
+    DraftCheck, DraftEdits, DraftField, EarlierRead, Proposal, ProviderPlace, RejectedField,
+    SourceRef, VoucherDraft, needs_review, printed_head,
 };
 use ledgerly_core::{CancelToken, Date, DrCr, EventSeq, LedgerId, Outcome, Paise, VoucherId};
 
@@ -104,6 +104,8 @@ struct BillView {
     id: EventSeq,
     /// The draft as read, kept to check it again with the person's choices.
     draft: Box<VoucherDraft>,
+    /// What was found on the bill and not used, and why.
+    rejected: Vec<RejectedField>,
     /// Where the provider runs.
     place: ProviderPlace,
     /// The reader's lowest confidence, per mille.
@@ -1062,13 +1064,16 @@ impl AiBill {
                 Stroke::new(if hot { 3.0 } else { 1.5 }, t.ai),
                 StrokeKind::Outside,
             );
-            painter.text(
-                rect.right_center() + vec2(4.0, 0.0),
-                Align2::LEFT_CENTER,
-                label,
-                FontId::proportional(10.0),
-                t.ai_ink,
-            );
+            // A small photo has no room for the names.
+            if self.photo_width >= IMAGE_WIDTH {
+                painter.text(
+                    rect.right_center() + vec2(4.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    label,
+                    FontId::proportional(10.0),
+                    t.ai_ink,
+                );
+            }
         }
     }
 
@@ -1498,6 +1503,7 @@ fn bill_card(
         .show(
             ui,
             |ui| {
+                ui.set_min_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
                     let head = match state {
                         PropState::Open => lit("Draft purchase voucher"),
@@ -1530,62 +1536,59 @@ fn bill_card(
 
 /// The values read from the bill head, each with where it came from.
 fn bill_fields(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option<Pick> {
-    let t = tokens(ui);
+    let c = tokens(ui);
     let draft = &view.draft;
     let mut picked = None;
-    let mut field =
-        |ui: &mut Ui, label: &str, kind: Option<(ProvKind, DraftField)>, value: &str| {
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(lit(label)).size(TEXT_META).color(t.text_3));
-                    if let Some((kind, f)) = kind {
-                        picked = review_tag(ui, view, f, kind, open).or(picked.take());
-                    }
-                });
-                ui.label(RichText::new(value).size(TEXT_BODY).color(t.text));
-            });
-        };
     let unread = lit("Not read");
+    let date = draft
+        .date
+        .as_ref()
+        .map_or_else(|| unread.clone(), |d| format::date(d.value));
+    let text = |t: Option<&String>| t.cloned().unwrap_or_else(|| unread.clone());
+    let doc = ProvKind::FromBill;
+    let fields = [
+        (
+            "Supplier",
+            Some((ProvKind::Ai, DraftField::PartyName)),
+            text(draft.party_name.as_ref().map(|p| &p.value)),
+        ),
+        (
+            "Supplier bill no.",
+            Some((doc, DraftField::InvoiceNumber)),
+            text(draft.invoice_number.as_ref().map(|p| &p.value)),
+        ),
+        ("Bill date", Some((doc, DraftField::Date)), date),
+        ("File", None, photo.file.clone()),
+        (
+            "Supplier GSTIN",
+            // A value not read has no source to show.
+            draft
+                .supplier_gstin
+                .as_ref()
+                .map(|_| (doc, DraftField::SupplierGstin)),
+            text(draft.supplier_gstin.as_ref().map(|g| &g.value)),
+        ),
+    ];
+    let (columns, width) = answers::columns(ui);
     egui::Grid::new(("bill-fields", view.id.0))
-        .num_columns(2)
+        .num_columns(columns)
         .spacing([24.0, 8.0])
         .show(ui, |ui| {
-            field(
-                ui,
-                "Supplier",
-                Some((ProvKind::Ai, DraftField::PartyName)),
-                draft.party_name.as_ref().map_or(&unread, |p| &p.value),
-            );
-            field(
-                ui,
-                "Supplier bill no.",
-                Some((ProvKind::FromBill, DraftField::InvoiceNumber)),
-                draft.invoice_number.as_ref().map_or(&unread, |p| &p.value),
-            );
-            ui.end_row();
-            let date = draft
-                .date
-                .as_ref()
-                .map_or_else(|| unread.clone(), |d| format::date(d.value));
-            field(
-                ui,
-                "Bill date",
-                Some((ProvKind::FromBill, DraftField::Date)),
-                &date,
-            );
-            field(ui, "File", None, &photo.file);
-            ui.end_row();
-            field(
-                ui,
-                "Supplier GSTIN",
-                // A value not read has no source to show.
-                draft
-                    .supplier_gstin
-                    .as_ref()
-                    .map(|_| (ProvKind::FromBill, DraftField::SupplierGstin)),
-                draft.supplier_gstin.as_ref().map_or(&unread, |g| &g.value),
-            );
-            ui.end_row();
+            for (n, (label, kind, value)) in fields.into_iter().enumerate() {
+                if n > 0 && n.is_multiple_of(columns) {
+                    ui.end_row();
+                }
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(lit(label)).size(TEXT_META).color(c.text_3));
+                        if let Some((kind, f)) = kind {
+                            picked = review_tag(ui, view, f, kind, open).or(picked.take());
+                        }
+                    });
+                    ui.label(RichText::new(value).size(TEXT_BODY).color(c.text));
+                });
+            }
         });
     picked
 }
@@ -1732,23 +1735,23 @@ fn bill_body(
     chose = bill_lines(ui, view, open).or(chose.take());
     answers::figures(ui, &bill, tr);
     ui.add_space(10.0);
-    ui.columns(2, |cols| {
-        if let [left, right] = cols {
-            left.add(
-                egui::Label::new(para_text(
-                    &if view.review.is_empty() {
-                        t("s112.masters_note")
-                    } else {
-                        lit("The OCR reader gives no confidence, so nothing it read is kept until you confirm it against the photo. Tab to a Confirm button; Space confirms.")
-                    },
-                    TEXT_META,
-                    c.text_2,
-                ))
-                .wrap(),
-            );
-            chose = totals_box(right, view, open).or(chose.take());
-        }
-    });
+    ui.add(
+        egui::Label::new(para_text(
+            &if view.review.is_empty() {
+                t("s112.masters_note")
+            } else {
+                lit("The OCR reader gives no confidence, so nothing it read is kept until you confirm it against the photo. Tab to a Confirm button; Space confirms.")
+            },
+            TEXT_META,
+            c.text_2,
+        ))
+        .wrap(),
+    );
+    // The table above has the same totals once the engine made its own.
+    if view.checked.bill.figures.is_empty() {
+        ui.add_space(6.0);
+        chose = totals_box(ui, view, open).or(chose.take());
+    }
     // In a company with GST the supplier and the tax ledgers are asked for above.
     let missing = view.draft.create_ledgers.iter();
     for name in missing.filter(|_| !view.checked.lists.gst && bill.party().is_none()) {
@@ -1783,10 +1786,32 @@ fn read_amount(ui: &Ui, read: Option<&ledgerly_api::Transcribed<Paise>>) -> Rich
     )
 }
 
-/// The printed total as read, and the engine's total only when the engine made the voucher.
+/// The printed total and tax as read, and the engine's total only when the engine made one, side by
+/// side.
 fn totals_box(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
     let mut picked = None;
     let c = tokens(ui);
+    let draft = &view.draft;
+    let printed = [
+        (
+            lit("Printed total"),
+            DraftField::DocumentTotal,
+            draft.document_total.as_ref(),
+            true,
+        ),
+        (
+            lit("Printed tax"),
+            DraftField::DocumentTax,
+            draft.document_tax.as_ref(),
+            true,
+        ),
+        (
+            t("s112.fig.round_off"),
+            DraftField::RoundOff,
+            draft.round_off.as_ref(),
+            false,
+        ),
+    ];
     Frame::new()
         .fill(c.surface_2)
         .stroke(Stroke::new(border_width(kind(ui)), c.border))
@@ -1794,76 +1819,45 @@ fn totals_box(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
         .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            // The label and its tag on one line, the figure (or why there is none) under it,
-            // wrapped: a row that does not wrap widens the card past its cell.
-            let row = |ui: &mut Ui, label: &str, kind: ProvKind, value: RichText| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
-                    let _ = prov(ui, kind);
+            egui::Grid::new(("bill-totals", view.id.0))
+                .num_columns(2)
+                .spacing([16.0, 4.0])
+                .show(ui, |ui| {
+                    for (label, field, read, always) in printed {
+                        if read.is_none() && !always {
+                            continue;
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
+                            if read.is_some() {
+                                picked = review_tag(ui, view, field, ProvKind::FromBill, open)
+                                    .or(picked.take());
+                            }
+                        });
+                        let value = read_amount(ui, read);
+                        ui.label(value);
+                        ui.end_row();
+                    }
+                    ui.horizontal(|ui| {
+                        let label = lit("Engine total");
+                        ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
+                        let _ = prov(ui, ProvKind::Engine);
+                    });
+                    ui.label(view.checked.engine_total.map_or_else(
+                        || {
+                            RichText::new(lit("Shown when the engine makes the voucher"))
+                                .size(TEXT_META)
+                                .color(c.text_3)
+                        },
+                        |total| {
+                            RichText::new(format::amount(total))
+                                .size(TEXT_BODY)
+                                .color(c.text)
+                                .strong()
+                        },
+                    ));
+                    ui.end_row();
                 });
-                ui.add(egui::Label::new(value).wrap());
-                ui.add_space(4.0);
-            };
-            let printed = read_amount(ui, view.draft.document_total.as_ref());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(lit("Printed total"))
-                        .size(TEXT_META)
-                        .color(c.text_2),
-                );
-                picked = review_tag(
-                    ui,
-                    view,
-                    DraftField::DocumentTotal,
-                    ProvKind::FromBill,
-                    open,
-                );
-            });
-            ui.add(egui::Label::new(printed).wrap());
-            ui.add_space(4.0);
-            let tax = read_amount(ui, view.draft.document_tax.as_ref());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(lit("Printed tax"))
-                        .size(TEXT_META)
-                        .color(c.text_2),
-                );
-                if view.draft.document_tax.is_some() {
-                    picked =
-                        review_tag(ui, view, DraftField::DocumentTax, ProvKind::FromBill, open)
-                            .or(picked.take());
-                }
-            });
-            ui.add(egui::Label::new(tax).wrap());
-            ui.add_space(4.0);
-            if let Some(round_off) = &view.draft.round_off {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(t("s112.fig.round_off"))
-                            .size(TEXT_META)
-                            .color(c.text_2),
-                    );
-                    let field = DraftField::RoundOff;
-                    picked =
-                        review_tag(ui, view, field, ProvKind::FromBill, open).or(picked.take());
-                });
-                ui.label(format::amount(round_off.value));
-                ui.add_space(4.0);
-            }
-            let engine = view.checked.engine_total.map_or_else(
-                || {
-                    RichText::new(lit("Shown when the engine makes the voucher"))
-                        .size(TEXT_META)
-                        .color(c.text_3)
-                },
-                |total| {
-                    RichText::new(format::amount(total))
-                        .size(TEXT_BODY)
-                        .color(c.text)
-                        .strong()
-                },
-            );
-            row(ui, &lit("Engine total"), ProvKind::Engine, engine);
         });
     picked
 }
@@ -1891,6 +1885,10 @@ fn bill_checks(ui: &mut Ui, view: &BillView, tr: &crate::i18n::Tr) {
         } else {
             (Icon::Info, t.text_2, line)
         });
+    }
+    for found in &view.rejected {
+        let words = [("text", found.text.as_str()), ("reason", &found.reason)];
+        lines.push((Icon::Info, t.text_2, tr.tf("s112.not_used", &words)));
     }
     lines.push(match &view.checked.verdict {
         Ok(()) => (Icon::Check, t.ok, lit("Dr equals Cr (engine).")),
@@ -2071,8 +2069,12 @@ fn drafted(
     place: ProviderPlace,
 ) -> Result<ReadDone, ledgerly_api::ApiError> {
     let file = photo.file.clone();
-    let (id, proposal) = match read {
-        BillRead::Drafted { id, proposal, .. } => (id, proposal),
+    let (id, proposal, rejected) = match read {
+        BillRead::Drafted {
+            id,
+            proposal,
+            rejected,
+        } => (id, proposal, rejected),
         BillRead::Refused(gate) => return Ok(ReadDone::Refused(gate)),
         BillRead::Failed(reason) => return Ok(ReadDone::Failed(file, reason)),
         BillRead::Cancelled => return Ok(ReadDone::Cancelled),
@@ -2093,7 +2095,7 @@ fn drafted(
             ));
         }
     };
-    show_draft(api, photo, (id, draft), place)
+    show_draft(api, photo, (id, draft, rejected), place)
 }
 
 /// The draft an earlier read of the same file stored, on the photo just opened.
@@ -2107,7 +2109,7 @@ fn reopen(api: &mut Api, photo: Photo, id: EventSeq) -> Result<ReadDone, ledgerl
         | AiGate::NotConfigured(_)) => return Ok(ReadDone::Refused(refused)),
     };
     match api.ai_draft(id)?.proposal {
-        Proposal::VoucherDraft(draft) => show_draft(api, photo, (id, draft), place),
+        Proposal::VoucherDraft(draft) => show_draft(api, photo, (id, draft, Vec::new()), place),
         Proposal::MatchSuggestion(_)
         | Proposal::ReportQuery(_)
         | Proposal::MappingSuggestion(_)
@@ -2122,7 +2124,7 @@ fn reopen(api: &mut Api, photo: Photo, id: EventSeq) -> Result<ReadDone, ledgerl
 fn show_draft(
     api: &mut Api,
     photo: Photo,
-    (id, draft): (EventSeq, Box<VoucherDraft>),
+    (id, draft, rejected): (EventSeq, Box<VoucherDraft>, Vec<RejectedField>),
     place: ProviderPlace,
 ) -> Result<ReadDone, ledgerly_api::ApiError> {
     let edits = DraftEdits::default();
@@ -2134,6 +2136,7 @@ fn show_draft(
     let view = BillView {
         id,
         review: needs_review(&draft),
+        rejected,
         edits,
         confidence: lowest_confidence(&draft),
         draft,
@@ -2282,12 +2285,34 @@ fn boxes_of(draft: &VoucherDraft) -> Vec<(DraftField, String, [u32; 4])> {
     for (n, row) in draft.items.iter().enumerate() {
         let number = n.saturating_add(1).to_string();
         let label = crate::i18n::tf("s112.row_box", &[("row", &number)]);
-        let field = DraftField::Item(n);
-        add(field, label.clone(), &row.name.source);
-        if let Some(amount) = &row.amount {
-            add(field, label, &amount.source);
+        // One box round the row, from its name to its amount.
+        let whole = match (on_photo(&row.name.source), &row.amount) {
+            (Some([x, y, w, h]), Some(amount)) => {
+                on_photo(&amount.source).map(|[ax, ay, aw, ah]| {
+                    let (left, top) = (x.min(ax), y.min(ay));
+                    let right = x.saturating_add(w).max(ax.saturating_add(aw));
+                    let foot = y.saturating_add(h).max(ay.saturating_add(ah));
+                    [
+                        left,
+                        top,
+                        right.saturating_sub(left),
+                        foot.saturating_sub(top),
+                    ]
+                })
+            }
+            (name, _) => name,
+        };
+        if let Some(bbox) = whole {
+            boxes.push((DraftField::Item(n), label, bbox));
         }
     }
+    let mut add = |field: DraftField, label: String, source: &SourceRef| {
+        if let Some(bbox) = on_photo(source)
+            && !boxes.iter().any(|(_, _, b)| *b == bbox)
+        {
+            boxes.push((field, label, bbox));
+        }
+    };
     if let Some(p) = &draft.document_total {
         add(DraftField::DocumentTotal, lit("Total"), &p.source);
     }

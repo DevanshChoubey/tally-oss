@@ -10,7 +10,7 @@
 //! queue), a failure as `ReadFailed`. A refused read runs nothing and logs nothing.
 
 use ledgerly_assist::nl_entry::MasterLedger;
-use ledgerly_assist::ocr::{RejectedField, read_bill};
+use ledgerly_assist::ocr::{RejectedField, read_bill_for};
 use ledgerly_assist::provider::{AiProvider, ProviderInfo, ProviderStatus};
 use ledgerly_assist::{AssistError, Proposal};
 use ledgerly_core::{CancelToken, EventSeq, Outcome};
@@ -273,7 +273,7 @@ impl Api {
         };
         let read = match ocr {
             Ok(ocr) => match self.books()? {
-                Outcome::Value(books) => read_bill(&ocr, &books.masters),
+                Outcome::Value(books) => read_bill_for(&ocr, &books.masters, &own_gstins(&books)),
                 Outcome::Unsupported(u) => Err(AssistError::Unsupported(u)),
             },
             Err(e) => Err(e),
@@ -342,6 +342,12 @@ fn status_gate(status: ProviderStatus, info: ProviderInfo) -> AiGate {
         ProviderStatus::NotInstalled { reason } => AiGate::NotInstalled(reason),
         ProviderStatus::NotConfigured { reason } => AiGate::NotConfigured(reason),
     }
+}
+
+/// The company's own GSTINs, which a supplier's bill prints as the buyer's.
+pub(crate) fn own_gstins(books: &ledgerly_model::Books) -> Vec<ledgerly_core::Gstin> {
+    let registrations = &books.company.registrations;
+    registrations.iter().map(|r| r.gstin.clone()).collect()
 }
 
 /// A draft's overall confidence: the lowest of the confidences the reader gave its fields.

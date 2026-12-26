@@ -26,35 +26,54 @@
 //!
 //! # Layout the reader understands
 //!
-//! Lines of the form `Label value`, with an optional `:` after the label: `Invoice No`, `Date`,
-//! `GSTIN` (or `Supplier GSTIN`), `Supplier` (or `Sold by`, `Vendor`), `Taxable Value`, `CGST`,
-//! `SGST`, `UTGST`, `IGST`, `Cess` (each optionally with `@ 9%` before the amount), `Total Tax`
-//! and `Total`. Lines that do not start with one of these labels (the buyer's block, item rows,
-//! amount in words) are ignored.
+//! The boxes are put into rows first, allowing for a slight tilt (`layout.rs`). A label (`labels.rs`,
+//! after rule 46 of the CGST Rules) takes the text after it, else the text to its right on the
+//! row, else the text under it (`fields.rs`). Item rows and the tax summary are read under a
+//! heading row whose columns are known (`table.rs`).
 //!
-//! - A label that occurs on more than one line is **rejected as ambiguous**; the reader neither
-//!   picks one nor adds them up (a bill with a tax table per rate needs the item and tax-table
-//!   reader, which is pending).
-//! - A supplier name is read only from a labelled line; guessing it from the top of the page is
-//!   pending.
+//! - Two different values for one field are **rejected as ambiguous**; the reader neither picks
+//!   one nor adds them up. The tax heads of a bill with several rates come from the total row its
+//!   tax table prints, or are left out.
+//! - A bare `Total` is the bill's total only when no charge, round-off or first tax line comes
+//!   after it.
+//! - The block under `Bill to`, `Ship to`, `Consignee` or `Buyer` is never the supplier, and
+//!   neither is the company's own GSTIN ([`read_bill_for`]).
+//! - With no label, the supplier's name is the first line of the heading, only when no other line
+//!   there could be one; it always waits for the person (`supplier.rs`).
 //! - Dates are day first (`15/03/2026`, `15-03-2026`, `15.03.2026`, `15 Mar 2026`). A two-digit
 //!   year or an impossible date is rejected.
 //! - Amounts are rupees with at most two decimals, optional `Rs`, `Rs.`, `INR` or the rupee sign,
 //!   and commas only in valid Indian or Western grouping. Anything else is rejected, never
 //!   rounded.
-//! - Item rows are **not** read (pending: no layout provenance yet), so `items` is empty.
+//! - Every item row with a figure is counted ([`ItemRows`]). Quantity times rate is compared with
+//!   the amount printed only to send a row that does not fit to the person.
 //! - A credit note, debit note, proforma invoice, quotation or estimate is
 //!   [`AssistError::Unsupported`].
 
-use ledgerly_core::{Date, Decimal, DrCr, Gstin, LedgerId, Paise, Rate, Unsupported};
-use ledgerly_model::{BaseVoucherKind, Masters, TaxLedgerKind};
+use ledgerly_core::{DrCr, Gstin, Paise, Qty, Rate, Unsupported};
+use ledgerly_model::{BaseVoucherKind, Masters};
 use serde::{Deserialize, Serialize};
 
-use crate::proposal::{DraftLine, SourceRef, Transcribed, VoucherDraft};
+use crate::proposal::{DraftItem, DraftLine, SourceRef, Transcribed, VoucherDraft};
 use crate::seam::AssistError;
 
+mod columns;
+mod fields;
+mod labels;
+mod layout;
+mod place;
+mod resolve;
+mod supplier;
+mod table;
 mod values;
-use values::{parse_amount_tail, parse_date};
+
+pub use place::state_of;
+
+use fields::{Fields, HEADS, HeadRead};
+use labels::labels_in;
+use layout::Layout;
+use resolve::{TaxMatch, add_unique, resolve_item, resolve_party, resolve_tax};
+use table::{Cell, Tables, read_tables};
 
 /// One line of text found by an OCR engine, with where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,8 +114,20 @@ pub struct RejectedField {
 pub struct OcrReading {
     /// The draft to review. Fields that were rejected are absent from it.
     pub draft: VoucherDraft,
-    /// Fields found but rejected, in the order they were read.
+    /// Fields found but rejected, in the order they were read, then the item rows with a figure
+    /// that was not read.
     pub rejected: Vec<RejectedField>,
+    /// How many item rows were seen and read. `None` when no item table was found.
+    pub item_rows: Option<ItemRows>,
+}
+
+/// The count of a bill's item rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItemRows {
+    /// Rows the reader saw in the item tables.
+    pub seen: u32,
+    /// Rows of which every printed cell was read.
+    pub read: u32,
 }
 
 /// Reads OCR output into a purchase-bill draft, discarding the list of rejected fields. Use
@@ -110,35 +141,71 @@ pub fn ocr_to_draft(ocr: &OcrOutput, masters: &Masters) -> Result<VoucherDraft, 
     read_bill(ocr, masters).map(|reading| reading.draft)
 }
 
-/// Reads OCR output into a purchase-bill draft and reports every rejected field.
+/// Reads OCR output into a purchase-bill draft and reports every rejected field. Without the
+/// company's own GSTINs, a bill that prints only the buyer's GSTIN outside a buyer's block cannot
+/// be told from one that prints the supplier's: use [`read_bill_for`] where they are known.
 ///
 /// # Errors
 /// As [`ocr_to_draft`].
 pub fn read_bill(ocr: &OcrOutput, masters: &Masters) -> Result<OcrReading, AssistError> {
-    check_output(ocr)?;
-    let mut reader = Reader::new(ocr);
-    let invoice_number = reader.text(Field::InvoiceNumber, "invoice_number");
-    let date = reader.date();
-    let supplier_gstin = reader.gstin();
-    let party_name = reader.text(Field::Party, "party_name");
-    let taxable = reader.amount(Field::Taxable, "taxable_value");
-    let document_total = reader.amount(Field::Total, "document_total");
-    let document_tax = reader.amount(Field::TotalTax, "document_tax");
-    let taxes = reader.taxes();
+    read_bill_for(ocr, masters, &[])
+}
 
+/// Reads OCR output into a purchase-bill draft, knowing the company's own GSTINs: on a purchase
+/// they are the buyer's, wherever they are printed, and never the supplier's.
+///
+/// # Errors
+/// As [`ocr_to_draft`].
+pub fn read_bill_for(
+    ocr: &OcrOutput,
+    masters: &Masters,
+    own: &[Gstin],
+) -> Result<OcrReading, AssistError> {
+    check_output(ocr)?;
+    let layout = Layout::new(&ocr.lines);
+    let labels: Vec<_> = layout.segments.iter().map(|s| labels_in(&s.text)).collect();
+    let tables = read_tables(&layout, &labels);
+    let mut fields = Fields::new(&layout, &labels, &tables, own);
+    let page = Page {
+        doc_hash: &ocr.doc_hash,
+    };
+
+    let invoice_number = page.read(fields.invoice_number());
+    let date = page.read(fields.date());
+    let supplier_gstin = page.read(fields.supplier_gstin());
+    let place_of_supply = page.read(fields.place_of_supply());
+    let taxable = page.read(fields.taxable());
+    let document_total = page.read(fields.document_total());
+    let document_tax = page.read(fields.document_tax());
+    let round_off = page.read(fields.round_off());
+    fields.report_adjustments();
+    let taxes = fields.heads(in_union_territory(supplier_gstin.as_ref()));
+    // Last: the heading's name is what is left once the values are taken.
+    let party_name = page.read(fields.supplier_name());
+
+    let mut rejected = std::mem::take(&mut fields.rejected);
     let mut create_ledgers = Vec::new();
     let party = resolve_party(
         masters,
         party_name.as_ref(),
         supplier_gstin.as_ref(),
-        &mut reader.rejected,
+        &mut rejected,
         &mut create_ledgers,
     );
     let mut lines: Vec<DraftLine> = taxable.map(taxable_line).into_iter().collect();
-    lines.extend(tax_lines(masters, taxes, &mut create_ledgers));
-    if let (Some(name), Some(total)) = (&party_name, &document_total) {
+    lines.extend(page.tax_lines(masters, taxes, &mut create_ledgers));
+    let ledger_name = party_name.clone().or_else(|| {
+        // The GSTIN alone found the ledger: the line takes the ledger's own name.
+        let ledger = masters.ledgers.get(&party?)?;
+        supplier_gstin.as_ref().map(|g| Transcribed {
+            value: ledger.name.clone(),
+            source: g.source.clone(),
+            confidence_permille: g.confidence_permille,
+        })
+    });
+    if let (Some(ledger_name), Some(total)) = (ledger_name, &document_total) {
         lines.push(DraftLine {
-            ledger_name: name.clone(),
+            ledger_name,
             ledger: party,
             side: DrCr::Cr,
             amount: total.clone(),
@@ -148,6 +215,7 @@ pub fn read_bill(ocr: &OcrOutput, masters: &Masters) -> Result<OcrReading, Assis
         || "Purchase bill".to_owned(),
         |n| format!("Purchase bill {}", n.value),
     );
+    let (items, item_rows) = page.items(masters, tables, &mut rejected);
     let draft = VoucherDraft {
         kind: BaseVoucherKind::Purchase,
         date,
@@ -156,19 +224,140 @@ pub fn read_bill(ocr: &OcrOutput, masters: &Masters) -> Result<OcrReading, Assis
         invoice_number,
         supplier_gstin,
         lines,
-        items: Vec::new(),
+        items,
         document_total,
         document_tax,
         create_ledgers,
         narration,
-        place_of_supply: None,
-        round_off: None,
-        item_rows_seen: None,
+        place_of_supply,
+        round_off,
+        item_rows_seen: item_rows.map(|r| r.seen),
     };
     Ok(OcrReading {
         draft,
-        rejected: reader.rejected,
+        rejected,
+        item_rows,
     })
+}
+
+/// Whether the supplier's State levies Union territory tax in place of State tax, when its GSTIN
+/// was read.
+fn in_union_territory(gstin: Option<&Transcribed<String>>) -> Option<bool> {
+    let state = Gstin::parse(&gstin?.value).ok()?.state()?;
+    Some(state.is_utgst_territory())
+}
+
+/// The document the values are from.
+struct Page<'a> {
+    doc_hash: &'a str,
+}
+
+impl Page<'_> {
+    fn read<T>(&self, cell: Option<Cell<T>>) -> Option<Transcribed<T>> {
+        cell.map(|c| Transcribed {
+            value: c.value,
+            source: SourceRef::Document {
+                doc_hash: self.doc_hash.to_owned(),
+                page: c.place.page,
+                bbox: c.place.bbox,
+            },
+            confidence_permille: c.place.confidence,
+        })
+    }
+
+    /// The item rows as draft items, with a report of every row not read whole.
+    fn items(
+        &self,
+        masters: &Masters,
+        tables: Tables,
+        rejected: &mut Vec<RejectedField>,
+    ) -> (Vec<DraftItem>, Option<ItemRows>) {
+        if !tables.found {
+            return (Vec::new(), None);
+        }
+        let mut items = Vec::new();
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let seen = count(tables.items.len().saturating_add(tables.unread));
+        let unread = count(tables.unread);
+        let mut whole = 0;
+        for (n, row) in tables.items.into_iter().enumerate() {
+            if row.problems.is_empty() {
+                whole += 1;
+            } else {
+                rejected.push(RejectedField {
+                    field: format!("item row {}", n + 1),
+                    text: row.text,
+                    reason: row.problems.join("; "),
+                });
+            }
+            let Some(name) = self.read(row.name) else {
+                continue;
+            };
+            items.push(DraftItem {
+                stock_item: resolve_item(masters, &name.value),
+                name,
+                qty: self.read(row.quantity).map(|t| t.map(Qty)),
+                rate: self.read(row.rate).map(|t| t.map(Rate)),
+                amount: self.read(row.amount),
+                hsn: self.read(row.hsn),
+                unit: self.read(row.unit),
+                gst_rate: self.read(row.gst_rate).map(|t| t.map(Rate)),
+                discount: self.read(row.discount),
+            });
+        }
+        if whole != seen - unread {
+            rejected.push(RejectedField {
+                field: "items".to_owned(),
+                text: String::new(),
+                reason: format!("{seen} item rows seen, {whole} read whole"),
+            });
+        }
+        (items, Some(ItemRows { seen, read: whole }))
+    }
+
+    /// Debit lines for the tax heads read, each on the one tax ledger that fits. A head with no
+    /// ledger at all is suggested for creation.
+    fn tax_lines(
+        &self,
+        masters: &Masters,
+        taxes: Vec<HeadRead>,
+        create_ledgers: &mut Vec<String>,
+    ) -> Vec<DraftLine> {
+        let mut lines = Vec::new();
+        for tax in taxes {
+            let ledger = match resolve_tax(masters, tax.kind, tax.rate) {
+                TaxMatch::One(id) => Some(id),
+                TaxMatch::Ambiguous => None,
+                TaxMatch::NoMatch => {
+                    add_unique(create_ledgers, create_name(&tax));
+                    None
+                }
+            };
+            if let (Some(ledger_name), Some(amount)) =
+                (self.read(Some(tax.name)), self.read(Some(tax.amount)))
+            {
+                lines.push(DraftLine {
+                    ledger_name,
+                    ledger,
+                    side: DrCr::Dr,
+                    amount,
+                });
+            }
+        }
+        lines
+    }
+}
+
+/// The name suggested when no tax ledger exists: the head, with the rate when it was read.
+fn create_name(tax: &HeadRead) -> String {
+    let label = HEADS
+        .iter()
+        .find(|(kind, _, _)| *kind == tax.kind)
+        .map_or("GST", |(_, _, label)| *label);
+    match tax.rate {
+        Some(rate) => format!("{label} @ {}%", rate.normalize()),
+        None => label.to_owned(),
+    }
 }
 
 /// The debit line for the taxable value. Its ledger is left for the person to choose: nothing on
@@ -184,34 +373,6 @@ fn taxable_line(amount: Transcribed<Paise>) -> DraftLine {
         side: DrCr::Dr,
         amount,
     }
-}
-
-/// Debit lines for the tax heads read, each on the one tax ledger that fits. A head with no
-/// ledger at all is suggested for creation.
-fn tax_lines(
-    masters: &Masters,
-    taxes: Vec<TaxRead>,
-    create_ledgers: &mut Vec<String>,
-) -> Vec<DraftLine> {
-    taxes
-        .into_iter()
-        .map(|tax| {
-            let ledger = match resolve_tax(masters, tax.kind, tax.rate) {
-                TaxMatch::One(id) => Some(id),
-                TaxMatch::Ambiguous => None,
-                TaxMatch::NoMatch => {
-                    add_unique(create_ledgers, tax.create_name());
-                    None
-                }
-            };
-            DraftLine {
-                ledger_name: tax.name,
-                ledger,
-                side: DrCr::Dr,
-                amount: tax.amount,
-            }
-        })
-        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -272,403 +433,10 @@ fn output_error(reason: impl Into<String>) -> AssistError {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Labels
-// ---------------------------------------------------------------------------------------------
-
-/// What a labelled line holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Field {
-    InvoiceNumber,
-    Date,
-    SupplierGstin,
-    Party,
-    Taxable,
-    Tax(TaxLedgerKind),
-    TotalTax,
-    Total,
-}
-
-/// Label (lower case) to field. The longest matching label wins, so `total tax` beats `total`.
-const LABELS: &[(&str, Field)] = &[
-    ("invoice no", Field::InvoiceNumber),
-    ("invoice number", Field::InvoiceNumber),
-    ("inv no", Field::InvoiceNumber),
-    ("bill no", Field::InvoiceNumber),
-    ("invoice date", Field::Date),
-    ("bill date", Field::Date),
-    ("dated", Field::Date),
-    ("date", Field::Date),
-    ("gstin", Field::SupplierGstin),
-    ("gstin/uin", Field::SupplierGstin),
-    ("gst no", Field::SupplierGstin),
-    ("supplier gstin", Field::SupplierGstin),
-    ("supplier", Field::Party),
-    ("sold by", Field::Party),
-    ("vendor", Field::Party),
-    ("taxable value", Field::Taxable),
-    ("taxable amount", Field::Taxable),
-    ("total taxable value", Field::Taxable),
-    ("cgst", Field::Tax(TaxLedgerKind::Cgst)),
-    ("sgst", Field::Tax(TaxLedgerKind::Sgst)),
-    ("utgst", Field::Tax(TaxLedgerKind::Utgst)),
-    ("igst", Field::Tax(TaxLedgerKind::Igst)),
-    ("cess", Field::Tax(TaxLedgerKind::Cess)),
-    ("total tax", Field::TotalTax),
-    ("total tax amount", Field::TotalTax),
-    ("total gst", Field::TotalTax),
-    ("total", Field::Total),
-    ("total amount", Field::Total),
-    ("grand total", Field::Total),
-    ("invoice total", Field::Total),
-    ("invoice value", Field::Total),
-];
-
-/// The tax heads read, in draft order: kind, draft field name, label used in suggestions.
-const TAX_HEADS: [(TaxLedgerKind, &str, &str); 5] = [
-    (TaxLedgerKind::Cgst, "cgst", "CGST"),
-    (TaxLedgerKind::Sgst, "sgst", "SGST"),
-    (TaxLedgerKind::Utgst, "utgst", "UTGST"),
-    (TaxLedgerKind::Igst, "igst", "IGST"),
-    (TaxLedgerKind::Cess, "cess", "Cess"),
-];
-
-/// A line that starts with a known label.
-#[derive(Debug, Clone, Copy)]
-struct Hit<'a> {
-    field: Field,
-    line: &'a OcrLine,
-    /// The label as printed on the document.
-    label: &'a str,
-    /// Text after the label, separators removed.
-    tail: &'a str,
-}
-
 /// The text after the label a line starts with, when it starts with one the reader knows (the
 /// cloud bill read checks that every word after it was printed on the bill).
 pub(crate) fn label_tail(text: &str) -> Option<&str> {
-    match_label(text).map(|(_, _, tail)| tail)
-}
-
-/// The field a line is labelled as, with the label as printed and the text after it. A minus sign
-/// is never stripped: a negative amount must reach the amount parser and be rejected there.
-fn match_label(text: &str) -> Option<(Field, &str, &str)> {
-    let text = text.trim();
-    let lower = text.to_ascii_lowercase();
-    let mut best: Option<(Field, usize)> = None;
-    for &(label, field) in LABELS {
-        let longer = best.is_none_or(|(_, len)| label.len() > len);
-        if longer && starts_with_word(&lower, label) {
-            best = Some((field, label.len()));
-        }
-    }
-    let (field, len) = best?;
-    let label = text.get(..len)?;
-    let tail = text
-        .get(len..)?
-        .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '#'))
-        .trim_end();
-    Some((field, label, tail))
-}
-
-// ---------------------------------------------------------------------------------------------
-// Reading fields
-// ---------------------------------------------------------------------------------------------
-
-/// A tax line read from the document.
-struct TaxRead {
-    kind: TaxLedgerKind,
-    label: &'static str,
-    rate: Option<Decimal>,
-    name: Transcribed<String>,
-    amount: Transcribed<Paise>,
-}
-
-impl TaxRead {
-    /// The name suggested when no tax ledger exists: the label, with the rate when it was read.
-    fn create_name(&self) -> String {
-        match self.rate {
-            Some(rate) => format!("{} @ {}%", self.label, rate.normalize()),
-            None => self.label.to_owned(),
-        }
-    }
-}
-
-struct Reader<'a> {
-    doc_hash: &'a str,
-    hits: Vec<Hit<'a>>,
-    rejected: Vec<RejectedField>,
-}
-
-impl<'a> Reader<'a> {
-    fn new(ocr: &'a OcrOutput) -> Self {
-        let hits = ocr
-            .lines
-            .iter()
-            .filter_map(|line| {
-                let (field, label, tail) = match_label(&line.text)?;
-                Some(Hit {
-                    field,
-                    line,
-                    label,
-                    tail,
-                })
-            })
-            .collect();
-        Reader {
-            doc_hash: &ocr.doc_hash,
-            hits,
-            rejected: Vec::new(),
-        }
-    }
-
-    fn reject(&mut self, field: &str, text: &str, reason: impl Into<String>) {
-        self.rejected.push(RejectedField {
-            field: field.to_owned(),
-            text: text.to_owned(),
-            reason: reason.into(),
-        });
-    }
-
-    fn transcribe<T>(&self, value: T, line: &OcrLine) -> Transcribed<T> {
-        Transcribed {
-            value,
-            source: SourceRef::Document {
-                doc_hash: self.doc_hash.to_owned(),
-                page: line.page,
-                bbox: line.bbox,
-            },
-            confidence_permille: line.confidence_permille,
-        }
-    }
-
-    /// The only line with this field. Two or more lines are rejected, never chosen between.
-    fn pick(&mut self, field: Field, name: &str) -> Option<Hit<'a>> {
-        let mut found = self.hits.iter().filter(|h| h.field == field);
-        let first = found.next().copied()?;
-        let count = 1 + found.count();
-        if count > 1 {
-            self.reject(
-                name,
-                first.line.text.as_str(),
-                format!("{count} lines carry this label; the reader does not choose between them"),
-            );
-            return None;
-        }
-        Some(first)
-    }
-
-    fn text(&mut self, field: Field, name: &str) -> Option<Transcribed<String>> {
-        let hit = self.pick(field, name)?;
-        if hit.tail.is_empty() {
-            self.reject(name, hit.line.text.as_str(), "nothing follows the label");
-            return None;
-        }
-        Some(self.transcribe(hit.tail.to_owned(), hit.line))
-    }
-
-    fn date(&mut self) -> Option<Transcribed<Date>> {
-        let hit = self.pick(Field::Date, "date")?;
-        match parse_date(hit.tail) {
-            Ok(date) => Some(self.transcribe(date, hit.line)),
-            Err(reason) => {
-                self.reject("date", hit.line.text.as_str(), reason);
-                None
-            }
-        }
-    }
-
-    fn gstin(&mut self) -> Option<Transcribed<String>> {
-        let hit = self.pick(Field::SupplierGstin, "supplier_gstin")?;
-        match Gstin::parse(hit.tail) {
-            Ok(gstin) => Some(self.transcribe(gstin.as_str().to_owned(), hit.line)),
-            Err(e) => {
-                self.reject(
-                    "supplier_gstin",
-                    hit.line.text.as_str(),
-                    format!("not a valid GSTIN: {e}"),
-                );
-                None
-            }
-        }
-    }
-
-    fn amount(&mut self, field: Field, name: &str) -> Option<Transcribed<Paise>> {
-        let hit = self.pick(field, name)?;
-        match parse_amount_tail(hit.tail, false) {
-            Ok((paise, _)) => Some(self.transcribe(paise, hit.line)),
-            Err(reason) => {
-                self.reject(name, hit.line.text.as_str(), reason);
-                None
-            }
-        }
-    }
-
-    fn taxes(&mut self) -> Vec<TaxRead> {
-        let mut taxes = Vec::new();
-        for (kind, name, label) in TAX_HEADS {
-            let Some(hit) = self.pick(Field::Tax(kind), name) else {
-                continue;
-            };
-            match parse_amount_tail(hit.tail, true) {
-                Ok((paise, rate)) => taxes.push(TaxRead {
-                    kind,
-                    label,
-                    rate,
-                    name: self.transcribe(hit.label.to_owned(), hit.line),
-                    amount: self.transcribe(paise, hit.line),
-                }),
-                Err(reason) => self.reject(name, hit.line.text.as_str(), reason),
-            }
-        }
-        taxes
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Resolving against masters
-// ---------------------------------------------------------------------------------------------
-
-fn add_unique(list: &mut Vec<String>, name: String) {
-    if !list.contains(&name) {
-        list.push(name);
-    }
-}
-
-fn normalise(name: &str) -> String {
-    name.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-}
-
-/// How the party read from the bill relates to the party ledgers.
-#[derive(Debug, PartialEq, Eq)]
-enum PartyMatch {
-    Resolved(LedgerId),
-    /// The name and the GSTIN point at different ledgers.
-    Conflict,
-    /// More than one ledger fits.
-    Ambiguous,
-    NoMatch,
-}
-
-fn classify_party(by_gstin: &[LedgerId], by_name: &[LedgerId]) -> PartyMatch {
-    match (by_gstin, by_name) {
-        ([g], names) if names.is_empty() || names.contains(g) => PartyMatch::Resolved(*g),
-        ([_], _) => PartyMatch::Conflict,
-        ([], [n]) => PartyMatch::Resolved(*n),
-        ([], []) => PartyMatch::NoMatch,
-        _ => PartyMatch::Ambiguous,
-    }
-}
-
-/// Party ledgers whose GSTIN on file is the one read from the bill.
-fn party_ids_by_gstin(masters: &Masters, gstin: &Gstin) -> Vec<LedgerId> {
-    masters
-        .ledgers
-        .iter()
-        .filter(|(_, l)| {
-            l.party
-                .as_ref()
-                .is_some_and(|p| p.gstins().any(|on_file| on_file == gstin))
-        })
-        .map(|(id, _)| *id)
-        .collect()
-}
-
-/// Party ledgers whose name or alias is the name read from the bill (case and spacing ignored).
-fn party_ids_by_name(masters: &Masters, name: &str) -> Vec<LedgerId> {
-    let wanted = normalise(name);
-    masters
-        .ledgers
-        .iter()
-        .filter(|(_, l)| l.party.is_some())
-        .filter(|(_, l)| {
-            normalise(&l.name) == wanted || l.aliases.iter().any(|a| normalise(a) == wanted)
-        })
-        .map(|(id, _)| *id)
-        .collect()
-}
-
-/// Finds the party ledger. A valid GSTIN on file is a stronger key than a name. Nothing is
-/// invented: no match means the party name is suggested for creation.
-fn resolve_party(
-    masters: &Masters,
-    name: Option<&Transcribed<String>>,
-    gstin: Option<&Transcribed<String>>,
-    rejected: &mut Vec<RejectedField>,
-    create_ledgers: &mut Vec<String>,
-) -> Option<LedgerId> {
-    let by_gstin = gstin
-        .and_then(|g| Gstin::parse(&g.value).ok())
-        .map_or_else(Vec::new, |g| party_ids_by_gstin(masters, &g));
-    let by_name = name.map_or_else(Vec::new, |n| party_ids_by_name(masters, &n.value));
-    match classify_party(&by_gstin, &by_name) {
-        PartyMatch::Resolved(id) => Some(id),
-        PartyMatch::Conflict => {
-            rejected.push(RejectedField {
-                field: "party".to_owned(),
-                text: name.map_or_else(String::new, |n| n.value.clone()),
-                reason: "the party name and the GSTIN on the bill match different ledgers; \
-                         choose the party yourself"
-                    .to_owned(),
-            });
-            None
-        }
-        PartyMatch::Ambiguous => None,
-        PartyMatch::NoMatch => {
-            if let Some(n) = name {
-                add_unique(create_ledgers, n.value.clone());
-            }
-            None
-        }
-    }
-}
-
-/// How a tax head on the bill relates to the tax ledgers.
-#[derive(Debug, PartialEq, Eq)]
-enum TaxMatch {
-    One(LedgerId),
-    Ambiguous,
-    NoMatch,
-}
-
-/// Finds the tax ledger of this kind. With a rate read from the bill, a ledger fixed to that rate
-/// is preferred, else a ledger with no fixed rate; a ledger fixed to another rate never fits.
-/// Without a rate on the bill, only a ledger with no fixed rate can be chosen: a ledger fixed to a
-/// rate cannot be shown to fit a line that states no rate.
-fn resolve_tax(masters: &Masters, kind: TaxLedgerKind, rate: Option<Decimal>) -> TaxMatch {
-    let of_kind: Vec<(LedgerId, Option<Rate>)> = masters
-        .ledgers
-        .iter()
-        .filter_map(|(id, l)| {
-            l.tax
-                .filter(|t| t.kind == kind)
-                .map(|t| (*id, t.rate_percent))
-        })
-        .collect();
-    let ids_where = |keep: &dyn Fn(Option<Rate>) -> bool| -> Vec<LedgerId> {
-        of_kind
-            .iter()
-            .filter(|entry| keep(entry.1))
-            .map(|entry| entry.0)
-            .collect()
-    };
-    let pool = match rate {
-        Some(wanted) => {
-            let exact = ids_where(&|r| r == Some(Rate(wanted)));
-            if exact.is_empty() {
-                ids_where(&|r| r.is_none())
-            } else {
-                exact
-            }
-        }
-        None => ids_where(&|r| r.is_none()),
-    };
-    match pool.as_slice() {
-        [one] => TaxMatch::One(*one),
-        [] => TaxMatch::NoMatch,
-        _ => TaxMatch::Ambiguous,
-    }
+    let label = labels_in(text).into_iter().next()?;
+    let at = text.find(label.printed)?;
+    text.get(at..)?.strip_prefix(label.printed)
 }

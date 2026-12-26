@@ -5,7 +5,11 @@
 //! `Proposal` on the tree before this change (commit 5274bb4c), captured 2026-12-26. Its
 //! company is invented.
 
-#![allow(clippy::unwrap_used, reason = "integration tests may unwrap")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "integration tests may unwrap and panic"
+)]
 
 use ledgerly_assist::review::{DraftField, confirm, needs_review};
 use ledgerly_assist::{DraftDiscount, Proposal, SourceRef, Transcribed, VoucherDraft};
@@ -14,10 +18,10 @@ use ledgerly_core::{Decimal, Paise, Rate, StockItemId};
 const BEFORE: &str = include_str!("fixtures/draft-before-s112.json");
 
 fn draft() -> VoucherDraft {
-    match serde_json::from_str(BEFORE).unwrap() {
-        Proposal::VoucherDraft(d) => *d,
-        other => panic!("not a voucher draft: {other:?}"),
-    }
+    let Proposal::VoucherDraft(d) = serde_json::from_str(BEFORE).unwrap() else {
+        panic!("not a voucher draft");
+    };
+    *d
 }
 
 fn read<T>(value: T) -> Transcribed<T> {

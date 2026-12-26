@@ -590,8 +590,9 @@ pub fn printed_place(text: &str) -> Option<StateCode> {
         .collect();
     let words = |s: &str| {
         s.split(|c: char| !c.is_alphabetic())
-            .filter(|t| !t.is_empty())
             .map(str::to_lowercase)
+            // "Karnataka, State Code: 29"
+            .filter(|t| !t.is_empty() && t != "code" && t != "state")
             .collect::<Vec<_>>()
     };
     let named = words(text);
@@ -601,7 +602,10 @@ pub fn printed_place(text: &str) -> Option<StateCode> {
         .find(|s| words(s.name()) == named);
     match (codes.as_slice(), named.is_empty()) {
         ([], false) => by_name,
-        ([code], true) => StateCode::new(code.parse().ok()?).ok(),
+        // 99 is the Centre's jurisdiction, no place of supply.
+        ([code], true) => StateCode::new(code.parse().ok()?)
+            .ok()
+            .filter(|s| s.get() != 99),
         ([code], false) => {
             let coded = StateCode::new(code.parse().ok()?).ok()?;
             (by_name == Some(coded)).then_some(coded)

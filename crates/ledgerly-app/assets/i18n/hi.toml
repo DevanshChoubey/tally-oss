@@ -5858,3 +5858,4 @@ name = "हिन्दी"
 "s112.before.voucher" = "वह {voucher} बना। अभी कुछ नहीं पढ़ा गया।"  # s112: unsourced
 "s112.before.open" = "मसौदा खोलें"  # s112: unsourced
 "s112.before.again" = "फिर से पढ़ें"  # s112: unsourced
+"s112.not_used" = "पढ़ा गया पर इस्तेमाल नहीं हुआ: \"{text}\": {reason}।"  # s112: unsourced
