@@ -16,6 +16,42 @@ const SECOND: &str = "29ZZZZZ0000Z1ZM";
 /// The first with the Karnataka code's check character wrong, as the mock's `refused` types it.
 const REFUSED: &str = "29ZZZZZ0000Z1ZA";
 
+/// The sample company with Actual and Billed quantities on.
+pub(super) fn billed_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("the sample's books are read")
+    };
+    let mut company = books.company.clone();
+    company.features.actual_billed = true;
+    match api.alter_company(&company) {
+        Ok(Outcome::Value(())) => api,
+        other => panic!("the feature is not set: {other:?}"),
+    }
+}
+
+/// A sale of 12 sprayers of which 10 are billed, and an ordinary line under it.
+fn billed() -> Shot {
+    let enter = (Key::Enter, NONE);
+    godavari_invoice("sales-invoice.billed", "Shree Ganesh", "27", "")
+        .type_text("Hand sprayer")
+        .press(&[enter])
+        .type_text("12")
+        .press(&[enter])
+        .type_text("10")
+        .press(&[enter])
+        .type_text("1080")
+        .press(&[enter])
+        .type_text("Brass nozzle")
+        .press(&[enter])
+        .type_text("67")
+        .press(&[enter, enter])
+        .type_text("505")
+        .press(&[enter])
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariBilled)
+}
+
 const PALETTE: (Key, Modifiers) = (Key::K, Modifiers::COMMAND);
 const TAB: (Key, Modifiers) = (Key::Tab, NONE);
 const BANK_TITLE: &str = "Bank reconciliation: Saptagiri Commercial Bank A/c";
@@ -25,6 +61,7 @@ pub(super) fn shots() -> Vec<Shot> {
     all.push(in_books());
     all.extend(gstin_rows());
     all.extend(letters());
+    all.push(billed());
     all
 }
 

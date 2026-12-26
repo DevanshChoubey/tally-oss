@@ -786,6 +786,8 @@ enum Fixture {
     GodavariTwoGstins,
     /// The sample company with a payment that a line of its statement may stand for (round s111).
     GodavariInBooks,
+    /// The sample company with Actual and Billed quantities on (round s111).
+    GodavariBilled,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -1055,6 +1057,7 @@ impl Fixture {
             Fixture::GodavariBankRules => Some(godavari_bank_rules_file(dir)),
             Fixture::GodavariTwoGstins => Some(s111::two_gstins_file(dir)),
             Fixture::GodavariInBooks => Some(s111::in_books_file(dir)),
+            Fixture::GodavariBilled => Some(s111::billed_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -1321,6 +1324,7 @@ impl Fixture {
                     | Fixture::GodavariBankRules
                     | Fixture::GodavariTwoGstins
                     | Fixture::GodavariInBooks
+                    | Fixture::GodavariBilled
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -1513,6 +1517,7 @@ impl Fixture {
             | Fixture::GodavariBankRules
             | Fixture::GodavariTwoGstins
             | Fixture::GodavariInBooks
+            | Fixture::GodavariBilled
             | Fixture::GodavariOcrReady
             | Fixture::GodavariOcrHeld
             | Fixture::Main
