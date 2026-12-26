@@ -377,11 +377,9 @@ impl ItcCard {
             .show(ui, |ui| {
                 for ((head, key), text) in HEADS.iter().zip(self.amounts.iter_mut()) {
                     ui.label(para_text(&tr.t(key), TEXT_BODY, colour));
-                    ui.add(
-                        egui::TextEdit::singleline(text)
-                            .id_salt(*key)
-                            .desired_width(120.0),
-                    );
+                    // A grid gives a cell its smallest width (40 points) unless the size is stated.
+                    let size = egui::vec2(120.0, ui.spacing().interact_size.y);
+                    ui.add_sized(size, egui::TextEdit::singleline(text).id_salt(*key));
                     let mut candidates: Vec<(&str, LedgerId)> = masters
                         .ledgers
                         .values()

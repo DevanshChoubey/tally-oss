@@ -13,6 +13,7 @@
 )]
 
 use ledgerly_core::{CompanyId, Gstin, StateCode, VoucherId, VoucherTypeId};
+use ledgerly_model::voucher_registration::voucher_name;
 use ledgerly_model::{
     Address, BaseVoucherKind, Company, EntityKind, Features, GstRegistration, NegativeStockPolicy,
     RegistrationError, Voucher, VoucherMode, VoucherRare, VoucherStatus, numbered_per_registration,
@@ -168,4 +169,15 @@ fn only_documents_the_registered_person_issues_are_numbered_for_each() {
     ] {
         assert!(!numbered_per_registration(kind), "{kind:?}");
     }
+}
+
+#[test]
+fn a_voucher_being_entered_is_not_named_by_an_id() {
+    // derived: one not saved yet has neither a number nor an id (id 0 until the engine gives it one),
+    // so the message says "this voucher" (round s111, seen on the sales invoice screen).
+    let mut v = sale(None);
+    v.number = None;
+    v.id = VoucherId(0);
+    let named = voucher_name(&v);
+    assert_eq!(named, format!("this voucher of {}", v.date));
 }

@@ -42,7 +42,8 @@ pub enum RegistrationError {
     Unregistered,
 }
 
-/// How a message names a voucher: its number when it has one, and its date.
+/// How a message names a voucher: its number when it has one, and its date. One being entered has
+/// neither a number nor an id.
 #[must_use]
 pub fn voucher_name(v: &Voucher) -> String {
     named(v.number.as_deref(), v.id.0, v.date)
@@ -51,6 +52,7 @@ pub fn voucher_name(v: &Voucher) -> String {
 fn named(number: Option<&str>, id: u64, date: Date) -> String {
     match number {
         Some(number) => format!("voucher {number} of {date}"),
+        None if id == 0 => format!("this voucher of {date}"),
         None => format!("the voucher with id {id} of {date}"),
     }
 }

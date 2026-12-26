@@ -138,6 +138,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (round s111) The list of ledgers no longer covers the reverse-charge, input credit, tax payment
   and advance cards of a voucher.
 - (round s111) The sample company's four open sales bills state their tax.
+- (round s111) The tax amounts of an input credit journal are typed in boxes wide enough to read; they
+  were 40 points wide.
 
 ## [1.1.0] - 2026-12-22
 
