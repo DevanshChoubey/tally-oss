@@ -361,7 +361,7 @@ fn no_set_off(working: &Gstr3bWorking, period: Period) -> Option<&'static str> {
     // later period (<https://tutorial.gst.gov.in/userguide/ledgers/Manual_negativeliabilitystatement.htm>,
     // read 2026-12-25); the books do not hold that statement.
     working.outward_below_zero().then_some(
-        "the credit notes of the period take a figure of table 3.1 below zero; the portal keeps such a liability in its Negative Liability Statement and sets it off itself, so set the tax off there",
+        "the credit notes or the adjusted advances of the period take a figure of table 3.1 below zero; the portal keeps such a liability in its Negative Liability Statement and sets it off itself, so set the tax off there",
     )
 }
 

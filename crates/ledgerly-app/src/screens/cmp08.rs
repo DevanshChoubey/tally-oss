@@ -10,7 +10,7 @@
 
 use egui::{Frame, Margin, Rect, RichText, Sense, Ui, UiBuilder, vec2};
 use ledgerly_api::{Api, Cmp08Amounts, Cmp08Layout, Cmp08Working, CompositionCategory};
-use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, StateCode};
+use ledgerly_core::{Date, Gstin, Outcome, Paise, StateCode};
 use ledgerly_model::Books;
 use time::Month;
 
@@ -197,6 +197,10 @@ pub struct Cmp08Screen {
     state: StateCode,
     /// Every GSTIN of a company with several (round s111); empty for one.
     registrations: Vec<Gstin>,
+    /// Those of them that are not on composition: their returns are on the other GST screen.
+    regular: Vec<Gstin>,
+    /// The one of those just chosen: that screen takes this one's place.
+    leave_for: Option<Gstin>,
     /// The last quarter that has ended; the list offers it and the three before it.
     latest: Date,
     /// The quarter on show.
@@ -236,6 +240,8 @@ impl Cmp08Screen {
             gstin,
             state,
             registrations: Vec::new(),
+            regular: Vec::new(),
+            leave_for: None,
             latest,
             quarter: latest,
             feed: Cmp08Feed::Loading,
@@ -266,7 +272,8 @@ impl Cmp08Screen {
         &self.gstin
     }
 
-    /// Shows the statement of the registration at `at` of the list, for the quarter on show.
+    /// Shows the statement of the registration at `at` of the list, for the quarter on show. One
+    /// that is not on composition has its returns on the other GST screen, which opens instead.
     pub fn choose_registration(&mut self, at: usize) {
         let Some(gstin) = self.registrations.get(at).filter(|g| **g != self.gstin) else {
             return;
@@ -274,6 +281,10 @@ impl Cmp08Screen {
         let Some(state) = gstin.state() else {
             return;
         };
+        if self.regular.contains(gstin) {
+            self.leave_for = Some(gstin.clone());
+            return;
+        }
         self.gstin = gstin.clone();
         self.state = state;
         self.feed = Cmp08Feed::Loading;
@@ -1066,7 +1077,14 @@ impl Screen for Cmp08Screen {
         if self.call.is_pending() || self.wanted.is_some() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
-        self.draw(ui)
+        let action = self.draw(ui);
+        if let (Some(gstin), Some(books)) = (self.leave_for.take(), &ctx.books) {
+            match crate::shell::navigate::returns_screen_of(books, &gstin) {
+                Ok(screen) => return ScreenAction::Replace(screen),
+                Err(e) => self.notice = Some(e.to_string()),
+            }
+        }
+        action
     }
 }
 
@@ -1075,8 +1093,9 @@ impl Screen for Cmp08Screen {
 /// composition on `today`, so the regular GST screen opens instead.
 ///
 /// # Errors
-/// [`NavError::Unsupported`] when another registration on the same PAN is not on composition (CGST
-/// Act s.10(2), proviso), or the quarter cannot be dated.
+/// [`NavError::Unsupported`] when the quarter cannot be dated. Another registration on the same PAN
+/// that is not on composition (CGST Act s.10(2), proviso) is named by the statement itself
+/// (`Api::cmp08`), which knows the cancellations the company file records and `books` does not.
 pub fn cmp08_screen(books: &Books, today: Date) -> Result<Option<Cmp08Screen>, NavError> {
     let unsupported = |what: &str, reason: String| NavError::Unsupported {
         what: what.to_owned(),
@@ -1090,11 +1109,13 @@ pub fn cmp08_screen(books: &Books, today: Date) -> Result<Option<Cmp08Screen>, N
     let Some(first) = on_composition.next() else {
         return Ok(None);
     };
-    let day = Period::new(today, today).map_err(|e| unsupported("CMP-08", e.to_string()))?;
-    if let Some(reason) = ledgerly_api::not_all_opted(company, &first.gstin, day) {
-        return Err(unsupported("GST returns", reason));
-    }
     let latest = last_ended_quarter(today).map_err(|reason| unsupported("CMP-08", reason))?;
-    let screen = Cmp08Screen::new(first.gstin.clone(), first.state, latest);
-    Ok(Some(screen.with_registrations(company)))
+    let mut screen =
+        Cmp08Screen::new(first.gstin.clone(), first.state, latest).with_registrations(company);
+    let regular = company.registrations.iter();
+    screen.regular = regular
+        .filter(|r| !r.composition_on(today))
+        .map(|r| r.gstin.clone())
+        .collect();
+    Ok(Some(screen))
 }

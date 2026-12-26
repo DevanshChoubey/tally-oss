@@ -1,6 +1,6 @@
 //! GSTR-1 table 9B (credit and debit notes, CDNR and CDNUR) JSON.
 
-use super::b2b::{gstin_json, inv_type_code};
+use super::b2b::{inv_type_code, recipient_json};
 use super::emit::{
     date_str, doc_number, flag, items_json, kv, map_arr, obj, pos_str, positive, require_some, text,
 };
@@ -32,7 +32,7 @@ pub(super) fn cdnr_json(list: &[CdnrParty]) -> Result<String, FormatError> {
             ]))
         })?;
         Ok(obj(&[
-            kv("ctin", &gstin_json(&party.ctin)?),
+            kv("ctin", &recipient_json(&party.ctin)?),
             kv("nt", &notes),
         ]))
     })

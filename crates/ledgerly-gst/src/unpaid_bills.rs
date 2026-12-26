@@ -9,8 +9,11 @@
 //!   the forward charge whose claimable credit, as the GSTR-3B working of their month adds it to
 //!   4(A)(5), is not nil. A purchase under reverse charge is left out: s.16(2) second proviso and
 //!   Rule 37(1) do not apply "to the supplies on which tax is payable under reverse charge".
-//! * **What was paid.** Read from the bill references (`itc_conditions::unpaid_invoice_from_bills`):
-//!   payments against the purchase's new bill, dated on or before `today`. A bill whose payment
+//! * **What was paid.** Read from the bill references (`itc_conditions::unpaid_invoice_net_of_notes`):
+//!   payments against the purchase's new bill, dated on or before `today`, with the value and credit
+//!   less the debit notes on it. A purchase with a payment on account, or on a ledger not kept bill
+//!   by bill, is paid when nothing at all was left to pay the supplier on some day of the 180
+//!   ([`crate::rule37_settled`], round s111). A bill whose payment
 //!   cannot be told from the books is a row with its reason, never a guess.
 //! * **While the 180 days run** (`today` on or before the later of the two possible 180th days),
 //!   a bill with a balance is [`BillStatus::Running`]: the balance, the 180th day, and the tax
@@ -51,14 +54,15 @@ use crate::GstError;
 use crate::gstr3b::{Gstr3bTaxAmounts, check_registration, purchase_claimable_credit};
 use crate::itc_conditions::{
     RULE_37_DAYS, ReturnCycle, Rule37Reavail, UnpaidInvoice, UnpaidReversal, itc_time_limit,
-    next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_from_bills,
+    next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_net_of_notes,
 };
-use crate::own_supply::same_person_supplier;
+use crate::own_supply::without_consideration;
 use crate::pack::RulePack;
 use crate::registration::registration_books;
 use crate::registration_type::turned_composition_after;
 use crate::return_facts::ReturnFacts;
 use crate::revoked_cancellation::ExtendedCredit;
+use crate::rule37_settled::{notes_on, settled_in_time};
 
 /// Where one bill stands under the 180-day rule on `today`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,9 +220,10 @@ pub fn build_unpaid_bills_with_facts(
         if credit == Gstr3bTaxAmounts::default() {
             continue;
         }
-        // Rule 37(1), first proviso: a supply without consideration as in Schedule I, such as one
-        // from another registration of the same person, is deemed paid (`crate::own_supply`).
-        if same_person_supplier(v, &books.masters, &books.company) {
+        // Rule 37(1), first proviso: a supply made without consideration as in Schedule I, here one
+        // from another registration of the same person that owes nothing, is deemed paid. A priced
+        // one is not (`crate::own_supply`).
+        if without_consideration(v, &books.masters, &books.company) {
             paid_in_time += 1;
             continue;
         }
@@ -226,20 +231,11 @@ pub fn build_unpaid_bills_with_facts(
             bills.push(row(v, None, credit, refused, facts));
             continue;
         }
-        let Some(supplier) = v.party else {
-            bills.push(row(
-                v,
-                None,
-                credit,
-                Outcome::unsupported(
-                    "the 180-day rule",
-                    "the purchase names no supplier, so no payment can be tied to it",
-                ),
-                facts,
-            ));
+        let Some(read) = bill_of(books, pack, facts, v, (&others, today), credit)? else {
+            paid_in_time += 1;
             continue;
         };
-        let inv = match unpaid_invoice_from_bills(v, supplier, others.iter().copied(), credit)? {
+        let inv = match read {
             Outcome::Value(inv) => inv,
             Outcome::Unsupported(u) => {
                 bills.push(row(v, None, credit, Outcome::Unsupported(u), facts));
@@ -263,6 +259,29 @@ pub fn build_unpaid_bills_with_facts(
         reavailed,
         paid_in_time,
     }))
+}
+
+/// The bill of purchase `v` with its payments, net of the debit notes that lower it. `None` when no
+/// payment is tied to it but nothing at all was left to pay the supplier.
+fn bill_of(
+    books: &Books,
+    pack: &RulePack,
+    facts: &ReturnFacts,
+    v: &Voucher,
+    (others, today): (&[(BaseVoucherKind, &Voucher)], Date),
+    credit: Gstr3bTaxAmounts,
+) -> Result<Option<Outcome<UnpaidInvoice>>, GstError> {
+    let Some(supplier) = v.party else {
+        return Ok(Some(Outcome::unsupported(
+            "the 180-day rule",
+            "the purchase names no supplier, so no payment can be tied to it",
+        )));
+    };
+    let notes = notes_on(books, pack, facts, (v, supplier), others)?;
+    let read = unpaid_invoice_net_of_notes(v, supplier, others.iter().copied(), credit, &notes)?;
+    let settled = matches!(read, Outcome::Unsupported(_))
+        && settled_in_time(books, (v, supplier), others, today)?;
+    Ok((!settled).then_some(read))
 }
 
 /// Why what the 180-day rule reverses of purchase `v` is not worked out, when the registration

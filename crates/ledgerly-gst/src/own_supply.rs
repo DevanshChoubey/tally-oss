@@ -15,9 +15,11 @@
 //!   cent of the price it charges an unrelated customer. Second proviso: "where the recipient is
 //!   eligible for full input tax credit, the value declared in the invoice shall be deemed to be
 //!   the open market value".
-//! * Rule 37(1), first proviso (same page): the value of supplies made without consideration as
-//!   specified in Schedule I is deemed paid, so the 180-day rule takes no credit back
-//!   ([`same_person_supplier`]).
+//! * Rule 37(1), first proviso (same page): "the value of supplies made without consideration as
+//!   specified in Schedule I ... shall be deemed to have been paid", so the 180-day rule takes no
+//!   credit back on such a purchase ([`without_consideration`]). An invoice between two
+//!   registrations of one person that charges a price has a consideration: it is under the rule
+//!   like any other supplier's, and what is owed on it is read from its bill.
 //!
 //! The copy of the rules read is of 1 June 2021. Corporate guarantees, for which rule 28 was
 //! amended later, are between related persons and are not told apart here.
@@ -33,11 +35,12 @@
 //! way of supply"), a receipt or payment with GST, a supply under reverse charge, and a voucher
 //! whose party holds the GSTIN the voucher itself records, which is no supply.
 
-use ledgerly_core::Gstin;
+use ledgerly_core::{DrCr, Gstin, LedgerId};
 use ledgerly_model::voucher_registration::voucher_name;
-use ledgerly_model::{BaseVoucherKind, Company, Masters, Voucher, registration_for};
+use ledgerly_model::{BaseVoucherKind, Company, Masters, ReservedGroup, Voucher, registration_for};
 
 use crate::registration::{own_registration_party, own_supply_reason};
+use crate::stray_outward::under_any;
 
 /// The extra field of a sales invoice between two of the company's registrations: what its value
 /// rests on ([`Rule28Value::mark`]).
@@ -169,11 +172,39 @@ fn value_refusal(v: &Voucher, company: &Company, party: &Gstin) -> Option<String
     }
 }
 
+/// Whether purchase `v` is a supply without consideration between two registrations of the company
+/// (CGST Act Schedule I para 2), which Rule 37(1), first proviso, deems paid: its supplier has the
+/// company's PAN under another GSTIN, and the books owe nobody for it, because every credit is on
+/// the company's own branch or capital account. A purchase that credits its supplier, a party's
+/// ledger, a bill or any other account has a price, or does not say it has none, and is worked out
+/// (or refused) as any purchase is.
+#[must_use]
+pub fn without_consideration(v: &Voucher, masters: &Masters, company: &Company) -> bool {
+    let own_account = |id: LedgerId| {
+        masters.ledgers.get(&id).is_some_and(|l| {
+            l.party.is_none()
+                && under_any(
+                    masters,
+                    l.group,
+                    &[
+                        ReservedGroup::BranchDivisions,
+                        ReservedGroup::CapitalAccount,
+                    ],
+                )
+        })
+    };
+    let owes_nobody = v
+        .ledger_lines
+        .iter()
+        .filter(|l| l.amount.side == DrCr::Cr && !l.amount.amount.is_zero())
+        .all(|l| Some(l.ledger) != v.party && l.bills.is_empty() && own_account(l.ledger));
+    owes_nobody && same_person_supplier(v, masters, company)
+}
+
 /// Whether the supplier of purchase `v` is the company itself under another GSTIN: the PAN in the
 /// GSTIN (its characters 3 to 12) is that of one of the company's registrations. Read by the PAN,
 /// as the books of one registration ([`crate::registration::registration_books`]) hold no other.
-#[must_use]
-pub fn same_person_supplier(v: &Voucher, masters: &Masters, company: &Company) -> bool {
+fn same_person_supplier(v: &Voucher, masters: &Masters, company: &Company) -> bool {
     fn pan(gstin: &Gstin) -> Option<&str> {
         gstin.as_str().get(2..12)
     }

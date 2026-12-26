@@ -513,3 +513,76 @@ fn a_composition_gstin_beside_a_regular_one_on_the_pan_is_refused() {
     assert!(u.reason.contains("s.10(2)"), "{u:?}");
     assert!(u.reason.contains(KARNATAKA), "{u:?}");
 }
+
+/// The answer of Maharashtra's CMP-08 of the quarter with a regular Karnataka GSTIN on the PAN whose
+/// cancellation takes effect on `effective_from`, revoked on `revoked_on`.
+fn beside_a_cancelled_one(
+    effective_from: ledgerly_core::Date,
+    revoked_on: Option<ledgerly_core::Date>,
+) -> Outcome<ledgerly_gst::composition::Cmp08Working> {
+    let (_dir, mut api) = company_file(true);
+    let ka = Gstin::parse(KARNATAKA).unwrap();
+    assert!(matches!(
+        api.add_gst_registration(&ka, date!(2026 - 04 - 01), false),
+        Ok(Outcome::Value(()))
+    ));
+    api.set_composition_category(CompositionCategory::Manufacturer)
+        .unwrap();
+    let cancelled = ledgerly_api::RegistrationCancellation {
+        ordered_on: effective_from,
+        effective_from,
+        revoked_on,
+    };
+    assert_eq!(
+        api.set_registration_cancellations(&ka, &[cancelled])
+            .unwrap(),
+        Outcome::Value(())
+    );
+    api.cmp08(&gstin(), QUARTER).unwrap()
+}
+
+#[test]
+fn a_regular_gstin_cancelled_before_the_quarter_does_not_stop_the_statement() {
+    // provenance: derived. CGST Act s.10(2), proviso, speaks of "registered persons" on the same
+    // PAN; one whose registration is cancelled from 1 July 2026 (s.29) is none in the quarter July
+    // to September 2026. Cancelled from 15 July it still was one from 1 to 14 July. A cancellation
+    // revoked (s.30) leaves the person registered throughout.
+    assert!(matches!(
+        beside_a_cancelled_one(date!(2026 - 07 - 01), None),
+        Outcome::Value(_)
+    ));
+    for (from, revoked) in [
+        (date!(2026 - 07 - 15), None),
+        (date!(2026 - 07 - 01), Some(date!(2026 - 10 - 10))),
+    ] {
+        match beside_a_cancelled_one(from, revoked) {
+            Outcome::Unsupported(u) => assert!(u.reason.contains("s.10(2)"), "{u:?}"),
+            Outcome::Value(_) => panic!("{from}: the regular GSTIN was in force"),
+        }
+    }
+}
+
+#[test]
+fn a_gstin_that_starts_the_day_after_the_quarter_does_not_stop_the_statement() {
+    // provenance: derived. CGST Act s.10(2A), proviso: all persons registered on the PAN opt under
+    // one sub-section. Karnataka's registration takes effect on 1 April 2027 under s.10(2A), so in
+    // the quarter January to March 2027, 90 days ending on 31 March, Maharashtra under s.10(1) has
+    // no other on its PAN. In April to June 2027 it has.
+    let (_dir, mut api) = company_file(true);
+    let ka = Gstin::parse(KARNATAKA).unwrap();
+    assert!(matches!(
+        api.add_gst_registration(&ka, date!(2027 - 04 - 01), true),
+        Ok(Outcome::Value(()))
+    ));
+    api.set_composition_category(CompositionCategory::Manufacturer)
+        .unwrap();
+    let _ = api
+        .set_composition_category_of(&ka, CompositionCategory::Section10_2A)
+        .unwrap();
+    let january = api.cmp08(&gstin(), date!(2027 - 01 - 01)).unwrap();
+    assert!(matches!(january, Outcome::Value(_)), "{january:?}");
+    let Outcome::Unsupported(u) = api.cmp08(&gstin(), date!(2027 - 04 - 01)).unwrap() else {
+        panic!("two sub-sections in one quarter")
+    };
+    assert!(u.reason.contains("different sub-sections"), "{u:?}");
+}

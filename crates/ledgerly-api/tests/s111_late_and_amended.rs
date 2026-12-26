@@ -76,6 +76,12 @@ fn post(api: &mut Api, v: Voucher) {
     ok(api.execute(Command::PostVoucher(v)));
 }
 
+/// October's GSTR-3B, filed on 15 December, the day of the clock, with the books as they are now.
+/// What changes later is a short payment of October (CGST Act s.37(3)), and is in a later return.
+fn october_3b_filed(api: &mut Api) {
+    ok(api.mark_gstr3b_filed(&gstin_of(COMPANY), october(), date!(2026 - 12 - 15)));
+}
+
 /// October's GSTR-1 filed on 10 November with S/1 (10,000.00 to Maharashtra), and S/2 (5,000.00
 /// within Karnataka) in November.
 fn october_filed() -> (tempfile::TempDir, Api) {
@@ -105,6 +111,7 @@ fn an_invoice_left_out_goes_in_the_next_return_and_its_gstr_3b() {
     // after October was filed. November has S/2: 5,000.00, 450.00 + 450.00. So GSTR-1 of November
     // adds S/3 to Table 4, and 3.1(a) is 7,000.00 with 630.00 + 630.00.
     let (_dir, mut api) = october_filed();
+    october_3b_filed(&mut api);
     post(
         &mut api,
         sale(3, KA_BUYER, 29, date!(2026 - 10 - 20), 200_000),
@@ -189,6 +196,7 @@ fn a_higher_inter_state_invoice_adds_its_difference_and_holds_table_3_2() {
     // derived: S/1 filed at 10,000.00 (IGST 1,800.00) is now 12,000.00 (2,160.00). November's
     // 3.1(a): 5,000.00 + 2,000.00 = 7,000.00; IGST 360.00; CGST and SGST 450.00 each from S/2.
     let (_dir, mut api) = october_filed();
+    october_3b_filed(&mut api);
     let more = taxed(
         &api,
         sale(1, MH_BUYER, 27, date!(2026 - 10 - 05), 1_200_000),

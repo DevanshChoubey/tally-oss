@@ -285,11 +285,13 @@ fn turnover_of(w: &Gstr3bWorking) -> Result<Outcome<(Paise, Paise)>, GstError> {
         .checked_add(through_operator)?
         .checked_add(w.zero_rated_value)?
         .checked_add(exempt)?;
-    if exempt.is_negative() || total.is_negative() {
+    // E is part of F. Notes that take the taxable and zero-rated turnover below nil leave E above F,
+    // and Rule 42(1)(i) gives no share for that.
+    if exempt.is_negative() || total.is_negative() || exempt > total {
         return Ok(Outcome::unsupported(
             WHAT,
             format!(
-                "the credit notes in {} are more than the sales, so E or F is below nil",
+                "the credit notes in {} are more than the sales they are on (taxable and zero-rated, or exempt), so E is not a part of F and Rule 42 gives no share",
                 w.period.from()
             ),
         ));

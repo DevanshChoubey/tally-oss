@@ -31,6 +31,16 @@
 //!   period and adjusted against supplies being shown in this tax period"; "Negative values, if
 //!   any, shall not be considered"). The invoice carries its full tax, so the advance's tax is
 //!   added when received and taken off when adjusted: each rupee of tax is counted once.
+//! * **Refund of an advance** (round s111, read 2026-12-25). When the supply is cancelled and no
+//!   invoice was issued, the supplier issues a refund voucher (CGST Act s.31(3)(e), Rule 51) and
+//!   "can apply for refund of GST paid on such advances by filing FORM GST RFD-01 under the
+//!   category \"Refund of excess payment of tax\"" (CBIC Circular 137/07/2020-GST, question 2,
+//!   <https://cbic-gst.gov.in/pdf/Circular_Refund_137_7_2020.pdf>). Table 11B holds only advances
+//!   "adjusted against the supplies being shown in this tax period in Table Nos. 4, 5, 6 and 7"
+//!   (FORM GSTR-1), and a refunded advance has no such supply. So a payment to the party against an
+//!   advance of an **earlier** period changes neither table nor 3.1(a); its share of the tax is in
+//!   [`AdvanceTables::refunded`], the tax to claim in RFD-01, and what is left of the advance can
+//!   still be set against an invoice.
 //! * **Goods** bear no tax on the advance (Notification 66/2017-Central Tax), **rate not known**
 //!   is 18% (Rule 50 proviso): both are pack entries (`advance.goods`, `advance.rate_not_known`).
 //!
@@ -42,9 +52,9 @@
 //! receipt with Advance references of two parties; two receipts with one advance name for one
 //! party that an invoice is set against (which receipt it takes is not known); an invoice dated
 //! before the receipt or taking more than is left of the advance; and anything else set against a
-//! taxed advance than a sales invoice: a refund (a payment), a credit note, a journal (no page read says
-//! how Tables 11A and 11B show a refund voucher, and the portal's table 11 has no refund
-//! column). A new bill of an advance's name on a sales invoice is refused too: it would be the
+//! taxed advance than a sales invoice or a refund by payment: a credit note, a journal. A refund
+//! paid in the **same** period as the receipt is refused for that period: the circular speaks of tax
+//! already paid, and no page read says whether Table 11A then leaves the advance out. A new bill of an advance's name on a sales invoice is refused too: it would be the
 //! advance's own bill, and the books cannot say whether it settles it.
 //!
 //! A refusal stops only the returns it touches. Table 11A of the month of receipt depends on the
@@ -56,6 +66,10 @@
 //! A cancelled receipt is not an advance. If its tax was in a return filed earlier, taking it
 //! off needs an amendment: [`crate::gstr1_amend`] compares the books with the returns recorded
 //! as filed.
+
+mod tables;
+
+pub use tables::{AdvanceIssue, AdvanceRow, AdvanceTables, AdvanceTax};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -79,110 +93,6 @@ pub const RATE_NOT_KNOWN_ID: &str = "advance.rate_not_known";
 /// Pack entry id that says an advance for goods bears no tax.
 pub const GOODS_ID: &str = "advance.goods";
 
-/// Tax of an advance, or of a part of one, by head. State and union territory tax share a column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct AdvanceTax {
-    /// Integrated tax, for an inter-State supply.
-    pub integrated: Paise,
-    /// Central tax, for an intra-State supply.
-    pub central: Paise,
-    /// State or union territory tax, for an intra-State supply.
-    pub state_ut: Paise,
-}
-
-impl AdvanceTax {
-    pub(crate) fn plus(self, other: AdvanceTax) -> Result<AdvanceTax, MoneyError> {
-        Ok(AdvanceTax {
-            integrated: self.integrated.checked_add(other.integrated)?,
-            central: self.central.checked_add(other.central)?,
-            state_ut: self.state_ut.checked_add(other.state_ut)?,
-        })
-    }
-
-    pub(crate) fn minus(self, other: AdvanceTax) -> Result<AdvanceTax, MoneyError> {
-        Ok(AdvanceTax {
-            integrated: self.integrated.checked_sub(other.integrated)?,
-            central: self.central.checked_sub(other.central)?,
-            state_ut: self.state_ut.checked_sub(other.state_ut)?,
-        })
-    }
-
-    /// The three heads added.
-    ///
-    /// # Errors
-    /// [`MoneyError`] on overflow.
-    pub fn total(self) -> Result<Paise, MoneyError> {
-        self.integrated
-            .checked_add(self.central)?
-            .checked_add(self.state_ut)
-    }
-}
-
-/// One row of Table 11A or 11B: the advances at one place of supply and one rate.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AdvanceRow {
-    /// The place of supply.
-    pub place: StateCode,
-    /// The rate in percent (the slab's integrated rate, for example 18).
-    pub rate: Decimal,
-    /// Whether the supply is inter-State (integrated tax) or intra-State.
-    pub inter: bool,
-    /// The amount received (11A) or set against invoices (11B), tax included.
-    pub gross: Paise,
-    /// The same without the tax: the amount less the tax of the row.
-    pub taxable: Paise,
-    /// The tax of the row.
-    pub tax: AdvanceTax,
-}
-
-/// Why an advance, or an entry set against one, cannot be put in the tables.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AdvanceIssue {
-    /// The voucher to correct.
-    pub voucher: VoucherId,
-    /// Its date, which decides the return it belongs to.
-    pub date: Date,
-    /// What is wrong and what to do, in plain words.
-    pub reason: String,
-}
-
-/// Tables 11A and 11B of one period, and what stops them being whole.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct AdvanceTables {
-    /// Table 11A: advances received in the period and not invoiced in it, by place and rate.
-    pub received: Vec<AdvanceRow>,
-    /// Table 11B: advances of an earlier period set against invoices of this one.
-    pub adjusted: Vec<AdvanceRow>,
-    /// The receipts that make up Table 11A, in voucher order.
-    pub received_vouchers: Vec<VoucherId>,
-    /// Advances and entries of the period that could not be worked out, in voucher order. While
-    /// there are any, the tables are short.
-    pub issues: Vec<AdvanceIssue>,
-}
-
-impl AdvanceTables {
-    /// `true` when there is nothing: no row and no issue.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.received.is_empty() && self.adjusted.is_empty() && self.issues.is_empty()
-    }
-
-    /// The refusal for a return that cannot go on while an advance is unsettled, naming the first
-    /// voucher; `None` when there is no issue.
-    #[must_use]
-    pub fn refusal(&self, what: &str) -> Option<Unsupported> {
-        let first = self.issues.first()?;
-        Some(Unsupported {
-            what: what.to_owned(),
-            reason: format!(
-                "{} advance entries are not worked out; first: {}",
-                self.issues.len(),
-                first.reason
-            ),
-        })
-    }
-}
-
 /// The place, rate and head split of a taxed advance.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Taxed {
@@ -191,18 +101,22 @@ pub(crate) struct Taxed {
     pub(crate) inter: bool,
 }
 
-/// A part of an advance set against one invoice.
+/// A part of an advance set against one invoice, or refunded by one payment.
 #[derive(Debug, Clone)]
 struct Part {
+    voucher: VoucherId,
+    label: String,
+    refund: bool,
     date: Date,
     gross: Paise,
     tax: AdvanceTax,
 }
 
-/// A taxed advance with the parts set against invoices.
+/// A taxed advance with the parts set against invoices and the parts refunded.
 #[derive(Debug, Clone)]
 struct Counted {
     receipt: VoucherId,
+    label: String,
     date: Date,
     gross: Paise,
     tax: AdvanceTax,
@@ -663,7 +577,7 @@ impl AdvanceBook {
             self.doubt(r, list, &text);
             return Ok(None);
         }
-        if let Some(early) = list.iter().find(|rf| is_adjustment(rf) && rf.date < r.date) {
+        if let Some(early) = list.iter().find(|rf| takes_advance(rf) && rf.date < r.date) {
             let text = format!(
                 "{}: set against the advance of {} but is dated before the receipt",
                 early.label, r.label
@@ -677,9 +591,9 @@ impl AdvanceBook {
         let mut parts = Vec::new();
         let (mut done, mut before) = (Paise::ZERO, AdvanceTax::default());
         for rf in ordered {
-            if !is_adjustment(rf) {
+            if !takes_advance(rf) {
                 let text = format!(
-                    "{}: set against the advance of {}. Only a sales invoice can be set against an advance; a refund, a credit note or a journal is not built, so the tax on this advance is not settled",
+                    "{}: set against the advance of {}. Only a sales invoice, or a payment that refunds it, can be set against an advance; a credit note or a journal is not built, so the tax on this advance is not settled",
                     rf.label, r.label
                 );
                 self.issue(rf.voucher, rf.date, text);
@@ -697,6 +611,9 @@ impl AdvanceBook {
             done = taken;
             let upto = share(total, done, amount)?;
             parts.push(Part {
+                voucher: rf.voucher,
+                label: rf.label.clone(),
+                refund: !is_adjustment(rf),
                 date: rf.date,
                 gross: rf.amount,
                 tax: upto.minus(before)?,
@@ -705,6 +622,7 @@ impl AdvanceBook {
         }
         Ok(Some(Counted {
             receipt: r.id,
+            label: r.label.clone(),
             date: r.date,
             gross: amount,
             tax: total,
@@ -720,9 +638,20 @@ impl AdvanceBook {
     pub fn tables(&self, period: Period) -> Result<AdvanceTables, GstError> {
         let mut received = RowSums::default();
         let mut adjusted = RowSums::default();
+        let mut refunded = RowSums::default();
         let mut vouchers = Vec::new();
+        let mut issues: Vec<AdvanceIssue> = self
+            .issues
+            .iter()
+            .filter(|i| period.contains(i.date))
+            .cloned()
+            .collect();
         for c in &self.counted {
-            let in_period = c.parts.iter().filter(|p| period.contains(p.date));
+            let (refunds, in_period): (Vec<&Part>, Vec<&Part>) = c
+                .parts
+                .iter()
+                .filter(|p| period.contains(p.date))
+                .partition(|p| p.refund);
             if period.contains(c.date) {
                 let (mut gross, mut tax) = (c.gross, c.tax);
                 for part in in_period {
@@ -733,23 +662,29 @@ impl AdvanceBook {
                     received.add(c, gross, tax)?;
                     vouchers.push(c.receipt);
                 }
+                issues.extend(refunds.iter().map(|part| AdvanceIssue {
+                    voucher: part.voucher,
+                    date: part.date,
+                    reason: format!(
+                        "{}: a refund of the advance of {} in the same return period; no source read says whether Table 11A then holds the advance, so enter Table 11A on the portal by hand",
+                        part.label, c.label
+                    ),
+                }));
             } else if c.date < period.from() {
                 for part in in_period {
                     adjusted.add(c, part.gross, part.tax)?;
                 }
+                for part in refunds {
+                    refunded.add(c, part.gross, part.tax)?;
+                }
             }
         }
         vouchers.sort();
-        let mut issues: Vec<AdvanceIssue> = self
-            .issues
-            .iter()
-            .filter(|i| period.contains(i.date))
-            .cloned()
-            .collect();
         issues.sort_by_key(|i| (i.voucher, i.date));
         Ok(AdvanceTables {
             received: received.rows()?,
             adjusted: adjusted.rows()?,
+            refunded: refunded.rows()?,
             received_vouchers: vouchers,
             issues,
         })
@@ -759,6 +694,16 @@ impl AdvanceBook {
 /// A sales invoice's debit, set against the advance.
 pub(crate) fn is_adjustment(rf: &Reference) -> bool {
     rf.kind == BillRefKind::Against && rf.base == BaseVoucherKind::Sales && rf.side == DrCr::Dr
+}
+
+/// A payment to the party that gives the advance, or a part of it, back.
+fn is_refund(rf: &Reference) -> bool {
+    rf.kind == BillRefKind::Against && rf.base == BaseVoucherKind::Payment && rf.side == DrCr::Dr
+}
+
+/// Whether the entry takes a part of the advance: an invoice set against it, or a refund.
+fn takes_advance(rf: &Reference) -> bool {
+    is_adjustment(rf) || is_refund(rf)
 }
 
 /// Rows being summed by place and rate.

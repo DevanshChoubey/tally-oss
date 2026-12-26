@@ -19,7 +19,8 @@
 //! them has, so the other rows are never read as the whole return. A voucher that is
 //! `NeedsCorrection` only because an item has no HSN is in its tables and only Table 12 is short:
 //! that row is `NeedsCorrection` with the engine's reason as its note (GSTN has the HSN field in
-//! Table 12 only, GSTR-1 user guide read 2026-11-25). The other rows are `Ready` when they hold a
+//! Table 12 only, GSTR-1 user guide read 2026-11-25). In the same way a credit note with exempt,
+//! nil-rated or non-GST lines holds only the Table 8 row (round s111). The other rows are `Ready` when they hold a
 //! record and `NotRelevant` when they hold none.
 
 use ledgerly_core::{MoneyError, Outcome, Paise};
@@ -216,7 +217,7 @@ fn advance_rows(tables: &AdvanceTables) -> Result<Vec<Gstr1Section>, MoneyError>
 }
 
 /// Tables 14(a) and 14(b), the supplies made through e-commerce operators (round s99). A table
-/// with no row is left out unless a credit note takes a row below zero; both rows then show,
+/// with no row is left out unless a note holds a row back; both rows then show,
 /// marked as needing correction, with the first note's reason on each.
 fn ecommerce_rows(tables: &EcoTables) -> Result<Vec<Gstr1Section>, MoneyError> {
     let stuck = !tables.issues.is_empty();
@@ -345,7 +346,10 @@ fn export_row(r: &Gstr1) -> Rows {
     Ok(row("6A", "Exports", count(n), Some(sum), true))
 }
 
-fn nil_row(r: &Gstr1) -> Rows {
+/// Table 8, before the credit notes on its supplies: their table is not settled, so the first of
+/// them holds the row open with its reason (`ledgerly_gst::gstr1`, the `nil_notes` module).
+fn nil_row(ret: &Gstr1Return) -> Rows {
+    let r = &ret.gstr1;
     let mut sum = Sum::default();
     for line in &r.nil {
         sum.taxable = sum
@@ -355,7 +359,12 @@ fn nil_row(r: &Gstr1) -> Rows {
             .checked_add(line.non_gst)?;
     }
     let name = "Nil-rated, exempt and non-GST";
-    Ok(row("8", name, count(r.nil.len()), Some(sum), false))
+    let mut section = row("8", name, count(r.nil.len()), Some(sum), false);
+    if let Some(note) = ret.buckets.iter().find_map(|b| b.untaxed_note.as_ref()) {
+        section.status = Bucket::NeedsCorrection;
+        section.note = Some(note.reason.clone());
+    }
+    Ok(section)
 }
 
 /// Why the first Table 12 row below zero cannot go in the file, `None` when no row is. The notes of
@@ -423,10 +432,7 @@ fn hsn_row(ret: &Gstr1Return) -> Rows {
         Some(sum),
         false,
     );
-    let short = ret
-        .buckets
-        .iter()
-        .find(|b| b.in_tables && b.bucket == Bucket::NeedsCorrection);
+    let short = ret.buckets.iter().find(|b| b.table_12_short());
     if let Some(b) = short {
         section.status = Bucket::NeedsCorrection;
         section.note.clone_from(&b.reason);
@@ -486,7 +492,7 @@ impl Gstr1Return {
         if !self.ecommerce.issues.is_empty() {
             return Ok(Outcome::unsupported(
                 "comparing GSTR-1 Table 14(b) with GSTR-3B table 3.1.1(ii)",
-                "a credit note takes a row of Table 14 below zero",
+                "a note holds a row of Table 14 back",
             ));
         }
         let mut gstr1 = Paise::ZERO;
@@ -571,8 +577,8 @@ impl Gstr1Return {
         if !r.exp.is_empty() {
             out.push(export_row(r)?);
         }
-        if !r.nil.is_empty() {
-            out.push(nil_row(r)?);
+        if !r.nil.is_empty() || self.buckets.iter().any(|b| b.untaxed_note.is_some()) {
+            out.push(nil_row(self)?);
         }
         out.extend(advance_rows(&self.advances)?);
         out.extend(ecommerce_rows(&self.ecommerce)?);

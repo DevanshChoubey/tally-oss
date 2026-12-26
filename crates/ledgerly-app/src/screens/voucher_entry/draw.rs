@@ -557,6 +557,14 @@ impl VoucherEntryScreen {
         self.shown.fields = fields;
     }
 
+    /// Whether a statutory card is open under the lines.
+    fn card_open(&self) -> bool {
+        self.stat_card.is_open()
+            || self.pay_card.is_open()
+            || self.advance_card.is_open()
+            || self.advance_tds_card.is_open()
+    }
+
     /// Which of the company's GSTINs the voucher belongs to (round s110), for the kinds that can
     /// carry GST: a memorandum and a reversing journal are not in the returns.
     fn draw_registration(&mut self, ui: &mut Ui) {
@@ -1079,9 +1087,13 @@ impl VoucherEntryScreen {
             && !items.is_empty()
             && !self.searching()
             && pick == 0;
+        // Nor over a card under the lines, which fills them: the list covered its words and took
+        // the clicks meant for it.
+        let hides_card = self.card_open() && !items.is_empty() && !self.searching() && pick == 0;
         if let Some(anchor) = anchor
             && (!items.is_empty() || !categories.is_empty())
             && !hides_reason
+            && !hides_card
             && !self.confirm_discard
             && self.asking_reconciled().is_none()
         {

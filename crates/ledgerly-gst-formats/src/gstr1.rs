@@ -233,8 +233,8 @@ pub struct CdnrNote {
 /// Credit and debit notes for one recipient.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CdnrParty {
-    /// Recipient GSTIN.
-    pub ctin: Gstin,
+    /// Recipient GSTIN, or the UIN of a UIN holder.
+    pub ctin: RecipientId,
     /// Notes; at least one.
     pub notes: Vec<CdnrNote>,
 }

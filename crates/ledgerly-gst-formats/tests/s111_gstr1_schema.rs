@@ -157,7 +157,7 @@ fn full() -> Gstr1 {
             },
         ],
         cdnr: vec![CdnrParty {
-            ctin: Gstin::parse(BUYER).unwrap(),
+            ctin: Gstin::parse(BUYER).unwrap().into(),
             notes: vec![CdnrNote {
                 kind: NoteKind::Credit,
                 num: "CN/1".into(),

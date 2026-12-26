@@ -33,9 +33,10 @@
 //! tax alone. Held back, each with a reason that names the note:
 //!
 //! * a note with an e-commerce operator on it or on its invoice;
-//! * a note with an exempt, nil-rated or non-GST line (no official page says that Table 8 is net
-//!   of notes), or with lines of two kinds of supply;
-//! * a note to a UIN holder, or one to a party outside India that is not on an export;
+//! * a note with an exempt, nil-rated or non-GST line (the official texts disagree on its table, see
+//!   the `nil_notes` module), or with lines of two kinds of supply;
+//! * a note to a party outside India that is not on an export (one to a UIN holder is a CDNR note
+//!   under the UIN, round s111; the source is in the `gstr1` module docs);
 //! * a note whose invoice cannot be found through its reference, whose invoice is not placed in
 //!   this return's tables, or whose place of supply, tax heads or rate differ from the invoice's
 //!   (a rate changed in between: the tax on the increase would not be the rate that applied);
@@ -180,7 +181,8 @@ fn rates_of(items: &[LineItem]) -> Vec<Decimal> {
 /// sit on.
 fn basis_of(placement: &Placement) -> Result<Basis, &'static str> {
     match placement {
-        Placement::B2b(RecipientId::Gstin(_), inv) => inter_of(&inv.items)
+        // Table 4A holds a UIN holder's invoice under its UIN.
+        Placement::B2b(RecipientId::Gstin(_) | RecipientId::Uin(_), inv) => inter_of(&inv.items)
             .map(|inter| Basis {
                 table: Table::B2b(inv.inv_type),
                 pos: Some(inv.pos),
@@ -208,7 +210,6 @@ fn basis_of(placement: &Placement) -> Result<Basis, &'static str> {
             inter: !*intra,
             rates: groups.iter().map(|g| g.rate).collect(),
         }),
-        Placement::B2b(RecipientId::Uin(_), _) => Err("an invoice to a UIN holder"),
         Placement::NilOnly => Err("only in Table 8"),
         Placement::Cdnr(..) | Placement::Cdnur(..) => Err("a note"),
         Placement::OperatorPays => Err("a sale on which the e-commerce operator pays the tax"),
@@ -269,7 +270,7 @@ fn gate(c: &Ctx<'_>, classes: &[LineClass], recipient: &Recipient) -> Result<Nat
     for class in classes {
         let Some(this) = nature_of(*class) else {
             return Err(needs(format!(
-                "unsupported: {name}: a debit note with an exempt, nil-rated or non-GST line: no source read places it; adjust the return for it in the portal by hand"
+                "unsupported: {name}: a debit note with an exempt, nil-rated or non-GST line: the official texts disagree on Table 8 or Table 9B of GSTR-1 for it (FORM GSTR-9 row 5I looks for it in Table 9B, while Table 9 is headed for the supplies of Tables 4, 5 and 6). Enter this note on the portal by hand: its taxable lines in Table 9B, or in Table 7 for a small sale to an unregistered person, and its other lines in Table 8 or in Table 9B"
             )));
         };
         if nature.is_some_and(|n| n != this) {
@@ -288,16 +289,13 @@ fn gate(c: &Ctx<'_>, classes: &[LineClass], recipient: &Recipient) -> Result<Nat
         )));
     }
     match recipient {
-        Recipient::Registered(_) | Recipient::Unregistered => Ok(nature),
+        Recipient::Registered(_) | Recipient::UinHolder(_) | Recipient::Unregistered => Ok(nature),
         Recipient::Overseas => match nature {
             Nature::Export(_) => Ok(nature),
             Nature::Domestic(_) => Err(needs(format!(
                 "unsupported: {name}: a debit note to a party outside India on a supply that is not an export: no source read places it"
             ))),
         },
-        Recipient::UinHolder(_) => Err(needs(format!(
-            "unsupported: {name}: a debit note to a UIN holder: no source read places it"
-        ))),
     }
 }
 
@@ -388,6 +386,7 @@ pub(super) fn build(
     Ok(placement.map(|placement| Part {
         placement,
         nil: Vec::new(),
+        unsettled: None,
         hsn,
         hsn_gap,
         registered: recipient.registered(),
@@ -421,9 +420,9 @@ fn place(
             items: note.items,
         })
     };
-    match (recipient, basis.table, basis.pos) {
-        (Recipient::Registered(ctin), Table::B2b(inv_type), Some(pos)) => Ok(Placement::Cdnr(
-            ctin.clone(),
+    let registered = |ctin: RecipientId, pos, inv_type, note: NoteRow| {
+        Placement::Cdnr(
+            ctin,
             CdnrNote {
                 kind: NoteKind::Debit,
                 num: note.number,
@@ -434,7 +433,15 @@ fn place(
                 inv_type,
                 items: note.items,
             },
-        )),
+        )
+    };
+    match (recipient, basis.table, basis.pos) {
+        (Recipient::Registered(ctin), Table::B2b(inv_type), Some(pos)) => {
+            Ok(registered(ctin.clone().into(), pos, inv_type, note))
+        }
+        (Recipient::UinHolder(uin), Table::B2b(B2bInvoiceType::Regular), Some(pos)) => Ok(
+            registered(uin.clone().into(), pos, B2bInvoiceType::Regular, note),
+        ),
         (Recipient::Unregistered, Table::B2cl, Some(pos)) => {
             Ok(unregistered(CdnurType::B2cl { pos }, note))
         }

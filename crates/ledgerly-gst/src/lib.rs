@@ -35,6 +35,7 @@ pub mod registration_type;
 pub mod return_facts;
 pub mod revoked_cancellation;
 pub mod rule37_period;
+pub mod rule37_settled;
 pub mod rule42_report;
 pub mod rule42_text;
 pub mod setoff;

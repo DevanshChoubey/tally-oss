@@ -268,6 +268,8 @@ fn every_untouched_sales_alteration_shows_the_same_balance_after_saving_as_now()
 /// not give back the stored invoice), but the balance line under the narration was drawn for it
 /// all the same: "balance now 1,20,000.00 Dr, after saving 1,41,600.00 Dr" for an invoice that
 /// cannot be saved, and under load it came before the refusal, so the untouched test read it.
+/// SI/0372 states its tax since round s111, so PB/0118, an opening bill still without any, is the
+/// alteration refused here.
 /// An alteration shows the line only once the screen has checked that the opened draft gives the
 /// stored invoice back; while it checks, or when it refuses, there is no "after saving" figure.
 #[test]
@@ -285,12 +287,12 @@ fn a_refused_alteration_shows_no_balance_after_saving() {
     let id = books
         .vouchers
         .values()
-        .find(|v| v.number.as_deref() == Some("SI/0372"))
+        .find(|v| v.number.as_deref() == Some("PB/0118"))
         .unwrap()
         .id;
     let fy = FinancialYear::april(2026).unwrap();
     let Ok(Outcome::Value(mut screen)) = ItemInvoiceScreen::alter(&books, id, fy) else {
-        panic!("SI/0372 opens")
+        panic!("PB/0118 opens")
     };
     let mut app = AppCtx {
         books: Some(books),
@@ -305,7 +307,7 @@ fn a_refused_alteration_shows_no_balance_after_saving() {
         before.extend(shown.into_iter().filter(|t| t.contains(": balance now ")));
         assert!(
             start.elapsed() < Duration::from_secs(20),
-            "SI/0372 was never refused"
+            "PB/0118 was never refused"
         );
         std::thread::sleep(Duration::from_millis(2));
     }

@@ -47,6 +47,11 @@ pub(crate) struct AdvanceTdsCard {
 }
 
 impl AdvanceTdsCard {
+    /// Whether the card is on screen.
+    pub(crate) fn is_open(&self) -> bool {
+        self.open
+    }
+
     /// Alt+J: opens the card, or closes it.
     pub(crate) fn toggle(&mut self) {
         self.open = !self.open;

@@ -239,7 +239,8 @@ pub struct PeriodTables {
     pub rows: Vec<FiledRow>,
     /// The vouchers that make up Table 7.
     pub small: Vec<VoucherId>,
-    /// Table 8.
+    /// Table 8, and below zero in a row of its own each credit note whose exempt, nil-rated or
+    /// non-GST lines have no settled table.
     pub nil: Vec<FixedRow>,
     /// Table 14.
     pub ecommerce: Vec<FixedRow>,
@@ -329,12 +330,33 @@ pub fn period_tables(
             amounts: vec![r.nil_rated, r.exempt, r.non_gst],
         })
         .collect();
+    tables.nil.extend(untaxed_notes(&evals)?);
     for (row, rows) in [("14(a)", &eco.collects_52), ("14(b)", &eco.pays_95)] {
         tables
             .ecommerce
             .extend(rows.iter().map(|r| operator(row, r)));
     }
     Ok(Outcome::Value(tables))
+}
+
+/// The untaxed lines of the credit notes, which have no settled table (module `nil_notes`), below
+/// zero in rows of their own: a change in one after filing is a change in Table 8 or 9B.
+fn untaxed_notes(evals: &[super::Eval]) -> Result<Vec<FixedRow>, GstError> {
+    let mut out = Vec::new();
+    for e in evals {
+        let Some(u) = e.part.as_ref().and_then(|p| p.unsettled.as_ref()) else {
+            continue;
+        };
+        let mut amounts = Vec::with_capacity(u.amounts.len());
+        for p in u.amounts {
+            amounts.push(p.checked_neg()?);
+        }
+        out.push(FixedRow {
+            row: format!("{:?} note {}", u.key.kind(), e.id.0),
+            amounts,
+        });
+    }
+    Ok(out)
 }
 
 fn advance(table: RowTable, r: &AdvanceRow) -> FiledRow {

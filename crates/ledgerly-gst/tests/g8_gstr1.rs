@@ -1553,14 +1553,31 @@ fn a_uin_holder_that_also_carries_a_gstin_is_refused() {
 }
 
 #[test]
-fn a_credit_note_to_a_uin_holder_is_refused() {
-    // provenance: derived: no source read says which table takes a note to a UIN holder.
+fn a_credit_note_to_a_uin_holder_is_a_9b_note_under_its_uin() {
+    // provenance: derived. The portal's "Credit / Debit Notes (Registered) - Add Note" page has the
+    // field "Receiver GSTIN/UIN" and says what happens "On entering UIN number in Recipient
+    // GSTIN/UIN field" (GSTR-1 manual, sections 6.3 and 6.8, read 2026-12-25,
+    // https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm).
+    // 100,000 paise at 18 percent within Karnataka: CGST and SGST 9,000 each, value 118,000.
+    // (Before that page was read for UIN holders, this test asserted a refusal.)
     let mut note = voucher(2, CREDIT_NOTE, "CN-1", UIN_WITH_NUMBER, KARNATAKA);
     note.inventory_lines = vec![inv_line(100_000)].into();
     let b = uin_books(vec![note], INTRA_UIN);
     let (r, buckets) = build(&b, &full_pack());
-    assert_needs_correction(&buckets, 2, "UIN holder");
-    assert!(r.cdnr.is_empty() && r.b2b.is_empty());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready);
+    assert_eq!(r.b2b, [] as [ledgerly_gst_formats::gstr1::B2bParty; 0]);
+    let party = r.cdnr.first().unwrap();
+    assert_eq!(party.ctin.as_str(), INTRA_UIN);
+    let n = party.notes.first().unwrap();
+    assert_eq!(n.kind, NoteKind::Credit);
+    assert_eq!(n.value, paise(118_000));
+    assert_eq!(
+        n.items.first().unwrap().tax,
+        ItemTax::CgstSgst {
+            cgst: paise(9_000),
+            sgst: paise(9_000)
+        }
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

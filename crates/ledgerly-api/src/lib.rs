@@ -232,7 +232,6 @@ pub use ledgerly_gst::advance_book::{AdvanceIssue, AdvanceRow, AdvanceTables, Ad
 pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
-pub use ledgerly_gst::composition_option::not_all_opted;
 pub use ledgerly_gst::gstr1::{EcoIssue, EcoRow, EcoTables};
 pub use ledgerly_gst::gstr1_amend::{
     AmendmentIssue, AmendmentTables, Amendments, FiledGstr1, LateDocument,

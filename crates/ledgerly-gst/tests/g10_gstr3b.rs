@@ -1800,10 +1800,13 @@ fn an_inter_state_b2cs_credit_note_reduces_its_table_3_2_row() {
 
 #[test]
 fn a_nil_rated_credit_note_comes_off_3_1_c() {
-    // provenance: derived (round s111 replaced the refusal) — 3.1(c) is filled from GSTR-1 table 8
-    // alone, with "Net positive values" (GSTN advisory,
-    // https://tutorial.gst.gov.in/downloads/news/auto_population_of_details_in_gstr3b_5122020.pdf,
-    // read 2026-12-25; the reading is in `ledgerly_gst::gstr1::nil_notes`). Sale 77 of 100,000
+    // provenance: derived (round s111 replaced the refusal). GSTR-3B help, FAQ 6, in the one cell
+    // beside rows 3.1(a), 3.1(b), 3.1(c), 3.1(e) and 3.2: "Negative values may arise in these tables
+    // due to credit notes and downward amendment of outward supplies"
+    // (https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm), and FORM GSTR-3B instruction 1:
+    // "Value of invoices + value of Debit Notes - value of credit notes"
+    // (https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-B-Forms.pdf), both read 2026-12-25. The
+    // figure does not turn on the note's table in GSTR-1, which is not settled. Sale 77 of 100,000
     // paise nil rated less note 78 of 10,000 is 90,000; 3.1(a) has nothing.
     let w = value_3a(&note_books_3a(vec![
         sale_on(77, CUSTOMER, KARNATAKA, JAN_10, &[(SALES_NIL, 100_000)]),

@@ -430,6 +430,14 @@ impl CurrenciesScreen {
             .map_or_else(String::new, |c| c.symbol.clone())
     }
 
+    /// The screen with the opening bills form open, as Alt+B opens it.
+    #[must_use]
+    pub fn at_opening_bills() -> Self {
+        let mut screen = Self::new();
+        screen.open(Form::Bills(BillsForm::default()));
+        screen
+    }
+
     fn open(&mut self, form: Form) {
         self.form = Some(form);
         self.form_error = None;

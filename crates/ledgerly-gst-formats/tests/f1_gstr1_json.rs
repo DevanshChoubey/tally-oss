@@ -249,7 +249,7 @@ fn b2cl_cdnr_cdnur_exp_nil_layout() {
     }];
     // provenance: derived. Credit note on a 1,000.00 line at 18%: IGST 180.00, value 1,180.00.
     r.cdnr = vec![CdnrParty {
-        ctin: Gstin::parse(RECIPIENT).unwrap(),
+        ctin: Gstin::parse(RECIPIENT).unwrap().into(),
         notes: vec![CdnrNote {
             kind: NoteKind::Credit,
             num: "CN-1".to_owned(),

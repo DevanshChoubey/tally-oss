@@ -552,12 +552,17 @@ fn an_advance_whose_rate_is_not_known_is_taxed_at_18_percent() {
 }
 
 #[test]
-fn a_refund_of_an_advance_is_refused_naming_the_voucher() {
-    // derived: no page read says how Tables 11A and 11B show a refund voucher, so the return of
-    // the refund's month is not worked out: an issue names the payment (31). With the refund on
-    // 25 Jan that is January. With it on 25 Feb, January is as it was filed: Table 11A is the
-    // advance received in the month and not invoiced in it (1,180,000; tax 1,180,000 x 9 / 118 =
-    // 90,000 a head; taxable 1,000,000), and only February is stopped.
+fn a_refund_of_an_advance_is_in_no_table_and_one_of_the_same_month_is_refused() {
+    // derived: with the refund on 25 Jan, the month of the receipt, no page read says whether
+    // Table 11A then holds the advance: an issue names the payment (31). With it on 25 Feb,
+    // January is as it was filed: Table 11A is the advance received in the month and not invoiced
+    // in it (1,180,000; tax 1,180,000 x 9 / 118 = 90,000 a head; taxable 1,000,000). In February
+    // (round s111) the advance is in no table: Table 11B holds advances "adjusted against the
+    // supplies being shown in this tax period" (FORM GSTR-1), and there is no supply; the supplier
+    // applies "for refund of GST paid on such advances by filing FORM GST RFD-01" (CBIC Circular
+    // 137/07/2020-GST, question 2, https://cbic-gst.gov.in/pdf/Circular_Refund_137_7_2020.pdf,
+    // read 2026-12-25). So `refunded` has the whole advance with its tax, 90,000 a head. (Before
+    // that circular was read the test asserted that February was refused.)
     let mut refund_line = line(CUSTOMER, 1_180_000, false);
     refund_line
         .bills
@@ -595,8 +600,134 @@ fn a_refund_of_an_advance_is_refused_naming_the_voucher() {
         vec![row(29, false, 1_180_000, 1_000_000, (0, 90_000, 90_000))]
     );
     let t = tables(&later, month(2026, time::Month::February));
-    let named: Vec<VoucherId> = t.issues.iter().map(|i| i.voucher).collect();
-    assert_eq!(named, vec![VoucherId(31)]);
+    assert!(t.is_empty(), "{t:?}");
+    assert_eq!(
+        t.refunded,
+        vec![row(29, false, 1_180_000, 1_000_000, (0, 90_000, 90_000))]
+    );
+}
+
+/// A payment of `paise` back to the customer against the advance ADV-1.
+fn refund_of(id: u64, on: Date, paise: i64) -> Voucher {
+    let mut to_party = line(CUSTOMER, paise, false);
+    to_party
+        .bills
+        .push(bill(BillRefKind::Against, "ADV-1", paise, false));
+    Voucher {
+        party: Some(CUSTOMER),
+        ledger_lines: vec![to_party, line(BANK, paise, true)].into(),
+        ..voucher(id, PAYMENT_TYPE, VoucherMode::AsVoucher, on)
+    }
+}
+
+#[test]
+fn what_is_left_after_a_part_refund_is_adjusted_with_its_own_share_of_the_tax() {
+    // derived (sources at the test above): 1,180,000 received in January (90,000 a head). On 10
+    // February 472,000 goes back: its share is 90,000 x 472 / 1,180 = 36,000 a head, taxable
+    // 472,000 - 72,000 = 400,000. On 5 March an invoice takes the other 708,000: 90,000 - 36,000 =
+    // 54,000 a head, taxable 708,000 - 108,000 = 600,000, in Table 11B.
+    let books = books_with(vec![
+        receipt(
+            21,
+            date!(2026 - 01 - 10),
+            CUSTOMER,
+            "ADV-1",
+            1_180_000,
+            Some("services;18;29"),
+        ),
+        refund_of(31, date!(2026 - 02 - 10), 472_000),
+        invoice(32, date!(2026 - 03 - 05), 600_000, &[("ADV-1", 708_000)]),
+    ]);
+    let feb = tables(&books, month(2026, time::Month::February));
+    assert!(feb.is_empty(), "{feb:?}");
+    assert_eq!(
+        feb.refunded,
+        vec![row(29, false, 472_000, 400_000, (0, 36_000, 36_000))]
+    );
+    assert_eq!(feb.refunded_tax().unwrap().central, Paise::new(36_000));
+    let march = tables(&books, month(2026, time::Month::March));
+    assert_eq!(march.issues, vec![]);
+    assert_eq!(march.refunded, vec![]);
+    assert_eq!(
+        march.adjusted,
+        vec![row(29, false, 708_000, 600_000, (0, 54_000, 54_000))]
+    );
+}
+
+#[test]
+fn a_refund_and_an_invoice_that_take_more_than_the_advance_are_refused() {
+    // derived: 472,000 refunded and 1,000,000 invoiced are 1,472,000, above the 1,180,000
+    // received, so the later entry (32) is named and nothing is adjusted.
+    let books = books_with(vec![
+        receipt(
+            21,
+            date!(2026 - 01 - 10),
+            CUSTOMER,
+            "ADV-1",
+            1_180_000,
+            Some("services;18;29"),
+        ),
+        refund_of(31, date!(2026 - 02 - 10), 472_000),
+        invoice(32, date!(2026 - 03 - 05), 850_000, &[("ADV-1", 1_000_000)]),
+    ]);
+    let march = tables(&books, month(2026, time::Month::March));
+    let named: Vec<VoucherId> = march.issues.iter().map(|i| i.voucher).collect();
+    assert_eq!(named, vec![VoucherId(32)]);
+    assert_eq!(march.adjusted, vec![]);
+}
+
+#[test]
+fn a_refund_of_an_earlier_advance_leaves_3_1_a_as_the_sales_give_it() {
+    // derived: the advance of 10 December 2025 is refunded on 25 January. FORM GSTR-3B instruction
+    // 1 takes off "value of advances adjusted against invoices" and nothing for a refund, so
+    // 3.1(a) of January is the sale alone: 500,000, and 500,000 x 9% = 45,000 a head.
+    let w = working(&books_with(vec![
+        receipt(
+            21,
+            date!(2025 - 12 - 10),
+            CUSTOMER,
+            "ADV-1",
+            1_180_000,
+            Some("services;18;29"),
+        ),
+        refund_of(31, date!(2026 - 01 - 25), 1_180_000),
+        invoice(10, date!(2026 - 01 - 15), 500_000, &[]),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(500_000));
+    assert_eq!(w.outward_tax.central, Paise::new(45_000));
+    assert_eq!(w.outward_tax.state_ut, Paise::new(45_000));
+}
+
+#[test]
+fn an_inter_state_advance_set_against_an_intra_state_invoice_takes_integrated_tax_below_zero() {
+    // derived: 1,180,000 received on 10 December 2025 for a supply then placed in Maharashtra:
+    // integrated tax 1,180,000 x 18 / 118 = 180,000, taxable 1,000,000. The invoice of 20 January
+    // is placed in Karnataka: taxable 1,000,000, 90,000 a head. FORM GSTR-3B instruction 1: "Value
+    // of invoices ... - value of advances adjusted against invoices": taxable 1,000,000 -
+    // 1,000,000 = 0, integrated tax 0 - 180,000 = -180,000, central and State tax 90,000 each. The
+    // portal takes negative values in table 3.1 from September 2024 (manual "Create and Submit
+    // GSTR-3B", read 2026-12-25).
+    let w = working(&books_with(vec![
+        receipt(
+            21,
+            date!(2025 - 12 - 10),
+            CUSTOMER,
+            "ADV-1",
+            1_180_000,
+            Some("services;18;27"),
+        ),
+        invoice(
+            22,
+            date!(2026 - 01 - 20),
+            1_000_000,
+            &[("ADV-1", 1_180_000)],
+        ),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::ZERO);
+    assert_eq!(w.outward_tax.integrated, Paise::new(-180_000));
+    assert_eq!(w.outward_tax.central, Paise::new(90_000));
+    assert_eq!(w.outward_tax.state_ut, Paise::new(90_000));
+    assert!(w.outward_below_zero());
 }
 
 #[test]

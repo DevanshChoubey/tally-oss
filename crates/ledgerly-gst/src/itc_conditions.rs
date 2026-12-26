@@ -97,7 +97,8 @@
 //!   filing the books do not record, so the reversal is `Unsupported`.
 
 use crate::GstError;
-use crate::gstr3b::Gstr3bTaxAmounts;
+use crate::gstr3b::{Gstr3bTaxAmounts, has_negative, sub_amounts};
+use crate::rule37_settled::CreditedNote;
 use crate::voucher_label::voucher_label;
 use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, Period};
 use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, Voucher, VoucherStatus};
@@ -933,6 +934,23 @@ pub fn unpaid_invoice_from_bills<'a>(
     others: impl IntoIterator<Item = (BaseVoucherKind, &'a Voucher)>,
     itc: Gstr3bTaxAmounts,
 ) -> Result<Outcome<UnpaidInvoice>, GstError> {
+    unpaid_invoice_net_of_notes(purchase, supplier, others, itc, &[])
+}
+
+/// As [`unpaid_invoice_from_bills`], with the value, tax and credit of the purchase less those of
+/// `notes`, the debit notes [`crate::rule37_settled`] found to lower it. A note dated after the
+/// 180th day changes nothing when the invoice was paid by then; when it was not, the invoice is
+/// `Unsupported`: what the note does to a reversal already due was not read.
+///
+/// # Errors
+/// As [`unpaid_invoice_from_bills`], and [`GstError::Money`] on overflow.
+pub fn unpaid_invoice_net_of_notes<'a>(
+    purchase: &Voucher,
+    supplier: LedgerId,
+    others: impl IntoIterator<Item = (BaseVoucherKind, &'a Voucher)>,
+    itc: Gstr3bTaxAmounts,
+    notes: &[CreditedNote],
+) -> Result<Outcome<UnpaidInvoice>, GstError> {
     let refs: Vec<&BillAllocation> = purchase
         .ledger_lines
         .iter()
@@ -952,7 +970,7 @@ pub fn unpaid_invoice_from_bills<'a>(
     };
     let mut payments = Vec::new();
     for (kind, v) in others {
-        if v.id == purchase.id {
+        if v.id == purchase.id || notes.iter().any(|n| n.voucher == v.id) {
             continue;
         }
         match v.status {
@@ -970,7 +988,7 @@ pub fn unpaid_invoice_from_bills<'a>(
             return Ok(Outcome::unsupported(
                 BILLS_RULE,
                 format!(
-                    "{} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
+                    "{} is a debit note against this invoice, and it is not known to take its value and its credit off this bill (it has no GST that GSTR-3B takes off the credit, or its amount is not set against the bill), so the amount not paid is not known",
                     voucher_label(v)
                 ),
             ));
@@ -988,14 +1006,54 @@ pub fn unpaid_invoice_from_bills<'a>(
             }
         }
     }
-    Ok(Outcome::Value(UnpaidInvoice {
-        invoice_date,
-        payable: bill.amount.amount,
-        deemed_paid: Paise::ZERO,
-        payments,
-        itc,
-        reverse_charge: purchase.reverse_charge,
-    }))
+    net_of_notes(
+        UnpaidInvoice {
+            invoice_date,
+            payable: bill.amount.amount,
+            deemed_paid: Paise::ZERO,
+            payments,
+            itc,
+            reverse_charge: purchase.reverse_charge,
+        },
+        notes,
+    )
+}
+
+/// `inv` less the debit notes of its 180 days (see [`unpaid_invoice_net_of_notes`]).
+fn net_of_notes(
+    mut inv: UnpaidInvoice,
+    notes: &[CreditedNote],
+) -> Result<Outcome<UnpaidInvoice>, GstError> {
+    let end = inv.invoice_date.checked_add(Duration::days(RULE_37_DAYS));
+    let in_time = |d: Date| end.is_none_or(|e| d <= e);
+    for note in notes.iter().filter(|n| in_time(n.date)) {
+        inv.payable = inv.payable.checked_sub(note.value)?;
+        inv.itc = sub_amounts(inv.itc, note.credit)?;
+    }
+    if inv.payable.is_negative() || has_negative(inv.itc) {
+        return Ok(Outcome::unsupported(
+            BILLS_RULE,
+            "the debit notes on this invoice take off more than its value or its credit",
+        ));
+    }
+    let Some(late) = notes.iter().find(|n| !in_time(n.date)) else {
+        return Ok(Outcome::Value(inv));
+    };
+    let mut paid = Paise::ZERO;
+    for (_, amount) in inv.payments.iter().filter(|(d, _)| in_time(*d)) {
+        paid = paid.checked_add(*amount)?;
+    }
+    if paid >= inv.payable {
+        return Ok(Outcome::Value(inv));
+    }
+    Ok(Outcome::unsupported(
+        BILLS_RULE,
+        format!(
+            "a debit note of {} on this invoice is dated after its 180 days, when a part was \
+             unpaid; what the note does to the reversal then due was not read",
+            late.date
+        ),
+    ))
 }
 
 /// The one new bill among the references `refs` of a purchase's line on the supplier's ledger.
@@ -1032,7 +1090,7 @@ fn new_bill<'a>(refs: &[&'a BillAllocation]) -> Result<Outcome<&'a BillAllocatio
 }
 
 /// `true` when the note's reference is the supplier's invoice number of `purchase`.
-fn names_invoice(note: &Voucher, purchase: &Voucher) -> bool {
+pub(crate) fn names_invoice(note: &Voucher, purchase: &Voucher) -> bool {
     let wanted = note.reference.as_deref().map_or_default(str::trim);
     !wanted.is_empty()
         && purchase
