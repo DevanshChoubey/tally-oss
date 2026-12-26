@@ -1,10 +1,10 @@
 //! The card of a read bill: its values, the questions, the lines, the figures and the checks.
 
 use super::{
-    BillLine, BillView, Color32, Confidence, DrCr, DraftField, Frame, Icon, Margin, NoteKind,
-    Paise, Photo, Pick, Prop, PropAction, PropState, ProvKind, ProviderPlace, RADIUS_M, RichText,
-    Stroke, TEXT_BODY, TEXT_META, Texts, Ui, answers, border_width, conf, format, icon, kind, lit,
-    note, para_text, prov, t, tokens,
+    BillLine, BillView, Color32, Confidence, Cuts, DrCr, DraftField, Frame, Icon, Margin, NoteKind,
+    Paise, Photo, Pick, PrintedFigure, Prop, PropAction, PropState, ProvKind, ProviderPlace,
+    RADIUS_M, RichText, SourceRef, Stroke, TEXT_BODY, TEXT_META, Texts, Ui, answers, border_width,
+    conf, format, icon, kind, lit, note, para_text, prov, t, tokens,
 };
 
 /// The source chip's word for where the provider runs.
@@ -129,13 +129,34 @@ fn bill_fields(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Optio
                 }
                 ui.vertical(|ui| {
                     ui.set_width(width);
-                    ui.horizontal(|ui| {
+                    // A value that waits has a longer tag than its column may hold.
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(lit(label)).size(TEXT_META).color(c.text_3));
                         if let Some((kind, f)) = kind {
                             picked = review_tag(ui, view, f, kind, open).or(picked.take());
                         }
                     });
                     ui.label(RichText::new(value).size(TEXT_BODY).color(c.text));
+                    if let Some((_, field)) = kind {
+                        let source = match field {
+                            DraftField::PartyName => draft.party_name.as_ref().map(|r| &r.source),
+                            DraftField::InvoiceNumber => {
+                                draft.invoice_number.as_ref().map(|r| &r.source)
+                            }
+                            DraftField::Date => draft.date.as_ref().map(|r| &r.source),
+                            DraftField::SupplierGstin => {
+                                draft.supplier_gstin.as_ref().map(|r| &r.source)
+                            }
+                            DraftField::PlaceOfSupply
+                            | DraftField::RoundOff
+                            | DraftField::Item(_)
+                            | DraftField::LineLedger(_)
+                            | DraftField::LineAmount(_)
+                            | DraftField::DocumentTotal
+                            | DraftField::DocumentTax => None,
+                        };
+                        cut(ui, (photo, view), field, source, open);
+                    }
                 });
             }
         });
@@ -167,11 +188,38 @@ fn review_tag(
     answers::confirm_button(ui, field, &crate::i18n::current())
 }
 
+/// The bill's picture round a value that waits for the person's Confirm, under the value.
+fn cut(
+    ui: &mut Ui,
+    (photo, view): (&Photo, &BillView),
+    field: DraftField,
+    source: Option<&SourceRef>,
+    open: bool,
+) {
+    let waits = view.review.contains(&field) && !view.edits.confirmed.contains(&field);
+    if let Some(source) = source.filter(|_| open && waits) {
+        let width = ui.available_width();
+        photo.cuts.show(ui, source, width);
+    }
+}
+
+/// The widths the ledger and the amount of a line may take, so that the card stays in its cell.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "layout: the card's width less the Dr / Cr column and the gaps"
+)]
+fn line_widths(ui: &Ui) -> (f32, f32) {
+    let room = (ui.available_width() - 80.0).max(200.0);
+    let ledger = (room / 2.0).min(280.0);
+    (ledger, room - ledger)
+}
+
 /// The draft lines; an open line has a ledger list the person chooses from.
-fn bill_lines(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
+fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option<Pick> {
     let c = tokens(ui);
-    let by_items = view.bill(open).by_items();
+    let by_items = view.bill(&photo.cuts, open).by_items();
     let mut chose = None;
+    let (ledger_width, amount_width) = line_widths(ui);
     egui::Grid::new(("bill-lines", view.id.0))
         .num_columns(3)
         .spacing([16.0, 6.0])
@@ -187,10 +235,11 @@ fn bill_lines(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
                     DrCr::Cr => "Cr",
                 });
                 ui.vertical(|ui| {
+                    ui.set_max_width(ledger_width);
                     if line.open && open && !by_items {
                         chose = ledger_chooser(ui, view, n, line).or(chose.take());
                     } else {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             match &line.ledger {
                                 Some(name) => ui.label(name),
                                 None if line.head => ui.label(&line.read),
@@ -221,16 +270,16 @@ fn bill_lines(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
                         });
                     }
                 });
-                ui.horizontal(|ui| {
-                    ui.label(format::amount(line.amount));
-                    chose = review_tag(
-                        ui,
-                        view,
-                        DraftField::LineAmount(n),
-                        ProvKind::FromBill,
-                        open,
-                    )
-                    .or(chose.take());
+                ui.vertical(|ui| {
+                    ui.set_max_width(amount_width);
+                    let field = DraftField::LineAmount(n);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(format::amount(line.amount));
+                        chose =
+                            review_tag(ui, view, field, ProvKind::FromBill, open).or(chose.take());
+                    });
+                    let read = view.draft.lines.get(n).map(|l| &l.amount.source);
+                    cut(ui, (photo, view), field, read, open);
                 });
                 ui.end_row();
             }
@@ -275,14 +324,18 @@ fn bill_body(
     tr: &crate::i18n::Tr,
 ) -> Option<Pick> {
     let c = tokens(ui);
-    let bill = view.bill(open);
+    let bill = view.bill(&photo.cuts, open);
     let mut chose = bill_fields(ui, photo, view, open);
     ui.add_space(10.0);
     chose = answers::questions(ui, &bill, texts, tr).or(chose.take());
     chose = answers::item_rows(ui, &bill, &view.review, tr).or(chose.take());
     ui.add_space(10.0);
-    chose = bill_lines(ui, view, open).or(chose.take());
+    chose = bill_lines(ui, photo, view, open).or(chose.take());
     answers::figures(ui, &bill, tr);
+    if view.checked.bill.figures.iter().any(PrintedFigure::differs) {
+        ui.add_space(6.0);
+        ui.add(egui::Label::new(para_text(&t("s112.differs"), TEXT_META, c.text)).wrap());
+    }
     ui.add_space(10.0);
     ui.add(
         egui::Label::new(para_text(
@@ -301,7 +354,7 @@ fn bill_body(
     // The table above has the same totals once the engine made its own.
     if view.checked.bill.figures.is_empty() {
         ui.add_space(6.0);
-        chose = totals_box(ui, view, open).or(chose.take());
+        chose = totals_box(ui, photo, view, open).or(chose.take());
     }
     // In a company with GST the supplier and the tax ledgers are asked for above.
     let missing = view.draft.create_ledgers.iter();
@@ -339,7 +392,7 @@ fn read_amount(ui: &Ui, read: Option<&ledgerly_api::Transcribed<Paise>>) -> Rich
 
 /// The printed total and tax as read, and the engine's total only when the engine made one, side by
 /// side.
-fn totals_box(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
+fn totals_box(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option<Pick> {
     let mut picked = None;
     let c = tokens(ui);
     let draft = &view.draft;
@@ -370,6 +423,7 @@ fn totals_box(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
         .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            let (label_width, value_width) = line_widths(ui);
             egui::Grid::new(("bill-totals", view.id.0))
                 .num_columns(2)
                 .spacing([16.0, 4.0])
@@ -378,7 +432,8 @@ fn totals_box(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
                         if read.is_none() && !always {
                             continue;
                         }
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.set_max_width(label_width);
                             ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
                             if read.is_some() {
                                 picked = review_tag(ui, view, field, ProvKind::FromBill, open)
@@ -386,7 +441,12 @@ fn totals_box(ui: &mut Ui, view: &BillView, open: bool) -> Option<Pick> {
                             }
                         });
                         let value = read_amount(ui, read);
-                        ui.label(value);
+                        ui.vertical(|ui| {
+                            ui.set_max_width(value_width);
+                            ui.label(value);
+                            let source = read.map(|r| &r.source);
+                            cut(ui, (photo, view), field, source, open);
+                        });
                         ui.end_row();
                     }
                     ui.horizontal(|ui| {
@@ -430,7 +490,7 @@ fn bill_checks(ui: &mut Ui, view: &BillView, tr: &crate::i18n::Tr) {
         };
         lines.push((Icon::X, t.bad, format!("{waiting} {words}")));
     }
-    for (sure, line) in answers::outcome_lines(&view.bill(true), tr) {
+    for (sure, line) in answers::outcome_lines(&view.bill(&Cuts::default(), true), tr) {
         lines.push(if sure {
             (Icon::Check, t.ok, line)
         } else {
@@ -439,7 +499,12 @@ fn bill_checks(ui: &mut Ui, view: &BillView, tr: &crate::i18n::Tr) {
     }
     for found in &view.rejected {
         let words = [("text", found.text.as_str()), ("reason", &found.reason)];
-        lines.push((Icon::Info, t.text_2, tr.tf("s112.not_used", &words)));
+        let key = if view.keeps(&found.field) {
+            "s112.doubtful"
+        } else {
+            "s112.not_used"
+        };
+        lines.push((Icon::Info, t.text_2, tr.tf(key, &words)));
     }
     lines.push(match &view.checked.verdict {
         Ok(()) => (Icon::Check, t.ok, lit("Dr equals Cr (engine).")),

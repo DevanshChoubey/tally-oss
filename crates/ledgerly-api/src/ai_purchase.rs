@@ -27,11 +27,12 @@
 //! invoice number is compared as the GSTR-2B match compares it: letters and digits only, in one
 //! case. "A consecutive serial number ... unique for a financial year" is CGST Rules r.46(b).
 
+use ledgerly_assist::ocr::state_of;
 use ledgerly_assist::review::DraftField;
 use ledgerly_assist::validate::DraftCheck;
 use ledgerly_assist::validate::purchase::{
     EngineFigures, PrintedFigure, PurchaseChoices, by_items, charges_no_tax, compare_printed,
-    first_difference, item_notes, printed_head, printed_place, purchase_entry, rate_difference,
+    first_difference, item_notes, printed_head, purchase_entry, rate_difference,
 };
 use ledgerly_assist::{AssistError, VoucherDraft};
 use ledgerly_core::{
@@ -546,7 +547,7 @@ fn choices_of(draft: &VoucherDraft, edits: &DraftEdits) -> PurchaseChoices {
             // Printed on the bill counts only once the person confirmed it.
             let confirmed = edits.confirmed.contains(&DraftField::PlaceOfSupply);
             let printed = draft.place_of_supply.as_ref().filter(|_| confirmed)?;
-            printed_place(&printed.value)
+            state_of(&printed.value)
         }),
         registration: edits.bill.registration.clone(),
         reverse_charge: edits.bill.reverse_charge,

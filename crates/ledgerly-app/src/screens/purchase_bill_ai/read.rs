@@ -3,7 +3,7 @@
 use super::{
     AiGate, Api, BillLine, BillRead, BillView, CancelToken, Checked, CloudBillChoice,
     CloudBillConsent, DrCr, DraftCheck, DraftEdits, EventSeq, LedgerId, Lists, Outcome, Photo,
-    Proposal, ProviderPlace, ReadDone, RejectedField, VoucherDraft, boxes_of, lit, needs_review,
+    Proposal, ProviderPlace, ReadDone, RejectedField, VoucherDraft, lit, needs_review,
     printed_head, unsupported_text,
 };
 
@@ -132,13 +132,13 @@ pub(super) fn reopen(
 /// The draft with the engine's first check of it.
 fn show_draft(
     api: &mut Api,
-    mut photo: Photo,
+    photo: Photo,
     (id, draft, rejected): (EventSeq, Box<VoucherDraft>, Vec<RejectedField>),
     place: ProviderPlace,
 ) -> Result<ReadDone, ledgerly_api::ApiError> {
     let edits = DraftEdits::default();
     let checked = check(api, &draft, &edits)?;
-    photo.boxes = boxes_of(&draft);
+    let photo = photo.with_draft(&draft);
     let view = BillView {
         id,
         review: needs_review(&draft),

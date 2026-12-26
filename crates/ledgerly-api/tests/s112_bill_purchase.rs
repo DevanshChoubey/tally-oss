@@ -414,11 +414,18 @@ fn a_bill_dated_in_a_locked_period_is_blocked_on_its_date() {
 #[test]
 fn a_printed_total_or_tax_that_differs_blocks_with_both_figures() {
     // derived: the engine's bill is 11,800.00 and its tax 1,800.00.
+    // The reader marks figures that cannot agree with one another, so the person confirms them
+    // first; confirmed as printed, they are still not the engine's.
+    let looked_at = |draft: &ledgerly_api::VoucherDraft| DraftEdits {
+        confirmed: ledgerly_api::needs_review(draft),
+        ..given(29, PURCHASES)
+    };
     let (_dir, mut api) = books(true);
     let mut bill = local_bill();
     bill[8] = "Total 11,900.00".to_owned();
     let (_, draft) = read(&mut api, &bill);
-    let check = api.check_bill(&draft, &given(29, PURCHASES)).unwrap();
+    assert_ne!(ledgerly_api::needs_review(&draft), []);
+    let check = api.check_bill(&draft, &looked_at(&draft)).unwrap();
     let (field, reason) = blocked(&check);
     assert_eq!(field, "document_total");
     assert!(
@@ -429,7 +436,8 @@ fn a_printed_total_or_tax_that_differs_blocks_with_both_figures() {
     let mut bill = local_bill();
     bill[7] = "Total Tax 1,900.00".to_owned();
     let (_, draft) = read(&mut api, &bill);
-    let check = api.check_bill(&draft, &given(29, PURCHASES)).unwrap();
+    assert_ne!(ledgerly_api::needs_review(&draft), []);
+    let check = api.check_bill(&draft, &looked_at(&draft)).unwrap();
     let (field, reason) = blocked(&check);
     assert_eq!(field, "document_tax");
     assert!(
@@ -697,4 +705,38 @@ fn a_company_without_gst_gets_the_bill_reference_and_the_duplicate_check_too() {
     let (_, draft) = read(&mut api, &copy);
     let check = api.check_bill(&draft, &edits).unwrap();
     assert_eq!(blocked(&check).0, "duplicate");
+}
+
+// ---- a charge the draft has no place for --------------------------------------------------------
+
+/// derived: the lamps are 10,000.00 and the tax on them 900.00 + 900.00, so the engine makes
+/// 11,800.00. The bill adds freight of 500.00 and prints 12,300.00.
+#[test]
+fn a_bill_with_freight_of_its_own_is_never_accepted_without_it() {
+    let (_dir, mut api) = books(true);
+    let (id, draft) = read_bill(
+        &mut api,
+        &[
+            "Supplier: Tungabhadra Electricals",
+            "Invoice No: TE/150",
+            "Date: 17/11/2026",
+            "Taxable Value 10,000.00",
+            "Freight Charges 500.00",
+            "CGST @ 9% 900.00",
+            "SGST @ 9% 900.00",
+            "Total 12,300.00",
+        ],
+    );
+    let edits = DraftEdits {
+        confirmed: ledgerly_api::needs_review(&draft),
+        ..given(29, PURCHASES)
+    };
+    let check = api.check_bill(&draft, &edits).unwrap();
+    let (_, reason) = blocked(&check);
+    assert!(
+        reason.contains("12300.00") && reason.contains("11800.00"),
+        "{reason}"
+    );
+    let _ = api.accept_ai_draft(id, &edits).unwrap();
+    assert_eq!(ok(api.books()).vouchers.len(), 0);
 }

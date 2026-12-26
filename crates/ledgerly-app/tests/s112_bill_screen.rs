@@ -128,7 +128,23 @@ fn text_at(shape: &Shape, name: &str) -> Option<egui::Pos2> {
     }
 }
 
+/// How many pictures `shape` draws: the bill's page and the cut-outs beside the values.
+fn pictures(shape: &Shape) -> usize {
+    if let Shape::Rect(rect) = shape {
+        usize::from(rect.brush.is_some())
+    } else if let Shape::Vec(shapes) = shape {
+        shapes.iter().map(pictures).sum()
+    } else {
+        0
+    }
+}
+
 impl Harness {
+    fn pictures(&mut self) -> usize {
+        let shapes = self.shapes(RawInput::default());
+        shapes.iter().map(|s| pictures(&s.shape)).sum()
+    }
+
     fn new(dir: tempfile::TempDir, api: Api) -> Self {
         ledgerly_app::release::set_ai_enabled(true);
         ledgerly_app::shell::navigate::set_clock_override(date!(2026 - 11 - 21), 15);
@@ -254,6 +270,21 @@ impl Harness {
         self.ask(|api| ok(api.books()).vouchers.len())
     }
 
+    /// Confirms every value of the only draft that waits, as each Confirm button does.
+    fn confirm_all(&mut self) {
+        let waiting = self.ask(|api| {
+            let drafts = api.ai_drafts().unwrap();
+            let ledgerly_api::Proposal::VoucherDraft(draft) = &drafts[0].proposal else {
+                panic!("a voucher draft")
+            };
+            ledgerly_api::needs_review(draft)
+        });
+        assert_ne!(waiting, [], "nothing waits");
+        for field in waiting {
+            self.screen.confirm_field(field);
+        }
+    }
+
     /// The box for the place of supply of the only draft.
     fn place(&mut self, text: &str) {
         let id = self.ask(|api| api.ai_drafts().unwrap()[0].id.0);
@@ -296,6 +327,9 @@ fn a_local_bill_is_asked_its_place_shown_whole_and_posted_from_the_keyboard() {
 fn a_total_that_differs_shows_both_figures_and_accept_does_nothing() {
     let (mut h, path) = on_bill(940, &local("11,900.00"));
     h.read(&path);
+    // The reader marks figures that cannot agree; the person looks at them first.
+    let _ = h.settle("need review");
+    h.confirm_all();
     let _ = h.settle("Give the place of supply");
     h.place("29");
     h.screen.choose_ledger(0, PURCHASES);
@@ -474,4 +508,49 @@ fn a_jpeg_photo_is_read_and_a_file_that_is_no_bill_is_refused_unlogged() {
     h.click("Choose another file");
     h.read(&path);
     let _ = h.settle("Give the place of supply");
+}
+
+/// Each value that waits has its place on the picture beside it, until it is confirmed. By hand:
+/// the supplier, its GSTIN, the number and the date; the amounts of the value, the two taxes and
+/// the supplier's line; the printed total. That is nine, and the page itself.
+#[test]
+fn a_value_to_confirm_has_its_place_on_the_picture_beside_it() {
+    let (mut h, path) = on_bill(NEEDS_REVIEW_PERMILLE, &local("11,800.00"));
+    h.read(&path);
+    let _ = h.settle("need review");
+    assert_eq!(h.pictures(), 10);
+    let _ = h.key(Key::Space, Modifiers::NONE);
+    let _ = h.settle("you confirmed");
+    assert_eq!(h.pictures(), 9);
+    // Values read surely are not asked about.
+    let (mut sure, path) = on_bill(940, &local("11,800.00"));
+    sure.read(&path);
+    let _ = sure.settle("Give the place of supply");
+    assert_eq!(sure.pictures(), 1);
+}
+
+#[test]
+fn a_bill_of_which_little_was_read_goes_to_the_purchase_form_with_enter() {
+    let lines = ["Date: 17/11/2026".to_owned(), "Total 11,800.00".to_owned()];
+    let (mut h, path) = on_bill(NEEDS_REVIEW_PERMILLE, &lines);
+    h.read(&path);
+    let text = h.settle("Little was read from this bill.");
+    assert!(text.contains("A bill in Hindi has to be typed"), "{text}");
+    let _ = h.key(Key::Enter, Modifiers::NONE);
+    let _ = h.frame();
+    assert!(h.pushed.is_some(), "the purchase form opens");
+}
+
+#[test]
+fn two_figures_that_differ_ask_to_look_at_the_bill_first() {
+    let (mut h, path) = on_bill(940, &local("11,900.00"));
+    h.read(&path);
+    // The reader marks figures that cannot agree; the person looks at them first.
+    let _ = h.settle("need review");
+    h.confirm_all();
+    let _ = h.settle("Give the place of supply");
+    h.place("29");
+    h.screen.choose_ledger(0, PURCHASES);
+    let text = h.settle("Compare each amount with the bill first");
+    assert!(text.contains("freight or packing"), "{text}");
 }

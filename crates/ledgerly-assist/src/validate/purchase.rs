@@ -584,38 +584,3 @@ pub fn charges_no_tax(
         .filter(|f| f.field.starts_with("lines.") || f.field == "document_tax")
         .all(|f| f.printed.is_none_or(Paise::is_zero)))
 }
-
-/// The State a bill prints as its place of supply (`Karnataka (29)`, `29-Karnataka`, `Karnataka`),
-/// or `None` when it names none, or a code and a name that are two States. It is only an offer: the
-/// place counts once the person confirms it.
-#[must_use]
-pub fn printed_place(text: &str) -> Option<StateCode> {
-    let codes: Vec<&str> = text
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|t| !t.is_empty())
-        .collect();
-    let words = |s: &str| {
-        s.split(|c: char| !c.is_alphabetic())
-            .map(str::to_lowercase)
-            // "Karnataka, State Code: 29"
-            .filter(|t| !t.is_empty() && t != "code" && t != "state")
-            .collect::<Vec<_>>()
-    };
-    let named = words(text);
-    let by_name = StateCode::all()
-        // Codes 25 and 28 are kept for old invoices; a name never means them.
-        .filter(|s| !s.name().contains("(before"))
-        .find(|s| words(s.name()) == named);
-    match (codes.as_slice(), named.is_empty()) {
-        ([], false) => by_name,
-        // 99 is the Centre's jurisdiction, no place of supply.
-        ([code], true) => StateCode::new(code.parse().ok()?)
-            .ok()
-            .filter(|s| s.get() != 99),
-        ([code], false) => {
-            let printed = StateCode::new(code.parse().ok()?).ok()?;
-            (by_name == Some(printed)).then_some(printed)
-        }
-        ([], true) | ([_, _, ..], _) => None,
-    }
-}

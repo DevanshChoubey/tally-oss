@@ -2330,9 +2330,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   without GST; TDS on a ledger-only bill in a company without GST; several active purchase voucher
   types.
 - **GAP** (round s112) the file is not kept with the voucher: no store for one exists. The screen says so.
-- **GAP** (round s112) on a small, level picture (the 560 point fixture bill, boxes 11 to 14 high) the
-  reader's tilt check gives up and the item rows are left out with no note; at three times the size,
-  or with boxes of one height, they are read.
+- **BUILT** (round s112) `ai.purchase-bill.needs-review`: beside each value read from a picture that
+  waits for Confirm stands its own place on the picture, enlarged, cut out at the picture's full size.
+  There is no way to confirm all at once. A page of a PDF's words has no cut-outs.
+- **DELIBERATE** (round s112) a bill of which little was read asks for no Confirm first: Enter opens the
+  purchase form with what was read. The screen says that Hindi is not read from pictures.
 - **GAP** (round s112) a PDF with words of its own still waits for the OCR models: the gate asks for
   the reader before it knows the file. The engine's own reasons for a block are English on the Hindi
   screen, as everywhere.

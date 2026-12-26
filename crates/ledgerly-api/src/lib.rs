@@ -214,7 +214,7 @@ pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
     MemoryVault, UreqTransport,
 };
-pub use ledgerly_assist::ocr::{OcrLine, OcrOutput, RejectedField};
+pub use ledgerly_assist::ocr::{OcrLine, OcrOutput, RejectedField, state_of};
 pub use ledgerly_assist::ocr_models::{
     BillOcr, ModelFetch, OCR_MODEL_FILES, OCRS_VERSION, OcrModelsError, OcrsReader, UreqModelFetch,
     download_ocr_models,
@@ -226,7 +226,7 @@ pub use ledgerly_assist::provider::{
 pub use ledgerly_assist::review::{DraftField, NEEDS_REVIEW_PERMILLE, needs_review};
 pub use ledgerly_assist::validate::DraftCheck;
 pub use ledgerly_assist::validate::purchase::{
-    EngineFigures, LineAmount, PrintedFigure, line_amount, printed_head, printed_place, same_unit,
+    EngineFigures, LineAmount, PrintedFigure, line_amount, printed_head, same_unit,
 };
 pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftDiscount, DraftItem, DraftLine, MappingSuggestion,
