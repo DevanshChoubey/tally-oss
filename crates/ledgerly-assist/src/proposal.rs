@@ -37,6 +37,15 @@ impl<T> Transcribed<T> {
     pub fn is_confident(&self, threshold_permille: u16) -> bool {
         self.confidence_permille >= threshold_permille
     }
+
+    /// The same reading with its value in another type.
+    pub(crate) fn map<U>(self, f: impl FnOnce(T) -> U) -> Transcribed<U> {
+        Transcribed {
+            value: f(self.value),
+            source: self.source,
+            confidence_permille: self.confidence_permille,
+        }
+    }
 }
 
 /// Where a transcribed value came from.
