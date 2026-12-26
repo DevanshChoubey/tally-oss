@@ -47,34 +47,7 @@ fn one(books: &Books, difference: &Difference) -> Listed {
                 table,
             }
         }
-        Difference::Voucher { id, log, table } => {
-            let held = match table {
-                Stored::Row(held) => Some(held.as_ref()),
-                Stored::Nothing | Stored::Unreadable => None,
-            };
-            let what = match log.as_deref().or(held) {
-                Some(v) => named(books, v),
-                None => format!("voucher with id {id}"),
-            };
-            let mut said = held.map_or_else(
-                || missing(table).to_owned(),
-                |held| voucher_words(books, held),
-            );
-            if let (Some(log), Some(held)) = (log.as_deref(), held) {
-                let fields = differing(log, held);
-                if !fields.is_empty() {
-                    said.push_str("; differs in ");
-                    said.push_str(&fields.join(", "));
-                }
-            }
-            Listed {
-                what,
-                log: log
-                    .as_deref()
-                    .map_or_else(|| NOTHING.to_owned(), |v| voucher_words(books, v)),
-                table: said,
-            }
-        }
+        Difference::Voucher { id, log, table } => voucher(books, *id, log.as_deref(), table),
         Difference::Columns {
             voucher,
             date,
@@ -105,6 +78,31 @@ fn one(books: &Books, difference: &Difference) -> Listed {
                 table,
             }
         }
+    }
+}
+
+fn voucher(books: &Books, id: i64, log: Option<&Voucher>, table: &Stored<Box<Voucher>>) -> Listed {
+    let held = match table {
+        Stored::Row(held) => Some(held.as_ref()),
+        Stored::Nothing | Stored::Unreadable => None,
+    };
+    let mut said = held.map_or_else(
+        || missing(table).to_owned(),
+        |held| voucher_words(books, held),
+    );
+    if let (Some(log), Some(held)) = (log, held) {
+        let fields = differing(log, held);
+        if !fields.is_empty() {
+            said.push_str("; differs in ");
+            said.push_str(&fields.join(", "));
+        }
+    }
+    Listed {
+        what: log
+            .or(held)
+            .map_or_else(|| format!("voucher with id {id}"), |v| named(books, v)),
+        log: log.map_or_else(|| NOTHING.to_owned(), |v| voucher_words(books, v)),
+        table: said,
     }
 }
 
@@ -182,11 +180,12 @@ fn some_of(lines: Vec<String>) -> String {
         return "no lines".to_owned();
     }
     let more = lines.len().saturating_sub(LINES);
-    let mut text = lines.into_iter().take(LINES).collect::<Vec<_>>().join(", ");
+    let text = lines.into_iter().take(LINES).collect::<Vec<_>>().join(", ");
     if more > 0 {
-        text.push_str(&format!(" and {more} more"));
+        format!("{text} and {more} more")
+    } else {
+        text
     }
-    text
 }
 
 /// What the two sides say of a master or the company record: the fields that differ, or that one

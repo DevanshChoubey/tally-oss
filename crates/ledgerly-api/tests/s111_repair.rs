@@ -215,7 +215,7 @@ fn repaired(path: &Path) -> Repaired {
     let RepairOutcome::ChoiceNeeded { maybe_newer, .. } = first else {
         panic!("{first:?}");
     };
-    assert!(!maybe_newer.is_empty());
+    assert_ne!(maybe_newer, Vec::new());
     assert!(maybe_newer.iter().all(|l| shown.contains(l)));
     assert_eq!(rows(&outside(path)), before, "nothing is done by default");
     assert!(!path.with_file_name("Backups").exists(), "no copy is taken");

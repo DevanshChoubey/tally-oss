@@ -234,9 +234,11 @@ fn params(api: &Api, from: Date, to: Date) -> ReportParams {
 
 /// Available, Unreconciled, Reconciled, Cancelled, Out of Period of the one bank.
 fn counts(r: &Report) -> Vec<String> {
-    let text = |c: &Cell| match c {
-        Cell::Text(t) => t.clone(),
-        other => panic!("not a count: {other:?}"),
+    let text = |c: &Cell| {
+        let Cell::Text(t) = c else {
+            panic!("not a count: {c:?}");
+        };
+        t.clone()
     };
     let row: Vec<String> = r.rows[0].cells.iter().map(text).collect();
     // One bank, so the totals are its own.
