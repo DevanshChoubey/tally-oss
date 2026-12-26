@@ -2,7 +2,7 @@
 
 use ledgerly_core::Date;
 
-use super::{RawNode, TVoucher, opt_string, parse_tally_date, read_each};
+use super::{RawNode, TVoucher, each_voucher, opt_string, parse_tally_date, voucher_from_node};
 use crate::{TallyXmlError, XmlWarning};
 
 /// A `VOUCHER` element that could not be read as a voucher: what it says of itself, and why.
@@ -54,5 +54,13 @@ pub struct ReadVouchers {
 /// [`TallyXmlError::Xml`] and [`TallyXmlError::Truncated`] as for [`super::parse_vouchers_xml`]: what
 /// follows such a place in the document is not known.
 pub fn read_vouchers(text: &str) -> Result<ReadVouchers, TallyXmlError> {
-    read_each(text, false)
+    let mut out = ReadVouchers::default();
+    each_voucher(text, &mut |node| {
+        match voucher_from_node(node) {
+            Ok(v) => out.vouchers.push(v),
+            Err(e) => out.unread.push(UnreadVoucher::of(node, e)),
+        }
+        Ok(())
+    })?;
+    Ok(out)
 }

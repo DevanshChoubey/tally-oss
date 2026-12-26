@@ -5,11 +5,13 @@
 //! - Amounts, tax splits, totals and the net-issued count are `derived`: the arithmetic is written
 //!   next to each case (tax = taxable x rate; invoice value = taxable + tax; net = total - cancelled).
 //!   The two-decimal text is a consequence of "1 rupee = 100 paise".
-//! - Key names and code values (`inum`, `itms`, `sply_ty`, `INTRB2B`, ...) are `pending` official
-//!   confirmation: the GSTN publishes no schema and nobody on this project has an offline-tool
-//!   sample yet (research 04-gst.md, row "GSTR-1 / IFF upload"). They are recalled, so these
-//!   tests pin the layout the writer is meant to follow and must be re-checked against a real
-//!   offline-tool file before release.
+//! - Key names and code values (`inum`, `itms`, `sply_ty`, `INTRB2B`, ...) were checked in round
+//!   s111 against the request schemas on GSTN's developer portal (developer.gst.gov.in, "GSTR1 -
+//!   Save GSTR1 data" v4.1 and v4.0, "GSTR1A - Save GSTR1A data" v1.1, read 2026-12-25; see
+//!   `s111_gstr1_schema.rs`). Two expectations that went against them were corrected: a Table 12
+//!   entry no longer has `val` (only 0 is allowed beside `rt`), and the e-commerce operator's
+//!   GSTIN has C as its 14th character (definition `etin`). A file the offline tool saved was not
+//!   seen.
 //!
 //! The brief asked for an `insta` snapshot. A snapshot written by running our own writer would be
 //! engine output copied into an expectation (rule A4), so the expected text is written by hand here.
@@ -144,7 +146,7 @@ fn sample_4a_b2cs_hsn_matches_hand_written_json() {
         r#""b2cs":[{"sply_ty":"INTRA","rt":12,"typ":"OE","pos":"29","txval":5000.00,"#,
         r#""camt":300.00,"samt":300.00}],"#,
         r#""hsn":{"data":[{"num":1,"hsn_sc":"6109","desc":"T-shirts","uqc":"NOS","qty":50.5,"#,
-        r#""val":11800.00,"txval":10000.00,"iamt":1800.00,"camt":0.00,"samt":0.00,"#,
+        r#""txval":10000.00,"iamt":1800.00,"camt":0.00,"samt":0.00,"#,
         r#""csamt":0.00,"rt":18}]}}"#,
     );
     let json = gstr1_to_json(&r).unwrap();
@@ -232,8 +234,7 @@ fn invoice_without_items_is_an_error_naming_the_path() {
 
 #[test]
 fn b2cl_cdnr_cdnur_exp_nil_layout() {
-    // provenance: pending. The exact text uses key names recalled from the offline-tool layout
-    // (see the module doc above); it must be re-checked against an official sample.
+    // The exact text uses the schema's key names (see the module doc above).
     let mut r = empty();
     // provenance: derived. B2CL: 3,00,000.00 at 18% inter-state to Delhi: IGST = 54,000.00;
     //   value = 3,54,000.00.
@@ -312,14 +313,13 @@ fn b2cl_cdnr_cdnur_exp_nil_layout() {
 
 #[test]
 fn cess_is_written_only_when_not_zero() {
-    // provenance: pending. The exact text uses key names recalled from the offline-tool layout
-    // (see the module doc above); it must be re-checked against an official sample.
+    // The exact text uses the schema's key names (see the module doc above).
     let mut r = empty();
     // provenance: derived. 1,000.00 at 28% inter-state: IGST 280.00; cess 12% of 1,000.00 = 120.00.
     r.b2cs = vec![B2csRow {
         intra_state: false,
         kind: B2csKind::Ecommerce {
-            etin: Gstin::parse("24AAACB1111C1ZT").unwrap(),
+            etin: Gstin::parse("24AAACB1111C1C4").unwrap(),
         },
         pos: state(7),
         line: LineItem {
@@ -331,7 +331,7 @@ fn cess_is_written_only_when_not_zero() {
     }];
     let expected = concat!(
         r#"{"gstin":"29ABCDE1234F1ZW","fp":"102025","#,
-        r#""b2cs":[{"sply_ty":"INTER","rt":28,"typ":"E","etin":"24AAACB1111C1ZT","pos":"07","#,
+        r#""b2cs":[{"sply_ty":"INTER","rt":28,"typ":"E","etin":"24AAACB1111C1C4","pos":"07","#,
         r#""txval":1000.00,"iamt":280.00,"csamt":120.00}]}"#,
     );
     assert_eq!(gstr1_to_json(&r).unwrap(), expected);
@@ -339,8 +339,7 @@ fn cess_is_written_only_when_not_zero() {
 
 #[test]
 fn doc_issue_net_is_total_minus_cancelled() {
-    // provenance: pending. The exact text uses key names recalled from the offline-tool layout
-    // (see the module doc above); it must be re-checked against an official sample.
+    // The exact text uses the schema's key names (see the module doc above).
     let mut r = empty();
     // provenance: derived. Invoices 1 to 10 issued, 2 cancelled: net = 10 - 2 = 8.
     r.doc_issue = vec![DocIssue {
@@ -400,8 +399,7 @@ fn hsn_without_unit_code_is_an_error() {
 
 #[test]
 fn gstr1a_b2ba_carries_original_and_amended_invoice() {
-    // provenance: pending. The exact text uses key names recalled from the offline-tool layout
-    // (see the module doc above); it must be re-checked against an official sample.
+    // The exact text uses the schema's key names (see the module doc above).
     // provenance: derived. Original INV/001 of 05-10-2025 amended to 1,000.00 at 18%: IGST 180.00,
     // value 1,180.00.
     let r = Gstr1a {

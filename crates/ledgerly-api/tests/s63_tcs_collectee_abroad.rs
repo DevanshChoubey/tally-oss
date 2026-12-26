@@ -248,7 +248,9 @@ fn a_buyer_in_india_is_written_as_resident() {
         assert_eq!(f.form, "Form 27EQ");
         assert_eq!(
             (dd_field(&f, 31), dd_field(&f, 32)),
-            ("N".to_owned(), String::new())
+            // Form 27EQ takes no value here for a buyer with a PAN (corrected in round s111 from "N";
+            // FVU 9.5, T-FV-4339).
+            (String::new(), String::new())
         );
     }
 }

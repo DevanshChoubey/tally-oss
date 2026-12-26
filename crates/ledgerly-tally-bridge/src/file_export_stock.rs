@@ -169,7 +169,7 @@ pub(crate) fn item_blocker(m: &Masters, item: &StockItem) -> Option<String> {
 
 fn costing_method(v: ValuationMethod) -> &'static str {
     match v {
-        ValuationMethod::AverageCost => "Average Cost",
+        ValuationMethod::AverageCost => crate::stock::AVG_COST,
         ValuationMethod::Fifo => "FIFO",
         ValuationMethod::LastPurchaseCost => "Last Purchase Cost",
         ValuationMethod::StandardCost => "Std. Cost",

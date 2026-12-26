@@ -98,7 +98,7 @@ get past it.
 - **Windows.** SmartScreen shows "Windows protected your PC". Choose **More info**, then **Run
   anyway**. This applies to the installer (`-setup.exe`) and to `ledgerly-app.exe` from the zip.
 - **macOS.** Open the `.dmg` and drag Ledgerly to Applications. The first time, right-click (or
-  Control-click) Ledgerly and choose **Open**, then **Open** again. On macOS 15 and later that may
+  Control-click) Ledgerly and choose **Open**, then **Open** again. On macOS 15 and later that does
   not offer Open: try to open the app once, then go to **System Settings > Privacy & Security**,
   scroll to the message about Ledgerly and choose **Open Anyway**.
 - **Linux.** No signing warning applies. Install the `.deb` with

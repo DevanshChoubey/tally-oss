@@ -464,7 +464,10 @@ impl VoucherEntryScreen {
                         ui,
                         total,
                         1,
-                        |ui| sheet::caption(ui, &crate::i18n::lit("Mode"), None),
+                        |ui| {
+                            // By key: "Mode" is also the e-way bill's, the means of transport.
+                            sheet::caption(ui, &crate::i18n::t("lit.mode"), None);
+                        },
                         |ui| {
                             // The mock writes the mode as plain text (index.html:1405, "NEFT /
                             // UPI"); it stays a field with a list. Until the keyboard is on it, a

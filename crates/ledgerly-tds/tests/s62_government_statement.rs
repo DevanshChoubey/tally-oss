@@ -194,7 +194,8 @@ fn a_central_government_office_by_book_entry_writes_its_header_and_transfer_vouc
         );
         assert_eq!(
             fields(cd, &[12, 14, 16, 18, 37, 40]),
-            ["", "00061", "2400118", "10052025", "Y", ""],
+            // The last day of the month (corrected in round s111; FVU 1.2 and 9.5, T_FV_3157).
+            ["", "00061", "2400118", "31052025", "Y", ""],
             "{form:?}"
         );
     }
@@ -363,6 +364,7 @@ fn form_144_by_book_adjustment_writes_mode_b_and_no_pao_or_ddo_fields() {
     );
     assert_eq!(
         fields(cd, &[13, 15, 17, 19, 23]),
-        ["B", "2400118", "00061", "10052026", ""]
+        // The last day of the month (corrected in round s111; FVU 1.2 and 9.5, T_FV_3157).
+        ["B", "2400118", "00061", "31052026", ""]
     );
 }

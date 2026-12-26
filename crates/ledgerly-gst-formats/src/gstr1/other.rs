@@ -2,21 +2,23 @@
 //! issued (table 13) JSON.
 
 use super::emit::{
-    amt, arr, date_str, dec, doc_number, field_err, kv, map_arr, obj, require_some, text,
+    amt, date_str, dec, doc_number, field_err, kv, map_arr, obj, positive, require_some, text,
 };
 use super::{DocIssue, DocType, ExpGroup, ExpInvoice, ExpItem, HsnRow, NilRow, NilSupplyKind};
 use crate::FormatError;
+use ledgerly_core::Decimal;
+use rust_decimal::RoundingStrategy;
 
-pub(super) fn exp_item_json(item: &ExpItem) -> String {
+pub(super) fn exp_item_json(path: &str, item: &ExpItem) -> Result<String, FormatError> {
     let mut f = vec![
-        kv("txval", &amt(item.taxable)),
+        kv("txval", &positive(&format!("{path}.txval"), item.taxable)?),
         kv("rt", &dec(item.rate.0)),
-        kv("iamt", &amt(item.igst)),
+        kv("iamt", &positive(&format!("{path}.iamt"), item.igst)?),
     ];
     if !item.cess.is_zero() {
-        f.push(kv("csamt", &amt(item.cess)));
+        f.push(kv("csamt", &positive(&format!("{path}.csamt"), item.cess)?));
     }
-    obj(&f)
+    Ok(obj(&f))
 }
 
 pub(super) fn exp_invoice_json(path: &str, inv: &ExpInvoice) -> Result<String, FormatError> {
@@ -24,7 +26,7 @@ pub(super) fn exp_invoice_json(path: &str, inv: &ExpInvoice) -> Result<String, F
     let mut f = vec![
         kv("inum", &doc_number(&format!("{path}.inum"), &inv.num)?),
         kv("idt", &date_str(inv.date)),
-        kv("val", &amt(inv.value)),
+        kv("val", &positive(&format!("{path}.val"), inv.value)?),
     ];
     if let Some(port) = &inv.port_code {
         f.push(kv(
@@ -33,11 +35,16 @@ pub(super) fn exp_invoice_json(path: &str, inv: &ExpInvoice) -> Result<String, F
         ));
     }
     if let Some((number, date)) = &inv.shipping_bill {
-        f.push(kv("sbnum", &text(number)?));
+        f.push(kv(
+            "sbnum",
+            &text(shipping_bill(&format!("{path}.sbnum"), number)?)?,
+        ));
         f.push(kv("sbdt", &date_str(*date)));
     }
-    let items: Vec<String> = inv.items.iter().map(exp_item_json).collect();
-    f.push(kv("itms", &arr(&items)));
+    let items = map_arr(&inv.items, |i, item| {
+        exp_item_json(&format!("{path}.itms[{i}]"), item)
+    })?;
+    f.push(kv("itms", &items));
     Ok(obj(&f))
 }
 
@@ -47,7 +54,19 @@ pub(super) fn exp_invoice_json(path: &str, inv: &ExpInvoice) -> Result<String, F
 /// validation error for a longer one.
 pub const PORT_CODE_MAX_CHARS: usize = 6;
 
-/// `port` when it has at most [`PORT_CODE_MAX_CHARS`] characters.
+/// A shipping bill number: 3 to 7 digits (`sbnum` of GSTN's request schema).
+fn shipping_bill<'a>(path: &str, number: &'a str) -> Result<&'a str, FormatError> {
+    if (3..=7).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(number);
+    }
+    Err(field_err(
+        path,
+        &format!("the shipping bill number {number} must be 3 to 7 digits"),
+    ))
+}
+
+/// `port` when it has at most [`PORT_CODE_MAX_CHARS`] characters, letters and digits only
+/// (`sbpcode` of GSTN's request schema).
 fn port_code<'a>(path: &str, port: &'a str) -> Result<&'a str, FormatError> {
     let n = port.chars().count();
     if n > PORT_CODE_MAX_CHARS {
@@ -57,6 +76,12 @@ fn port_code<'a>(path: &str, port: &'a str) -> Result<&'a str, FormatError> {
                 "the port code {port} has {n} characters; at most {PORT_CODE_MAX_CHARS} (the \
                  offline tool refuses a longer one)"
             ),
+        ));
+    }
+    if n == 0 || !port.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(field_err(
+            path,
+            &format!("the port code {port} must be letters and digits"),
         ));
     }
     Ok(port)
@@ -103,8 +128,17 @@ pub(super) fn hsn_json(list: &[HsnRow]) -> Result<String, FormatError> {
     Ok(obj(&[kv("data", &hsn_rows(list, "hsn.data")?)]))
 }
 
+/// A Table 12 quantity: at most two decimals (`hsnqty` of GSTN's request schema is a multiple of
+/// 0.01), so the total of the period's lines is rounded half away from zero to two.
+fn quantity(d: Decimal) -> String {
+    dec(d.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero))
+}
+
 /// The Table 12 entries of `list` as a JSON array, numbered from 1; `path` names the list in a
 /// field error (`hsn.data`, `hsn.hsn_b2b`, `hsn.hsn_b2c`).
+///
+/// The total value is not written: in GSTN's request schema an entry that has a rate takes no
+/// `val` but 0, and the sample request has none.
 pub(super) fn hsn_rows(list: &[HsnRow], path: &str) -> Result<String, FormatError> {
     map_arr(list, |i, r| {
         if r.uqc.trim().is_empty() {
@@ -118,8 +152,7 @@ pub(super) fn hsn_rows(list: &[HsnRow], path: &str) -> Result<String, FormatErro
             kv("hsn_sc", &text(r.hsn.as_str())?),
             kv("desc", &text(&r.description)?),
             kv("uqc", &text(&r.uqc)?),
-            kv("qty", &dec(r.qty.0)),
-            kv("val", &amt(r.value)),
+            kv("qty", &quantity(r.qty.0)),
             kv("txval", &amt(r.taxable)),
             kv("iamt", &amt(r.igst)),
             kv("camt", &amt(r.cgst)),
@@ -160,8 +193,11 @@ pub(super) fn doc_issue_json(list: &[DocIssue]) -> Result<String, FormatError> {
             })?;
             Ok(obj(&[
                 kv("num", &j.saturating_add(1).to_string()),
-                kv("from", &text(&r.from)?),
-                kv("to", &text(&r.to)?),
+                kv(
+                    "from",
+                    &doc_number(&format!("{path}.docs[{j}].from"), &r.from)?,
+                ),
+                kv("to", &doc_number(&format!("{path}.docs[{j}].to"), &r.to)?),
                 kv("totnum", &r.total.to_string()),
                 kv("cancel", &r.cancelled.to_string()),
                 kv("net_issue", &net.to_string()),

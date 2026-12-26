@@ -46,8 +46,8 @@
 //! `RefDtls.DocPerdDtls` and `ContrDtls`, `AddlDocDtls`, `ItemList.OrgCntry` (so an RCM import
 //! cannot pass validation 49 yet), item batch and attribute details, item-level other charges,
 //! non-ad-valorem cess, and `PreTaxVal`. Not checked (pending, no
-//! derivable rule): the cess heads per item, the allowed GST rate list, the round-off limit, and
-//! the earliest document date. `TotAmt` is not checked when `Qty` is absent.
+//! derivable rule): the cess heads per item, the allowed GST rate list, and the earliest document
+//! date. `TotAmt` is not checked when `Qty` is absent.
 
 use ledgerly_core::{Gstin, Hsn, MoneyError, Paise, StateCode};
 use rust_decimal::Decimal;
@@ -992,6 +992,11 @@ fn compare_total(
     }
 }
 
+/// The largest round-off, in paise: FORM GST INV-01, Annexure A 1.3 row 9 `Round_Off_Amount`,
+/// "Number (Max length: 2,2)", two digits before the decimal point and two after (note 2)
+/// (notification 60/2020-Central Tax, gstcouncil.gov.in, read 2026-12-25).
+const MAX_ROUND_OFF_PAISE: u64 = 9_999;
+
 fn validate_totals(e: &EInvoice, errs: &mut Vec<FormatError>) {
     let t = &e.totals;
     let sum = "the sum of the items";
@@ -1044,6 +1049,15 @@ fn validate_totals(e: &EInvoice, errs: &mut Vec<FormatError>) {
         expected_invoice_total(t),
         t.total,
     );
+    if t.round_off.get().unsigned_abs() > MAX_ROUND_OFF_PAISE {
+        errs.push(field_err(
+            "ValDtls.RndOffAmt",
+            format!(
+                "must be between -99.99 and 99.99, found {}",
+                rupees(t.round_off)
+            ),
+        ));
+    }
     let non_negative = [
         ("AssVal", t.assessable),
         ("CgstVal", t.cgst),

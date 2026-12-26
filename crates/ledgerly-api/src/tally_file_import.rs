@@ -315,7 +315,10 @@ impl Api {
                             .into_iter()
                             .map(|w| ImportNote::new(format!("offset {}", w.offset), w.message)),
                     );
-                    total = c.items.len();
+                    total = c.items.len().saturating_add(c.unread.len());
+                    for e in c.unread {
+                        summary.bridge_exception(e);
+                    }
                     self.import_vouchers(&c.items, behaviour, true, &mut summary)
                 })
             }

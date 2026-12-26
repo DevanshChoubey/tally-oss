@@ -84,7 +84,9 @@ use crate::customer_note::{self, NoteSide};
 use crate::left_out::{LeftOutVoucher, take_out_misfits, take_out_refused};
 use crate::stock::{self, Fields};
 use ledgerly_tally_xml::masters::{ImportMasterKind, MasterRecord, RawElement, TallyMaster};
-use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
+use ledgerly_tally_xml::vouchers::{
+    RawNode, TBillAllocation, TLedgerEntry, TVoucher, change_asked,
+};
 use thiserror::Error;
 
 /// The name Tally gives the reserved profit and loss ledger (research R1, "Reserved ledgers").
@@ -639,7 +641,13 @@ impl State {
                     what: voucher_label(voucher),
                     reason,
                 }),
-                None => self.map_voucher(voucher),
+                None => match change_asked(&voucher.attrs, &voucher.extra) {
+                    Some(reason) => Err(MapError::Unsupported {
+                        what: voucher_label(voucher),
+                        reason,
+                    }),
+                    None => self.map_voucher(voucher),
+                },
             };
             let Err(why) = mapped else {
                 continue;
@@ -1502,7 +1510,7 @@ impl State {
         let stock = stock::voucher_stock(
             &label,
             v,
-            base,
+            (base, v.party.as_deref()),
             &self.masters,
             &ledger_of,
             self.next_batch.0,
@@ -1932,6 +1940,8 @@ pub(crate) fn base_kind(name: &str) -> Option<BaseVoucherKind> {
         "Reversing Journal" => BaseVoucherKind::ReversingJournal,
         "Receipt Note" => BaseVoucherKind::ReceiptNote,
         "Delivery Note" => BaseVoucherKind::DeliveryNote,
+        // The type's name on <https://help.tallysolutions.com/sales-return-tally/> (read
+        // 2026-12-25) is Rejections In; the singular is this app's own.
         "Rejection In" | "Rejections In" => BaseVoucherKind::RejectionIn,
         "Rejection Out" | "Rejections Out" => BaseVoucherKind::RejectionOut,
         "Stock Journal" => BaseVoucherKind::StockJournal,

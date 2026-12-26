@@ -152,10 +152,13 @@ fn dd(form: StatementForm, year: i32, r: StatementRow) -> Result<Vec<String>, St
     }
 }
 
-/// 27EQ v6.9 fields 31 and 32: "Y" then the answer, whichever it is.
+/// 27EQ v6.9 fields 31 and 32 are optional. Corrected in round s111 (they were "Y" and the
+/// answer): the validation utility (FVU 9.5, run 2026-12-25) refuses any value in them with no
+/// remark, A or I (T-FV-4339, "No value to be provided under this field"), and asks field 31 only
+/// with remark C, no PAN, which a non-resident row does not reach here.
 #[test]
-fn form_27eq_writes_the_permanent_establishment_answer_after_a_yes_in_field_31() {
-    for (pe, want) in [(true, "Y"), (false, "N")] {
+fn form_27eq_leaves_residence_out_of_a_row_with_a_pan() {
+    for pe in [true, false] {
         let f = dd(
             StatementForm::Form27EQ,
             2026,
@@ -163,7 +166,7 @@ fn form_27eq_writes_the_permanent_establishment_answer_after_a_yes_in_field_31()
         )
         .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(f.len(), 54);
-        assert_eq!((f[30].as_str(), f[31].as_str()), ("Y", want));
+        assert_eq!((f[30].as_str(), f[31].as_str()), ("", ""));
     }
 }
 
@@ -182,13 +185,13 @@ fn form_143_writes_the_permanent_establishment_answer_in_field_13() {
     }
 }
 
-/// With "N" in field 31 (27EQ) or 11 (143) the format says no value is given in 32 or 13: a
-/// resident row is as before.
+/// With "N" in field 11 (143) the format says no value is given in 13; 27EQ takes none in 31 or
+/// 32 for a row with a PAN (corrected in round s111, FVU 9.5, T-FV-4339; it was "N").
 #[test]
 fn a_resident_row_has_no_value_in_field_32_or_13() {
     let f = dd(StatementForm::Form27EQ, 2026, row("E", "02", false, None))
         .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!((f[30].as_str(), f[31].as_str()), ("N", ""));
+    assert_eq!((f[30].as_str(), f[31].as_str()), ("", ""));
     let f = dd(StatementForm::Form143, 2026, row("1073", "02", false, None))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((f[10].as_str(), f[12].as_str()), ("N", ""));

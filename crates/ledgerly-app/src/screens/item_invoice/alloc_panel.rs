@@ -122,7 +122,8 @@ impl ItemInvoiceScreen {
                 if let Some(a) = self.alloc_row_mut(panel) {
                     batch_expiry::settle(&alloc.mfg_text, &mut a.expiry_text);
                 }
-                read.map(|_| ()).map_err(|e| format!("Expiry date: {e}."))
+                read.map(|_| ())
+                    .map_err(|e| format!("Expiry date: {}", crate::i18n::stopped(&e)))
             }
             AllocColumn::Qty => parse_decimal(&alloc.qty_text)
                 .map(|_| ())

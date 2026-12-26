@@ -73,13 +73,41 @@ pub(super) fn map_arr<T>(
     Ok(arr(&parts))
 }
 
-/// A document number: 1 to 16 characters (CGST Rules 2017 rule 46(b)).
+/// An amount GSTN's schema gives a minimum of 0 (every invoice and note value, and the taxable
+/// value and tax of its lines): a credit note is told by `ntty`, not by a minus sign.
+pub(super) fn positive(path: &str, p: Paise) -> Result<String, FormatError> {
+    if p.is_negative() {
+        return Err(field_err(
+            path,
+            &format!("must not be below zero in the return, found {}", amt(p)),
+        ));
+    }
+    Ok(amt(p))
+}
+
+/// A document number: 1 to 16 letters, digits, `/` and `-` (CGST Rules 2017 rule 46(b)), at
+/// least one of them a letter or a digit 1-9 (the pattern `inum` of GSTN's request schema).
 pub(super) fn doc_number(path: &str, num: &str) -> Result<String, FormatError> {
     let n = num.chars().count();
     if n == 0 || n > 16 {
         return Err(field_err(
             path,
             &format!("a document number has 1 to 16 characters, found {n}"),
+        ));
+    }
+    if !num
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '-')
+        || !num
+            .chars()
+            .any(|c| c.is_ascii_alphabetic() || ('1'..='9').contains(&c))
+    {
+        return Err(field_err(
+            path,
+            &format!(
+                "the document number {num} must be letters, digits, '/' and '-' only, with at \
+                 least one letter or a digit 1-9 (CGST Rules, rule 46(b))"
+            ),
         ));
     }
     text(num)
@@ -114,15 +142,22 @@ pub(super) fn line_fields(line: &LineItem) -> Vec<String> {
 
 pub(super) fn items_json(path: &str, items: &[LineItem]) -> Result<String, FormatError> {
     require_some(path, items)?;
-    let parts: Vec<String> = items
-        .iter()
-        .enumerate()
-        .map(|(i, line)| {
-            obj(&[
-                kv("num", &i.saturating_add(1).to_string()),
-                kv("itm_det", &obj(&line_fields(line))),
-            ])
-        })
-        .collect();
-    Ok(arr(&parts))
+    map_arr(items, |i, line| {
+        let p = format!("{path}[{i}].itm_det");
+        positive(&format!("{p}.txval"), line.taxable)?;
+        match line.tax {
+            ItemTax::Igst(tax) => {
+                positive(&format!("{p}.iamt"), tax)?;
+            }
+            ItemTax::CgstSgst { cgst, sgst } => {
+                positive(&format!("{p}.camt"), cgst)?;
+                positive(&format!("{p}.samt"), sgst)?;
+            }
+        }
+        positive(&format!("{p}.csamt"), line.cess)?;
+        Ok(obj(&[
+            kv("num", &i.saturating_add(1).to_string()),
+            kv("itm_det", &obj(&line_fields(line))),
+        ]))
+    })
 }

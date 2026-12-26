@@ -6485,3 +6485,64 @@ What fits no section above.
 - **DELIBERATE** the edit log (`audit.default`) leaves out Reason, Field, Before and After while no
   line has anything in them, so its numbers, dates and times are whole on a 1024 window.
   `ledgerly-app/tests/s110_figures_fit.rs`.
+
+### Checked against outside sources (round s111, read or run 2026-12-25)
+
+What was worked out by hand, what an official tool passed, and what stays open. No tax adviser,
+native reader or government body has approved any of it.
+
+- **PASSED BY THE TOOL (round s111)** Protean's File Validation Utility 9.5 and 1.2 passed twelve
+  statement files (Forms 26Q, 27Q, 27EQ, 140, 143, 144), nil challans and no-tax rows of Forms 26Q
+  and 140 among them. Ten are Government offices paying by book entry. The run files held the sample
+  TAN, office and receipt numbers Protean publishes; `ledgerly-tds/tests/s111_fvu/` has invented
+  ones in their place and was not run. Form 138 passed only after an edit by hand.
+- **NOT VERIFIED (round s111)** a statement of an ordinary company with a bank challan: the utility
+  stops without the `.csi` file of a portal sign-in (T-FV-1041) and does not read those rows.
+- **NOT BUILT (round s111)** a warning when under 85% of the PANs in a TCS statement are valid; the
+  utility refuses the file (T-FV-4276).
+- **OPEN (round s111)** the late fee in Form 138 (challan field 25) and the rate of Form 27Q and 144
+  rows with surcharge: the utility takes either value, so it settles neither.
+- **MATCHES THE SCHEMA (round s111)** GSTR-1 (v4.1, v4.0) and the Table 9A rows of GSTR-1A (v1.1),
+  against GSTN's request schemas on developer.gst.gov.in. Versions 5.0 and 2.0 answered an error and
+  were not read. The portal lists save calls for other returns too, so the lines above that say GSTN
+  publishes no schema for GSTR-3B and GSTR-2B are to be looked at again there.
+- **OPEN (round s111)** Table 12 below zero: the schema allows it, the offline tool's FAQ 29 does
+  not. It stays refused.
+- **NOT VERIFIED (round s111)** the e-invoice JSON against the NIC's schema and the e-way bill JSON:
+  the NIC's pages could not be opened. The e-invoice's names and lengths match the notified form
+  (notifications 60/2020 and 05/2026-Central Tax).
+- **NOT BUILT (round s111)** the PF ECR and ESI contribution files.
+- **FIXED (round s111)** Rule 42's total turnover left out table 3.1.1(ii), sales on which an
+  operator pays the tax under s.9(5). CGST Act s.2(112) and CBIC Circular 167/23/2021, Sl. 4; the
+  circular speaks of restaurants' aggregate turnover, and its use for F is our reading.
+- **OPEN (round s111)** rounding of a Rule 42 or 37 share: ICAI's worked answer rounds to the rupee
+  (law at 30-4-2026); the app refuses a share that is not whole paise, as most months give. For the
+  owner to decide.
+- **OPEN (round s111)** professional and technical fees together over Rs 50,000: ICAI's answer
+  (tax year 2026-27) applies the limit to each; the app refuses. It also refuses an advance for
+  goods over Rs 50 lakh or with GST in it, for which ICAI prints an answer.
+- **NOT VERIFIED (round s111)** the ESI exemption for wages up to Rs 176 a day between 8-5-2026 and
+  20-11-2026: the Rules of 8-5-2026 have none. The app exempts, which may be wrong for those months.
+- **NOT VERIFIED (round s111)** the Rs 50 lakh test of Rule 86B leaves out s.9(5) sales, and TCS is
+  taken on the price with GST: no official text read settles either.
+- **NOT VERIFIED (round s111)** professional tax of every State but Maharashtra (its 2023 Act was
+  read), the September 2026 PF split and the scrap reverse charge of November 2026 were compared
+  with secondary sources only.
+- **NOT BUILT (round s111)** GST on sales before 22-9-2025 (the old rates are pending), GST TDS
+  under s.51 and GSTR-7, TDS on payments to partners, rent TDS before April 2026, TCS on motor
+  vehicles, EPS after 58, interest under s.50 and late fees.
+- **PARTLY VERIFIED (round s111)** a trial balance row with both sides: a vendor sample of 2009 has
+  group rows with both columns, each the sum of the rows under it. No TallyPrime export was seen.
+- **NOT VERIFIED (round s111)** `CMPGSTIN` is in the vendor's tag list and absent from its invoice
+  sample; the spelling `LEDGSTREGDETAILS.LIST` was seen in two open-source packages only. No complete
+  company export offered for reuse was found, and no sample has GST amounts.
+- **NOT BUILT (round s111)** foreign amounts and alternate-unit quantities (`20 Nos = 2 Box`) in the
+  XML import: a file lists the voucher, a pull stops at the first. A cancelled voucher in a voucher
+  file is listed, not brought in. A plain invoice gives about 50 warnings, so one that matters is
+  easily missed.
+- **NOT VERIFIED (round s111)** the Hindi words for voucher, ledger, journal, trial balance, the
+  TDS terms, professional tax and ई-बीजक have no official text behind them, and about 30 strings are
+  doubtful (खाता or लेजर; one word for reversal; nil-rated and zero-rated). A native reader is needed.
+- **OPEN (round s111)** `release.yml` sets a SignPath `connector-url` other than the action's default
+  and no wait time, so a request not approved in ten minutes fails the job. SignPath's own pages could
+  not be opened.

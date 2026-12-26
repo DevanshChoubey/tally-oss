@@ -276,14 +276,130 @@ fn missing_envelope() -> TallyXmlError {
 /// [`TallyXmlError::Value`] for a bad date, an amount that is not exact paise, a flag that
 /// contradicts the sign, or a repeated single-valued tag.
 pub fn parse_vouchers_xml(text: &str) -> Result<(Vec<TVoucher>, Vec<XmlWarning>), TallyXmlError> {
-    let read = read_each(text, true)?;
-    Ok((read.vouchers, read.warnings))
+    let mut vouchers = Vec::new();
+    each_voucher(text, &mut |node| {
+        vouchers.push(voucher_from_node(node)?);
+        Ok(())
+    })?;
+    Ok((vouchers, Vec::new()))
 }
 
-/// Reads every voucher; the first that cannot be read is an error when `strict`.
-fn read_each(text: &str, strict: bool) -> Result<ReadVouchers, TallyXmlError> {
+/// A `VOUCHER` element that was not read as a voucher, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotRead {
+    /// The voucher as the file names it: its type, number and date, as written.
+    pub object: String,
+    /// Why it was not read.
+    pub reason: String,
+}
+
+/// What [`parse_vouchers_listed`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListedVouchers {
+    /// The vouchers read, in document order.
+    pub vouchers: Vec<TVoucher>,
+    /// The `VOUCHER` elements not read, in document order.
+    pub unread: Vec<NotRead>,
+    /// How many masters stand beside the vouchers. This reader does not read them.
+    pub masters: usize,
+}
+
+/// Reads the vouchers of an import file as [`parse_vouchers_xml`] does, but lists a voucher that
+/// cannot be read, with its reason, and goes on with the next one. A request to change a voucher
+/// ([`change_asked`]) is listed too.
+///
+/// # Errors
+/// [`TallyXmlError::Xml`] and [`TallyXmlError::Truncated`], as [`parse_vouchers_xml`]: a document
+/// that is not well-formed is not read at all.
+pub fn parse_vouchers_listed(text: &str) -> Result<ListedVouchers, TallyXmlError> {
+    let mut out = ListedVouchers::default();
+    let masters = each_voucher(text, &mut |node| {
+        let read = match change_asked(&node.attrs, &node.children) {
+            Some(reason) => Err(reason),
+            None => voucher_from_node(node).map_err(|e| e.to_string()),
+        };
+        match read {
+            Ok(v) => out.vouchers.push(v),
+            Err(reason) => out.unread.push(NotRead {
+                object: written_label(node),
+                reason,
+            }),
+        }
+        Ok(())
+    })?;
+    out.masters = masters;
+    Ok(out)
+}
+
+/// Why an object is not one to create: its `ACTION` asks to alter, cancel or delete an object that
+/// is there already (<https://help.tallysolutions.com/sample-xml/>, read 2026-12-25), or it is
+/// marked `ISDELETED`. `None` for an object to create.
+#[must_use]
+pub fn change_asked(attrs: &[(String, String)], children: &[RawNode]) -> Option<String> {
+    let deleted = children
+        .iter()
+        .any(|c| c.name == "ISDELETED" && c.text.eq_ignore_ascii_case("Yes"));
+    action_asked(attrs).or_else(|| deleted.then(|| "the file marks it as deleted".to_owned()))
+}
+
+/// The part of [`change_asked`] that the attributes say.
+#[must_use]
+pub fn action_asked(attrs: &[(String, String)]) -> Option<String> {
+    let action = attrs
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("ACTION"))
+        .map(|(_, v)| v.trim())?;
+    if action.is_empty() || action.eq_ignore_ascii_case("Create") {
+        return None;
+    }
+    Some(format!(
+        "the file asks to change one that is there already (ACTION {action}), which this import \
+         does not do: make the change here by hand"
+    ))
+}
+
+/// A voucher named by what its element says, whether or not it can be read.
+fn written_label(node: &RawNode) -> String {
+    let attr = |want: &str| {
+        let mut all = node.attrs.iter();
+        all.find(|(k, _)| k == want).map(|(_, v)| v.trim())
+    };
+    let child = |want: &str| {
+        let mut all = node.children.iter();
+        all.find(|c| c.name == want).map(|c| c.text.trim())
+    };
+    let first = |found: [Option<&str>; 2], none: &str| {
+        let mut all = found.into_iter().flatten();
+        all.find(|t| !t.is_empty()).unwrap_or(none).to_owned()
+    };
+    format!(
+        "{} voucher {} dated {}",
+        first([child("VOUCHERTYPENAME"), attr("VCHTYPE")], "(no type)"),
+        first([child("VOUCHERNUMBER"), attr("TAGVALUE")], "(no number)"),
+        first([child("DATE"), attr("DATE")], "(no date)"),
+    )
+}
+
+/// The elements that are masters when they stand beside the vouchers.
+const MASTER_TAGS: [&str; 9] = [
+    "GROUP",
+    "LEDGER",
+    "STOCKGROUP",
+    "STOCKITEM",
+    "UNIT",
+    "GODOWN",
+    "VOUCHERTYPE",
+    "COSTCENTRE",
+    "COSTCATEGORY",
+];
+
+/// Hands every `VOUCHER` element to `take`, and returns how many masters stood beside them.
+fn each_voucher(
+    text: &str,
+    take: &mut dyn FnMut(&RawNode) -> Result<(), TallyXmlError>,
+) -> Result<usize, TallyXmlError> {
     let mut reader = Reader::from_str(text);
-    let mut out = ReadVouchers::default();
+    let mut masters = 0usize;
     // Elements open outside any voucher, and the tree being built inside one.
     let mut outer_depth = 0usize;
     let mut stack: Vec<RawNode> = Vec::new();
@@ -291,13 +407,16 @@ fn read_each(text: &str, strict: bool) -> Result<ReadVouchers, TallyXmlError> {
         let event = reader.read_event().map_err(|e| xml_err(&reader, &e))?;
         match event {
             Event::Start(e) => {
+                if stack.is_empty() && MASTER_TAGS.contains(&e.name().as_ref()) {
+                    masters = masters.saturating_add(1);
+                }
                 open_element(&reader, &e, &mut outer_depth, &mut stack)?;
             }
             Event::Empty(e) => {
                 open_element(&reader, &e, &mut outer_depth, &mut stack)?;
-                close_element(&mut outer_depth, &mut stack, &mut out, strict)?;
+                close_element(&mut outer_depth, &mut stack, take)?;
             }
-            Event::End(_) => close_element(&mut outer_depth, &mut stack, &mut out, strict)?,
+            Event::End(_) => close_element(&mut outer_depth, &mut stack, take)?,
             Event::Text(t) => {
                 if let Some(top) = stack.last_mut() {
                     top.text
@@ -327,7 +446,7 @@ fn read_each(text: &str, strict: bool) -> Result<ReadVouchers, TallyXmlError> {
             offset: offset_of(&reader),
         });
     }
-    Ok(out)
+    Ok(masters)
 }
 
 fn resolve_ref(r: &quick_xml::events::BytesRef<'_>) -> Option<String> {
@@ -373,8 +492,7 @@ fn is_empty_list(node: &RawNode) -> bool {
 fn close_element(
     outer_depth: &mut usize,
     stack: &mut Vec<RawNode>,
-    out: &mut ReadVouchers,
-    strict: bool,
+    take: &mut dyn FnMut(&RawNode) -> Result<(), TallyXmlError>,
 ) -> Result<(), TallyXmlError> {
     let Some(mut node) = stack.pop() else {
         *outer_depth = outer_depth.saturating_sub(1);
@@ -384,11 +502,7 @@ fn close_element(
     match stack.last_mut() {
         Some(_) if is_empty_list(&node) => {}
         Some(parent) => parent.children.push(node),
-        None => match voucher_from_node(&node) {
-            Ok(v) => out.vouchers.push(v),
-            Err(e) if strict => return Err(e),
-            Err(e) => out.unread.push(UnreadVoucher::of(&node, e)),
-        },
+        None => take(&node)?,
     }
     Ok(())
 }
@@ -499,6 +613,22 @@ fn opt_flag(node: Option<&RawNode>) -> Result<Option<bool>, TallyXmlError> {
     non_empty(node).map(parse_flag).transpose()
 }
 
+/// Whether `node` is one of the lists read here with nothing in it. The other program writes an
+/// aggregate it has no entry for as an empty one (the native voucher sample on
+/// <https://help.tallysolutions.com/tally-prime-integration-using-json-1/>, read 2026-12-25).
+fn holds_no_entry(node: &RawNode) -> bool {
+    node.children.is_empty()
+        && node.text.trim().is_empty()
+        && matches!(
+            node.name.as_str(),
+            "ALLLEDGERENTRIES.LIST"
+                | "LEDGERENTRIES.LIST"
+                | "INVENTORYENTRIES.LIST"
+                | "ALLINVENTORYENTRIES.LIST"
+                | "BILLALLOCATIONS.LIST"
+        )
+}
+
 fn voucher_from_node(node: &RawNode) -> Result<TVoucher, TallyXmlError> {
     let mut guid = None;
     let mut alter = None;
@@ -510,7 +640,7 @@ fn voucher_from_node(node: &RawNode) -> Result<TVoucher, TallyXmlError> {
     let mut ledger_entries = Vec::new();
     let mut inventory_entries = Vec::new();
     let mut extra = Vec::new();
-    for child in &node.children {
+    for child in node.children.iter().filter(|c| !holds_no_entry(c)) {
         match child.name.as_str() {
             "GUID" => set_once(&mut guid, child)?,
             "ALTERID" => set_once(&mut alter, child)?,
@@ -528,6 +658,19 @@ fn voucher_from_node(node: &RawNode) -> Result<TVoucher, TallyXmlError> {
             _ => extra.push(child.clone()),
         }
     }
+    let holds = |list: &str| {
+        let mut all = node.children.iter();
+        all.any(|c| c.name == list && !holds_no_entry(c))
+    };
+    if holds("LEDGERENTRIES.LIST") && holds("ALLLEDGERENTRIES.LIST") {
+        return Err(value_err(
+            "ALLLEDGERENTRIES.LIST",
+            "",
+            "the voucher has ledger lines in <LEDGERENTRIES.LIST> too; whether they are the same \
+             lines again is not known, and taking both could count them twice",
+        ));
+    }
+    check_signs(&ledger_entries, &inventory_entries)?;
     let date = parse_date(non_empty(date).ok_or_else(|| missing("DATE", "VOUCHER"))?)?;
     let voucher_type = voucher_type_of(node, non_empty(vtype))?;
     let alter_id = non_empty(alter)
@@ -571,19 +714,72 @@ fn voucher_type_of(node: &RawNode, tag_value: Option<&str>) -> Result<String, Ta
     }
 }
 
-/// Maps the as-written amount and flag to a side and a non-negative magnitude.
-fn side_of(amount: Paise, raw: &str, flag: Option<bool>) -> Result<(DrCr, Paise), TallyXmlError> {
-    let conflict = || {
-        value_err(
-            "AMOUNT",
-            raw,
-            "sign contradicts <ISDEEMEDPOSITIVE> (Yes goes with a negative amount)",
-        )
-    };
-    if amount.is_negative() {
-        if flag == Some(false) {
-            return Err(conflict());
+/// Whether the line's `ISDEEMEDPOSITIVE` contradicts the side its sign gives. A zero amount takes
+/// its side from the flag.
+fn contradicts(entry: &TLedgerEntry) -> bool {
+    !entry.amount.is_zero() && entry.is_deemed_positive == Some(entry.side == DrCr::Cr)
+}
+
+/// Lets a line's sign stand against its `ISDEEMEDPOSITIVE` only when the voucher proves the sign.
+///
+/// A debit line has Yes and a negative amount. A line entered against its column has the other sign:
+/// a bill rounded down has its round-off flagged No with a negative amount. The voucher's debits
+/// equal its credits (<https://help.tallysolutions.com/sample-xml/>, read 2026-12-25), so when the
+/// signed amounts add to zero, and the contradicting ones alone do not, reading those by their flag
+/// would leave the voucher out of balance: the signs are right. When they do add to zero alone, or
+/// the voucher does not balance, nothing tells which is right.
+///
+/// The accounting allocations of the inventory lines are lines of the voucher too.
+fn check_signs(
+    ledger_entries: &[TLedgerEntry],
+    inventory: &[TInventoryEntry],
+) -> Result<(), TallyXmlError> {
+    let mut entries = ledger_entries.to_vec();
+    let mut unread = false;
+    for node in inventory.iter().flat_map(|i| &i.extra) {
+        if node.name == "ACCOUNTINGALLOCATIONS.LIST" {
+            match ledger_entry_from_node(node) {
+                Ok(entry) => entries.push(entry),
+                // The bridge reads it again and says what is wrong with it.
+                Err(_) => unread = true,
+            }
         }
+    }
+    let Some(first) = entries.iter().find(|e| contradicts(e)) else {
+        return Ok(());
+    };
+    let total = |only_contradicting: bool| {
+        entries
+            .iter()
+            .filter(|e| !only_contradicting || contradicts(e))
+            .try_fold(0i64, |sum, e| match e.side {
+                DrCr::Dr => sum.checked_sub(e.amount.get()),
+                DrCr::Cr => sum.checked_add(e.amount.get()),
+            })
+    };
+    let proven = !unread && total(false) == Some(0) && total(true).is_some_and(|t| t != 0);
+    if proven {
+        return Ok(());
+    }
+    let written = match first.side {
+        DrCr::Dr => first.amount.get().saturating_neg(),
+        DrCr::Cr => first.amount.get(),
+    };
+    Err(value_err(
+        "AMOUNT",
+        &Decimal::new(written, 2).to_string(),
+        &format!(
+            "sign contradicts <ISDEEMEDPOSITIVE> on the line for '{}' (Yes goes with a negative \
+             amount), and the voucher's totals do not show which is right",
+            first.ledger_name
+        ),
+    ))
+}
+
+/// Maps the as-written amount to a side and a non-negative magnitude; the flag gives the side of a
+/// zero amount only ([`check_signs`] looks at a flag that contradicts the sign).
+fn side_of(amount: Paise, raw: &str, flag: Option<bool>) -> Result<(DrCr, Paise), TallyXmlError> {
+    if amount.is_negative() {
         let magnitude = amount
             .checked_abs()
             .map_err(|_| value_err("AMOUNT", raw, "amount overflows"))?;
@@ -600,9 +796,6 @@ fn side_of(amount: Paise, raw: &str, flag: Option<bool>) -> Result<(DrCr, Paise)
             )),
         };
     }
-    if flag == Some(true) {
-        return Err(conflict());
-    }
     Ok((DrCr::Cr, amount))
 }
 
@@ -612,8 +805,8 @@ fn side_of(amount: Paise, raw: &str, flag: Option<bool>) -> Result<(DrCr, Paise)
 /// (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-27).
 ///
 /// # Errors
-/// As the voucher reader: a missing `LEDGERNAME` or `AMOUNT`, an amount that is not exact paise,
-/// or a sign that contradicts `ISDEEMEDPOSITIVE`.
+/// As the voucher reader: a missing `LEDGERNAME` or `AMOUNT`, or an amount that is not exact paise.
+/// The voucher reader has already compared its sign with `ISDEEMEDPOSITIVE`.
 pub fn ledger_entry_of(node: &RawNode) -> Result<TLedgerEntry, TallyXmlError> {
     ledger_entry_from_node(node)
 }
@@ -670,7 +863,7 @@ fn ledger_entry_from_node(node: &RawNode) -> Result<TLedgerEntry, TallyXmlError>
     let mut amount = None;
     let mut bills = Vec::new();
     let mut extra = Vec::new();
-    for child in &node.children {
+    for child in node.children.iter().filter(|c| !holds_no_entry(c)) {
         match child.name.as_str() {
             "LEDGERNAME" => set_once(&mut name, child)?,
             "ISDEEMEDPOSITIVE" => set_once(&mut flag, child)?,
@@ -707,7 +900,7 @@ fn bill_from_node(node: &RawNode) -> Result<TBillAllocation, TallyXmlError> {
     let mut kind = None;
     let mut amount = None;
     let mut extra = Vec::new();
-    for child in &node.children {
+    for child in node.children.iter().filter(|c| !holds_no_entry(c)) {
         match child.name.as_str() {
             "NAME" => set_once(&mut name, child)?,
             "BILLTYPE" => set_once(&mut kind, child)?,
@@ -740,7 +933,7 @@ fn inventory_entry_from_node(node: &RawNode) -> Result<TInventoryEntry, TallyXml
     let mut amount = None;
     let mut batches = Vec::new();
     let mut extra = Vec::new();
-    for child in &node.children {
+    for child in node.children.iter().filter(|c| !holds_no_entry(c)) {
         match child.name.as_str() {
             "STOCKITEMNAME" => set_once(&mut item, child)?,
             "ISDEEMEDPOSITIVE" => set_once(&mut flag, child)?,

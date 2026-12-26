@@ -9,11 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Check after upgrading
 
-- **Imported delivery and receipt notes** (round s111): in books imported earlier, a note and the
-  invoice billed against it both moved the goods, so closing stock and profit can be wrong. Pull
-  again, or import the file again with overwrite.
 - **TDS and TCS outstanding on a past day** (round s111): the list left out tax that was paid after
   the day. If you used it for a year end, look at it again.
+- **Imported stock** (round s111): in books made from an XML file or a pull, an invoice against a
+  delivery or receipt note moved the goods a second time, and so did a credit note beside a
+  Rejections In under the same tracking number. Closing stock and profit can be wrong: compare
+  stock with the other program. Pull again, or import the file again with overwrite.
+- **Rule 42 reversal** (round s111): with sales through an e-commerce operator that pays the tax
+  under section 9(5) and exempt sales, too much credit was shown for reversal. Check months already
+  reversed.
 
 ### Added
 
@@ -132,6 +136,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the import steps, the audit card and the totals of a voucher.
 - **A message ends with one full stop** (round s111): a reason that brought its own no longer gets a
   second.
+- **TDS and TCS statement files** (round s111): the official File Validation Utility refused every
+  Form 26Q file for the deductee code, Forms 26Q, 27Q and 27EQ for a short party number, Form 27EQ
+  for the residence fields, Form 138 for an empty count and book-entry deposits for their date. All
+  are corrected, and the suggested file name is short enough for the utility to open. A name not in
+  plain English letters, or a previous token number that is not 15 digits, is refused with the field
+  named.
+- **GSTR-1 file** (round s111): Table 12 no longer has the total value, which GSTN's published
+  schema refuses beside a rate, and its quantities have two decimals. Document, shipping bill, port
+  and operator numbers and negative amounts that the schema refuses are refused with the field named.
+- **E-invoice** (round s111): a round-off of 100 rupees or more is refused.
+- **XML import** (round s111): a voucher the file asks to delete, cancel or alter, and a master it
+  deletes, are listed and no longer added. An opening balance given only under another name is listed,
+  not taken as nil. Items costed at "Avg. Cost", bills rounded down and sales that name their party
+  only on its line come in. One voucher that cannot be read no longer stops a voucher file. Masters
+  among vouchers, and vouchers among masters, are said.
+- **Hindi** (round s111): 392 strings corrected, about 40 of them in meaning, such as the credit
+  column, reversed credit, receivables and closing stock. "e-Invoice" is ई-बीजक, not ई-चालान. No
+  native reader has checked them.
+- **docs/signing.md** (round s111): Apple's requirements added; the SignPath steps are marked as not
+  checked against current pages.
 
 ## [1.1.0] - 2026-12-22
 

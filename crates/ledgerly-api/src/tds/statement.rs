@@ -14,8 +14,8 @@ pub use ledgerly_tds::statement::ChallanSplit;
 use ledgerly_tds::statement::{
     AbroadRow, DeductorKind, GovernmentHeader, ResponsiblePerson, RowReason, StatementChallan,
     StatementForm, StatementHeader, StatementRow, deductor_category, non_resident_section_code,
-    party_code, remittance_code, statement_country_code, statement_state_code, tcs_collection_code,
-    tds_section_code, write_statement_with_nil,
+    party_code, remittance_code, statement_country_code, statement_file_name, statement_state_code,
+    tcs_collection_code, tds_section_code, write_statement_with_nil,
 };
 use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime, TcsNature};
 
@@ -447,14 +447,9 @@ impl Api {
                 ));
             }
         };
-        let next = (fy_start_year + 1).rem_euclid(100);
         Ok(Outcome::Value(StatementFile {
             form: data.form,
-            file_name: format!(
-                "{}_{}_Q{quarter}_{fy_start_year}-{next:02}.txt",
-                details.tan,
-                form.number()
-            ),
+            file_name: statement_file_name(form, fy_start_year, quarter),
             text,
         }))
     }

@@ -279,6 +279,11 @@ const UNIT_FIELDS: [&str; 8] = [
 const UNIT_CODE_LIST: &str = "REPORTINGUQCDETAILS.LIST";
 const UNIT_CODE_NAME: &str = "REPORTINGUQCNAME";
 
+/// How a stock item says Average Cost: the native stock item sample on
+/// <https://help.tallysolutions.com/tally-prime-integration-using-json-1/> (read 2026-12-25) has
+/// "costing method": "Avg. Cost".
+pub(crate) const AVG_COST: &str = "Avg. Cost";
+
 /// The GST unit code the export gives a unit, and what of it was not imported. The books hold one
 /// undated code, so dated codes that differ are not chosen between.
 fn unit_code(extra: &[RawElement]) -> (Option<String>, Vec<String>) {
@@ -636,7 +641,7 @@ const ITEM_FIELDS: [&str; 24] = [
 /// The valuation method an export names (module sources).
 fn costing_method(object: &str, extra: &[RawElement]) -> Result<ValuationMethod, MapError> {
     match extra_text(extra, "COSTINGMETHOD").map(clean).as_deref() {
-        None | Some("Average Cost" | "Avg. Cost") => Ok(ValuationMethod::AverageCost),
+        None | Some("Average Cost" | AVG_COST) => Ok(ValuationMethod::AverageCost),
         Some("FIFO") => Ok(ValuationMethod::Fifo),
         Some("Last Purchase Cost") => Ok(ValuationMethod::LastPurchaseCost),
         Some("Standard Cost" | "Std. Cost") => Ok(ValuationMethod::StandardCost),
@@ -1392,6 +1397,11 @@ fn node_text<'a>(node: &'a RawNode, tag: &str) -> Option<&'a str> {
         .filter(|t| !t.is_empty())
 }
 
+/// Whether a list has an entry: one the other program writes empty says nothing.
+fn holds_something(node: &RawNode) -> bool {
+    !node.children.is_empty() || !node.text.trim().is_empty()
+}
+
 /// The cost-centre allocations of a ledger line. Each category's centres must total the line in
 /// the line's sign (debit negative), and each centre must be in its category.
 pub(crate) fn line_cost(
@@ -1411,7 +1421,7 @@ pub(crate) fn line_cost(
     for cat in entry
         .extra
         .iter()
-        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST")
+        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST" && holds_something(n))
     {
         let name =
             node_text(cat, "CATEGORY").map_or_else(|| PRIMARY_COST_CATEGORY.to_owned(), clean);
@@ -1421,7 +1431,7 @@ pub(crate) fn line_cost(
         for alloc in cat
             .children
             .iter()
-            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST")
+            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST" && holds_something(c))
         {
             let centre_name = node_text(alloc, "NAME").ok_or_else(|| {
                 unsupported(
@@ -1555,7 +1565,7 @@ fn needs_ledger(kind: BaseVoucherKind) -> bool {
 pub(crate) fn voucher_stock(
     label: &str,
     v: &TVoucher,
-    kind: BaseVoucherKind,
+    (kind, party): (BaseVoucherKind, Option<&str>),
     m: &Masters,
     ledger_of: &dyn Fn(&str) -> Result<LedgerId, MapError>,
     first_batch: u64,
@@ -1567,7 +1577,7 @@ pub(crate) fn voucher_stock(
         .flat_map(|e| {
             e.extra
                 .iter()
-                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST")
+                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST" && holds_something(n))
                 .map(move |n| (e, n))
         })
         .collect();
@@ -1588,13 +1598,13 @@ pub(crate) fn voucher_stock(
         return Ok(out);
     }
     let way = way_of(label, kind)?;
-    let party_named = v.party.as_deref().is_some_and(|p| !p.trim().is_empty());
+    let party_named = party.is_some_and(|p| !p.trim().is_empty());
     let mut next_batch = first_batch;
     for entry in &v.inventory_entries {
         let allocations: Vec<&RawNode> = entry
             .extra
             .iter()
-            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST")
+            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST" && holds_something(n))
             .collect();
         let mut item_cost = Vec::new();
         let ledger = match allocations.as_slice() {
