@@ -319,6 +319,7 @@ fn read_answer(text: &str, send: &BillToSend<'_>, sha256: &str) -> Result<OcrOut
             text: words.to_owned(),
             bbox,
             confidence_permille: NEEDS_REVIEW_PERMILLE,
+            tilt_permille: None,
         });
     }
     if lines.is_empty() {

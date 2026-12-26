@@ -4,7 +4,7 @@
 //! up to the next label; the text under it. Two different values for one field are never chosen
 //! between. The same value printed twice (a letterhead repeated on the second page) is one value.
 
-use ledgerly_core::{Date, Decimal, Gstin, Paise};
+use ledgerly_core::{Decimal, Gstin, Paise};
 use ledgerly_model::TaxLedgerKind;
 
 use super::RejectedField;
@@ -13,7 +13,8 @@ use super::labels::{Field, Label, heads_alone, is_title};
 use super::layout::{Layout, Segment};
 use super::place::state_of;
 use super::table::Tables;
-use super::values::{parse_amount_tail, parse_date, parse_percent, parse_round_off};
+use super::values::{parse_amount_tail, parse_percent, parse_round_off};
+use crate::review::NEEDS_REVIEW_PERMILLE;
 
 /// A label found on the document, with the segment it stands in.
 #[derive(Debug, Clone, Copy)]
@@ -23,7 +24,7 @@ pub(super) struct Hit<'a> {
     /// Whether nothing follows it in its segment but its own tail.
     last: bool,
     /// The label before it on its row, in its own segment or to the left.
-    before: Option<Field>,
+    pub(super) before: Option<Field>,
 }
 
 /// A value for a field, or why there is none. `None`: the label has nothing beside or under it.
@@ -262,7 +263,13 @@ impl<'a> Fields<'a> {
         else {
             return Ok(());
         };
-        if next.x0 - from.x1 < 2 * from.height {
+        // `Table: 12` is another label with its value.
+        let labelled = next
+            .text
+            .split_whitespace()
+            .take(3)
+            .any(|w| w.ends_with(':'));
+        if !labelled && next.x0 - from.x1 < 2 * from.height {
             Err(format!(
                 "'{tail}' is followed closely by '{}'; one value may have been cut in two",
                 next.text
@@ -389,35 +396,37 @@ impl<'a> Fields<'a> {
             .iter()
             .map(|h| self.head_value(h, invoice_number))
             .collect();
+        if hits.is_empty() {
+            return self.bare_number();
+        }
         self.choose("invoice_number", found).map(into_cell)
     }
 
-    pub(super) fn date(&mut self) -> Option<Cell<Date>> {
-        let plain = self.hits_of(|f| f == Field::PlainDate);
-        let mut named = self.hits_of(|f| f == Field::InvoiceDate);
-        named.extend(
-            plain
-                .iter()
-                .filter(|h| h.before == Some(Field::InvoiceNumber)),
-        );
-        let (others, free): (Vec<Hit<'a>>, Vec<Hit<'a>>) = plain
-            .into_iter()
-            .partition(|h| h.before == Some(Field::OtherDocument));
-        let hits = if named.is_empty() { free } else { named };
-        if let (true, Some(other)) = (hits.is_empty(), others.first()) {
-            let text = self.segment(other).map_or("", |s| s.text.as_str());
-            self.reject(
-                "date",
-                text,
-                "this date stands with another document's number, not the invoice's",
-            );
-            return None;
+    /// `No. 2216`, on a bill that names no invoice number: the only text of that form above the
+    /// table and the totals. It does not say what it numbers, so it waits for the person.
+    fn bare_number(&mut self) -> Option<Cell<String>> {
+        let mut found: Vec<Cell<String>> = Vec::new();
+        for (i, seg) in self.layout.segments.iter().enumerate() {
+            let mut words = seg.text.split_whitespace();
+            let named = words
+                .next()
+                .is_some_and(|w| matches!(w.to_lowercase().as_str(), "no." | "no.:" | "no:"));
+            let rest: Vec<&str> = words.filter(|w| *w != ":").collect();
+            if !named || self.tables.covered.contains(&i) {
+                continue;
+            }
+            if let [number] = rest.as_slice()
+                && let Ok(value) = invoice_number(number)
+            {
+                let mut place = Place::of(seg);
+                place.confidence = NEEDS_REVIEW_PERMILLE;
+                found.push(Cell { value, place });
+            }
         }
-        let found = hits
-            .iter()
-            .map(|h| self.head_value(h, parse_date))
-            .collect();
-        self.choose("date", found).map(into_cell)
+        match found.len() {
+            1 => found.pop(),
+            _ => None,
+        }
     }
 
     pub(super) fn place_of_supply(&mut self) -> Option<Cell<String>> {

@@ -128,6 +128,7 @@ fn drafted(api: &mut Api, amount: &str) -> Outcome<DraftCheck> {
         text,
         bbox: [40, top, 400, 18],
         confidence_permille: 940,
+        tilt_permille: None,
     };
     let bill = OcrOutput {
         doc_hash: hash,

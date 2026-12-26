@@ -617,6 +617,7 @@ pub(crate) fn as_ocr(texts: &[Text], photo: Photo, seed: u64) -> OcrOutput {
                 text,
                 bbox: [x, top, wide, bottom - top].map(|v| u32::try_from(v).unwrap()),
                 confidence_permille: 0,
+                tilt_permille: None,
             });
         }
     }

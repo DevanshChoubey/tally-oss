@@ -32,6 +32,8 @@ pub(super) struct Tables {
     pub found: bool,
     /// Item rows in a table whose columns the reader could not tell apart.
     pub unread: usize,
+    /// Whether headings of a table stand on a page with no table read under them.
+    pub passed_over: bool,
     pub totals: Vec<TableTotal>,
     /// Segments that belong to a table and are not read as labels.
     pub covered: BTreeSet<usize>,
@@ -189,6 +191,7 @@ pub(super) fn read_tables(layout: &Layout, labels: &[Vec<Label<'_>>]) -> Tables 
             at = go_on(layout, labels, &mut out, table.columns.clone(), at);
         }
     }
+    super::unread::count_unread(layout, &mut out);
     out
 }
 
@@ -479,6 +482,12 @@ impl<'a> Table<'a> {
                 continue;
             }
             self.take(&mut item, column.kind, &cell.segment);
+            if let (Kind::Quantity, Some(unit), None) = (column.kind, &column.unit, &item.unit) {
+                item.unit = Some(Cell {
+                    value: unit.clone(),
+                    place: Place::of(&cell.segment),
+                });
+            }
         }
         if astray {
             item.problems
@@ -487,6 +496,18 @@ impl<'a> Table<'a> {
         }
         if item.name.is_none() {
             item.problems.push("no description".to_owned());
+        }
+        let counts = |c: &&Column| c.kind == Kind::Unknown && c.unit.is_some();
+        if !self.has(Kind::Quantity) && self.columns.iter().filter(counts).count() > 1 {
+            item.problems.push(
+                "two columns hold a quantity, and the bill does not say which the rate is for"
+                    .to_owned(),
+            );
+        }
+        if self.priced_with_tax() {
+            item.problems.push(
+                "the price and the amount include tax, so neither is the taxable value".to_owned(),
+            );
         }
         item.settle_amount();
         item.code_in_name();
@@ -509,6 +530,11 @@ impl<'a> Table<'a> {
             .any(|c| matches!(c.kind, Kind::HeadTax(_) | Kind::TotalTax))
     }
 
+    /// Whether the only prices the table prints are said to include tax: then so do its amounts.
+    fn priced_with_tax(&self) -> bool {
+        self.has(Kind::WithTax) && !self.has(Kind::Price) && !self.has(Kind::Taxable)
+    }
+
     fn has(&self, kind: Kind) -> bool {
         self.columns.iter().any(|c| c.kind == kind)
     }
@@ -517,10 +543,15 @@ impl<'a> Table<'a> {
     fn is_value(&self, kind: Kind) -> bool {
         match kind {
             Kind::Taxable => true,
-            Kind::Amount => !self.has(Kind::Taxable) && !self.prints_tax(),
+            Kind::Amount => {
+                !self.has(Kind::Taxable) && !self.prints_tax() && !self.priced_with_tax()
+            }
             // `Total` as the only value of a table that prints no tax.
             Kind::LineTotal => {
-                !self.has(Kind::Taxable) && !self.has(Kind::Amount) && !self.prints_tax()
+                !self.has(Kind::Taxable)
+                    && !self.has(Kind::Amount)
+                    && !self.prints_tax()
+                    && !self.priced_with_tax()
             }
             Kind::Serial
             | Kind::Description

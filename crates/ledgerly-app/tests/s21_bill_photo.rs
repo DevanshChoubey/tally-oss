@@ -95,6 +95,7 @@ fn line(text: &str, top: u32) -> OcrLine {
         text: text.to_owned(),
         bbox: [3, top, 40, 2],
         confidence_permille: 940,
+        tilt_permille: None,
     }
 }
 

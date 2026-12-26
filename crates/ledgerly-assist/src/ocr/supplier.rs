@@ -6,12 +6,20 @@ use super::fields::{Candidate, Fields, Hit, head_tail, into_cell};
 use super::item::{Cell, Place};
 use super::labels::{Field, is_title};
 use super::layout::Segment;
+use super::place::state_of;
 use crate::review::NEEDS_REVIEW_PERMILLE;
 
 impl<'a> Fields<'a> {
     /// The supplier's GSTIN: one said to be the supplier's, else a bare one that stands outside
     /// the buyer's block. The company's own is the buyer's on a purchase, wherever it stands.
     pub(super) fn supplier_gstin(&mut self) -> Option<Cell<String>> {
+        for hit in &mut self.hits {
+            // `GST: 27ZZZZZ1111Z1ZK`: the number, not the tax.
+            let first = hit.label.tail.split([' ', ',', '|']).next().unwrap_or("");
+            if hit.label.field == Field::AnyGst && Gstin::parse(first).is_ok() {
+                hit.label.field = Field::PlainGstin;
+            }
+        }
         let mut hits = self.hits_of(|f| f == Field::SupplierGstin);
         let mut sure = true;
         if hits.is_empty() {
@@ -25,7 +33,9 @@ impl<'a> Fields<'a> {
             sure = buyers || !self.own.is_empty();
         }
         let parse = |text: &str| {
-            Gstin::parse(text)
+            // An address or the State may follow on the line.
+            let first = text.split([' ', ',', '|', ';']).next().unwrap_or(text);
+            Gstin::parse(if first.len() == 15 { first } else { text })
                 .map(|g| g.as_str().to_owned())
                 .map_err(|e| format!("not a valid GSTIN: {e}"))
         };
@@ -157,7 +167,11 @@ impl<'a> Fields<'a> {
             .starts
             .iter()
             .filter(|(p, _)| *p == page)
-            .map(|(_, y)| *y);
+            .map(|(_, y)| *y)
+            .min();
+        if let Some(company) = self.company_beside_the_buyer(page, tables) {
+            return Some(awaiting(company));
+        }
         let end = labels.chain(tables).min();
         let free: Vec<&Segment> = self
             .layout
@@ -170,16 +184,26 @@ impl<'a> Fields<'a> {
                     && !self.used.contains(i)
                     && !self.tables.covered.contains(i)
                     && !is_title(&s.text)
+                    && !self.beside_a_label(*i)
                     && self.pairs(s)
             })
             .map(|(_, s)| s)
             .collect();
         let first = *free.first()?;
-        let names = free.iter().filter(|s| may_be_a_name(&s.text)).count();
-        if names == 0 {
+        let names: Vec<&Segment> = free
+            .iter()
+            .filter(|s| may_be_a_name(&s.text))
+            .copied()
+            .collect();
+        if names.is_empty() {
             return None;
         }
-        if names > 1 || !may_be_a_name(&first.text) {
+        // The name the bill is signed for.
+        let signed = only(&names, |s| self.signed_for(s));
+        if let Some(name) = signed {
+            return Some(awaiting(name));
+        }
+        if names.len() > 1 || !may_be_a_name(&first.text) {
             self.reject(
                 "party_name",
                 &first.text,
@@ -187,12 +211,98 @@ impl<'a> Fields<'a> {
             );
             return None;
         }
-        let mut place = Place::of(first);
-        place.confidence = NEEDS_REVIEW_PERMILLE;
-        Some(Cell {
-            value: first.text.trim().to_owned(),
-            place,
+        Some(awaiting(first))
+    }
+
+    /// Whether the text left of this one on its row is a label with nothing after it: this is its
+    /// value (`Payment`, `Immediate`).
+    fn beside_a_label(&self, segment: usize) -> bool {
+        let row = self.layout.rows.get(self.row_number(segment));
+        let mut before = None;
+        for i in row.map_or(&[][..], |r| r.segments.as_slice()) {
+            if *i == segment {
+                break;
+            }
+            before = Some(*i);
+        }
+        before
+            .and_then(|i| self.labels.get(i))
+            .and_then(|l| l.last())
+            // No number or date is a name: beside those, the text begins another column.
+            .is_some_and(|l| {
+                let head = matches!(
+                    l.field,
+                    Field::InvoiceNumber | Field::InvoiceDate | Field::PlainDate
+                );
+                !head && head_tail(l.tail).is_empty()
+            })
+    }
+
+    /// The one text above the table, outside the buyer's block, that ends as a company's name
+    /// does: it may stand beside the buyer's block.
+    fn company_beside_the_buyer(&self, page: u32, table: Option<i64>) -> Option<&'a Segment> {
+        if self.hits_of(|f| f == Field::Buyer).is_empty() {
+            return None;
+        }
+        let layout = self.layout;
+        let all: Vec<&'a Segment> = layout
+            .segments
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| {
+                s.page == page
+                    && table.is_none_or(|t| s.y < t)
+                    && self.labels.get(*i).is_none_or(Vec::is_empty)
+                    && is_company(&s.text)
+                    && may_be_a_name(&s.text)
+                    && self.pairs(s)
+                    && !self.beside_a_label(*i)
+                    && !self.in_buyers_block(s)
+            })
+            .map(|(_, s)| s)
+            .collect();
+        only(&all, |_| true)
+    }
+
+    /// Whether the bill is signed for this name: `For Pamba Hardware` at its foot.
+    fn signed_for(&self, name: &Segment) -> bool {
+        self.layout.segments.iter().any(|s| {
+            let text = s.text.trim().trim_end_matches([',', '.']);
+            text.get(..4)
+                .filter(|word| word.eq_ignore_ascii_case("for "))
+                .and_then(|_| text.get(4..))
+                .is_some_and(|rest| {
+                    let bare = name.text.trim().trim_end_matches([',', '.']);
+                    rest.trim().to_lowercase() == bare.to_lowercase()
+                })
         })
+    }
+}
+
+/// The one segment the test holds for. The same words printed twice are one.
+fn only<'s>(all: &[&'s Segment], test: impl Fn(&Segment) -> bool) -> Option<&'s Segment> {
+    let mut found = all.iter().copied().filter(|s| test(s));
+    let first = found.next()?;
+    found.all(|s| s.text == first.text).then_some(first)
+}
+
+fn is_company(text: &str) -> bool {
+    let last = text.split_whitespace().last().unwrap_or("");
+    matches!(
+        last.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+            .as_str(),
+        "limited" | "ltd" | "llp"
+    )
+}
+
+/// A name whose place is all that says it is the supplier's: it waits for the person.
+fn awaiting(segment: &Segment) -> Cell<String> {
+    let mut place = Place::of(segment);
+    place.confidence = NEEDS_REVIEW_PERMILLE;
+    Cell {
+        value: segment.text.trim().to_owned(),
+        place,
     }
 }
 
@@ -269,6 +379,7 @@ fn may_be_a_name(text: &str) -> bool {
             || matches!(c, '\u{0900}'..='\u{097F}')
     });
     plain
+        && state_of(text).is_none()
         && words.iter().any(|w| w.chars().count() >= 3)
         && !words.iter().any(|w| NOT_IN_A_NAME.contains(&w.as_str()))
 }
