@@ -132,6 +132,10 @@ fn refusal(v: &Voucher) -> Option<&'static str> {
 /// The draft of stored invoice `v`, opened for alteration, or why the invoice screen cannot alter
 /// it.
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "each field of the stored invoice, in the order of the form"
+)]
 pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outcome<InvoiceDraft> {
     let masters = &books.masters;
     let Some(vt) = masters.voucher_types.get(&v.type_id) else {

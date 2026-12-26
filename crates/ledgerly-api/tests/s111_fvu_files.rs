@@ -16,7 +16,11 @@
     clippy::inconsistent_digit_grouping,
     clippy::unwrap_used,
     clippy::panic,
-    reason = "test code: rule B2 lets tests unwrap and panic"
+    clippy::inconsistent_digit_grouping,
+    clippy::needless_pass_by_value,
+    clippy::too_many_lines,
+    reason = "test code: rule B2 lets tests unwrap and panic; amounts grouped in lakhs, and the \
+              books of a whole quarter set up in one place"
 )]
 
 mod fvu_kept;

@@ -4,6 +4,8 @@
 //! TDS turns on it the TDS card (Alt+T) shows the tax both ways and the person picks one; the answer
 //! is kept with the voucher. A receipt of such a sum says beforehand that the question will come.
 
+use std::collections::BTreeMap;
+
 use egui::Ui;
 use ledgerly_api::tds::rules::PaidBack;
 use ledgerly_api::tds::voucher::{ADVANCE_REPAID_KEY, PaidBackQuestion, paid_back_text};
@@ -26,6 +28,19 @@ pub(super) fn said_text(tr: &Tr, said: PaidBack) -> String {
         PaidBack::Counted => "voucher.repaid.counted",
         PaidBack::LeftOut => "voucher.repaid.left_out",
     })
+}
+
+/// The extra fields an invoice keeps for `answer`.
+pub(crate) fn extra(answer: Option<PaidBack>) -> BTreeMap<String, String> {
+    answer
+        .map(|said| {
+            (
+                ADVANCE_REPAID_KEY.to_owned(),
+                paid_back_text(said).to_owned(),
+            )
+        })
+        .into_iter()
+        .collect()
 }
 
 /// Puts `answer` on `v`, or takes an older one off.

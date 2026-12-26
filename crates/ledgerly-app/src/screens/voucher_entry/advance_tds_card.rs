@@ -129,36 +129,33 @@ impl AdvanceTdsCard {
         ));
         ui.horizontal_wrapped(|ui| {
             for nature in NATURES {
-                let _pick = ui.radio_value(&mut self.nature, Some(nature), tr.lit(nature.label()));
+                let pick = ui.radio_value(&mut self.nature, Some(nature), tr.lit(nature.label()));
+                crate::ui::a11y::show_focused(&pick);
             }
         });
         ui.horizontal(|ui| {
             ui.label(para_text(&tr.t("voucher.advtds.gst"), TEXT_BODY, t.text_2));
-            let _without = ui.radio_value(
+            let without = ui.radio_value(
                 &mut self.includes_gst,
                 Some(false),
                 tr.t("voucher.advtds.without_gst"),
             );
-            let _with = ui.radio_value(
+            crate::ui::a11y::show_focused(&without);
+            let with = ui.radio_value(
                 &mut self.includes_gst,
                 Some(true),
                 tr.t("voucher.advtds.with_gst"),
             );
+            crate::ui::a11y::show_focused(&with);
         });
         if self.includes_gst == Some(true) {
-            ui.horizontal(|ui| {
-                let label = ui.label(para_text(
-                    &tr.t("voucher.advtds.gst_shown"),
-                    TEXT_BODY,
-                    t.text_2,
-                ));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.gst_text)
-                        .id_salt("voucher-advtds-gst")
-                        .desired_width(120.0),
-                )
-                .labelled_by(label.id);
-            });
+            let label = tr.t("voucher.advtds.gst_shown");
+            ui.label(para_text(&label, TEXT_BODY, t.text_2));
+            let _field = crate::ui::a11y::text_edit(
+                ui,
+                &label,
+                egui::TextEdit::singleline(&mut self.gst_text).desired_width(160.0),
+            );
             if self.gst().is_none() {
                 crate::ui::note::note(
                     ui,

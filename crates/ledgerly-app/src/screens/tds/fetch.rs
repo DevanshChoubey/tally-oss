@@ -741,13 +741,13 @@ pub(super) fn record_unworked(
             let count = found.recorded.len().to_string();
             let mut text = tr.tf("tds.imported.stored", &[("count", &count)]);
             for v in &found.differing {
-                let date = v.date.to_string();
+                let date = crate::ui::format::date(v.date);
                 let line = tr.tf(
                     "tds.imported.differs",
                     &[
                         ("number", v.number.as_str()),
                         ("date", date.as_str()),
-                        ("reason", v.reason.as_str()),
+                        ("reason", v.reason.trim_end_matches('.')),
                     ],
                 );
                 text.push(' ');

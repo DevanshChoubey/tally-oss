@@ -8,6 +8,7 @@
 //! year is 1,10,000 with the advance (2% = 2,200) and 90,000 without it (nil).
 
 #![allow(
+    clippy::inconsistent_digit_grouping,
     clippy::unwrap_used,
     clippy::panic,
     reason = "test code: rule B2 lets tests unwrap and panic"
@@ -81,11 +82,14 @@ fn type_of(books: &Books, base: BaseVoucherKind) -> ledgerly_core::VoucherTypeId
         .id
 }
 
+/// A ledger, its amount, and the bill reference of the whole of it.
+type Typed<'a> = (LedgerId, SignedAmount, Option<(BillRefKind, &'a str)>);
+
 fn save(
     api: &mut Api,
     base: BaseVoucherKind,
     on: Date,
-    lines: &[(LedgerId, SignedAmount, Option<(BillRefKind, &str)>)],
+    lines: &[Typed<'_>],
     extra: BTreeMap<String, String>,
 ) {
     let type_id = type_of(&books_of(api), base);
@@ -111,7 +115,7 @@ fn save(
                 ledger: *ledger,
                 amount: *amount,
                 bills: bill
-                    .map(|(kind, name)| {
+                    .map_or_default(|(kind, name)| {
                         vec![BillAllocation {
                             kind,
                             name: name.to_owned(),
@@ -120,7 +124,6 @@ fn save(
                             amount: *amount,
                         }]
                     })
-                    .unwrap_or_default()
                     .into(),
                 cost: Vec::new().into(),
                 rare: LineRare::new(),
