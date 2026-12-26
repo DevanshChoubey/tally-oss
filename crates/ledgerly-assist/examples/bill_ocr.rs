@@ -7,6 +7,7 @@
 //! python3 scripts/bill-photos.py <pages> <photos> # one folder of photos per kind
 //! cargo run --release -p ledgerly-assist --example bill_ocr -- read  <models> <photos> <lines>
 //! cargo run --release -p ledgerly-assist --example bill_ocr -- score <lines>
+//! cargo run --release -p ledgerly-assist --example bill_ocr -- score-designs <lines>
 //! ```
 //!
 //! `read` keeps what `ocrs` returned as JSON, so that `score` can be run again without it.
@@ -30,9 +31,10 @@ use ledgerly_assist::bill_file::read_bill_file;
 use ledgerly_assist::ocr::{OcrLine, OcrOutput};
 use ledgerly_assist::ocr_models::OcrsReader;
 use ledgerly_core::CancelToken;
-use support::bills::{Layout, all};
+use support::bills::{Bill, Drawn, Layout, all};
 use support::draw::{as_svg, texts};
 use support::measure::{Score, measure, read, show};
+use support::unseen::{again, unseen};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -43,6 +45,7 @@ fn main() {
             recognise(Path::new(models), Path::new(photos), Path::new(lines));
         }
         ["score", lines] => score(Path::new(lines)),
+        ["score-designs", lines] => score_designs(Path::new(lines)),
         _ => panic!("draw <pages> | read <models> <photos> <lines> | score <lines>"),
     }
 }
@@ -155,5 +158,43 @@ fn score(lines: &Path) {
     }
     for note in said {
         println!("said: {note}");
+    }
+}
+
+/// The designs of `support::unseen`, the first six and then the five more, as pages `00-1` on.
+fn score_designs(lines: &Path) {
+    let designs: Vec<_> = unseen().into_iter().chain(again()).collect();
+    let mut kinds = Vec::new();
+    let mut each: Vec<(String, Score)> = designs
+        .iter()
+        .map(|d| (d.name.to_owned(), Score::default()))
+        .collect();
+    let mut notes = Vec::new();
+    let bills: Vec<Bill> = designs
+        .into_iter()
+        .map(|d| Bill {
+            layout: Layout::TwoColumnHead,
+            drawn: Drawn {
+                number: d.name,
+                ..Drawn::default()
+            },
+            want: d.want,
+        })
+        .collect();
+    for kind in sorted(lines) {
+        let how = name_of(&kind);
+        let mut of_kind = Score::default();
+        for (n, bill) in bills.iter().enumerate() {
+            let (score, wrong, _) = measure(bill, &how, &read(&lines_of(&kind, n)));
+            of_kind.add(score);
+            each[n].1.add(score);
+            notes.extend(wrong);
+        }
+        kinds.push((how, of_kind));
+    }
+    show("ocrs on the designs, by picture", &kinds);
+    show("ocrs on the designs, by design", &each);
+    for note in notes {
+        println!("{note}");
     }
 }

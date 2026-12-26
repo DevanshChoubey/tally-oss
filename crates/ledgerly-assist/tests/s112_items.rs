@@ -366,9 +366,13 @@ fn a_table_goes_on_over_the_page_with_or_without_its_heading() {
         let r = read_with(lines, &Masters::default());
         let names: Vec<&str> = r.draft.items.iter().map(name).collect();
         assert_eq!(names, ["Notebook A5", "Pencil Box"], "{repeated}");
-        // With no heading on its page, what the second row's columns hold is not printed there.
-        let confidence = r.draft.items[1].name.confidence_permille;
-        assert_eq!(confidence, if repeated { 900 } else { 0 });
+        // A description is known by its column alone, so it waits. The amount is borne out by
+        // 10 x 30.00 = 300.00, but with no heading on its page what a column holds is not
+        // printed there.
+        let second = &r.draft.items[1];
+        assert_eq!(second.name.confidence_permille, 0);
+        let kept = second.amount.as_ref().unwrap().confidence_permille;
+        assert_eq!(kept, if repeated { 900 } else { 0 });
     }
 }
 

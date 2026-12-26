@@ -3710,7 +3710,13 @@ impl ItemInvoiceScreen {
         if lines.is_empty() {
             return;
         }
-        crate::ui::note::note(ui, crate::ui::note::NoteKind::Info, &lines.join("\n"));
+        // Something read and not confirmed, or left over, is the person's to look at.
+        let kind = if self.bill_has_notes() {
+            crate::ui::note::NoteKind::Warn
+        } else {
+            crate::ui::note::NoteKind::Info
+        };
+        crate::ui::note::note(ui, kind, &lines.join("\n"));
         ui.add_space(8.0);
     }
 

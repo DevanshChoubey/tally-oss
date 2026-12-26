@@ -1,5 +1,7 @@
 //! The bill photo screen's half on the worker: the file, the gate's read and the engine's check.
 
+use crate::i18n::tf;
+
 use super::{
     AiGate, Api, BillLine, BillRead, BillView, CancelToken, Checked, CloudBillChoice,
     CloudBillConsent, DrCr, DraftCheck, DraftEdits, EventSeq, LedgerId, Lists, Outcome, Photo,
@@ -23,13 +25,14 @@ pub(super) fn read(
     again: bool,
 ) -> Result<ReadDone, ledgerly_api::ApiError> {
     let file = file_name(path);
-    let place = match api.ai_gate(ledgerly_api::AiFeature::BillReading)? {
+    let gate = api.ai_gate(ledgerly_api::AiFeature::BillReading)?;
+    let place = match &gate {
         AiGate::Ready(info) => info.place,
-        refused @ (AiGate::NotChosen
-        | AiGate::Off
-        | AiGate::FeatureOff
-        | AiGate::NotInstalled(_)
-        | AiGate::NotConfigured(_)) => return Ok(ReadDone::Refused(refused)),
+        // A PDF with words of its own is read without a model.
+        AiGate::NotInstalled(_) => ProviderPlace::ThisComputer,
+        AiGate::NotChosen | AiGate::Off | AiGate::FeatureOff | AiGate::NotConfigured(_) => {
+            return Ok(ReadDone::Refused(gate));
+        }
     };
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
@@ -46,12 +49,32 @@ pub(super) fn read(
         Err(None) => return Ok(ReadDone::Cancelled),
         Err(Some(reason)) => return Ok(ReadDone::FileError(file, reason)),
     };
+    let pictures = photo.pictures();
+    if matches!(gate, AiGate::NotInstalled(_)) && !pictures.is_empty() {
+        return Ok(ReadDone::NeedsModels(needs_models(&photo, &pictures)));
+    }
+    let place = match place {
+        ProviderPlace::Test if pictures.is_empty() => ProviderPlace::ThisComputer,
+        ProviderPlace::ThisComputer | ProviderPlace::Cloud | ProviderPlace::Test => place,
+    };
     let read = if again {
         api.read_bill_again(&bytes, &photo.file, cancel)?
     } else {
         api.read_bill_photo(&bytes, &photo.file, cancel)?
     };
     drafted(api, photo, read, place)
+}
+
+/// Why the bill is not read without the OCR models: it is a photo, or these pages are pictures and
+/// the others alone would pass for the whole bill.
+fn needs_models(photo: &Photo, pictures: &[u32]) -> String {
+    let file = photo.file.as_str();
+    if photo.page_count() == 1 {
+        return tf("s112.models.photo", &[("file", file)]);
+    }
+    let pages: Vec<String> = pictures.iter().map(ToString::to_string).collect();
+    let pages = pages.join(", ");
+    tf("s112.models.pages", &[("file", file), ("pages", &pages)])
 }
 
 /// Sends the photo `consent` was shown for to the cloud provider as `choice`, on the worker.
@@ -111,10 +134,10 @@ pub(super) fn reopen(
 ) -> Result<ReadDone, ledgerly_api::ApiError> {
     let place = match api.ai_gate(ledgerly_api::AiFeature::BillReading)? {
         AiGate::Ready(info) => info.place,
+        AiGate::NotInstalled(_) => ProviderPlace::ThisComputer,
         refused @ (AiGate::NotChosen
         | AiGate::Off
         | AiGate::FeatureOff
-        | AiGate::NotInstalled(_)
         | AiGate::NotConfigured(_)) => return Ok(ReadDone::Refused(refused)),
     };
     match api.ai_draft(id)?.proposal {

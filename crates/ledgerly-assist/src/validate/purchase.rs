@@ -13,6 +13,7 @@
 //!
 //! Nothing printed is ever posted: a printed tax, total or round-off only has to agree.
 
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{
     Date, DrCr, Gstin, LedgerId, Paise, SignedAmount, StateCode, StockItemId, VoucherId,
 };
@@ -545,12 +546,12 @@ fn compared(
 #[must_use]
 pub fn first_difference(figures: &[PrintedFigure]) -> Option<(String, String)> {
     let figure = figures.iter().find(|f| f.differs())?;
-    let engine = figure.engine.to_rupees();
+    let engine = format_inr(figure.engine);
     let reason = match figure.printed {
         Some(printed) => format!(
             "{} on the bill is {} but the engine computes {engine}",
             figure.label,
-            printed.to_rupees()
+            format_inr(printed)
         ),
         None => format!(
             "{} was not read from the bill, and the engine computes {engine}; check it against the bill in the purchase form",

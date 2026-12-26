@@ -49,7 +49,7 @@ impl Run {
 
     /// Adds the next character when it goes on with this text. A gap under 0.15 of the letter
     /// height is spacing inside a word and one up to 0.35 a word space. A wider one is a word
-    /// space only when a space character fills it, up to 0.6: the cells of a tight table stand
+    /// space only when a space character fills it, up to 0.7 (a typewriter font's space is 0.6): the cells of a tight table stand
     /// that close with nothing between them.
     fn add(&mut self, c: &Shown, spaced: bool) -> bool {
         let gap = c.x0.saturating_sub(self.x1);
@@ -57,7 +57,7 @@ impl Run {
         let same_line = (c.baseline - self.baseline).abs() <= part(15)
             && (c.size - self.size).abs() <= part(15)
             && c.seen == self.seen;
-        if !same_line || gap < -part(30) || gap > part(if spaced { 60 } else { 35 }) {
+        if !same_line || gap < -part(30) || gap > part(if spaced { 70 } else { 35 }) {
             return false;
         }
         if gap > part(15) && !self.text.ends_with(' ') {

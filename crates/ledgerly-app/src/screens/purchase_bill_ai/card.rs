@@ -1,5 +1,8 @@
 //! The card of a read bill: its values, the questions, the lines, the figures and the checks.
 
+use crate::screens::purchase_bill_photo::places_of;
+use crate::ui::button::{ButtonKind, button};
+
 use super::{
     BillLine, BillView, Color32, Confidence, Cuts, DrCr, DraftField, Frame, Icon, Margin, NoteKind,
     Paise, Photo, Pick, PrintedFigure, Prop, PropAction, PropState, ProvKind, ProviderPlace,
@@ -71,7 +74,13 @@ pub(super) fn bill_card(
                     // card past its cell.
                     ui.end_row();
                     ui.label(RichText::new(photo.title()).size(TEXT_META));
-                    ui.label(RichText::new(place_word(view.place)).size(TEXT_META));
+                    let reader =
+                        if photo.pictures().is_empty() && view.place != ProviderPlace::Cloud {
+                            t("s112.no_model")
+                        } else {
+                            place_word(view.place)
+                        };
+                    ui.label(RichText::new(reader).size(TEXT_META));
                     if state == PropState::Open {
                         let _ = conf(ui, band(view.confidence), tr);
                     }
@@ -163,6 +172,9 @@ fn bill_fields(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Optio
     picked
 }
 
+/// The room the longest tag takes.
+const TAG_ROOM: f32 = 90.0;
+
 /// The tag beside a value read from the bill: its usual provenance, or, for a value that needs
 /// review, "needs review" and a Confirm button until the person confirms it, then "you
 /// confirmed". Returns the confirmation when the button was pressed.
@@ -173,6 +185,10 @@ fn review_tag(
     usual: ProvKind,
     open: bool,
 ) -> Option<Pick> {
+    // A tag at the end of a row would break in two.
+    if ui.available_size_before_wrap().x < TAG_ROOM {
+        ui.end_row();
+    }
     if !view.review.contains(&field) {
         let _ = prov(ui, usual);
         return None;
@@ -237,7 +253,7 @@ fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
                 ui.vertical(|ui| {
                     ui.set_max_width(ledger_width);
                     if line.open && open && !by_items {
-                        chose = ledger_chooser(ui, view, n, line).or(chose.take());
+                        chose = ledger_chooser(ui, view, (n, line), ledger_width).or(chose.take());
                     } else {
                         ui.horizontal_wrapped(|ui| {
                             match &line.ledger {
@@ -245,9 +261,11 @@ fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
                                 None if line.head => ui.label(&line.read),
                                 None if line.side == DrCr::Cr => ui
                                     .label(RichText::new(t("s112.supplier_above")).color(c.text_2)),
-                                None if by_items => {
+                                None if by_items && !view.draft.items.is_empty() => {
                                     ui.label(RichText::new(t("s112.rows_above")).color(c.text_2))
                                 }
+                                // The rows it would come from were not read: the note says so.
+                                None if by_items => ui.label(&line.read),
                                 None => ui.label(
                                     RichText::new(format!(
                                         "{} {}",
@@ -269,6 +287,11 @@ fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
                             }
                         });
                     }
+                    // The name of a tax head can stand apart from its amount.
+                    let draft = view.draft.lines.get(n);
+                    let apart = draft.filter(|l| l.ledger_name.source != l.amount.source);
+                    let name = apart.map(|l| &l.ledger_name.source);
+                    cut(ui, (photo, view), DraftField::LineLedger(n), name, open);
                 });
                 ui.vertical(|ui| {
                     ui.set_max_width(amount_width);
@@ -288,7 +311,12 @@ fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
 }
 
 /// The ledger list of an open line, with the words it was read from. Returns the ledger chosen.
-fn ledger_chooser(ui: &mut Ui, view: &BillView, n: usize, line: &BillLine) -> Option<Pick> {
+fn ledger_chooser(
+    ui: &mut Ui,
+    view: &BillView,
+    (n, line): (usize, &BillLine),
+    width: f32,
+) -> Option<Pick> {
     let c = tokens(ui);
     let shown = line
         .ledger
@@ -296,7 +324,7 @@ fn ledger_chooser(ui: &mut Ui, view: &BillView, n: usize, line: &BillLine) -> Op
         .unwrap_or_else(|| lit("Choose a ledger"));
     let id = egui::Id::unique(("bill-line", view.id.0, n));
     let accounts = &view.checked.lists.accounts;
-    let chose = answers::choose(ui, (id, &line.read), &shown, 220.0, accounts)
+    let chose = answers::choose(ui, (id, &line.read), &shown, width.min(220.0), accounts)
         .map(|ledger| Pick::Ledger(n, ledger));
     ui.add(
         egui::Label::new(
@@ -356,6 +384,9 @@ fn bill_body(
         ui.add_space(6.0);
         chose = totals_box(ui, photo, view, open).or(chose.take());
     }
+    if open {
+        chose = together(ui, photo, view).or(chose.take());
+    }
     // In a company with GST the supplier and the tax ledgers are asked for above.
     let missing = view.draft.create_ledgers.iter();
     for name in missing.filter(|_| !view.checked.lists.gst && bill.party().is_none()) {
@@ -371,6 +402,55 @@ fn bill_body(
         );
     }
     chose
+}
+
+/// The button that confirms the values of a PDF's own words together. It stands under all of them
+/// and works once each was in sight beside its place on the page. The supplier, the bill's number,
+/// its date and its place of supply are never among them: nothing works those out again. Nor is a
+/// value read from a picture.
+fn together(ui: &mut Ui, photo: &Photo, view: &BillView) -> Option<Pick> {
+    let supplier = |n: usize| view.draft.lines.get(n).is_some_and(|l| l.side == DrCr::Cr);
+    let fields: Vec<DraftField> = view
+        .review
+        .iter()
+        .copied()
+        .filter(|field| !view.edits.confirmed.contains(field))
+        .filter(|field| match *field {
+            DraftField::PartyName
+            | DraftField::SupplierGstin
+            | DraftField::InvoiceNumber
+            | DraftField::Date
+            | DraftField::PlaceOfSupply => false,
+            DraftField::LineLedger(n) => !supplier(n),
+            DraftField::LineAmount(_)
+            | DraftField::Item(_)
+            | DraftField::DocumentTotal
+            | DraftField::DocumentTax
+            | DraftField::RoundOff => true,
+        })
+        .filter(|field| photo.cuts.all_words(&places_of(&view.draft, *field)))
+        .collect();
+    if fields.len() < 2 {
+        return None;
+    }
+    let seen = |field: &DraftField| photo.cuts.all_words_seen(&places_of(&view.draft, *field));
+    let ready = fields.iter().all(seen);
+    let count = fields.len().to_string();
+    let label = crate::i18n::tf("s112.together", &[("count", &count)]);
+    ui.add_space(8.0);
+    let clicked = ui
+        .add_enabled_ui(ready, |ui| {
+            button(ui, &label, None, ButtonKind::Secondary).clicked()
+        })
+        .inner;
+    let line = if ready {
+        "s112.together_not"
+    } else {
+        "s112.together_look"
+    };
+    let c = tokens(ui);
+    ui.add(egui::Label::new(para_text(&t(line), TEXT_META, c.text_2)).wrap());
+    clicked.then_some(Pick::ConfirmAll(fields))
 }
 
 /// An amount as read from the bill, or "Not read".
@@ -432,13 +512,16 @@ fn totals_box(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
                         if read.is_none() && !always {
                             continue;
                         }
-                        ui.horizontal_wrapped(|ui| {
+                        // In a cell of its own: a second row of tags makes the line higher.
+                        ui.vertical(|ui| {
                             ui.set_max_width(label_width);
-                            ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
-                            if read.is_some() {
-                                picked = review_tag(ui, view, field, ProvKind::FromBill, open)
-                                    .or(picked.take());
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new(label).size(TEXT_META).color(c.text_2));
+                                if read.is_some() {
+                                    picked = review_tag(ui, view, field, ProvKind::FromBill, open)
+                                        .or(picked.take());
+                                }
+                            });
                         });
                         let value = read_amount(ui, read);
                         ui.vertical(|ui| {

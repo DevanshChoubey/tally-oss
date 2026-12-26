@@ -374,6 +374,12 @@ const ALONE: &[(&str, Field)] = &[
     ("to", Field::Buyer),
 ];
 
+/// Whether a label is one of the words that head a block only when alone.
+pub(super) fn heads_alone(printed: &str) -> bool {
+    let word = plain_word(printed);
+    ALONE.iter().any(|(alone, _)| *alone == word)
+}
+
 /// A tax head with its rate run into its name (`IGST18 (18%)`), as some programs print it.
 fn head_with_rate(word: &str) -> Option<Field> {
     [

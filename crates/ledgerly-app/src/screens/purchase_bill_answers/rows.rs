@@ -1,5 +1,6 @@
 //! The item rows of a bill: the stock item, the quantity and its unit, the rate and the amount.
 
+use crate::ui::note::{NoteKind, note};
 use ledgerly_api::{DraftItem, SourceRef};
 
 use super::{
@@ -16,7 +17,19 @@ pub(crate) fn item_rows(
     tr: &Tr,
 ) -> Option<Pick> {
     if !bill.has_rows() {
+        if bill.open {
+            ui.add_space(8.0);
+            hint(ui, &tr.t("s112.no_table"));
+        }
         return None;
+    }
+    let read = bill.draft.items.len();
+    let seen = bill.draft.item_rows_seen.unwrap_or_default();
+    if bill.open && bill.by_items() && usize::try_from(seen).is_ok_and(|seen| seen > read) {
+        ui.add_space(8.0);
+        let words = [("seen", seen.to_string()), ("read", read.to_string())];
+        let words = words.each_ref().map(|(name, n)| (*name, n.as_str()));
+        note(ui, NoteKind::Warn, &tr.tf("s112.rows_unread", &words));
     }
     let mut pick = None;
     ui.add_enabled_ui(bill.open, |ui| {

@@ -9,7 +9,7 @@ use ledgerly_model::TaxLedgerKind;
 
 use super::RejectedField;
 use super::item::{Cell, Place};
-use super::labels::{Field, Label, is_title};
+use super::labels::{Field, Label, heads_alone, is_title};
 use super::layout::{Layout, Segment};
 use super::place::state_of;
 use super::table::Tables;
@@ -81,7 +81,12 @@ impl<'a> Fields<'a> {
                     *slot = n;
                 }
                 let is_title = layout.segment(*index).is_none_or(|s| is_title(&s.text));
-                if is_title || tables.covered.contains(index) {
+                // `From` and `To` among other headings are columns of a table, not blocks.
+                let lone = labels
+                    .get(*index)
+                    .and_then(|l| l.first())
+                    .is_some_and(|l| heads_alone(l.printed));
+                if is_title || (lone && row.segments.len() > 3) || tables.covered.contains(index) {
                     continue;
                 }
                 let found = labels.get(*index).map_or(&[][..], Vec::as_slice);
@@ -231,8 +236,7 @@ impl<'a> Fields<'a> {
             match parse(seg.text.trim()) {
                 Ok(value) => {
                     self.used.push(i);
-                    let mut place = Place::of(seg);
-                    place.confidence = place.confidence.min(from.confidence);
+                    let place = Place::apart(seg, from);
                     return Candidate {
                         value: Some(Ok((value, place))),
                         text,
@@ -287,8 +291,7 @@ impl<'a> Fields<'a> {
             text.push(' ');
             text.push_str(seg.text.trim());
             if !tail_is_whole {
-                place = Place::of(seg);
-                place.confidence = place.confidence.min(from.confidence);
+                place = Place::apart(seg, from);
             }
             self.used.push(*i);
         }
@@ -301,8 +304,7 @@ impl<'a> Fields<'a> {
         match (figures.next(), figures.next()) {
             (Some((i, seg)), None) => {
                 self.used.push(*i);
-                let mut place = Place::of(seg);
-                place.confidence = place.confidence.min(from.confidence);
+                let place = Place::apart(seg, from);
                 Some((
                     format!("{text} {}", seg.text.trim()).trim().to_owned(),
                     place,
@@ -439,7 +441,7 @@ impl<'a> Fields<'a> {
             .filter_map(|t| {
                 let seg = self.layout.segment(t.segment)?;
                 Some(Candidate {
-                    value: Some(t.value.clone().map(|v| (v, Place::of(seg)))),
+                    value: Some(t.value.clone().map(|v| (v, Place::apart(seg, seg)))),
                     text: seg.text.clone(),
                 })
             })

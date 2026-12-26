@@ -4,11 +4,13 @@
 //! arithmetic ties figures together, a set that does not agree holds a wrong one, and nothing says
 //! which. The reader says so and corrects nothing: figures from OCR are then left out, and
 //! figures from a text layer, whose characters are certain, wait for the person. The sums made here are
-//! compared and thrown away; none reaches a draft.
+//! compared and thrown away; none reaches a draft. Figures that do agree bear each other out, so a
+//! figure from a text layer that its place alone named keeps its confidence.
 //!
 //! Nothing on a bill ties down its number, its date or its supplier's name, so a misread one of
 //! those is caught by the person alone.
 
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Gstin, Paise};
 use ledgerly_model::TaxLedgerKind;
 use time::macros::date;
@@ -27,7 +29,7 @@ pub(super) struct Read<'a> {
     pub taxable: &'a mut Option<Cell<Paise>>,
     pub heads: &'a mut Vec<HeadRead>,
     pub tax: &'a mut Option<Cell<Paise>>,
-    pub round_off: &'a Option<Cell<Paise>>,
+    pub round_off: &'a mut Option<Cell<Paise>>,
     pub total: &'a mut Option<Cell<Paise>>,
     /// The largest amount of an item row whose quantity and rate make it.
     pub largest_row: Option<Paise>,
@@ -77,6 +79,31 @@ pub(super) fn check(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     check_tax(read, rejected);
     check_total(read, rejected);
     check_against_rows(read, rejected);
+    settle(read);
+}
+
+/// What was given its meaning by its place alone, and borne out by nothing, waits for the person.
+/// Six designs the reader had not met showed why: of 55 values read from their text layers four
+/// were wrong, each a true text taken for the wrong thing.
+fn settle(read: &mut Read<'_>) {
+    let figures = [
+        &mut *read.taxable,
+        &mut *read.tax,
+        &mut *read.round_off,
+        &mut *read.total,
+    ];
+    for cell in figures.into_iter().flatten() {
+        cell.place.settle();
+    }
+    for head in read.heads.iter_mut() {
+        head.amount.place.settle();
+    }
+    if let Some(date) = read.date.as_mut() {
+        date.place.settle();
+    }
+    if let Some(place) = read.place.as_mut() {
+        place.place.settle();
+    }
 }
 
 /// A bill that prints a GSTIN is not older than the tax: the CGST Act's charging section came into
@@ -136,7 +163,7 @@ fn check_halves(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
         say(
             rejected,
             "cgst",
-            format!("{} and {}", central.to_rupees(), state.to_rupees()),
+            format!("{} and {}", format_inr(central), format_inr(state)),
             "the central and the State tax should be the same amount; one of them is misread",
         );
     }
@@ -165,13 +192,20 @@ fn check_tax(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     else {
         return;
     };
-    if none_refused(rejected, &HEADS) && heads.abs_diff(tax.get()) > 2 * ROUNDED.unsigned_abs() {
+    if !none_refused(rejected, &HEADS) {
+        return;
+    }
+    if heads.abs_diff(tax.get()) <= 2 * ROUNDED.unsigned_abs() {
+        if let Some(cell) = read.tax.as_mut() {
+            cell.place.apart = false;
+        }
+    } else {
         doubt(read.tax);
         doubt_heads(read.heads, |_| true);
         say(
             rejected,
             "document_tax",
-            tax.to_rupees().to_string(),
+            format_inr(tax),
             "the tax heads printed do not make this total tax; one of the figures is misread",
         );
     }
@@ -199,6 +233,17 @@ fn check_total(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
         .and_then(|sum| sum.checked_add(round_off.unwrap_or(0)))
         .and_then(|sum| sum.checked_sub(total.get()));
     if gap.is_some_and(|g| g.abs() < allowed) {
+        // The bill's own sum bears out which figure is which.
+        for cell in [&mut *read.taxable, &mut *read.total].into_iter().flatten() {
+            cell.place.apart = false;
+        }
+        for head in read.heads.iter_mut() {
+            head.amount.place.apart = false;
+            head.name.place.apart = false;
+        }
+        if let (Some(_), Some(cell)) = (round_off, read.round_off.as_mut()) {
+            cell.place.apart = false;
+        }
         return;
     }
     doubt(read.taxable);
@@ -207,7 +252,7 @@ fn check_total(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     say(
         rejected,
         "document_total",
-        total.to_rupees().to_string(),
+        format_inr(total),
         "the taxable value and the tax printed do not make this total; one of the figures is \
          misread, or a charge between them was not read",
     );
@@ -236,7 +281,7 @@ fn check_against_rows(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
         say(
             rejected,
             field,
-            value.to_rupees().to_string(),
+            format_inr(value),
             "this is less than one of the bill's own rows: it is misread, or a discount on the whole \
              bill was not read",
         );

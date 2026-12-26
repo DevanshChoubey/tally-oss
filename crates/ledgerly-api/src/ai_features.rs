@@ -13,7 +13,7 @@ use ledgerly_assist::bill_file::{BillFileError, PageContent, open_bill};
 use ledgerly_assist::cloud::media_type_of;
 use ledgerly_assist::nl_entry::MasterLedger;
 use ledgerly_assist::ocr::{OcrLine, OcrOutput, OcrReading, RejectedField, read_bill_for};
-use ledgerly_assist::provider::{AiProvider, ProviderInfo, ProviderStatus};
+use ledgerly_assist::provider::{AiProvider, ProviderInfo, ProviderPlace, ProviderStatus};
 use ledgerly_assist::{AssistError, Proposal};
 use ledgerly_core::{CancelToken, EventSeq, Outcome};
 use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
@@ -32,6 +32,10 @@ const WORDS_TEMPLATE: &str = ledgerly_assist::nl_entry::PROMPT_TEMPLATE_VERSION;
 /// The version the bill reader records in place of a prompt template: OCR lines are read by
 /// `ledgerly_assist::ocr::read_bill`, a fixed rule set, not a prompt.
 const BILL_READER: &str = "ocr/1";
+
+/// Who the log names for a PDF read from its own words, and the version it gives: no model ran.
+const PDF_READER: &str = "PDF text layer";
+const NO_MODEL: &str = "no model ran";
 
 /// What reading a bill photo gave.
 #[derive(Debug, Clone, PartialEq)]
@@ -93,6 +97,49 @@ pub enum WordsRead {
     Refused(AiGate),
     /// The provider ran and could not read the sentence; logged as a failed read.
     Failed(String),
+}
+
+/// What of a file is a PDF's own words.
+enum OwnWords {
+    /// Every page: nothing in the file is a picture.
+    All,
+    /// All but these pages, which are pictures.
+    Except(Vec<u32>),
+    /// It is a photo, or does not open.
+    NotAPdf,
+}
+
+fn own_words(bytes: &[u8], cancel: &CancelToken) -> OwnWords {
+    if media_type_of(bytes) != Some("application/pdf") {
+        return OwnWords::NotAPdf;
+    }
+    let Ok(pages) = open_bill(bytes, cancel) else {
+        return OwnWords::NotAPdf;
+    };
+    let pictures: Vec<u32> = pages
+        .iter()
+        .filter(|p| matches!(p.content, PageContent::Picture { .. }))
+        .map(|p| p.number)
+        .collect();
+    if pictures.is_empty() {
+        OwnWords::All
+    } else {
+        OwnWords::Except(pictures)
+    }
+}
+
+/// Why a PDF with pages that are pictures is not read without the OCR reader: a draft from the
+/// other pages would pass for the whole bill.
+fn pages_need_ocr(pages: &[u32], reason: &str) -> String {
+    let numbers: Vec<String> = pages.iter().map(ToString::to_string).collect();
+    let which = if numbers.len() == 1 {
+        format!("page {} is a picture", numbers.join(", "))
+    } else {
+        format!("pages {} are pictures", numbers.join(", "))
+    };
+    format!(
+        "{which}, which only the OCR reader can read, so nothing of the file was read; {reason}"
+    )
 }
 
 /// The lines of a bill's file: a PDF's own words, and what `read_png` reads of every picture, a
@@ -274,13 +321,30 @@ impl Api {
         cancel: &CancelToken,
         again: bool,
     ) -> Result<BillRead, ApiError> {
-        let info = match self.ai_gate(AiFeature::BillReading)? {
-            AiGate::Ready(info) => info,
-            refused @ (AiGate::NotChosen
-            | AiGate::Off
-            | AiGate::FeatureOff
-            | AiGate::NotInstalled(_)
-            | AiGate::NotConfigured(_)) => return Ok(BillRead::Refused(refused)),
+        let own_words = own_words(bytes, cancel);
+        let info = match (self.ai_gate(AiFeature::BillReading)?, &own_words) {
+            // Nothing in a PDF of words goes through OCR, so it needs no model.
+            (AiGate::Ready(_) | AiGate::NotInstalled(_), OwnWords::All) if !self.is_cloud()? => {
+                ProviderInfo {
+                    name: PDF_READER.to_owned(),
+                    version: NO_MODEL.to_owned(),
+                    place: ProviderPlace::ThisComputer,
+                }
+            }
+            (AiGate::Ready(info), _) => info,
+            (AiGate::NotInstalled(reason), OwnWords::Except(pages)) => {
+                return Ok(BillRead::Refused(AiGate::NotInstalled(pages_need_ocr(
+                    pages, &reason,
+                ))));
+            }
+            (
+                refused @ (AiGate::NotChosen
+                | AiGate::Off
+                | AiGate::FeatureOff
+                | AiGate::NotInstalled(_)
+                | AiGate::NotConfigured(_)),
+                _,
+            ) => return Ok(BillRead::Refused(refused)),
         };
         if cancel.is_cancelled() {
             return Ok(BillRead::Cancelled);
@@ -317,9 +381,17 @@ impl Api {
                 &input_hash,
                 cancel,
             ),
-            (None, None) => Err(AssistError::Output {
-                reason: "no provider is attached".to_owned(),
-            }),
+            // Reached for a PDF of words alone: the gate refuses the rest.
+            (None, None) => lines_of(
+                |_| {
+                    Err(AssistError::Output {
+                        reason: "no provider is attached".to_owned(),
+                    })
+                },
+                bytes,
+                &input_hash,
+                cancel,
+            ),
         };
         let read = match ocr {
             Ok(ocr) => match self.books()? {
@@ -329,6 +401,10 @@ impl Api {
             Err(e) => Err(e),
         };
         self.store_reading(info, label, input_hash, read)
+    }
+
+    fn is_cloud(&self) -> Result<bool, ApiError> {
+        Ok(self.ai_tier()? == Some(AiTier::Cloud))
     }
 
     /// Stores what the bill reader made of a file: the draft, or the failure in the log.

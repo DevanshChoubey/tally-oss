@@ -316,11 +316,16 @@ pub(super) fn parse_percent(cell: &str, bare: bool) -> Result<Decimal, String> {
 /// A round-off with the direction the bill prints: a minus before or after the figure, `(-)`,
 /// brackets, a plus, or `less` said by the label. A figure that says neither is refused.
 pub(super) fn parse_round_off(tail: &str, label_says_less: bool) -> Result<Paise, String> {
-    let bare: String = tail
-        .split_whitespace()
-        .filter(|t| !is_filler(t))
-        .collect::<Vec<_>>()
-        .join("");
+    let words: Vec<&str> = tail.split_whitespace().filter(|t| !is_filler(t)).collect();
+    // Two figures are never run together: `(-) 0 40` is rupees and paise in columns of their own.
+    let figures = words
+        .iter()
+        .filter(|w| w.chars().any(|c| c.is_ascii_digit()))
+        .count();
+    if figures > 1 {
+        return Err(format!("'{tail}' holds more than one figure"));
+    }
+    let bare = words.concat();
     let signs = [("(-)", true), ("(+)", false), ("-", true), ("+", false)];
     let prefixed = signs
         .iter()
@@ -335,6 +340,11 @@ pub(super) fn parse_round_off(tail: &str, label_says_less: bool) -> Result<Paise
         (None, false) => (bare.as_str(), None),
     };
     let amount = parse_amount(figure)?;
+    if amount.get() >= 100 {
+        return Err(format!(
+            "'{tail}' is a rupee or more, too much for a round-off"
+        ));
+    }
     match less {
         _ if amount == Paise::ZERO => Ok(amount),
         Some(true) => Ok(Paise::new(-amount.get())),
@@ -372,6 +382,8 @@ mod tests {
         assert_eq!(parse_round_off("0.00", false), Ok(Paise::ZERO));
         assert!(parse_round_off("0.40", false).is_err());
         assert!(parse_round_off("(+/-) 0.40", false).is_err());
+        assert!(parse_round_off("(-) 0 40", false).is_err());
+        assert!(parse_round_off("(-) 40.00", false).is_err());
     }
 
     #[test]

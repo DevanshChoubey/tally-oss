@@ -561,7 +561,7 @@ fn ledger_words(books: &Books, ledger: LedgerId) -> Option<Transcribed<String>> 
 pub(crate) fn still_to_confirm(draft: &VoucherDraft) -> Option<DraftCheck> {
     first_to_confirm(draft).map(|field| DraftCheck::Blocked {
         field: field.name(),
-        reason: "this value was read by the OCR reader and needs review: check it against the bill and confirm it".to_owned(),
+        reason: "this value was read from the bill and needs review: check it against the bill and confirm it".to_owned(),
     })
 }
 

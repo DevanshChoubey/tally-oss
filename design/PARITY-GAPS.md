@@ -2332,12 +2332,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **GAP** (round s112) the file is not kept with the voucher: no store for one exists. The screen says so.
 - **BUILT** (round s112) `ai.purchase-bill.needs-review`: beside each value read from a picture that
   waits for Confirm stands its own place on the picture, enlarged, cut out at the picture's full size.
-  There is no way to confirm all at once. A page of a PDF's words has no cut-outs.
+  A value of a PDF shows its words on the page the same way.
 - **DELIBERATE** (round s112) a bill of which little was read asks for no Confirm first: Enter opens the
   purchase form with what was read. The screen says that Hindi is not read from pictures.
-- **GAP** (round s112) a PDF with words of its own still waits for the OCR models: the gate asks for
-  the reader before it knows the file. The engine's own reasons for a block are English on the Hindi
-  screen, as everywhere.
+- **BUILT** (round s112) a PDF with words of its own is read with no OCR model installed, and the log
+  says "no model ran". One with a page that is a picture is refused whole, the page named, until the
+  models are there: the other pages alone would pass for the bill.
+- **BUILT** (round s112) the values of a PDF's own words can be confirmed together, once each was in
+  sight beside its place on the page. The supplier, the bill's number, its date and the place of
+  supply are confirmed one by one, and so is every value read from a picture.
+- **GAP** (round s112) the engine's and the reader's own reasons are English on the Hindi screen, as
+  everywhere.
 - **BUILT** (round s112) one release constant per feature (`release.rs`); with bill reading alone the
   palette, the sidebar, the home page and AI and privacy name no other feature.
 - **LATER (AI)** with AI out of the release (1.0.x) the queue lists bank matches and Rule D-02
@@ -2571,15 +2576,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **BUILT (AI, not in this release)** (round s112) the bill reader, in `ledgerly-assist`: amounts
   beside or under their labels, a slight tilt, the supplier apart from the buyer's block, item
   rows, the tax summary's total row, JPEG and PDF files. Measured on drawn bills only:
-  `docs/status/2026-12-26-bill-reader-measured.md`. With the real `ocrs` 57% of the values on
-  pictures not used for the work were read right, 3% wrong and marked; no real photo was read.
+  `docs/status/2026-12-26-bill-reader-measured.md`. On eleven designs it was not tuned
+  for it read 44% of a PDF and 29% of a picture (real `ocrs`); no real photo was read.
 - **LATER (AI)** (round s112) for the reader to work in the app the API must call
   `ocr::read_bill_for` with the company's own GSTINs (`read_bill` does not know them, and marks a
   lone bare GSTIN for review), open files through `bill_file::read_bill_file`, and show
   `OcrReading::item_rows`.
-- **LATER (AI)** (round s112) still left out or refused: a two-digit year or a month-first date; a
+- **LATER (AI)** (round s112) still left out or refused: a two-digit year; a
   round-off with no sign; a discount whose heading says neither per cent nor amount; `Sub Total`
-  unless the tax follows it; `Amount` in a table that prints tax; the heads' totals of a tax table
+  unless the tax follows it; `Amount` in a table that prints tax, unless the row shows it is before tax; the heads' totals of a tax table
   with no total row; an invoice number rule 46(b) does not allow; a table whose heading comes back as
   one text; labels in Indian languages other than a few in Hindi; a scan in fax, JBIG2 or JPEG 2000
   form or in several pieces; a PDF whose fonts do not name their characters, that needs a password,
@@ -2587,6 +2592,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** (round s112) `ocrs` reads no Hindi, and its misread figures look right (`2,020.00` for
   `12,020.00`). `ocrs` knows the angle of each line, which `OcrLine` does not carry: with it the
   amounts of a small tilted page need not be left out.
+- **LATER (AI)** (round s112) coverage of unfamiliar bills is low, and rises only with more label and
+  heading words and more designs measured once. The screen must say so when no item table was found
+  (`OcrReading::item_rows` is `None`), and show the picture beside each value from OCR: nothing
+  recomputes an invoice number, a date or a name.
 - **LATER (AI)** (round s112) a PDF's form fields and notes are not read, and text cut off by a
   clipping path is not told from text that shows. No fuzz target for the PDF path yet: the tests
   flip bytes and feed files made to hang.
