@@ -4,22 +4,24 @@ What the reader takes from a supplier's bill, field by field, against values wri
 
 ## The honest figure
 
-| | Printed | Read right | Wrong, marked | Wrong, NOT marked |
-|---|---:|---:|---:|---:|
-| **PDFs in eleven designs never tuned for, each measured once** | 177 | **78 (44%)** | 4 | **4** |
-| The same designs as pictures, real `ocrs` | 708 | 208 (29%) | 31 | 0 |
-| PDFs in ten layouts the reader was written for | 576 | 570 (98%) | 0 | 0 |
-| Those bills as pictures not used for the work, real `ocrs` | 1,728 | 980 (56%) | 53 | 0 |
+| | Printed | Read right | Left out | Wrong, marked | Wrong, NOT marked |
+|---|---:|---:|---:|---:|---:|
+| **PDFs in six designs never tuned for, by other tools, measured once** | 116 | **81 (69%)** | 35 | 0 | **0** |
+| PDFs in ten layouts the reader was written for | 576 | 572 (99%) | 4 | 0 | 0 |
+| Those bills as pictures not used for the work, real `ocrs` | 1,728 | 1,058 (61%) | 610 | 60 | 0 |
+| Eleven designs, known by now, as pictures, real `ocrs` | 708 | 358 (50%) | 311 | 43 | 0 |
 
-On a bill it has not met the reader takes **under half** of what is printed from a PDF and under a third
-from a picture. What it does not take it leaves out, and not always with a reason: for a label it does not
-know, or when it finds no item table (`item_rows` is `None`), it says nothing, so the screen must. The 98% is for bills like the ones it was written for.
+The first line is the one for a bill the reader has not met. It is six designs, and it is uneven: three
+gave 95% or more, and the other three 78%, 35% and 19%. Of its 81 right values 52 wait for the person.
+Zero wrong and not marked in 116 is a small sample, not a proof.
 
-**The four wrong and not marked** came in the first six of the eleven: a table's column headed `From`
-taken for the supplier's block, two item names cut in two, and a round-off of 0 rupees 40 paise read as
-40 rupees. So the claim that nothing wrong goes unmarked had held only on known layouts. The rule was
-then changed (below) and five more designs were drawn and measured once: **0 of 73 wrong and not
-marked**, 28 read right. That is a small sample, not a proof.
+**It has not always been so.** Eleven earlier designs, each measured once on the reader of its day, gave
+78 of 177 (44%), with 4 wrong and not marked in the first six: a table's column headed `From` taken for
+the supplier's block, two item names cut in two, and a round-off of 0 rupees 40 paise read as 40 rupees.
+The rule for keeping a confidence was changed after those (below). General rules were then written with
+those eleven in view, so what they give now (140 of 177) is no measure.
+
+The date rules were given 31 March 2027 as today's date, so that every drawn bill is in the past.
 
 ## What this is, and is not
 
@@ -39,21 +41,27 @@ bill's own sums bear it out: taxable value, tax and round-off that make the tota
 total tax, a quantity and rate that make the amount. A GSTIN beside its label is kept too: its check
 character holds. Every other value waits, and so does every item row. Everything from OCR waits.
 
+A date waits when its year has two digits, when day and month could change places and no other date on
+the bill settles it (it is read day first), or when it is after today.
+
+When the reader cannot tell how far a page leans it says so for that page: the amounts apart from their
+labels and the item rows were not read. A table it cannot read has its rows counted, a row too many
+rather than one passed over.
+
 ## What a person can let through
 
 Values read by `ocrs` that are wrong and wait for a click, over 323 pictured bills (5,892 values):
 
 | Kind | Count | Such as |
 |---|---:|---|
-| item name | 71 | `LED strip` as `IFD strip` |
-| unit | 56 | `Kg` as `Ka`, `Nos` as `NoS` |
-| row figures | 27 | 40 as 10, 45.50 as 4550, `₹1,800` as 31,800 |
-| invoice number | 19 | `VF-0093` as `VE-0093`, `TC/Q1/09` as `TC/01/09` |
-| supplier's name | 10 | `Nilgiri` as `Nilairi` |
+| item name, supplier's name | 96 | `LED strip` as `IFD strip`, `Nilgiri` as `Nilairi` |
+| unit | 60 | `Kg` as `Ka`, `Nos` as `NoS` |
+| row figures | 29 | 40 as 10, 45.50 as 4550, `₹1,800` as 31,800 |
+| invoice number | 20 | `VF-0093` as `VE-0093`, `TC/Q1/09` as `TC/01/09` |
 | HSN | 5 | 4820 as 1820 |
-| totals and tax | 5 | 14,750.00 as 4,750.00; what the checks below could not judge |
+| totals | 4 | 14,750.00 as 4,750.00; what the checks below could not judge |
 | date, GSTIN, place of supply | 0 | misread ones do not parse, or fail the check character |
-| **all** | 193 | |
+| **all** | 214 | |
 
 **Nothing recomputes an invoice number, a date, a name, a unit or an HSN.** The engine compares the tax
 and the totals only. A wrong invoice number also defeats the duplicate check and the match with
@@ -66,7 +74,29 @@ the amount; a place of supply in another State beside CGST; a date before 1 July
 GSTIN; an invoice number rule 46(b) does not allow. A rule can judge only what was read: with one figure
 missing the others pass.
 
-## Eleven designs never tuned for: PDFs
+## Six designs by other tools, never tuned for: PDFs
+
+Drawn with `ReportLab` (five) and `LibreOffice` (one) after the reader was finished at commit cff5fbd32,
+labelled by hand from `tests/fixtures/pdf/third.py`, measured once; the reader was not changed after it.
+
+| | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
+|---|---:|---:|---:|---:|---:|---:|
+| tile dealer | 20 | 20 (100%) | 11 | 0 | 0 | 0 |
+| office supplies | 23 | 22 (95%) | 15 | 1 | 0 | 0 |
+| lift maintenance | 13 | 13 (100%) | 9 | 0 | 0 | 0 |
+| grocery distributor, fixed letters | 21 | 4 (19%) | 3 | 17 | 0 | 0 |
+| printer supplies | 19 | 15 (78%) | 8 | 4 | 0 | 0 |
+| chemicals (LibreOffice) | 20 | 7 (35%) | 6 | 13 | 0 | 0 |
+| **all** | 116 | 81 (69%) | 52 | 35 | 0 | 0 |
+
+Left out for want of: a label with its colon apart (`BILL NO  : KN8820`); a table in fixed letters set
+close, whose words run together; `Name of Material` and `Net Qty` as headings; `Bill No. & Date` over
+one value; a round-off with no sign. The rows were
+counted and said in both tables. A label the reader does not know is passed over without a word: on the
+bill in fixed letters nothing says that the taxable value, the tax and the round-off were not read, so
+the screen must show each empty field.
+
+## Eleven earlier designs: PDFs, as each was measured once
 
 The first six, measured once on the reader as it stood at commit 1f3a4030:
 
@@ -91,74 +121,76 @@ Five more, measured once after the rule above was brought in:
 | printing press | 15 | 2 (13%) | 2 | 13 | 0 | 0 |
 | **all** | 73 | 28 (38%) | 18 | 44 | 3 | 0 |
 
-Read now, after the mending, the first six give 53 of 104 and none wrong and not marked; that is no
-measure, since they had been seen. Left out for want of: a label the reader knows (`Inv.Dt`, `Dt.`,
-`Total Bill Amount`, `NET TOTAL`), a table heading it recognises (those of the pharmacy, the
-manufacturer, `Quality`, `Commodity`, `Particulars of Printing`), one name in the heading, rupees and paise in one
-column, a date with four digits in its
-year and no time after it.
+Read now, with rules written since, the first six give 80 of 104 and the five 60 of 73, none wrong. That
+is no measure, since they had been seen.
 
 ## The eleven designs as pictures, real `ocrs`
 
-| | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
-|---|---:|---:|---:|---:|---:|---:|
-| a clean 200 dpi | 177 | 49 (27%) | 49 | 124 | 6 | 0 |
-| b clean 300 dpi | 177 | 44 (24%) | 44 | 127 | 9 | 0 |
-| c photo 200 dpi, 1 degree | 177 | 59 (33%) | 59 | 111 | 10 | 0 |
-| d photo 250 dpi, 3 degrees | 177 | 56 (31%) | 56 | 117 | 6 | 0 |
-| **all** | 708 | 208 (29%) | 208 | 479 | 31 | 0 |
+Known by now, so a kind figure. Before the new rules it was 208 of 708 (29%).
 
 | | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
 |---|---:|---:|---:|---:|---:|---:|
-| pharmacy wholesaler | 84 | 14 (16%) | 14 | 70 | 0 | 0 |
-| transporter | 32 | 13 (40%) | 13 | 18 | 1 | 0 |
-| manufacturer's grid | 88 | 16 (18%) | 16 | 70 | 2 | 0 |
-| thermal receipt | 64 | 27 (42%) | 27 | 37 | 0 | 0 |
-| hosting invoice | 68 | 13 (19%) | 13 | 43 | 14 | 0 |
-| rupees and paise apart | 80 | 44 (55%) | 44 | 33 | 3 | 0 |
-| textile wholesaler | 80 | 16 (20%) | 16 | 63 | 1 | 0 |
-| letter | 28 | 4 (14%) | 4 | 24 | 0 | 0 |
-| commission agent | 56 | 16 (28%) | 16 | 40 | 0 | 0 |
-| retail, prices with tax | 68 | 39 (57%) | 39 | 27 | 10 | 0 |
-| printing press | 60 | 6 (10%) | 6 | 54 | 0 | 0 |
-| **all** | 708 | 208 (29%) | 208 | 479 | 31 | 0 |
+| a clean 200 dpi | 177 | 81 (45%) | 81 | 88 | 10 | 0 |
+| b clean 300 dpi | 177 | 87 (49%) | 87 | 76 | 15 | 0 |
+| c photo 200 dpi, 1 degree | 177 | 101 (57%) | 101 | 67 | 10 | 0 |
+| d photo 250 dpi, 3 degrees | 177 | 89 (50%) | 89 | 80 | 8 | 0 |
+| **all** | 708 | 358 (50%) | 358 | 311 | 43 | 0 |
+
+| | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
+|---|---:|---:|---:|---:|---:|---:|
+| pharmacy wholesaler | 84 | 29 (34%) | 29 | 55 | 0 | 0 |
+| transporter | 32 | 22 (68%) | 22 | 9 | 1 | 0 |
+| manufacturer's grid | 88 | 31 (35%) | 31 | 54 | 3 | 0 |
+| thermal receipt | 64 | 28 (43%) | 28 | 36 | 0 | 0 |
+| hosting invoice | 68 | 14 (20%) | 14 | 43 | 13 | 0 |
+| rupees and paise apart | 80 | 52 (65%) | 52 | 25 | 3 | 0 |
+| textile wholesaler | 80 | 56 (70%) | 56 | 17 | 7 | 0 |
+| letter | 28 | 9 (32%) | 9 | 19 | 0 | 0 |
+| commission agent | 56 | 37 (66%) | 37 | 18 | 3 | 0 |
+| retail, prices with tax | 68 | 44 (64%) | 44 | 22 | 2 | 0 |
+| printing press | 60 | 36 (60%) | 36 | 13 | 11 | 0 |
+| **all** | 708 | 358 (50%) | 358 | 311 | 43 | 0 |
 
 ## The 31 bills as pictures, real `ocrs`
+
+Read again once with the lean of each line, which `ocrs` knows and the reader now uses. The lean itself
+gave 35 more right values on pictures 1 to 6, 24 more on 7 to 9 and none on the designs; no page is now
+left out for its lean (13 were). The other gains are the new rules'.
 
 Pictures 7 to 9 are in another font, size, turn and light, and were not used for the work:
 
 | | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
 |---|---:|---:|---:|---:|---:|---:|
-| 7 fresh clean 250 dpi | 576 | 334 (57%) | 334 | 216 | 26 | 0 |
-| 8 fresh photo 220 dpi | 576 | 337 (58%) | 337 | 220 | 19 | 0 |
-| 9 fresh photo 170 dpi | 576 | 309 (53%) | 309 | 259 | 8 | 0 |
-| **all** | 1728 | 980 (56%) | 980 | 695 | 53 | 0 |
+| 7 fresh clean 250 dpi | 576 | 371 (64%) | 371 | 173 | 32 | 0 |
+| 8 fresh photo 220 dpi | 576 | 361 (62%) | 361 | 196 | 19 | 0 |
+| 9 fresh photo 170 dpi | 576 | 326 (56%) | 326 | 241 | 9 | 0 |
+| **all** | 1728 | 1058 (61%) | 1058 | 610 | 60 | 0 |
 
 Pictures 1 to 6 were:
 
 | | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
 |---|---:|---:|---:|---:|---:|---:|
-| 1 clean 300 dpi | 576 | 341 (59%) | 341 | 213 | 24 | 0 |
-| 2 clean 200 dpi | 576 | 375 (65%) | 375 | 182 | 19 | 0 |
-| 3 clean 150 dpi | 576 | 343 (59%) | 343 | 218 | 15 | 0 |
-| 4 photo 300 dpi | 576 | 438 (76%) | 438 | 116 | 22 | 0 |
-| 5 photo 200 dpi | 576 | 355 (61%) | 355 | 210 | 11 | 0 |
-| 6 photo 150 dpi | 576 | 394 (68%) | 394 | 164 | 18 | 0 |
-| **all** | 3456 | 2246 (64%) | 2246 | 1103 | 109 | 0 |
+| 1 clean 300 dpi | 576 | 349 (60%) | 349 | 204 | 25 | 0 |
+| 2 clean 200 dpi | 576 | 413 (71%) | 413 | 143 | 20 | 0 |
+| 3 clean 150 dpi | 576 | 347 (60%) | 347 | 214 | 15 | 0 |
+| 4 photo 300 dpi | 576 | 449 (77%) | 449 | 105 | 22 | 0 |
+| 5 photo 200 dpi | 576 | 367 (63%) | 367 | 198 | 11 | 0 |
+| 6 photo 150 dpi | 576 | 413 (71%) | 413 | 145 | 18 | 0 |
+| **all** | 3456 | 2338 (67%) | 2338 | 1009 | 111 | 0 |
 
 | | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
 |---|---:|---:|---:|---:|---:|---:|
-| labels left | 156 | 111 (71%) | 111 | 40 | 5 | 0 |
-| amounts right | 156 | 94 (60%) | 94 | 61 | 1 | 0 |
-| two-column head | 504 | 370 (73%) | 370 | 101 | 33 | 0 |
+| labels left | 156 | 117 (75%) | 117 | 34 | 5 | 0 |
+| amounts right | 156 | 129 (82%) | 129 | 26 | 1 | 0 |
+| two-column head | 504 | 373 (74%) | 373 | 98 | 33 | 0 |
 | several rates | 450 | 346 (76%) | 346 | 84 | 20 | 0 |
 | inter-State | 312 | 204 (65%) | 204 | 102 | 6 | 0 |
 | bill of supply | 300 | 236 (78%) | 236 | 51 | 13 | 0 |
-| service, SAC | 234 | 165 (70%) | 165 | 62 | 7 | 0 |
-| discount, round-off | 378 | 223 (58%) | 223 | 150 | 5 | 0 |
-| Hindi and English | 318 | 77 (24%) | 77 | 241 | 0 | 0 |
-| multi-page | 648 | 420 (64%) | 420 | 211 | 19 | 0 |
-| **all** | 3456 | 2246 (64%) | 2246 | 1103 | 109 | 0 |
+| service, SAC | 234 | 174 (74%) | 174 | 53 | 7 | 0 |
+| discount, round-off | 378 | 224 (59%) | 224 | 149 | 5 | 0 |
+| Hindi and English | 318 | 94 (29%) | 94 | 223 | 1 | 0 |
+| multi-page | 648 | 441 (68%) | 441 | 189 | 20 | 0 |
+| **all** | 3456 | 2338 (67%) | 2338 | 1009 | 111 | 0 |
 
 **Time.** Release build, 4 processors, no graphics card: 0.9 to 1.7 seconds for the middle page of each
 kind of picture, the longest 2.7.
@@ -176,17 +208,17 @@ person; no digit is ever changed.
 
 | | Printed | Read right | of these, to confirm | Left out | Wrong, marked | Wrong, NOT marked |
 |---|---:|---:|---:|---:|---:|---:|
-| labels left | 26 | 25 (96%) | 0 | 1 | 0 | 0 |
-| amounts right | 26 | 25 (96%) | 3 | 1 | 0 | 0 |
+| labels left | 26 | 26 (100%) | 2 | 0 | 0 | 0 |
+| amounts right | 26 | 25 (96%) | 4 | 1 | 0 | 0 |
 | two-column head | 84 | 84 (100%) | 40 | 0 | 0 | 0 |
-| several rates | 75 | 75 (100%) | 32 | 0 | 0 | 0 |
-| inter-State | 52 | 52 (100%) | 19 | 0 | 0 | 0 |
-| bill of supply | 50 | 49 (98%) | 23 | 1 | 0 | 0 |
+| several rates | 75 | 75 (100%) | 33 | 0 | 0 | 0 |
+| inter-State | 52 | 52 (100%) | 21 | 0 | 0 | 0 |
+| bill of supply | 50 | 49 (98%) | 26 | 1 | 0 | 0 |
 | service, SAC | 39 | 39 (100%) | 19 | 0 | 0 | 0 |
-| discount, round-off | 63 | 61 (96%) | 34 | 2 | 0 | 0 |
-| Hindi and English | 53 | 52 (98%) | 30 | 1 | 0 | 0 |
-| multi-page | 108 | 108 (100%) | 57 | 0 | 0 | 0 |
-| **all** | 576 | 570 (98%) | 257 | 6 | 0 | 0 |
+| discount, round-off | 63 | 61 (96%) | 35 | 2 | 0 | 0 |
+| Hindi and English | 53 | 53 (100%) | 31 | 0 | 0 | 0 |
+| multi-page | 108 | 108 (100%) | 59 | 0 | 0 | 0 |
+| **all** | 576 | 572 (99%) | 270 | 4 | 0 | 0 |
 
 ## How to run it
 

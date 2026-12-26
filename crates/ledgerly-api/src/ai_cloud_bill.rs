@@ -19,7 +19,7 @@
 use ledgerly_assist::cloud::{
     BILL_PROMPT_TEMPLATE_VERSION, BillToSend, CloudClient, CloudProvider, media_type_of,
 };
-use ledgerly_assist::ocr::{OcrOutput, read_bill_for};
+use ledgerly_assist::ocr::OcrOutput;
 use ledgerly_assist::provider::{AiProvider, ProviderStatus};
 use ledgerly_assist::redact::RedactionKind;
 use ledgerly_assist::{AssistError, Proposal};
@@ -27,7 +27,7 @@ use ledgerly_core::{CancelToken, Outcome};
 use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 
 use crate::ai_drafts::NewAiDraft;
-use crate::ai_features::{AiGate, BillRead, confidence_of, own_gstins};
+use crate::ai_features::{AiGate, BillRead, confidence_of, read_in};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -222,9 +222,7 @@ impl Api {
         self.record_ai_activity(activity(AiActivityKind::CloudConsent { granted: true }))?;
         let read = match client.read_bill(&send, &consent.input_hash, cancel) {
             Ok(outcome) => match self.books()? {
-                Outcome::Value(books) => {
-                    read_bill_for(&outcome.ocr, &books.masters, &own_gstins(&books))
-                }
+                Outcome::Value(books) => read_in(&outcome.ocr, &books, self.clock_date()),
                 Outcome::Unsupported(u) => Err(AssistError::Unsupported(u)),
             },
             Err(e) => Err(e),

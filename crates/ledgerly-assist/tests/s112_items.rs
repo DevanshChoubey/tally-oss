@@ -30,6 +30,7 @@ fn page(n: u32, top: u32, rows: &[&[(&str, u32)]]) -> Vec<OcrLine> {
                     18,
                 ],
                 confidence_permille: 900,
+                tilt_permille: None,
             });
         }
     }
@@ -533,4 +534,137 @@ fn a_total_less_than_one_of_its_rows_is_misread() {
     assert_eq!(r.draft.document_total, None);
     assert!(r.rejected.iter().any(|x| x.field == "document_total"));
     assert!(bill("12,020.00").draft.document_total.is_some());
+}
+
+/// A small level picture, 560 wide, its boxes 11 to 14 high as letters with and without tails are:
+/// found by the voucher session to lose its item rows without a word.
+fn small_picture() -> Vec<OcrLine> {
+    let mut out = Vec::new();
+    let rows: [&[(&str, u32)]; 7] = [
+        &[("Item", 30), ("Qty", 440), ("Amount", 484)],
+        &[("Notebook A5", 30), ("10", 446), ("400.00", 484)],
+        &[("Pencil Box", 30), ("10", 446), ("300.00", 484)],
+        &[("Taxable Value", 30), ("700.00", 484)],
+        &[("CGST @ 9%", 30), ("63.00", 488)],
+        &[("SGST @ 9%", 30), ("63.00", 488)],
+        &[("Grand Total", 30), ("826.00", 484)],
+    ];
+    for (r, row) in rows.iter().enumerate() {
+        for (n, (text, x)) in row.iter().enumerate() {
+            let high = 11 + u32::try_from((r + n) % 4).unwrap();
+            out.push(OcrLine {
+                page: 1,
+                text: (*text).to_owned(),
+                bbox: [
+                    *x,
+                    100 + 22 * u32::try_from(r).unwrap(),
+                    6 * u32::try_from(text.len()).unwrap(),
+                    high,
+                ],
+                confidence_permille: 0,
+                tilt_permille: None,
+            });
+        }
+    }
+    out
+}
+
+/// Whatever the tilt check decides, the draft never looks complete when rows were not read.
+#[test]
+fn a_page_whose_rows_cannot_be_told_says_what_was_not_read() {
+    for scale in [1, 3] {
+        for lean in [0_u32, 40] {
+            let mut lines = small_picture();
+            for l in &mut lines {
+                l.bbox = l.bbox.map(|v| v * scale);
+                l.bbox[1] += l.bbox[0] * lean / 1000;
+            }
+            let r = read_with(lines, &Masters::default());
+            let read = r.draft.items.iter().filter(|i| i.amount.is_some()).count();
+            let what = format!("scale {scale}, lean {lean}: {:?}", r.rejected);
+            assert!(r.draft.item_rows_seen >= Some(2), "{what}");
+            assert!(read == 2 || !r.rejected.is_empty(), "{what}");
+            let total = r.draft.document_total.is_some();
+            assert!(
+                total || r.rejected.iter().any(|x| x.field.starts_with("page")),
+                "{what}"
+            );
+        }
+    }
+}
+
+/// With the engine's own word on the lean the same small picture is read, whatever one line says.
+#[test]
+fn the_lean_the_engine_gives_is_used() {
+    for lean in [0_u32, 25, 40] {
+        let mut lines = small_picture();
+        for (n, l) in lines.iter_mut().enumerate() {
+            l.bbox[1] += l.bbox[0] * lean / 1000;
+            // Only lines long enough to tell have one, and one of them is misjudged.
+            let wide = l.text.chars().count() > 8;
+            let said = if n == 0 {
+                300
+            } else {
+                i32::try_from(lean).unwrap() + 3
+            };
+            l.tilt_permille = (wide || n == 0).then_some(said);
+        }
+        let r = read_with(lines, &Masters::default());
+        let amounts: Vec<Option<i64>> = r.draft.items.iter().map(amount).collect();
+        assert_eq!(
+            amounts,
+            [Some(40_000), Some(30_000)],
+            "lean {lean}: {:?}",
+            r.rejected
+        );
+        assert_eq!(r.draft.document_total.unwrap().value.get(), 82_600);
+    }
+}
+
+/// A line written before the lean was recorded reads as one with none, and is written the same.
+#[test]
+fn a_line_with_no_lean_is_written_as_before() {
+    let old = r#"{"page":1,"text":"Qty","bbox":[1,2,3,4],"confidence_permille":0}"#;
+    let line: OcrLine = serde_json::from_str(old).unwrap();
+    assert_eq!(line.tilt_permille, None);
+    assert_eq!(serde_json::to_string(&line).unwrap(), old);
+}
+
+/// Headings the reader knows some of, but not as a table: the rows are counted, not passed over.
+#[test]
+fn a_table_whose_heading_is_not_known_is_counted() {
+    let r = read(&[
+        &[
+            ("Shade", 60),
+            ("HSN", 300),
+            ("Thaan", 420),
+            ("Rate", 520),
+            ("Amount", 640),
+        ],
+        &[
+            ("Poplin white", 60),
+            ("5208", 300),
+            ("600", 420),
+            ("74.50", 520),
+            ("44,700.00", 640),
+        ],
+        &[
+            ("Cambric dyed", 60),
+            ("5208", 300),
+            ("250", 420),
+            ("88.00", 520),
+            ("22,000.00", 640),
+        ],
+    ]);
+    assert_eq!(r.draft.items, []);
+    assert!(
+        r.draft.item_rows_seen >= Some(2),
+        "{:?}",
+        r.draft.item_rows_seen
+    );
+    assert!(
+        r.rejected.iter().any(|x| x.field == "items"),
+        "{:?}",
+        r.rejected
+    );
 }

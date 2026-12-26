@@ -308,8 +308,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a statement. A part of a year beside a whole one says so (round s111).
 - **Bill reader** (round s112), part of the assistant, which stays off in this release: it reads a
   bill's amounts where they stand on the page, its item rows, and JPEG and PDF files. What it cannot
-  tell it leaves out. Measured on drawn bills only, it takes under half of a bill laid out in a way
-  it was not written for.
+  tell it leaves out. Measured on drawn bills only, it takes about two thirds of a PDF
+  laid out in a way it was not written for, and less of a picture.
 
 ### Changed
 

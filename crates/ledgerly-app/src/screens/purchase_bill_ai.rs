@@ -89,6 +89,9 @@ struct Checked {
     verdict: Result<(), String>,
     /// The draft field it is blocked on.
     blocked_on: Option<String>,
+    /// The parts of the bill's amounts that were not read, by name. A label the reader does not know
+    /// is passed over without a word, so an empty line is the only sign of it.
+    unread: Vec<String>,
     /// All the engine said of the bill.
     bill: BillCheck,
     /// The masters the lists choose from, as of this check.

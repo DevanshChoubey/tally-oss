@@ -5,6 +5,7 @@ use std::str::FromStr;
 
 use ledgerly_core::{Date, Decimal, Paise};
 use time::Month;
+use time::macros::date;
 
 /// A figure whose thousands commas an OCR engine returned as full stops (`17.700.00`), with the
 /// commas put back; anything else as it is. No digit is changed, and the text can stand for no
@@ -91,7 +92,9 @@ pub(super) fn parse_amount_tail(
     let mut amount: Option<Paise> = None;
     let mut rate: Option<Decimal> = None;
     for token in close_percent(tail).split_whitespace() {
-        if is_filler(token) {
+        // `IGST at 18%`.
+        let joins = allow_rate && rate.is_none() && token == "at";
+        if joins || is_filler(token) {
             continue;
         }
         if amount.is_some() {
@@ -202,8 +205,21 @@ fn all_digits(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Parses a day-first date: day, month (number or name) and a four-digit year.
-pub(super) fn parse_date(text: &str) -> Result<Date, String> {
+/// The first day of GST: Notification 9/2017-Central Tax.
+pub(super) const GST_BEGAN: Date = date!(2017 - 07 - 01);
+
+/// A date as read, and whether its writing leaves a doubt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct BillDate {
+    pub day: Date,
+    /// Both numbers could be the month, and they differ.
+    pub swappable: bool,
+    pub short_year: bool,
+}
+
+/// Parses a day-first date: day, month (number or name) and a four-digit year. A two-digit year is
+/// taken as 20xx only when `today` is known and the day falls between the start of GST and it.
+pub(super) fn parse_date(text: &str, today: Option<Date>) -> Result<BillDate, String> {
     let bad = || format!("'{text}' is not a day-first date such as 15/03/2026");
     let parts: Vec<&str> = text
         .split(|c: char| matches!(c, '/' | '-' | '.') || c.is_whitespace())
@@ -217,10 +233,12 @@ pub(super) fn parse_date(text: &str) -> Result<Date, String> {
         [day, month, year] => (*day, month.trim_end_matches(','), *year),
         _ => return Err(bad()),
     };
-    if !all_digits(day) || day.len() > 2 || !all_digits(year) || year.len() != 4 {
+    let short_year = year.len() == 2 && today.is_some();
+    if !all_digits(day) || day.len() > 2 || !all_digits(year) || !(year.len() == 4 || short_year) {
         return Err(bad());
     }
-    let month = if all_digits(month) && month.len() <= 2 {
+    let in_figures = all_digits(month) && month.len() <= 2;
+    let month = if in_figures {
         let number: u8 = month.parse().map_err(|_| bad())?;
         Month::try_from(number).map_err(|e| format!("'{text}': {e}"))?
     } else {
@@ -228,7 +246,42 @@ pub(super) fn parse_date(text: &str) -> Result<Date, String> {
     };
     let day: u8 = day.parse().map_err(|_| bad())?;
     let year: i32 = year.parse().map_err(|_| bad())?;
-    Date::from_calendar_date(year, month, day).map_err(|e| format!("'{text}': {e}"))
+    let year = if short_year { 2000 + year } else { year };
+    let date = Date::from_calendar_date(year, month, day).map_err(|e| format!("'{text}': {e}"))?;
+    if short_year && (date < GST_BEGAN || today.is_some_and(|t| date > t)) {
+        return Err(format!(
+            "'{text}' has a two-digit year, and as {date} it is before GST began or after today"
+        ));
+    }
+    Ok(BillDate {
+        day: date,
+        swappable: in_figures && day <= 12 && day != u8::from(month),
+        short_year,
+    })
+}
+
+/// What the numbers of a date say of the order they are written in: `Some(true)` for one only a
+/// day-first date can be (`15/03/2026`), `Some(false)` for one only a month-first can (`03/15/2026`).
+pub(super) fn day_first(word: &str) -> Option<bool> {
+    let word = word.trim_matches(|c: char| !c.is_ascii_digit());
+    let mark = word.chars().find(|c| !c.is_ascii_digit())?;
+    let parts: Vec<&str> = word.split(mark).collect();
+    let [first, second, year] = parts.as_slice() else {
+        return None;
+    };
+    let dated = matches!(mark, '/' | '-' | '.')
+        && matches!(year.len(), 2 | 4)
+        && [first, second].iter().all(|p| (1..=2).contains(&p.len()))
+        && parts.iter().all(|p| all_digits(p));
+    if !dated {
+        return None;
+    }
+    let (first, second): (u8, u8) = (first.parse().ok()?, second.parse().ok()?);
+    match ((1..=12).contains(&first), (1..=12).contains(&second)) {
+        (false, true) => (first <= 31).then_some(true),
+        (true, false) => (second <= 31).then_some(false),
+        (true, true) | (false, false) => None,
+    }
 }
 
 /// A figure in a table's cell: rupees, with nothing before or after it.
@@ -370,6 +423,21 @@ pub(super) fn parse_hsn(cell: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_two_digit_year_needs_today_and_a_day_between() {
+        let today = Some(date!(2026 - 12 - 26));
+        let read = |text: &str| parse_date(text, today).map(|d| (d.day, d.swappable));
+        assert_eq!(read("15-03-26"), Ok((date!(2026 - 03 - 15), false)));
+        assert_eq!(read("05/09/26"), Ok((date!(2026 - 09 - 05), true)));
+        assert!(read("15-03-27").is_err(), "after today");
+        assert!(read("15-03-16").is_err(), "before GST");
+        assert!(parse_date("15-03-26", None).is_err());
+        assert_eq!(day_first("15/03/26"), Some(true));
+        assert_eq!(day_first("(03/15/2026)"), Some(false));
+        assert_eq!(day_first("05/09/2026"), None);
+        assert_eq!(day_first("15.000.00"), None);
+    }
 
     #[test]
     fn a_round_off_needs_its_direction() {

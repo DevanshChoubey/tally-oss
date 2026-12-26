@@ -30,6 +30,8 @@ use std::sync::LazyLock;
 
 use ledgerly_model::TaxLedgerKind;
 
+use super::label_words::LABELS;
+
 /// What a label stands before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Field {
@@ -98,273 +100,6 @@ impl Field {
         }
     }
 }
-
-/// Label words (lower case, without punctuation) to field. The longest match wins, so
-/// `total tax` beats `total`.
-const LABELS: &[(&str, Field)] = &[
-    ("invoice no", Field::InvoiceNumber),
-    ("invoice number", Field::InvoiceNumber),
-    ("tax invoice no", Field::InvoiceNumber),
-    ("tax invoice number", Field::InvoiceNumber),
-    ("inv no", Field::InvoiceNumber),
-    ("bill no", Field::InvoiceNumber),
-    ("bill number", Field::InvoiceNumber),
-    ("bill of supply no", Field::InvoiceNumber),
-    ("invoice serial no", Field::InvoiceNumber),
-    ("चालान संख्या", Field::InvoiceNumber),
-    ("बिल संख्या", Field::InvoiceNumber),
-    ("बीजक संख्या", Field::InvoiceNumber),
-    ("invoice date", Field::InvoiceDate),
-    ("date of invoice", Field::InvoiceDate),
-    ("date of issue", Field::InvoiceDate),
-    ("bill date", Field::InvoiceDate),
-    ("inv date", Field::InvoiceDate),
-    ("dated", Field::PlainDate),
-    ("date", Field::PlainDate),
-    ("दिनांक", Field::PlainDate),
-    ("तारीख", Field::PlainDate),
-    ("gstin", Field::PlainGstin),
-    ("gstin/uin", Field::PlainGstin),
-    ("gstin no", Field::PlainGstin),
-    ("gstin number", Field::PlainGstin),
-    ("gst no", Field::PlainGstin),
-    ("gst number", Field::PlainGstin),
-    ("gst in", Field::PlainGstin),
-    ("supplier gstin", Field::SupplierGstin),
-    ("supplier's gstin", Field::SupplierGstin),
-    ("gstin of supplier", Field::SupplierGstin),
-    ("seller gstin", Field::SupplierGstin),
-    ("company's gstin", Field::SupplierGstin),
-    ("our gstin", Field::SupplierGstin),
-    ("supplier", Field::Party),
-    ("supplier name", Field::Party),
-    ("name of supplier", Field::Party),
-    ("sold by", Field::Party),
-    ("seller", Field::Party),
-    ("vendor", Field::Party),
-    ("विक्रेता", Field::Party),
-    ("place of supply", Field::PlaceOfSupply),
-    ("pos", Field::PlaceOfSupply),
-    ("आपूर्ति का स्थान", Field::PlaceOfSupply),
-    ("taxable value", Field::Taxable),
-    ("taxable amount", Field::Taxable),
-    ("total taxable value", Field::Taxable),
-    ("total taxable amount", Field::Taxable),
-    ("total before tax", Field::Taxable),
-    ("total amount before tax", Field::Taxable),
-    ("amount before tax", Field::Taxable),
-    ("value before tax", Field::Taxable),
-    ("कर योग्य मूल्य", Field::Taxable),
-    ("taxable amt", Field::Taxable),
-    ("sub total", Field::SubTotal),
-    ("amount", Field::SubTotal),
-    ("gross amount", Field::SubTotal),
-    ("gross amt", Field::SubTotal),
-    ("subtotal", Field::SubTotal),
-    ("sub-total", Field::SubTotal),
-    ("cgst", Field::Tax(TaxLedgerKind::Cgst)),
-    ("central tax", Field::Tax(TaxLedgerKind::Cgst)),
-    ("central gst", Field::Tax(TaxLedgerKind::Cgst)),
-    ("sgst", Field::Tax(TaxLedgerKind::Sgst)),
-    ("state tax", Field::Tax(TaxLedgerKind::Sgst)),
-    ("state gst", Field::Tax(TaxLedgerKind::Sgst)),
-    ("utgst", Field::Tax(TaxLedgerKind::Utgst)),
-    ("union territory tax", Field::Tax(TaxLedgerKind::Utgst)),
-    ("sgst/utgst", Field::StateOrUnionTax),
-    ("state/ut tax", Field::StateOrUnionTax),
-    ("igst", Field::Tax(TaxLedgerKind::Igst)),
-    ("integrated tax", Field::Tax(TaxLedgerKind::Igst)),
-    ("integrated gst", Field::Tax(TaxLedgerKind::Igst)),
-    ("cess", Field::Tax(TaxLedgerKind::Cess)),
-    ("total tax", Field::TotalTax),
-    ("total tax amount", Field::TotalTax),
-    ("total gst", Field::TotalTax),
-    ("total gst amount", Field::TotalTax),
-    ("total", Field::PlainTotal),
-    ("total amount", Field::PlainTotal),
-    ("total value", Field::PlainTotal),
-    ("net amount", Field::PlainTotal),
-    ("net amt", Field::PlainTotal),
-    ("total amt", Field::PlainTotal),
-    ("कुल", Field::PlainTotal),
-    ("कुल राशि", Field::PlainTotal),
-    ("grand total", Field::GrandTotal),
-    ("invoice total", Field::GrandTotal),
-    ("total invoice value", Field::GrandTotal),
-    ("total invoice amount", Field::GrandTotal),
-    ("invoice value", Field::GrandTotal),
-    ("invoice amount", Field::GrandTotal),
-    ("bill amount", Field::GrandTotal),
-    ("bill amt", Field::GrandTotal),
-    ("bill total", Field::GrandTotal),
-    ("total amount after tax", Field::GrandTotal),
-    ("total after tax", Field::GrandTotal),
-    ("amount payable", Field::GrandTotal),
-    ("total payable", Field::GrandTotal),
-    ("net payable", Field::GrandTotal),
-    ("net amount payable", Field::GrandTotal),
-    ("कुल योग", Field::GrandTotal),
-    ("round off", Field::RoundOff),
-    ("round-off", Field::RoundOff),
-    ("roundoff", Field::RoundOff),
-    ("rounded off", Field::RoundOff),
-    ("rounding off", Field::RoundOff),
-    ("rounding", Field::RoundOff),
-    ("discount", Field::Adjustment),
-    ("total discount", Field::Adjustment),
-    ("trade discount", Field::Adjustment),
-    ("cash discount", Field::Adjustment),
-    ("gst", Field::AnyGst),
-    ("freight", Field::Adjustment),
-    ("freight charges", Field::Adjustment),
-    ("transport charges", Field::Adjustment),
-    ("packing", Field::Adjustment),
-    ("packing charges", Field::Adjustment),
-    ("packing and forwarding", Field::Adjustment),
-    ("other charges", Field::Adjustment),
-    ("insurance", Field::Adjustment),
-    ("tcs", Field::Adjustment),
-    ("bill to", Field::Buyer),
-    ("billed to", Field::Buyer),
-    ("billing address", Field::Buyer),
-    ("ship to", Field::Buyer),
-    ("shipped to", Field::Buyer),
-    ("shipping address", Field::Buyer),
-    ("deliver to", Field::Buyer),
-    ("delivery address", Field::Buyer),
-    ("buyer", Field::Buyer),
-    ("buyer details", Field::Buyer),
-    ("buyer name", Field::Buyer),
-    ("buyer's name", Field::Buyer),
-    ("buyer bill to", Field::Buyer),
-    ("consignee", Field::Buyer),
-    ("consignee ship to", Field::Buyer),
-    ("recipient", Field::Buyer),
-    ("receiver", Field::Buyer),
-    ("details of receiver", Field::Buyer),
-    ("details of recipient", Field::Buyer),
-    ("details of buyer", Field::Buyer),
-    ("details of consignee", Field::Buyer),
-    ("customer", Field::Buyer),
-    ("customer name", Field::Buyer),
-    ("customer details", Field::Buyer),
-    ("invoice to", Field::Buyer),
-    ("sold to", Field::Buyer),
-    ("party name", Field::Buyer),
-    ("party details", Field::Buyer),
-    ("क्रेता", Field::Buyer),
-    ("ग्राहक", Field::Buyer),
-    ("order no", Field::OtherDocument),
-    ("order number", Field::OtherDocument),
-    ("buyer's order no", Field::OtherDocument),
-    ("buyers order no", Field::OtherDocument),
-    ("purchase order", Field::OtherDocument),
-    ("purchase order no", Field::OtherDocument),
-    ("po no", Field::OtherDocument),
-    ("p.o. no", Field::OtherDocument),
-    ("po number", Field::OtherDocument),
-    ("challan no", Field::OtherDocument),
-    ("delivery challan no", Field::OtherDocument),
-    ("delivery note", Field::OtherDocument),
-    ("delivery note no", Field::OtherDocument),
-    ("dispatch doc no", Field::OtherDocument),
-    ("despatch document no", Field::OtherDocument),
-    ("e-way bill no", Field::OtherDocument),
-    ("eway bill no", Field::OtherDocument),
-    ("lr no", Field::OtherDocument),
-    ("lr-rr no", Field::OtherDocument),
-    ("bill of lading/lr-rr no", Field::OtherDocument),
-    ("ack no", Field::OtherDocument),
-    ("reference no", Field::OtherDocument),
-    ("ref no", Field::OtherDocument),
-    ("contract no", Field::OtherDocument),
-    ("against invoice no", Field::OtherDocument),
-    ("original invoice no", Field::OtherDocument),
-    ("due date", Field::Other),
-    ("date of supply", Field::Other),
-    ("date and time of supply", Field::Other),
-    ("date of removal", Field::Other),
-    ("ack date", Field::Other),
-    ("order date", Field::Other),
-    ("po date", Field::Other),
-    ("delivery note date", Field::Other),
-    ("buyer gstin", Field::BuyerGstin),
-    ("buyer's gstin", Field::BuyerGstin),
-    ("buyer's gstin/uin", Field::BuyerGstin),
-    ("customer gstin", Field::BuyerGstin),
-    ("recipient gstin", Field::BuyerGstin),
-    ("consignee gstin", Field::BuyerGstin),
-    ("party gstin", Field::BuyerGstin),
-    ("your gstin", Field::BuyerGstin),
-    ("transporter gstin", Field::Other),
-    ("supplier's ref", Field::Other),
-    ("supplier ref", Field::Other),
-    ("other references", Field::Other),
-    ("irn", Field::Other),
-    ("state", Field::Other),
-    ("state name", Field::Other),
-    ("state code", Field::Other),
-    ("code", Field::Other),
-    ("address", Field::Other),
-    ("phone", Field::Other),
-    ("phone no", Field::Other),
-    ("ph", Field::Other),
-    ("tel", Field::Other),
-    ("mobile", Field::Other),
-    ("mob", Field::Other),
-    ("contact", Field::Other),
-    ("email", Field::Other),
-    ("e-mail", Field::Other),
-    ("website", Field::Other),
-    ("pan", Field::Other),
-    ("pan no", Field::Other),
-    ("cin", Field::Other),
-    ("fssai no", Field::Other),
-    ("vehicle no", Field::Other),
-    ("transport", Field::Other),
-    ("transporter", Field::Other),
-    ("destination", Field::Other),
-    ("terms of delivery", Field::Other),
-    ("terms of payment", Field::Other),
-    ("mode of payment", Field::Other),
-    ("mode/terms of payment", Field::Other),
-    ("mode/terms of", Field::Other),
-    ("payment", Field::Other),
-    ("terms", Field::Other),
-    ("terms and conditions", Field::Other),
-    ("payment terms", Field::Other),
-    ("reverse charge", Field::Other),
-    ("tax payable on reverse charge", Field::Other),
-    ("whether tax is payable on reverse charge", Field::Other),
-    ("bank", Field::Other),
-    ("bank name", Field::Other),
-    ("bank details", Field::Other),
-    ("a/c no", Field::Other),
-    ("account no", Field::Other),
-    ("ifsc", Field::Other),
-    ("ifsc code", Field::Other),
-    ("branch", Field::Other),
-    ("amount in words", Field::Other),
-    ("amount chargeable", Field::Other),
-    ("amount chargeable in words", Field::Other),
-    ("tax amount in words", Field::Other),
-    ("total in words", Field::Other),
-    ("total amount in words", Field::Other),
-    ("total invoice value in words", Field::Other),
-    ("total qty", Field::Other),
-    ("total quantity", Field::Other),
-    ("total items", Field::Other),
-    ("total weight", Field::Other),
-    ("total pieces", Field::Other),
-    ("balance due", Field::Other),
-    ("previous balance", Field::Other),
-    ("amount received", Field::Other),
-    ("declaration", Field::Other),
-    ("remarks", Field::Other),
-    ("narration", Field::Other),
-    ("page", Field::Other),
-    ("page no", Field::Other),
-];
 
 /// Words that head a block when they stand alone, and say nothing with words after them
 /// (`For Kaveri Stationers`, `From Mysuru to Hassan`).
@@ -504,6 +239,20 @@ fn is_devanagari(c: char) -> bool {
     matches!(c, '\u{0900}'..='\u{097F}')
 }
 
+/// `Invoice #`: the sign says number.
+fn number_after_hash(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
+    let (word, sign) = (words.get(at)?, words.get(at + 1)?);
+    if !matches!(sign.text, "#" | "#:") {
+        return None;
+    }
+    let field = match word.plain.as_str() {
+        "invoice" | "inv" | "bill" => Field::InvoiceNumber,
+        "challan" | "order" | "po" | "p.o" | "dc" => Field::OtherDocument,
+        _ => return None,
+    };
+    Some((field, 2))
+}
+
 /// The label that starts at word `at`: its field and how many words it takes. Words with nothing
 /// but punctuation inside a label are skipped (`Buyer ( Bill to )`).
 fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
@@ -511,6 +260,9 @@ fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
         .get(at)
         .and_then(|w| head_with_rate(&w.plain))
         .map(|field| (field, 1));
+    if best.is_none() {
+        best = number_after_hash(words, at);
+    }
     let mut joined = String::new();
     for (n, word) in words.iter().skip(at).take(LONGEST).enumerate() {
         if word.plain.is_empty() {
@@ -520,7 +272,11 @@ fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
             joined.push(' ');
         }
         joined.push_str(&word.plain);
-        if let Some(field) = SHAPES.get(&shape(&joined)) {
+        // `Inv.No` is written without the space.
+        let known = SHAPES
+            .get(&shape(&joined))
+            .or_else(|| SHAPES.get(&shape(&joined.replace('.', " "))));
+        if let Some(field) = known {
             best = Some((*field, n + 1));
         }
         if word.text.ends_with(':') {
@@ -599,6 +355,23 @@ pub(super) fn labels_in(text: &str) -> Vec<Label<'_>> {
             tail: "",
         }];
     }
+    if let [to, rest @ ..] = words.as_slice()
+        && to.plain == "to"
+        && (to.text.ends_with(':') || rest.first().is_some_and(|w| w.text == ":"))
+    {
+        return vec![Label {
+            field: Field::Buyer,
+            printed: text
+                .get(to.start..to.end)
+                .unwrap_or(text)
+                .trim_end_matches(':'),
+            tail: text
+                .get(to.end..)
+                .unwrap_or("")
+                .trim_start_matches([' ', ':'])
+                .trim_end(),
+        }];
+    }
     let mut found: Vec<(usize, Field, usize)> = first_label(&words).into_iter().collect();
     let mut at = found.first().map_or(1, |(at, _, len)| at + len);
     while at < words.len() {
@@ -651,6 +424,15 @@ fn tidy(tail: &str) -> &str {
 
 /// Titles printed on a bill that name nothing on it.
 pub(super) fn is_title(text: &str) -> bool {
+    let bare = text.trim().to_lowercase();
+    // `Invoice #` heads a number; `Subject to Erode Jurisdiction` names a court.
+    if bare.trim_end_matches([' ', ':']).ends_with('#') {
+        return false;
+    }
+    bare.starts_with("subject to") && bare.ends_with("jurisdiction") || is_known_title(text)
+}
+
+fn is_known_title(text: &str) -> bool {
     const TITLES: &[&str] = &[
         "tax invoice",
         "gst invoice",

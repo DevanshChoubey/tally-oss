@@ -181,6 +181,7 @@ impl BillOcr for Keeps {
                 text: "Total 5.00".to_owned(),
                 bbox: [1, 1, 10, 5],
                 confidence_permille: 0,
+                tilt_permille: None,
             }],
         })
     }

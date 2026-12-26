@@ -1,5 +1,8 @@
 //! The heading row of a table: which column is which.
 
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
 use ledgerly_model::TaxLedgerKind;
 
 use super::labels::shape;
@@ -44,6 +47,8 @@ pub(super) enum Kind {
 #[derive(Debug, Clone)]
 pub(super) struct Column {
     pub kind: Kind,
+    /// The unit the heading names.
+    pub unit: Option<String>,
     /// Where the heading itself is printed.
     pub head: (i64, i64),
     pub x0: i64,
@@ -93,6 +98,16 @@ const HEADINGS: &[(Kind, &[&str])] = &[
     (
         Kind::Description,
         &[
+            "quality",
+            "commodity",
+            "item description",
+            "medicine",
+            "medicine name",
+            "product / service",
+            "goods description",
+            "details",
+            "work description",
+            "article",
             "description",
             "description goods",
             "description goods services",
@@ -120,6 +135,9 @@ const HEADINGS: &[(Kind, &[&str])] = &[
     (
         Kind::Hsn,
         &[
+            "sac / hsn",
+            "hsn / sac no",
+            "hsn code no",
             "hsn",
             "sac",
             "hsn / sac",
@@ -134,6 +152,10 @@ const HEADINGS: &[(Kind, &[&str])] = &[
     (
         Kind::Quantity,
         &[
+            "quantity unit",
+            "weight",
+            "wt",
+            "quantity supplied",
             "qty",
             "quantity",
             "qty / unit",
@@ -160,6 +182,10 @@ const HEADINGS: &[(Kind, &[&str])] = &[
     (
         Kind::WithTax,
         &[
+            "price incl gst",
+            "rate incl gst",
+            "rate with tax",
+            "price with tax",
             "rate incl tax",
             "rate incl",
             "price incl tax",
@@ -200,6 +226,11 @@ const HEADINGS: &[(Kind, &[&str])] = &[
     (
         Kind::LineTotal,
         &[
+            "net amt",
+            "net value",
+            "amount incl gst",
+            "total incl gst",
+            "total with tax",
             "total",
             "line total",
             "total amount",
@@ -298,47 +329,132 @@ const HEADINGS: &[(Kind, &[&str])] = &[
     ),
 ];
 
+/// Words for one of a unit, as a heading names it.
+fn is_unit(word: &str) -> bool {
+    matches!(
+        word,
+        "kg" | "kgs"
+            | "qtl"
+            | "qtls"
+            | "ton"
+            | "tons"
+            | "mt"
+            | "ltr"
+            | "ltrs"
+            | "mtr"
+            | "mtrs"
+            | "metres"
+            | "meters"
+            | "pcs"
+            | "pieces"
+            | "nos"
+            | "bag"
+            | "bags"
+            | "box"
+            | "boxes"
+            | "unit"
+            | "piece"
+            | "pc"
+            | "copies"
+            | "hours"
+            | "hrs"
+            | "days"
+            | "sqft"
+    )
+}
+
+/// The unit a quantity's heading names: `Quantity (Kgs)`, `Mtrs`.
+pub(super) fn unit_named(heading: &str) -> Option<String> {
+    let last = heading
+        .split(|c: char| c.is_whitespace() || matches!(c, '/' | '(' | ')'))
+        .rfind(|w| !w.is_empty())?
+        .trim_matches('.');
+    (is_unit(&last.to_lowercase()) && !matches!(last.to_lowercase().as_str(), "unit" | "copies"))
+        .then(|| last.to_owned())
+}
+
+/// A heading known by its first words: `Particulars of printing`, `Quantity (Kgs)`, `Rate per kg`.
+fn begins_with(heading: &str) -> Option<Kind> {
+    let words = plain(heading);
+    let mut words: Vec<&str> = words.split(' ').collect();
+    match words.as_slice() {
+        ["description" | "particulars", _, ..] => return Some(Kind::Description),
+        ["qty" | "quantity" | "wt" | "weight" | "oty", unit] if is_unit(unit) => {
+            return Some(Kind::Quantity);
+        }
+        [unit] if is_unit(unit) => return Some(Kind::Quantity),
+        _ => {}
+    }
+    words.retain(|w| !matches!(*w, "per" | "/" | "price" | "rate"));
+    let priced = plain(heading).starts_with("rate") || plain(heading).starts_with("price");
+    match words.as_slice() {
+        [unit] if priced && is_unit(unit) => Some(Kind::Price),
+        _ => None,
+    }
+}
+
+/// The headings by their [`shape`].
+static NAMED: LazyLock<BTreeMap<String, Kind>> = LazyLock::new(|| {
+    let mut out = BTreeMap::new();
+    for (kind, names) in HEADINGS {
+        for name in *names {
+            out.entry(shape(name)).or_insert(*kind);
+        }
+    }
+    out
+});
+
 /// What a heading's words say the column holds. A heading in two languages with a stroke between
 /// them is known by the one that is known, when the other says nothing.
 pub(super) fn kind_of(heading: &str) -> Option<Kind> {
-    let named = |heading: &str| {
-        let words = shape(&plain(heading));
-        HEADINGS
-            .iter()
-            .find(|(_, names)| names.iter().any(|n| shape(n) == words))
-            .map(|(kind, _)| *kind)
-    };
-    named(heading).or_else(|| {
-        let (first, second) = heading.split_once(" / ")?;
-        match (named(first), named(second)) {
-            (Some(kind), None) | (None, Some(kind)) => Some(kind),
-            (Some(_), Some(_)) | (None, None) => None,
-        }
-    })
+    let kind = kind_by_name(heading)?;
+    // `Discount (Rs.)` says an amount.
+    let rupees = heading
+        .split(|c: char| !(c.is_alphanumeric() || c == '\u{20b9}'))
+        .any(|w| w.eq_ignore_ascii_case("rs") || w == "\u{20b9}");
+    if kind == Kind::Discount && rupees {
+        return Some(Kind::DiscountAmount);
+    }
+    Some(kind)
+}
+
+fn kind_by_name(heading: &str) -> Option<Kind> {
+    let named = |heading: &str| NAMED.get(&shape(&plain(heading))).copied();
+    named(heading)
+        .or_else(|| {
+            let (first, second) = heading.split_once(" / ")?;
+            match (named(first), named(second)) {
+                (Some(kind), None) | (None, Some(kind)) => Some(kind),
+                (Some(_), Some(_)) | (None, None) => None,
+            }
+        })
+        .or_else(|| begins_with(heading))
 }
 
 /// Words that only finish a heading begun on the row above.
 fn finishes(text: &str) -> bool {
-    matches!(
-        plain(text).as_str(),
-        "" | "no"
-            | "code"
-            | "value"
-            | "amount"
-            | "amt"
-            | "rate"
-            | "%"
-            | "per"
-            | "unit"
-            | "tax"
-            | "goods"
-            | "services"
-            | "goods services"
-            | "goods / services"
-            | "price"
-            | "sac"
-            | "goods or services"
-    )
+    let words = plain(text);
+    is_unit(&words)
+        || matches!(
+            words.as_str(),
+            "" | "no"
+                | "code"
+                | "value"
+                | "amount"
+                | "amt"
+                | "rate"
+                | "%"
+                | "per"
+                | "unit"
+                | "tax"
+                | "goods"
+                | "services"
+                | "goods services"
+                | "goods / services"
+                | "price"
+                | "sac"
+                | "goods or services"
+        )
 }
 
 /// A heading cell on its way to being a column.
@@ -458,9 +574,15 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
             next.iter()
                 .all(|c| finishes(&c.text) || kind_of(&c.text).is_some())
                 || (known >= 3 && heading.len() < 3)
+                || (known >= 2 && known * 3 >= next.len() * 2)
         };
         // One heading in several may be misread with a digit in it; a row of figures has more.
-        let figures = next.iter().filter(|c| has_digit(&c.text)).count();
+        // `Rate per 1000` is words.
+        let rate = |c: &Cell| plain(&c.text).starts_with("rate per ");
+        let figures = next
+            .iter()
+            .filter(|c| has_digit(&c.text) && !rate(c))
+            .count();
         if !near || !heads || next.is_empty() || figures * 5 > next.len() {
             break;
         }
@@ -480,10 +602,19 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
     {
         return None;
     }
+    // Pieces and metres each have a column: which of them the rate is for is not said.
+    let quantities = heading
+        .iter()
+        .filter(|c| kind_of(&c.text) == Some(Kind::Quantity))
+        .count();
+    let doubtful = |c: &Cell| quantities > 1 && unit_named(&c.text).is_some();
     let columns = heading
         .into_iter()
         .map(|c| Column {
-            kind: kind_of(&c.text).unwrap_or(Kind::Unknown),
+            kind: kind_of(&c.text)
+                .filter(|_| !doubtful(&c))
+                .unwrap_or(Kind::Unknown),
+            unit: unit_named(&c.text),
             head: (c.x0, c.x1),
             x0: c.x0,
             x1: c.x1,

@@ -497,6 +497,9 @@ fn place(ui: &mut Ui, bill: &Bill<'_>, texts: &mut Texts, tr: &Tr) -> Option<Pic
             bill.cuts.show(ui, &printed.source, width);
         }
     }
+    if printed.is_none() && bill.open {
+        hint(ui, &tr.t("s112.place_unread"));
+    }
     pick
 }
 

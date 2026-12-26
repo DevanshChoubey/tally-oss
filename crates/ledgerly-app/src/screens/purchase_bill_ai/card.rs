@@ -275,7 +275,11 @@ fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
                                     .color(c.bad),
                                 ),
                             };
-                            if !line.open && view.review.contains(&DraftField::LineLedger(n)) {
+                            // The supplier's own field, or a choice of ledger, settles the rest.
+                            if !line.open
+                                && view.review.contains(&DraftField::LineLedger(n))
+                                && !chosen_covers(view, DraftField::LineLedger(n))
+                            {
                                 chose = review_tag(
                                     ui,
                                     view,
@@ -290,7 +294,8 @@ fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
                     // The name of a tax head can stand apart from its amount.
                     let draft = view.draft.lines.get(n);
                     let apart = draft.filter(|l| l.ledger_name.source != l.amount.source);
-                    let name = apart.map(|l| &l.ledger_name.source);
+                    let covered = chosen_covers(view, DraftField::LineLedger(n));
+                    let name = apart.filter(|_| !covered).map(|l| &l.ledger_name.source);
                     cut(ui, (photo, view), DraftField::LineLedger(n), name, open);
                 });
                 ui.vertical(|ui| {
@@ -306,8 +311,23 @@ fn bill_lines(ui: &mut Ui, photo: &Photo, view: &BillView, open: bool) -> Option
                 });
                 ui.end_row();
             }
+            unread_rows(ui, view);
         });
     chose
+}
+
+/// A row for each amount the bill should print and that was not read. Once the engine has its
+/// figures the table under this one names them.
+fn unread_rows(ui: &mut Ui, view: &BillView) {
+    let c = tokens(ui);
+    let unread = view.checked.unread.iter();
+    for name in unread.filter(|_| view.checked.bill.figures.is_empty()) {
+        ui.label("Dr");
+        ui.label(RichText::new(name).color(c.text_2));
+        let words = RichText::new(lit("Not read")).size(TEXT_META);
+        ui.label(words.color(c.text_3));
+        ui.end_row();
+    }
 }
 
 /// The ledger list of an open line, with the words it was read from. Returns the ledger chosen.

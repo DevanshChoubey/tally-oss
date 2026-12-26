@@ -332,6 +332,7 @@ pub fn image_of(lines: &[&str]) -> (Vec<u8>, OcrOutput) {
         .iter()
         .zip(1_u32..)
         .map(|(text, n)| OcrLine {
+            tilt_permille: None,
             page: 1,
             text: (*text).to_owned(),
             bbox: [40, n * 20, 400, 18],

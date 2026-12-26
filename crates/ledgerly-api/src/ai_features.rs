@@ -12,7 +12,7 @@
 use ledgerly_assist::bill_file::{BillFileError, PageContent, open_bill};
 use ledgerly_assist::cloud::media_type_of;
 use ledgerly_assist::nl_entry::MasterLedger;
-use ledgerly_assist::ocr::{OcrLine, OcrOutput, OcrReading, RejectedField, read_bill_for};
+use ledgerly_assist::ocr::{OcrLine, OcrOutput, OcrReading, RejectedField, read_bill_on};
 use ledgerly_assist::provider::{AiProvider, ProviderInfo, ProviderPlace, ProviderStatus};
 use ledgerly_assist::{AssistError, Proposal};
 use ledgerly_core::{CancelToken, EventSeq, Outcome};
@@ -395,7 +395,7 @@ impl Api {
         };
         let read = match ocr {
             Ok(ocr) => match self.books()? {
-                Outcome::Value(books) => read_bill_for(&ocr, &books.masters, &own_gstins(&books)),
+                Outcome::Value(books) => read_in(&ocr, &books, self.clock_date()),
                 Outcome::Unsupported(u) => Err(AssistError::Unsupported(u)),
             },
             Err(e) => Err(e),
@@ -481,10 +481,16 @@ fn status_gate(status: ProviderStatus, info: ProviderInfo) -> AiGate {
     }
 }
 
-/// The company's own GSTINs, which a supplier's bill prints as the buyer's.
-pub(crate) fn own_gstins(books: &ledgerly_model::Books) -> Vec<ledgerly_core::Gstin> {
+/// Reads a bill's lines for the company of `books`: its own GSTINs are the buyer's on a supplier's
+/// bill, and `today`, by the company's clock, tells a two-digit year and a day still to come.
+pub(crate) fn read_in(
+    ocr: &OcrOutput,
+    books: &ledgerly_model::Books,
+    today: ledgerly_core::Date,
+) -> Result<OcrReading, AssistError> {
     let registrations = &books.company.registrations;
-    registrations.iter().map(|r| r.gstin.clone()).collect()
+    let own: Vec<_> = registrations.iter().map(|r| r.gstin.clone()).collect();
+    read_bill_on(ocr, &books.masters, &own, Some(today))
 }
 
 /// A draft's overall confidence: the lowest of the confidences the reader gave its fields.
