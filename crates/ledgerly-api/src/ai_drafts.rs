@@ -21,7 +21,7 @@ use time::OffsetDateTime;
 
 use crate::ai_purchase::BillEdits;
 use crate::books_changed::BooksChange;
-use crate::command::Command;
+use crate::command::{Command, CommandResult};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -402,9 +402,30 @@ impl Api {
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let human_edits_json = edits_json(edits);
-        let base = draft_activity(&draft);
-        let result = self.execute_with(Command::PostVoucher(voucher), None, |events| {
+        let result = self.post_for_draft(&draft, voucher, None, edits_json(edits))?;
+        match result {
+            Outcome::Value(result) => match result.posted {
+                Some(voucher) => Ok(Outcome::Value(Accepted::Posted(Box::new(voucher)))),
+                None => Ok(Outcome::unsupported(
+                    "accepting this draft",
+                    "the engine posted nothing for it",
+                )),
+            },
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
+    }
+
+    /// Posts `voucher` and records in the same commit that `draft` became it.
+    pub(crate) fn post_for_draft(
+        &mut self,
+        draft: &AiDraft,
+        voucher: Voucher,
+        shown: Option<&str>,
+        human_edits_json: Option<String>,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        let id = draft.id;
+        let base = draft_activity(draft);
+        self.execute_with(Command::PostVoucher(voucher), shown, |events| {
             let posted = events.iter().find_map(|e| match e {
                 Event::VoucherPosted(v) => Some(v.id),
                 Event::MasterCreated(_)
@@ -435,17 +456,27 @@ impl Api {
                 },
                 ..base.clone()
             })]
-        })?;
-        match result {
-            Outcome::Value(result) => match result.posted {
-                Some(voucher) => Ok(Outcome::Value(Accepted::Posted(Box::new(voucher)))),
-                None => Ok(Outcome::unsupported(
-                    "accepting this draft",
-                    "the engine posted nothing for it",
-                )),
-            },
-            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        })
+    }
+
+    /// What was decided about draft `id`: still waiting, accepted as a voucher, or rejected. `None`
+    /// when no draft has that id.
+    ///
+    /// # Errors
+    /// As [`Api::ai_log_rows`].
+    pub fn ai_draft_decision(&self, id: EventSeq) -> Result<Option<AiDecision>, ApiError> {
+        let entries = self.ai_activity()?;
+        let stored = entries
+            .iter()
+            .any(|e| e.seq == id && matches!(e.activity.kind, AiActivityKind::DraftStored { .. }));
+        if !stored {
+            return Ok(None);
         }
+        let books = match self.books()? {
+            Outcome::Value(b) => Some(b),
+            Outcome::Unsupported(_) => None,
+        };
+        Ok(Some(decision_on(&entries, id, books.as_ref())))
     }
 
     /// Rejects draft `id` with the person's optional `reason`. Nothing is posted.
@@ -735,33 +766,7 @@ impl Api {
                 | AiOutput::MatchSuggestion
                 | AiOutput::ReportQuery
                 | AiOutput::MappingSuggestion
-                | AiOutput::ReconExplanation => entries
-                    .iter()
-                    .find_map(|e| match &e.activity.kind {
-                        AiActivityKind::DraftAccepted { draft, voucher, .. }
-                            if *draft == entry.seq =>
-                        {
-                            let number = voucher.map(|id| {
-                                books
-                                    .as_ref()
-                                    .and_then(|b| b.vouchers.get(&id))
-                                    .and_then(|v| v.number.as_deref().map(str::to_owned))
-                                    .unwrap_or_else(|| id.0.to_string())
-                            });
-                            Some(AiDecision::Accepted(number))
-                        }
-                        AiActivityKind::DraftRejected { draft, reason } if *draft == entry.seq => {
-                            Some(AiDecision::Rejected(reason.clone()))
-                        }
-                        AiActivityKind::DraftAccepted { .. }
-                        | AiActivityKind::DraftRejected { .. }
-                        | AiActivityKind::DraftStored { .. }
-                        | AiActivityKind::Answered { .. }
-                        | AiActivityKind::ReadFailed { .. }
-                        | AiActivityKind::CloudConsent { .. }
-                        | AiActivityKind::NotRun { .. } => None,
-                    })
-                    .unwrap_or(AiDecision::Waiting),
+                | AiOutput::ReconExplanation => decision_on(&entries, entry.seq, books.as_ref()),
                 AiOutput::Answered
                 | AiOutput::ReadFailed(_)
                 | AiOutput::NotRun(_)
@@ -782,6 +787,35 @@ impl Api {
         }
         Ok(rows)
     }
+}
+
+/// What the later events decide about the draft stored at `draft`.
+fn decision_on(entries: &[AiActivityEntry], draft: EventSeq, books: Option<&Books>) -> AiDecision {
+    let id = draft;
+    entries
+        .iter()
+        .find_map(|e| match &e.activity.kind {
+            AiActivityKind::DraftAccepted { draft, voucher, .. } if *draft == id => {
+                let number = voucher.map(|id| {
+                    books
+                        .and_then(|b| b.vouchers.get(&id))
+                        .and_then(|v| v.number.as_deref().map(str::to_owned))
+                        .unwrap_or_else(|| id.0.to_string())
+                });
+                Some(AiDecision::Accepted(number))
+            }
+            AiActivityKind::DraftRejected { draft, reason } if *draft == id => {
+                Some(AiDecision::Rejected(reason.clone()))
+            }
+            AiActivityKind::DraftAccepted { .. }
+            | AiActivityKind::DraftRejected { .. }
+            | AiActivityKind::DraftStored { .. }
+            | AiActivityKind::Answered { .. }
+            | AiActivityKind::ReadFailed { .. }
+            | AiActivityKind::CloudConsent { .. }
+            | AiActivityKind::NotRun { .. } => None,
+        })
+        .unwrap_or(AiDecision::Waiting)
 }
 
 impl Api {

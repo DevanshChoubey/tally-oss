@@ -421,13 +421,38 @@ pub fn send_voucher_from(
     shown: Option<String>,
     stand: &Stand,
 ) -> Ticket<CommandReply> {
+    send_voucher_of(worker, before, voucher, shown, (stand, None))
+}
+
+/// [`send_voucher_from`] for a purchase finished from the assistant's `draft` of a bill (round
+/// s112): the save records that the draft became it. `another_bill` when the person was told of a
+/// purchase with the same supplier and invoice number and saves all the same.
+#[must_use]
+pub fn send_bill_voucher(
+    worker: &ApiWorker,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+    shown: Option<String>,
+    (stand, draft, another_bill): (&Stand, ledgerly_core::EventSeq, bool),
+) -> Ticket<CommandReply> {
+    let draft = Some((draft, another_bill));
+    send_voucher_of(worker, before, voucher, shown, (stand, draft))
+}
+
+fn send_voucher_of(
+    worker: &ApiWorker,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+    shown: Option<String>,
+    (stand, draft): (&Stand, Option<(ledgerly_core::EventSeq, bool)>),
+) -> Ticket<CommandReply> {
     // A number the user typed is theirs, not the next one.
     let shown = shown.filter(|_| voucher.number.is_none());
     let saving = Saving::new(stand);
     let mut before = VecDeque::from(before);
     run_asking(worker, move |api| {
-        voucher_job(api, &mut before, voucher.clone(), shown.as_deref(), &saving)
-            .unwrap_or_else(|reply| reply)
+        let of = (shown.as_deref(), draft);
+        voucher_job(api, &mut before, voucher.clone(), of, &saving).unwrap_or_else(|reply| reply)
     })
 }
 
@@ -437,7 +462,7 @@ fn voucher_job(
     api: &mut Api,
     before: &mut VecDeque<Command>,
     voucher: ledgerly_model::Voucher,
-    shown: Option<&str>,
+    (shown, draft): (Option<&str>, Option<(ledgerly_core::EventSeq, bool)>),
     saving: &Saving,
 ) -> Result<CommandReply, CommandReply> {
     saving.look_again(api, &voucher)?;
@@ -447,7 +472,10 @@ fn voucher_job(
     let worked = api.apply_tax_at_source(voucher);
     let voucher = answer(api, worked, saving)?;
     run_before(api, before, &voucher, saving)?;
-    let posted = api.execute_shown(Command::PostVoucher(voucher), shown);
+    let posted = match draft {
+        Some((draft, another)) => api.post_from_draft(draft, voucher, shown, another),
+        None => api.execute_shown(Command::PostVoucher(voucher), shown),
+    };
     let result = answer(api, posted, saving)?;
     if result.receipt.is_some() {
         note_changed();

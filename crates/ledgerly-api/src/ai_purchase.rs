@@ -45,11 +45,15 @@ use ledgerly_model::{
 };
 
 use crate::ai_drafts::{AI_CONFIDENCE_THRESHOLD_PERMILLE, DraftEdits, still_to_confirm};
+use crate::command::CommandResult;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::tax_pick::{MissingTaxLedger, TaxLedgerPicks, TaxLedgerQuestion, missing_reason};
 use crate::tds::voucher::shown_name;
 use crate::voucher_gst::PartyBill;
+
+/// What [`Api::post_from_draft`] calls a bill that is in the books already.
+pub const SAME_BILL: &str = "the same bill twice";
 
 /// What a supplier's bill needs from the person beside its ledgers and confirmations. Every value
 /// is logged with the accept as the person's edit.
@@ -353,6 +357,50 @@ impl Api {
             ..draft.clone()
         };
         verdict(voucher, &[], &same_bills(books, &read), edits, books)
+    }
+
+    /// Posts `voucher`, which the person finished in the purchase form from draft `id`, and records
+    /// in the same commit that the draft became it. The form worked the voucher out as it does any
+    /// other; `shown` is the number it shows ([`Api::execute_shown`]).
+    ///
+    /// A purchase in the books with the same supplier and invoice number is `Unsupported` as
+    /// [`SAME_BILL`] and nothing is saved, unless the person said this is `another_bill`.
+    ///
+    /// # Errors
+    /// [`ApiError::UnknownAiDraft`] when the draft was decided elsewhere meanwhile (nothing is
+    /// saved, or one bill would post twice); as [`Api::execute_shown`].
+    pub fn post_from_draft(
+        &mut self,
+        id: EventSeq,
+        voucher: Voucher,
+        shown: Option<&str>,
+        another_bill: bool,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        self.catch_up()?;
+        let draft = self.ai_draft(id)?;
+        if !another_bill && let Outcome::Value(books) = self.cached_books()? {
+            let same = Sought {
+                number: voucher.reference.as_deref(),
+                date: Some(voucher.reference_date.unwrap_or(voucher.date)),
+                party: voucher.party,
+                gstins: gstins_of(books, voucher.party),
+            }
+            .among(books);
+            if let Some(same) = same.first() {
+                return Ok(Outcome::unsupported(
+                    SAME_BILL,
+                    format!(
+                        "{} of {} has the same supplier and invoice number",
+                        same.name, same.date
+                    ),
+                ));
+            }
+        }
+        let edits = serde_json::json!({
+            "finished_in": "purchase form",
+            "another_bill": another_bill,
+        });
+        self.post_for_draft(&draft, voucher, shown, Some(edits.to_string()))
     }
 
     fn work_out_bill(
@@ -724,53 +772,67 @@ fn number_key(number: &str) -> String {
 /// The purchases in the books with the draft's supplier and invoice number, in the financial year
 /// of its date.
 fn same_bills(books: &Books, draft: &VoucherDraft) -> Vec<SameBill> {
-    let confident = AI_CONFIDENCE_THRESHOLD_PERMILLE;
-    let Some(number) = draft
-        .invoice_number
-        .as_ref()
-        .map(|n| number_key(&n.value))
-        .filter(|n| !n.is_empty())
-    else {
-        return Vec::new();
-    };
-    let year = |date: Date| FinancialYear::containing(date).ok();
-    let drafted = draft.date.as_ref().and_then(|d| year(d.value));
     let mut gstins: Vec<String> = draft
         .supplier_gstin
         .iter()
-        .filter(|g| g.is_confident(confident))
+        .filter(|g| g.is_confident(AI_CONFIDENCE_THRESHOLD_PERMILLE))
         .map(|g| g.value.trim().to_ascii_uppercase())
         .collect();
     gstins.extend(gstins_of(books, draft.party));
-    books
-        .vouchers
-        .values()
-        .filter(|v| match v.status {
-            VoucherStatus::Cancelled => false,
-            VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => true,
-        })
-        .filter(|v| {
-            books
-                .masters
-                .voucher_types
-                .get(&v.type_id)
-                .is_some_and(|t| t.base == BaseVoucherKind::Purchase)
-        })
-        .filter(|v| {
-            v.reference
-                .as_deref()
-                .is_some_and(|r| number_key(r) == number)
-        })
-        .filter(|v| {
-            // A bill whose date was not read is compared with every year: the person decides.
-            drafted.is_none() || year(v.reference_date.unwrap_or(v.date)) == drafted
-        })
-        .filter(|v| {
-            (v.party.is_some() && v.party == draft.party)
-                || gstins_of(books, v.party).iter().any(|g| gstins.contains(g))
-        })
-        .map(|v| same_bill(books, v))
-        .collect()
+    Sought {
+        number: draft.invoice_number.as_ref().map(|n| n.value.as_str()),
+        date: draft.date.as_ref().map(|d| d.value),
+        party: draft.party,
+        gstins,
+    }
+    .among(books)
+}
+
+/// The bill looked for among the purchases in the books.
+struct Sought<'a> {
+    number: Option<&'a str>,
+    /// The bill's date; without one it is compared with every year and the person decides.
+    date: Option<Date>,
+    party: Option<LedgerId>,
+    gstins: Vec<String>,
+}
+
+impl Sought<'_> {
+    fn among(&self, books: &Books) -> Vec<SameBill> {
+        let Some(number) = self.number.map(number_key).filter(|n| !n.is_empty()) else {
+            return Vec::new();
+        };
+        let year = |date: Date| FinancialYear::containing(date).ok();
+        let sought = self.date.and_then(year);
+        books
+            .vouchers
+            .values()
+            .filter(|v| match v.status {
+                VoucherStatus::Cancelled => false,
+                VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => true,
+            })
+            .filter(|v| {
+                books
+                    .masters
+                    .voucher_types
+                    .get(&v.type_id)
+                    .is_some_and(|t| t.base == BaseVoucherKind::Purchase)
+            })
+            .filter(|v| {
+                v.reference
+                    .as_deref()
+                    .is_some_and(|r| number_key(r) == number)
+            })
+            .filter(|v| sought.is_none() || year(v.reference_date.unwrap_or(v.date)) == sought)
+            .filter(|v| {
+                (v.party.is_some() && v.party == self.party)
+                    || gstins_of(books, v.party)
+                        .iter()
+                        .any(|g| self.gstins.contains(g))
+            })
+            .map(|v| same_bill(books, v))
+            .collect()
+    }
 }
 
 fn same_bill(books: &Books, v: &Voucher) -> SameBill {

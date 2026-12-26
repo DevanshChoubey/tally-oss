@@ -3030,6 +3030,7 @@ impl ItemInvoiceScreen {
                             egui::pos2(left + width, bottom),
                         ));
                     }
+                    self.draw_bill_lines(ui);
                     self.draw_head(ui, base, masters, &mut cx);
                     self.draw_party_registration(ui, masters);
                     self.draw_tracking(ui, masters);
@@ -3701,6 +3702,16 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// The note above the sheet of a form filled from a supplier's bill (round s112).
+    fn draw_bill_lines(&self, ui: &mut Ui) {
+        let lines = self.bill_lines();
+        if lines.is_empty() {
+            return;
+        }
+        crate::ui::note::note(ui, crate::ui::note::NoteKind::Info, &lines.join("\n"));
+        ui.add_space(8.0);
+    }
+
     /// Finds the narration of the party's latest voucher of this type, for Alt+R.
     fn find_last_narration(&mut self, books: &ledgerly_model::Books) {
         let party = self.draft.party;
@@ -3752,13 +3763,17 @@ impl ItemInvoiceScreen {
                 return;
             }
             let shown = self.extras.number_shown(&voucher);
-            self.posting = Some(submit::send_voucher_from(
-                worker,
-                batches,
-                voucher,
-                shown,
-                self.extras.gate.stand(),
-            ));
+            let stand = self.extras.gate.stand();
+            self.posting = Some(match &self.from_bill {
+                Some(bill) => submit::send_bill_voucher(
+                    worker,
+                    batches,
+                    voucher,
+                    shown,
+                    (stand, bill.draft, bill.told_of_same),
+                ),
+                None => submit::send_voucher_from(worker, batches, voucher, shown, stand),
+            });
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
         }
     }
@@ -3788,6 +3803,15 @@ impl ItemInvoiceScreen {
             CommandReply::Booked(result) => {
                 self.entry_print.remember(result.posted);
                 self.confirm_saved();
+            }
+            CommandReply::Unsupported(u) if u.what == ledgerly_api::SAME_BILL => {
+                if let Some(bill) = self.from_bill.as_mut() {
+                    bill.told_of_same = true;
+                }
+                self.save_failed(&crate::i18n::tf(
+                    "s112.form.same_bill",
+                    &[("reason", &u.reason)],
+                ));
             }
             CommandReply::Unsupported(u) => {
                 self.save_failed(&format!("not supported yet: {} ({})", u.what, u.reason));

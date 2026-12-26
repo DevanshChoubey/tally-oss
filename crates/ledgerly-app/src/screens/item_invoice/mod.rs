@@ -74,6 +74,7 @@ mod ecommerce;
 mod export;
 pub(crate) mod extras;
 mod forex;
+mod from_bill;
 mod keys;
 mod own_supply;
 pub(crate) use keys::consume_exact;
@@ -784,6 +785,8 @@ pub struct ItemInvoiceScreen {
     /// Whether the party's ledger was asked for, to open over the invoice.
     party_wanted: bool,
     outbox: Option<Voucher>,
+    /// The bill the form was filled from (round s112, `from_bill`), until it is saved.
+    from_bill: Option<from_bill::FromBill>,
     /// The post the worker is running for this screen, if any. While it runs the screen shows
     /// "Saving..." and takes no keys, so a second save cannot start.
     posting: Option<Ticket<CommandReply>>,
@@ -980,6 +983,7 @@ impl ItemInvoiceScreen {
             prices: price::PriceState::default(),
             marked: false,
             alteration: None,
+            from_bill: None,
             numbering: vt.numbering.method,
         };
         screen.focus = screen.first_field();
@@ -1671,6 +1675,7 @@ impl ItemInvoiceScreen {
 
     /// The host posted the voucher: a fresh invoice of the same type starts, with the same date.
     pub fn confirm_saved(&mut self) {
+        self.from_bill = None;
         self.extras.forget_number();
         // A posted invoice changes what is still pending on the party's orders: ask again.
         self.order = order::OrderState::default();

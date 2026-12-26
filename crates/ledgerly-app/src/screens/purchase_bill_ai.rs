@@ -1850,3 +1850,20 @@ fn empty_photo(ui: &mut Ui, phase: &Phase) {
         ui.add(egui::Label::new(para_text(&line, TEXT_BODY, t.text_2)).wrap());
     });
 }
+
+/// The name of a field of the draft, as the screens call it.
+pub(crate) fn field_name(field: DraftField, tr: &crate::i18n::Tr) -> String {
+    let row = |key: &str, n: usize| tr.tf(key, &[("row", &n.saturating_add(1).to_string())]);
+    match field {
+        DraftField::Date => tr.t("s112.field.date"),
+        DraftField::PartyName => tr.t("s112.field.party"),
+        DraftField::InvoiceNumber => tr.t("s112.field.number"),
+        DraftField::SupplierGstin => tr.t("s112.field.gstin"),
+        DraftField::LineLedger(_) | DraftField::LineAmount(_) => tr.t("s112.field.amounts"),
+        DraftField::DocumentTotal => tr.t("s112.field.total"),
+        DraftField::DocumentTax => tr.t("s112.field.tax"),
+        DraftField::PlaceOfSupply => tr.t("s112.field.place"),
+        DraftField::RoundOff => tr.t("s112.field.round_off"),
+        DraftField::Item(n) => row("s112.field.item", n),
+    }
+}

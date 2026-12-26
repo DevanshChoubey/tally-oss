@@ -26,7 +26,7 @@ use crate::proposal::{DraftLine, VoucherDraft};
 use crate::seam::AssistError;
 
 mod items;
-pub use items::{LineAmount, item_notes, line_amount, rate_difference};
+pub use items::{LineAmount, item_notes, line_amount, rate_difference, same_unit};
 
 /// What the person gave beside the bill. Nothing here is read from the document.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

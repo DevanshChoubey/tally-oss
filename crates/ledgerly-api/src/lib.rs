@@ -155,7 +155,7 @@ pub use party_terms::PartyTerms;
 pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
 pub use ai_explain::{ExplainRead, ExplanationFigures, ExplanationView};
 pub use ai_features::{AiGate, BillRead, WordsRead};
-pub use ai_purchase::{BillCheck, BillEdits, EarlierRead, ProposedBill, SameBill};
+pub use ai_purchase::{BillCheck, BillEdits, EarlierRead, ProposedBill, SAME_BILL, SameBill};
 pub use ai_settings::{
     ANTHROPIC_MESSAGES_URL, AiSettings, CLOUD_FORMATS, CloudAssistant, CloudSettings,
     DEFAULT_BILL_MODEL, DEFAULT_WORDS_MODEL, KEY_SERVICE, KeyState, LOCAL_MODEL_FILE_KEY,
@@ -223,7 +223,7 @@ pub use ledgerly_assist::provider::{
 pub use ledgerly_assist::review::{DraftField, NEEDS_REVIEW_PERMILLE, needs_review};
 pub use ledgerly_assist::validate::DraftCheck;
 pub use ledgerly_assist::validate::purchase::{
-    EngineFigures, LineAmount, PrintedFigure, line_amount, printed_place,
+    EngineFigures, LineAmount, PrintedFigure, line_amount, printed_head, printed_place, same_unit,
 };
 pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftDiscount, DraftItem, DraftLine, MappingSuggestion,

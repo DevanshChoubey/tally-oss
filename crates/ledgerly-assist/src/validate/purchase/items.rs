@@ -208,6 +208,21 @@ fn stock_line(
     })
 }
 
+/// Whether a unit printed on a bill is `unit`: its symbol, its formal name or its GST code, in any
+/// case and with or without a full stop.
+#[must_use]
+pub fn same_unit(printed: &str, unit: &Unit) -> bool {
+    let key = |s: &str| s.trim().trim_end_matches('.').to_lowercase();
+    [
+        Some(&unit.symbol),
+        Some(&unit.formal_name),
+        unit.uqc.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|name| key(name) == key(printed))
+}
+
 /// The unit printed has to be the item's, by its symbol, its formal name or its GST code. A
 /// quantity in another unit is never converted.
 fn check_unit(
@@ -229,16 +244,7 @@ fn check_unit(
             ),
         ));
     };
-    let key = |s: &str| s.trim().trim_end_matches('.').to_lowercase();
-    let same = [
-        Some(&unit.symbol),
-        Some(&unit.formal_name),
-        unit.uqc.as_ref(),
-    ]
-    .into_iter()
-    .flatten()
-    .any(|name| key(name) == key(printed));
-    if same {
+    if same_unit(printed, unit) {
         return Ok(());
     }
     Err(Halt::blocked(
