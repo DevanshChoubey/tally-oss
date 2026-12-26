@@ -565,6 +565,44 @@ fn a_jpeg_photo_is_read_and_a_file_that_is_no_bill_is_refused_unlogged() {
     let _ = h.settle("Give the place of supply");
 }
 
+/// The bar says that Enter opens the purchase form, and Space confirms. A Confirm button has the
+/// keyboard as soon as the draft comes up, so Enter must not pass a value nobody looked at.
+#[test]
+fn enter_opens_the_form_and_confirms_nothing_while_a_confirm_button_has_the_keyboard() {
+    let (mut h, path) = on_bill(NEEDS_REVIEW_PERMILLE, &local("11,800.00"));
+    h.read(&path);
+    let _ = h.settle("need review");
+    let _ = h.frame();
+    let _ = h.key(Key::Enter, Modifiers::NONE);
+    assert!(h.pushed.is_some(), "the purchase form opens");
+    let text = h.settle("need review");
+    assert!(!text.contains("you confirmed"), "{text}");
+}
+
+/// Space held down repeats: it confirms the one value it was pressed on, not those after it.
+#[test]
+fn space_held_down_confirms_one_value() {
+    let (mut h, path) = on_bill(NEEDS_REVIEW_PERMILLE, &local("11,800.00"));
+    h.read(&path);
+    let _ = h.settle("need review");
+    let _ = h.frame();
+    for _ in 0..30 {
+        let _ = h.run(RawInput {
+            events: vec![Event::Key {
+                key: Key::Space,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..RawInput::default()
+        });
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let text = h.settle("you confirmed");
+    assert_eq!(text.matches("you confirmed").count(), 1, "{text}");
+}
+
 /// Each value that waits has its place on the picture beside it, until it is confirmed. By hand:
 /// the supplier, its GSTIN, the number and the date; the amounts of the value, the two taxes and
 /// the supplier's line, and its name there; the printed total. That is ten, and the page itself.

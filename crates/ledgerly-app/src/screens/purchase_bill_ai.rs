@@ -933,25 +933,36 @@ impl AiBill {
         true
     }
 
-    /// Ctrl+A and Alt+D while a Confirm button has the keyboard: the card takes its keys only when
-    /// nothing has. Enter stays the button's.
+    /// Ctrl+A, Enter and Alt+D while a Confirm button has the keyboard: the card takes its keys only
+    /// when nothing has. Enter opens the purchase form, as the bar says, and never confirms; Space
+    /// does, once for each press, so that a key held down passes no value that was not looked at.
     fn confirm_keys(&mut self, ui: &Ui) -> Option<PropAction> {
         let Phase::Draft(_, view) = &self.phase else {
             return None;
         };
-        if !self.confirm_has_keys || self.recheck {
+        if !self.confirm_has_keys {
             return None;
         }
         let ready = view.checked.verdict.is_ok();
         ui.input_mut(|i| {
-            [PropAction::Accept, PropAction::Reject]
+            i.events.retain(|e| {
+                !matches!(
+                    e,
+                    egui::Event::Key {
+                        key: Key::Space | Key::Enter,
+                        repeat: true,
+                        ..
+                    }
+                )
+            });
+            [PropAction::Accept, PropAction::Edit, PropAction::Reject]
                 .into_iter()
                 .find(|action| {
                     let (modifiers, key) = action.key_press();
                     i.consume_key(modifiers, key)
                 })
         })
-        .filter(|action| *action != PropAction::Accept || ready)
+        .filter(|action| !self.recheck && (*action != PropAction::Accept || ready))
     }
 
     /// The cloud confirmation's keys and dialog, while it is open.

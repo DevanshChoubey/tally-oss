@@ -88,7 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finds the purchase by that number and date. The same supplier and invoice number in the same year is
   held until the person says it is another bill, and a file read before says where its draft or
   voucher is. "Open in the purchase form" takes everything read there to be finished. The file is
-  not kept with the voucher.
+  not kept with the voucher. On the review card Space confirms one value for each press, also when held
+  down, and Enter opens the purchase form and confirms nothing.
 - (round s112) Each assistant feature has a release switch of its own, so that bill reading can be
   turned on while plain-words entry, Ask your books, bank suggestions and 2B explanations stay hidden.
 - (round s111) A company with several GSTINs keeps the address of each one after the first, entered
