@@ -76,6 +76,7 @@ use labels::labels_in;
 use layout::Layout;
 use resolve::{TaxMatch, add_unique, resolve_item, resolve_party, resolve_tax};
 use table::{Tables, read_tables};
+use values::commas_for_points;
 
 /// One line of text found by an OCR engine, with where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,7 +165,8 @@ pub fn read_bill_for(
     own: &[Gstin],
 ) -> Result<OcrReading, AssistError> {
     check_output(ocr)?;
-    let layout = Layout::new(&ocr.lines);
+    let lines: Vec<OcrLine> = ocr.lines.iter().map(as_printed).collect();
+    let layout = Layout::new(&lines);
     let labels: Vec<_> = layout.segments.iter().map(|s| labels_in(&s.text)).collect();
     let tables = read_tables(&layout, &labels);
     let mut fields = Fields::new(&layout, &labels, &tables, own);
@@ -240,6 +242,16 @@ pub fn read_bill_for(
         rejected,
         item_rows,
     })
+}
+
+/// A line with the thousands commas an OCR engine takes for full stops put back
+/// ([`commas_for_points`]), when the line waits for the person anyway.
+fn as_printed(line: &OcrLine) -> OcrLine {
+    let mut line = line.clone();
+    if line.confidence_permille == crate::review::NEEDS_REVIEW_PERMILLE {
+        line.text = commas_for_points(&line.text);
+    }
+    line
 }
 
 /// Whether the supplier's State levies Union territory tax in place of State tax, when its GSTIN

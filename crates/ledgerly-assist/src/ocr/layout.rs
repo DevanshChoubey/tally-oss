@@ -271,7 +271,7 @@ fn tilt(pieces: &[Placed]) -> Option<i64> {
     let mut fits: Vec<(i64, i64)> = Vec::new();
     let mut stretch: Vec<(i64, i64)> = Vec::new();
     for (slope, score) in scores.into_iter().chain(std::iter::once((0, 0))) {
-        if score * 10 >= best * 7 {
+        if score * 5 >= best * 3 {
             stretch.push((slope, score));
         } else if let Some(top) = stretch.iter().map(|s| s.1).max() {
             let tops: Vec<i64> = stretch.iter().filter(|s| s.1 == top).map(|s| s.0).collect();
@@ -297,8 +297,12 @@ fn tilt(pieces: &[Placed]) -> Option<i64> {
         .map(|(_, slope)| ((slope.abs() - lean).abs(), *slope))
         .collect();
     by_lean.sort_unstable();
-    match by_lean.as_slice() {
-        [(first, slope), (second, _), ..] if second - first >= 8 => {
+    // Each measure alone is sometimes wrong, so the rows are paired only when both name one slope:
+    // it puts the most pieces level, and it is the nearest to the lean.
+    let most = fits.iter().map(|f| f.0).max().unwrap_or(0);
+    let top: Vec<i64> = fits.iter().filter(|f| f.0 == most).map(|f| f.1).collect();
+    match (by_lean.as_slice(), top.as_slice()) {
+        ([(first, slope), (second, _), ..], [best]) if slope == best && second - first >= 4 => {
             Some(if slope.abs() <= 2 * SLOPE_STEP {
                 0
             } else {
@@ -306,6 +310,22 @@ fn tilt(pieces: &[Placed]) -> Option<i64> {
             })
         }
         _ => None,
+    }
+}
+
+/// The height of a text's box without the tails of its letters: a box around `Taxable` is lower
+/// than one around `Supply` in the same print, on a level page too.
+fn without_tails(p: &Placed) -> i64 {
+    let tails = |c: char| {
+        matches!(
+            c,
+            'g' | 'j' | 'p' | 'q' | 'y' | 'Q' | '(' | ')' | '@' | '/' | ','
+        )
+    };
+    if p.piece.text.contains(tails) {
+        p.height * 4 / 5
+    } else {
+        p.height
     }
 }
 
@@ -324,12 +344,12 @@ fn lean(pieces: &[Placed]) -> Option<i64> {
     if narrow.len() < 2 {
         return None;
     }
-    let base = middle(narrow.iter().map(|p| p.height).collect())?;
+    let base = middle(narrow.iter().map(|p| without_tails(p)).collect())?;
     let across = middle(narrow.iter().map(wide).collect())?;
     let leans: Vec<i64> = pieces
         .iter()
         .filter(|p| wide(p) >= 6 * high)
-        .map(|p| ((p.height - base) * 1000 / (wide(&p) - across).max(1)).max(0))
+        .map(|p| ((without_tails(p) - base) * 1000 / (wide(&p) - across).max(1)).max(0))
         .collect();
     if leans.len() < 2 {
         return None;
@@ -430,8 +450,8 @@ mod tests {
             line(text, [x, y + x * slope / 1000, w, 20 + w * slope / 1000])
         };
         let mut out = vec![
-            leaning("Kaveri Stationers, 12 Lake Road", 40, 20, 400),
-            leaning("Amount in words: as printed above", 40, 300, 400),
+            leaning("Kaveri Stationers at the Lake Road", 40, 20, 400),
+            leaning("Amount in words as shown there", 40, 300, 400),
         ];
         for (n, (label, amount)) in [
             ("Taxable Value", "15,000.00"),

@@ -25,6 +25,9 @@
 //! The rule names the particulars, not the words printed before them. The words below are the
 //! ordinary ones; a label that is not here is not read, and its value is left to the person.
 
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
 use ledgerly_model::TaxLedgerKind;
 
 /// What a label stands before.
@@ -359,6 +362,29 @@ const LABELS: &[(&str, Field)] = &[
 /// The most words a label has.
 const LONGEST: usize = 8;
 
+/// A word with letters that look alike made one: `Oty` for `Qty`, `Buver` for `Buyer`. Only known
+/// words are compared so, never a value, and no two labels of different fields fall together (a
+/// test holds that).
+pub(super) fn shape(word: &str) -> String {
+    word.chars()
+        .map(|c| match c {
+            '0' | 'q' => 'o',
+            '1' | 'i' | '|' => 'l',
+            'v' => 'y',
+            '5' => 's',
+            c => c,
+        })
+        .collect()
+}
+
+/// The labels by their [`shape`].
+static SHAPES: LazyLock<BTreeMap<String, Field>> = LazyLock::new(|| {
+    LABELS
+        .iter()
+        .map(|(label, field)| (shape(label), *field))
+        .collect()
+});
+
 /// A label found in a text, with where it is and where its value starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Label<'a> {
@@ -453,7 +479,7 @@ fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
             joined.push(' ');
         }
         joined.push_str(&word.plain);
-        if let Some((_, field)) = LABELS.iter().find(|(label, _)| *label == joined) {
+        if let Some(field) = SHAPES.get(&shape(&joined)) {
             best = Some((*field, n + 1));
         }
         if word.text.ends_with(':') {
@@ -634,6 +660,17 @@ mod tests {
             .into_iter()
             .map(|l| (l.field, l.printed, l.tail))
             .collect()
+    }
+
+    #[test]
+    fn labels_of_different_fields_never_look_alike() {
+        for (label, field) in LABELS {
+            assert_eq!(SHAPES.get(&shape(label)), Some(field), "{label}");
+        }
+        assert_eq!(
+            found("Buver (Bill to)"),
+            [(Field::Buyer, "Buver (Bill to)", "")]
+        );
     }
 
     #[test]

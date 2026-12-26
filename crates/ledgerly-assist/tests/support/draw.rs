@@ -6,6 +6,8 @@
     reason = "test code: the tables it indexes are its own"
 )]
 
+use std::fmt::Write as _;
+
 use ledgerly_assist::ocr::{OcrLine, OcrOutput};
 
 use super::bills::{Bill, Drawn, Layout, OWN};
@@ -19,6 +21,8 @@ pub(crate) struct Text {
     x: u32,
     y: u32,
     size: u32,
+    /// Set to end at `x + width`, where a font of other widths must still end.
+    ends: bool,
     words: String,
 }
 
@@ -40,12 +44,17 @@ impl Sheet {
     }
 
     fn sized(&mut self, x: u32, y: u32, size: u32, text: &str) {
+        self.add((x, y), size, text, false);
+    }
+
+    fn add(&mut self, (x, y): (u32, u32), size: u32, text: &str, ends: bool) {
         if !text.is_empty() {
             self.texts.push(Text {
                 page: self.page,
                 x,
                 y,
                 size,
+                ends,
                 words: text.to_owned(),
             });
         }
@@ -53,7 +62,7 @@ impl Sheet {
 
     /// Text that ends at `right`.
     fn to(&mut self, right: u32, y: u32, text: &str) {
-        self.put(right - width(text, SIZE), y, text);
+        self.add((right - width(text, SIZE), y), SIZE, text, true);
     }
 
     fn title(&mut self, text: &str) {
@@ -436,6 +445,35 @@ pub(crate) fn as_pdf(texts: &[Text]) -> Vec<u8> {
     pdf(&pages)
 }
 
+/// Each page of the bill as an SVG in points, for a browser to draw in an ordinary font.
+pub(crate) fn as_svg(texts: &[Text]) -> Vec<String> {
+    let last = texts.iter().map(|t| t.page).max().unwrap();
+    (1..=last)
+        .map(|n| {
+            let mut out = "<svg xmlns='http://www.w3.org/2000/svg' width='595' height='842' \
+                 viewBox='0 0 595 842'><rect width='595' height='842' fill='white'/>\n"
+                .to_owned();
+            for t in texts.iter().filter(|t| t.page == n) {
+                let (x, anchor) = if t.ends {
+                    (t.x + width(&t.words, t.size), "end")
+                } else {
+                    (t.x, "start")
+                };
+                let words = t.words.replace('&', "&amp;").replace('<', "&lt;");
+                writeln!(
+                    out,
+                    "<text x='{x}' y='{}' font-size='{}' text-anchor='{anchor}' \
+                     font-family='Liberation Sans, sans-serif'>{words}</text>",
+                    t.y, t.size
+                )
+                .unwrap();
+            }
+            out.push_str("</svg>\n");
+            out
+        })
+        .collect()
+}
+
 /// What a photo and an OCR engine do to a page.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Photo {
@@ -559,10 +597,18 @@ pub(crate) fn as_ocr(texts: &[Text], photo: Photo, seed: u64) -> OcrOutput {
                 continue;
             }
             let wide = letter * i64::try_from(text.chars().count()).unwrap();
-            let high = i64::from(t.size) * 3;
+            // `ocrs` boxes the letters themselves: lower without a tail (19 pixels against 24 on
+            // the bills drawn at 200 dots to the inch).
+            let tails = |c: char| "gjpqy(),@/".contains(c);
+            let tall = i64::from(t.size) * 3;
+            let high = if text.contains(tails) {
+                tall
+            } else {
+                tall * 4 / 5
+            };
             // A box is the upright one around text that leans.
             let lean = |x: i64| x * photo.tilt / 1000;
-            let base = i64::from(t.y) * 3 - high * 4 / 5 + 120;
+            let base = i64::from(t.y) * 3 - tall * 4 / 5 + 120;
             let shake = i64::try_from(dice.roll(3)).unwrap() - 1;
             let top = base + lean(x).min(lean(x + wide)) + shake;
             let bottom = base + high + lean(x).max(lean(x + wide)) + shake;

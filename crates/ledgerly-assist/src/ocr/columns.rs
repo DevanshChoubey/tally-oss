@@ -2,6 +2,7 @@
 
 use ledgerly_model::TaxLedgerKind;
 
+use super::labels::shape;
 use super::layout::{Layout, Row, Segment};
 
 /// What a column of a bill's table holds.
@@ -43,6 +44,8 @@ pub(super) enum Kind {
 #[derive(Debug, Clone)]
 pub(super) struct Column {
     pub kind: Kind,
+    /// Where the heading itself is printed.
+    pub head: (i64, i64),
     pub x0: i64,
     pub x1: i64,
 }
@@ -299,10 +302,10 @@ const HEADINGS: &[(Kind, &[&str])] = &[
 /// them is known by the one that is known, when the other says nothing.
 pub(super) fn kind_of(heading: &str) -> Option<Kind> {
     let named = |heading: &str| {
-        let words = plain(heading);
+        let words = shape(&plain(heading));
         HEADINGS
             .iter()
-            .find(|(_, names)| names.contains(&words.as_str()))
+            .find(|(_, names)| names.iter().any(|n| shape(n) == words))
             .map(|(kind, _)| *kind)
     };
     named(heading).or_else(|| {
@@ -355,12 +358,19 @@ impl Cell {
 /// The cells of a heading row. A segment that is no heading by itself but is one piece by piece
 /// (columns set close together) is taken apart.
 fn cells(layout: &Layout, row: &Row) -> Vec<Cell> {
-    let mut out = Vec::new();
+    let mut out: Vec<Cell> = Vec::new();
     for (_, seg) in layout.row_segments(row) {
         let apart = kind_of(&seg.text).is_none()
             && seg.pieces.len() > 1
             && seg.pieces.iter().all(|p| kind_of(&p.text).is_some());
-        if apart {
+        // `GST` and `%` often come back as two texts. The sign alone heads no column.
+        let sign = plain(&seg.text) == "%";
+        if let (true, Some(before)) = (sign, out.last_mut())
+            && seg.x0 - before.x1 <= 2 * seg.height
+        {
+            before.text.push_str(" %");
+            before.x1 = seg.x1;
+        } else if apart {
             out.extend(seg.pieces.iter().map(|p| Cell {
                 text: p.text.clone(),
                 x0: p.x0,
@@ -449,7 +459,9 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
                 .all(|c| finishes(&c.text) || kind_of(&c.text).is_some())
                 || (known >= 3 && heading.len() < 3)
         };
-        if !near || !heads || next.is_empty() || next.iter().any(|c| has_digit(&c.text)) {
+        // One heading in several may be misread with a digit in it; a row of figures has more.
+        let figures = next.iter().filter(|c| has_digit(&c.text)).count();
+        if !near || !heads || next.is_empty() || figures * 5 > next.len() {
             break;
         }
         heading = if taken == 0 {
@@ -472,6 +484,7 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
         .into_iter()
         .map(|c| Column {
             kind: kind_of(&c.text).unwrap_or(Kind::Unknown),
+            head: (c.x0, c.x1),
             x0: c.x0,
             x1: c.x1,
         })
@@ -504,6 +517,13 @@ pub(super) fn reach_out(columns: &mut [Column], cells: &[Segment]) {
     if let Some(last) = columns.last_mut() {
         let most = cells.iter().map(|c| c.x1).max().unwrap_or(last.x1);
         last.x1 = last.x1.max(most.min(last.x1 + 8 * height));
+    }
+}
+
+impl Column {
+    /// Whether a cell stands under the printed heading, not only under its widened column.
+    pub(super) fn heads(&self, cell: &Segment) -> bool {
+        self.head.1.min(cell.x1) > self.head.0.max(cell.x0)
     }
 }
 
@@ -553,5 +573,11 @@ mod tests {
             assert_eq!(kind_of(text), Some(kind), "{text}");
         }
         assert_eq!(kind_of("Batch"), None);
+        assert_eq!(kind_of("Oty"), Some(Kind::Quantity));
+        for (kind, names) in HEADINGS {
+            for name in *names {
+                assert_eq!(kind_of(name), Some(*kind), "{name}");
+            }
+        }
     }
 }

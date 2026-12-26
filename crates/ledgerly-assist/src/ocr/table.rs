@@ -90,6 +90,9 @@ fn row_sort(layout: &Layout, labels: &[Vec<Label<'_>>], row: &Row) -> RowSort {
             return RowSort::Between;
         }
         let Some(label) = labels.get(i).and_then(|l| l.first()) else {
+            if nearly_total(&lower) {
+                return RowSort::End;
+            }
             continue;
         };
         // `Total Station` is a thing sold; `Total`, `Total 5.00` and `CGST @ 9%` are not.
@@ -119,6 +122,26 @@ fn row_sort(layout: &Layout, labels: &[Vec<Label<'_>>], row: &Row) -> RowSort {
         break;
     }
     sort
+}
+
+/// Whether a text is `total` with one letter lost or misread (`Tota`, `lotal`). Such a row is no
+/// item, and no value is read from it either.
+fn nearly_total(text: &str) -> bool {
+    let word = text.strip_prefix("grand ").unwrap_or(text);
+    let same = word
+        .chars()
+        .zip("total".chars())
+        .filter(|(a, b)| a == b)
+        .count();
+    let end = word
+        .chars()
+        .rev()
+        .zip("latot".chars())
+        .filter(|(a, b)| a == b)
+        .count();
+    let letters = word.chars().count();
+    word.chars().all(char::is_alphanumeric)
+        && ((letters == 5 && same == 4) || (letters == 4 && same.max(end) == 4))
 }
 
 /// Finds and reads every table.
@@ -437,6 +460,7 @@ impl<'a> Table<'a> {
             text: row_text(cells),
             ..ItemRow::default()
         };
+        let digit = |c: &Placed| c.segment.text.chars().any(|x| x.is_ascii_digit());
         let mut seen: Vec<usize> = Vec::new();
         let mut astray = false;
         for (_, cell) in cells {
@@ -444,22 +468,40 @@ impl<'a> Table<'a> {
                 Some(i) if !seen.contains(&i) => seen.push(i),
                 // Words of one description that stand apart are still its words.
                 Some(i) if self.kind(Some(i)) == Some(Kind::Description) => {}
+                // Words under no heading put no figure in doubt.
+                None if !digit(cell) => item.problems.push(format!(
+                    "'{}' stands under no heading",
+                    cell.segment.text.trim()
+                )),
                 _ => astray = true,
             }
         }
-        for (_, cell) in cells {
-            let Some(kind) = self.kind(cell.column) else {
+        for (n, (_, cell)) in cells.iter().enumerate() {
+            let Some(column) = cell.column.and_then(|i| self.columns.get(i)) else {
                 continue;
             };
-            // When a figure stands under no one column, no other figure's column is sure either.
-            if astray && kind != Kind::Description {
+            let twice = cells
+                .iter()
+                .filter(|(_, c)| c.column == cell.column)
+                .count()
+                > 1;
+            // When a figure stands under no one column, only what stands right under its own
+            // heading is read, and the person looks at the row.
+            let sure = column.heads(&cell.segment) && !twice;
+            if astray && !sure && column.kind != Kind::Description {
                 continue;
             }
-            self.take(&mut item, kind, &cell.segment);
+            // A row number whose heading was not read stands left of the description.
+            let number = cell.segment.text.trim().chars().all(|c| c.is_ascii_digit());
+            if n == 0 && twice && number && column.kind == Kind::Description {
+                continue;
+            }
+            self.take(&mut item, column.kind, &cell.segment);
         }
         if astray {
             item.problems
                 .push("a figure does not stand under one heading".to_owned());
+            item.distrust();
         }
         if item.name.is_none() {
             item.problems.push("no description".to_owned());
