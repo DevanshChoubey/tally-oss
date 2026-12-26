@@ -16,7 +16,7 @@
 )]
 
 use ledgerly_api::{Api, MigrationCheck};
-use ledgerly_core::{CancelToken, Clock, CompanyId, Decimal, Outcome, Paise, StateCode};
+use ledgerly_core::{CancelToken, Clock, CompanyId, Decimal, Outcome, Paise, Period, StateCode};
 use ledgerly_model::{Address, Company, EntityKind, Features, NegativeStockPolicy};
 use ledgerly_tally_bridge::reconcile::{LineStatus, ReconLine};
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
@@ -198,4 +198,36 @@ fn a_closing_value_that_cannot_be_read_is_never_a_zero() {
         "{line:?}"
     );
     assert_eq!(line.theirs, None);
+}
+
+#[test]
+fn a_year_whose_answer_had_no_closing_value_is_named_beside_one_that_had_it() {
+    let mut check = checked("<CLOSINGVALUE>-800.00</CLOSINGVALUE>");
+    // A second and a third year, whose answers carried no closing value.
+    for (from, to) in [
+        (date!(2027 - 04 - 01), date!(2028 - 03 - 31)),
+        (date!(2028 - 04 - 01), date!(2029 - 03 - 31)),
+    ] {
+        let mut year = check.periods[0].clone();
+        year.period = Period::new(from, to).unwrap();
+        year.stock_value = None;
+        check.periods.push(year);
+    }
+    let left: Vec<String> = check
+        .not_compared()
+        .into_iter()
+        .filter(|(what, _)| what.contains("Closing stock value"))
+        .map(|(what, _)| what)
+        .collect();
+    assert_eq!(
+        left,
+        ["Closing stock value for 01-04-2027 to 31-03-2028, 01-04-2028 to 31-03-2029"]
+    );
+    assert!(
+        check.to_string().contains(
+            "Closing stock value for 01-04-2027 to 31-03-2028, 01-04-2028 to 31-03-2029: \
+             not compared, because"
+        ),
+        "{check}"
+    );
 }
