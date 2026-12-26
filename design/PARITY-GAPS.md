@@ -6446,6 +6446,9 @@ What fits no section above.
   corporate guarantees was not read.
 - **OPEN** the profit and loss account shows an invoice between own GSTINs as a sale and a purchase,
   as it is entered; it is not taken out of the company's turnover.
+- **OPEN** (round s111) the sample company's journal JV/0030, which sets tax off in October 2026,
+  also moves the tax inside the month's summary receipts out of Sales, so GSTR-1 of October holds it
+  back by name, as in 1.1.0. Its invented history would have to be written as invoices.
 - **OPEN** no mock state shows the GSTIN list of the bank dialogs and of CMP-08, or the rule 28 row.
 - **BUILT, PARTLY** (round s111) a godown records the GSTIN its stock is under, or a State where the
   company has none, or a third party's place. A stock journal within one GSTIN is no supply.

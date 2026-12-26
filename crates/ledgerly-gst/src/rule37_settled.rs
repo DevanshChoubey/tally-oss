@@ -9,7 +9,7 @@
 //! then this invoice is paid whichever bill each payment was for. That is arithmetic, not a rule of
 //! appropriation; none is assumed, so a ledger that still has a balance stays undecided.
 //!
-//! [`settled_in_time`] adds up what is left. Only payment vouchers count as paying. Under a bill's
+//! `settled_in_time` adds up what is left. Only payment vouchers count as paying. Under a bill's
 //! name payments are set against that bill alone, and one paid beyond its amount, or an advance no
 //! bill has used, pays nothing else. A payment against a bill the books never opened is for the
 //! opening balance. An opening balance on the debit side is not taken as a payment.
@@ -24,7 +24,7 @@
 //! "is found to exceed the taxable value or tax payable in respect of such supply, or where the
 //! goods supplied are returned" (<https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf>, read
 //! 2026-12-25), so after one the value and tax payable are the invoice's less the note's. The credit
-//! GSTR-3B keeps on the purchase is less the note's too. [`notes_on`] finds the debit notes in the
+//! GSTR-3B keeps on the purchase is less the note's too. `notes_on` finds the debit notes in the
 //! books that record one: the note names the invoice, its GST lowers the credit as GSTR-3B works it
 //! out, and its whole amount is set against the bill. A note with no such effect on the credit is a
 //! commercial one: "value of supply shall not include any discount by way of issuance of credit
