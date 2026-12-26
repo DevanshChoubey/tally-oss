@@ -45,8 +45,8 @@ mod answer;
 mod bill;
 mod explain;
 use crate::{
-    AssistError, Proposal, ProposalInput, Proposer, ReportQuery, SourceRef, Transcribed,
-    VoucherDraft,
+    AssistError, DraftDiscount, Proposal, ProposalInput, Proposer, ReportQuery, SourceRef,
+    Transcribed, VoucherDraft,
 };
 use answer::answer_text;
 pub use bill::{
@@ -747,6 +747,10 @@ fn sanitize(proposal: &mut Proposal, input: &ProposalInput) -> Result<(), Assist
             for line in &mut draft.lines {
                 line.ledger = None;
             }
+            for item in &mut draft.items {
+                item.stock_item = None;
+            }
+            draft.item_rows_seen = None;
             Ok(())
         }
         Proposal::MatchSuggestion(m) => {
@@ -878,6 +882,15 @@ impl Cited for Rate {
     }
 }
 
+impl Cited for DraftDiscount {
+    fn appears_in(&self, cited: &str) -> bool {
+        match self {
+            DraftDiscount::Percent(rate) => rate.appears_in(cited),
+            DraftDiscount::Amount(paise) => paise.appears_in(cited),
+        }
+    }
+}
+
 impl Cited for Date {
     fn appears_in(&self, cited: &str) -> bool {
         date_in(cited, *self)
@@ -899,6 +912,8 @@ impl SourceChecker<'_> {
         self.opt(&mut draft.supplier_gstin);
         self.opt(&mut draft.document_total);
         self.opt(&mut draft.document_tax);
+        self.opt(&mut draft.place_of_supply);
+        self.opt(&mut draft.round_off);
         for line in &mut draft.lines {
             self.one(&mut line.ledger_name);
             self.one(&mut line.amount);
@@ -908,6 +923,10 @@ impl SourceChecker<'_> {
             self.opt(&mut item.qty);
             self.opt(&mut item.rate);
             self.opt(&mut item.amount);
+            self.opt(&mut item.hsn);
+            self.opt(&mut item.unit);
+            self.opt(&mut item.gst_rate);
+            self.opt(&mut item.discount);
         }
     }
 

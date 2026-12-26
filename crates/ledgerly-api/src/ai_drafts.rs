@@ -840,6 +840,9 @@ fn first_to_confirm(
             | DraftField::SupplierGstin
             | DraftField::LineAmount(_)
             | DraftField::DocumentTotal
-            | DraftField::DocumentTax => true,
+            | DraftField::DocumentTax
+            | DraftField::PlaceOfSupply
+            | DraftField::RoundOff
+            | DraftField::Item(_) => true,
         })
 }

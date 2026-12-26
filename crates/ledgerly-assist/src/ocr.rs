@@ -161,6 +161,9 @@ pub fn read_bill(ocr: &OcrOutput, masters: &Masters) -> Result<OcrReading, Assis
         document_tax,
         create_ledgers,
         narration,
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     };
     Ok(OcrReading {
         draft,

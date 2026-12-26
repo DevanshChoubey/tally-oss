@@ -319,6 +319,9 @@ impl<M: ModelClient> NlEntry<M> {
             document_tax: None,
             create_ledgers,
             narration,
+            place_of_supply: None,
+            round_off: None,
+            item_rows_seen: None,
         })
     }
 

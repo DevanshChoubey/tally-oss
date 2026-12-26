@@ -1,4 +1,4 @@
-use ledgerly_core::{Date, DrCr, LedgerId, Paise, Period, Qty, Rate, VoucherId};
+use ledgerly_core::{Date, DrCr, LedgerId, Paise, Period, Qty, Rate, StockItemId, VoucherId};
 use ledgerly_gst::recon2b::DifferenceCause;
 use ledgerly_model::BaseVoucherKind;
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,20 @@ pub struct VoucherDraft {
     pub create_ledgers: Vec<String>,
     /// Narration.
     pub narration: String,
+    /// Place of supply exactly as the document prints it (such as `Karnataka (29)`). It is the
+    /// supplier's statement, not a decision: the person confirms the place, the engine uses
+    /// that. Added in round s112; older drafts read with `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place_of_supply: Option<Transcribed<String>>,
+    /// Round-off as printed: negative when the document takes it off the total. Read only when
+    /// the document prints which way it goes. Added in round s112; older drafts read with `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round_off: Option<Transcribed<Paise>>,
+    /// How many item rows the reader saw in the document's item table; `None` when it found no
+    /// table. More than `items.len()` means a row is on the document but not in `items`, so the
+    /// items are incomplete. Added in round s112; older drafts read with `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_rows_seen: Option<u32>,
 }
 
 /// A proposed accounting line.
@@ -119,8 +133,35 @@ pub struct DraftItem {
     pub qty: Option<Transcribed<Qty>>,
     /// Rate per unit, rupees.
     pub rate: Option<Transcribed<Rate>>,
-    /// Line amount as read.
+    /// Line amount as read: the row's taxable amount, before tax and after its discount.
     pub amount: Option<Transcribed<Paise>>,
+    /// HSN or SAC as printed, digits only. Added in round s112, as are the fields below; drafts
+    /// stored before read them all as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hsn: Option<Transcribed<String>>,
+    /// Unit as printed (`Nos`, `kg`), not matched to a unit of the company.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<Transcribed<String>>,
+    /// GST rate in per cent, only where the row prints the whole rate. A row that prints a
+    /// central and a State rate has none here: the reader never adds them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gst_rate: Option<Transcribed<Rate>>,
+    /// The row's discount as printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discount: Option<Transcribed<DraftDiscount>>,
+    /// The one stock item whose name or alias is exactly the name read (case and spacing
+    /// ignored). `None` when no item or more than one fits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_item: Option<StockItemId>,
+}
+
+/// A row's discount, in the form the document prints it. One is never turned into the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DraftDiscount {
+    /// A percentage of the row's value.
+    Percent(Rate),
+    /// An amount in rupees.
+    Amount(Paise),
 }
 
 /// A proposed bank match.

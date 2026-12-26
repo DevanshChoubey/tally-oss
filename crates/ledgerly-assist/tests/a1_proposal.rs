@@ -57,6 +57,9 @@ fn every_proposal_round_trips_through_json() {
         document_tax: None,
         create_ledgers: vec![],
         narration: "rent".to_owned(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     };
     let proposals = vec![
         Proposal::VoucherDraft(Box::new(draft)),

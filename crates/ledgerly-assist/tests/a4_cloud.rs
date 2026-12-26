@@ -148,6 +148,9 @@ fn recorded_draft() -> Proposal {
         document_tax: None,
         create_ledgers: vec![],
         narration: "Payment for [PAN_1]".to_owned(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     }))
 }
 
@@ -634,11 +637,19 @@ fn item_draft() -> Proposal {
             rate: Some(typed(Rate(Decimal::from(40)), 24, 26, 900)),
             // 100 rupees = 10_000 paise (100 * 100).
             amount: Some(typed(Paise::new(10_000), 45, 48, 900)),
+            hsn: None,
+            unit: None,
+            gst_rate: None,
+            discount: None,
+            stock_item: None,
         }],
         document_total: None,
         document_tax: None,
         create_ledgers: vec![],
         narration: String::new(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     }))
 }
 
@@ -744,6 +755,9 @@ fn sentence_draft(rupees: i64, start: usize, end: usize) -> Proposal {
         document_tax: None,
         create_ledgers: vec![],
         narration: String::new(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     }))
 }
 
@@ -805,6 +819,28 @@ fn a_report_query_that_moves_the_period_or_names_an_unstated_ledger_is_rejected(
     let unstated_ledger = query("2026-04-01", &["Sharma Properties"]);
     assert!(matches!(
         propose_with_reply(&unstated_ledger, &input),
+        Err(AssistError::Output { .. })
+    ));
+}
+
+/// Round s112. The model was never shown the stock items, so an item id it names is dropped, and
+/// a GST rate it puts on an item must be printed in the text it cites, like every other figure.
+#[test]
+fn the_new_item_fields_are_checked_like_the_others() {
+    let input = ProposalInput::Text(ITEM_TEXT.to_owned());
+    let mut value = serde_json::to_value(item_draft()).unwrap();
+    let item = value.pointer_mut("/VoucherDraft/items/0").unwrap();
+    item["stock_item"] = json!(12);
+    let Proposal::VoucherDraft(d) = propose_with_reply(&value.to_string(), &input).unwrap() else {
+        panic!("not a voucher draft");
+    };
+    assert_eq!(d.items[0].stock_item, None);
+
+    // `40` is printed at 24..26; 18 is printed nowhere.
+    let item = value.pointer_mut("/VoucherDraft/items/0").unwrap();
+    item["gst_rate"] = json!({"value": "18", "source": {"Typed": {"start": 24, "end": 26}}, "confidence_permille": 900});
+    assert!(matches!(
+        propose_with_reply(&value.to_string(), &input),
         Err(AssistError::Output { .. })
     ));
 }

@@ -6,7 +6,7 @@
 //! person's (confidence 1000, the source left as the document box it was read from). The value
 //! itself is never changed. Confirmation is a human edit; callers log it as one.
 
-use crate::proposal::{Transcribed, VoucherDraft};
+use crate::proposal::{DraftItem, Transcribed, VoucherDraft};
 
 /// The confidence of a value that needs review: the lowest there is.
 pub const NEEDS_REVIEW_PERMILLE: u16 = 0;
@@ -33,6 +33,13 @@ pub enum DraftField {
     DocumentTotal,
     /// The document's printed tax.
     DocumentTax,
+    /// The place of supply as printed (round s112).
+    PlaceOfSupply,
+    /// The round-off as printed (round s112).
+    RoundOff,
+    /// Every value of one item row, by the item's index (round s112). A row is confirmed as a
+    /// whole: the person compares it with the row on the document.
+    Item(usize),
 }
 
 impl DraftField {
@@ -47,6 +54,9 @@ impl DraftField {
             DraftField::LineAmount(i) => format!("lines[{i}].amount"),
             DraftField::DocumentTotal => "document_total".to_owned(),
             DraftField::DocumentTax => "document_tax".to_owned(),
+            DraftField::PlaceOfSupply => "place_of_supply".to_owned(),
+            DraftField::RoundOff => "round_off".to_owned(),
+            DraftField::Item(i) => format!("items[{i}]"),
         }
     }
 }
@@ -55,8 +65,21 @@ fn waiting<T>(t: Option<&Transcribed<T>>) -> bool {
     t.is_some_and(|t| t.confidence_permille == NEEDS_REVIEW_PERMILLE)
 }
 
+/// Whether any value of an item row needs review.
+fn item_waiting(item: &DraftItem) -> bool {
+    waiting(Some(&item.name))
+        || waiting(item.qty.as_ref())
+        || waiting(item.rate.as_ref())
+        || waiting(item.amount.as_ref())
+        || waiting(item.hsn.as_ref())
+        || waiting(item.unit.as_ref())
+        || waiting(item.gst_rate.as_ref())
+        || waiting(item.discount.as_ref())
+}
+
 /// The fields of `draft` that need review, in the order a person reads a bill: date, party,
-/// invoice number, GSTIN, each line's ledger and amount, then the printed total and tax.
+/// invoice number, GSTIN, place of supply, each item row, each line's ledger and amount, the
+/// round-off, then the printed total and tax.
 pub fn needs_review(draft: &VoucherDraft) -> Vec<DraftField> {
     let mut out = Vec::new();
     let heads = [
@@ -70,8 +93,17 @@ pub fn needs_review(draft: &VoucherDraft) -> Vec<DraftField> {
             waiting(draft.supplier_gstin.as_ref()),
             DraftField::SupplierGstin,
         ),
+        (
+            waiting(draft.place_of_supply.as_ref()),
+            DraftField::PlaceOfSupply,
+        ),
     ];
     out.extend(heads.into_iter().filter_map(|(w, f)| w.then_some(f)));
+    for (i, item) in draft.items.iter().enumerate() {
+        if item_waiting(item) {
+            out.push(DraftField::Item(i));
+        }
+    }
     for (i, line) in draft.lines.iter().enumerate() {
         if waiting(Some(&line.ledger_name)) {
             out.push(DraftField::LineLedger(i));
@@ -79,6 +111,9 @@ pub fn needs_review(draft: &VoucherDraft) -> Vec<DraftField> {
         if waiting(Some(&line.amount)) {
             out.push(DraftField::LineAmount(i));
         }
+    }
+    if waiting(draft.round_off.as_ref()) {
+        out.push(DraftField::RoundOff);
     }
     if waiting(draft.document_total.as_ref()) {
         out.push(DraftField::DocumentTotal);
@@ -111,5 +146,17 @@ pub fn confirm(draft: &mut VoucherDraft, field: DraftField) -> bool {
         DraftField::LineAmount(i) => mark(draft.lines.get_mut(i).map(|l| &mut l.amount)),
         DraftField::DocumentTotal => mark(draft.document_total.as_mut()),
         DraftField::DocumentTax => mark(draft.document_tax.as_mut()),
+        DraftField::PlaceOfSupply => mark(draft.place_of_supply.as_mut()),
+        DraftField::RoundOff => mark(draft.round_off.as_mut()),
+        DraftField::Item(i) => draft.items.get_mut(i).is_some_and(|item| {
+            mark(item.qty.as_mut());
+            mark(item.rate.as_mut());
+            mark(item.amount.as_mut());
+            mark(item.hsn.as_mut());
+            mark(item.unit.as_mut());
+            mark(item.gst_rate.as_mut());
+            mark(item.discount.as_mut());
+            mark(Some(&mut item.name))
+        }),
     }
 }

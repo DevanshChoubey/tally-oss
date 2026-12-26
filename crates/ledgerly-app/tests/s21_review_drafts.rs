@@ -51,6 +51,9 @@ fn bill_draft(id: u64, confidence_permille: u16, engine: DraftFigure) -> ReviewD
         document_tax: None,
         create_ledgers: Vec::new(),
         narration: String::new(),
+        place_of_supply: None,
+        round_off: None,
+        item_rows_seen: None,
     };
     ReviewDraft {
         draft: AiDraft {
