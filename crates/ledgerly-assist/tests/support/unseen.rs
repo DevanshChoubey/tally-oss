@@ -188,3 +188,151 @@ pub(crate) fn unseen() -> Vec<Unseen> {
         },
     ]
 }
+
+/// Five more, drawn after what the six showed was mended, and measured once (`again-*.html`). They
+/// hold traps on purpose: a market cess that is no GST cess, a price for 1,000 copies, a price with
+/// tax in it, a letter with no table.
+#[allow(clippy::too_many_lines, reason = "one table of cases")]
+pub(crate) fn again() -> Vec<Unseen> {
+    vec![
+        // 600 x 74.50 = 44,700; 250 x 88 = 22,000; 66,700 less 2% = 65,366; 5% is 3,268.30.
+        Unseen {
+            name: "textile wholesaler",
+            pdf: include_bytes!("../fixtures/pdf/again-textile.pdf"),
+            want: Want {
+                number: "NF/1182",
+                date: "2026-06-07",
+                gstin: "33ZZZZZ1111Z1ZR",
+                name: "NOYYAL FABRICS",
+                taxable: "65366.00",
+                igst: "3268.30",
+                round_off: "-0.30",
+                total: "68634.00",
+                items: &[
+                    [
+                        "POPLIN WHITE 44\"",
+                        "5208",
+                        "600",
+                        "Mtrs",
+                        "74.5",
+                        "",
+                        "",
+                        "44700.00",
+                    ],
+                    [
+                        "CAMBRIC DYED",
+                        "5208",
+                        "250",
+                        "Mtrs",
+                        "88",
+                        "",
+                        "",
+                        "22000.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+        // 40,000 at 18% is 7,200. There is no table.
+        Unseen {
+            name: "letter",
+            pdf: include_bytes!("../fixtures/pdf/again-letter.pdf"),
+            want: Want {
+                number: "MDS-31",
+                date: "2026-08-14",
+                gstin: "30ZZZZZ1111Z1ZX",
+                name: "Mandovi Design Studio",
+                taxable: "40000.00",
+                igst: "7200.00",
+                total: "47200.00",
+                ..Want::default()
+            },
+        },
+        // 10 x 14,500 = 145,000; with commission, labour and market cess 149,950; 5% is 7,497.50.
+        Unseen {
+            name: "commission agent",
+            pdf: include_bytes!("../fixtures/pdf/again-mandi.pdf"),
+            want: Want {
+                number: "556",
+                date: "2027-01-21",
+                gstin: "27ZZZZZ1111Z1ZK",
+                name: "Bhima Trading Company",
+                taxable: "149950.00",
+                igst: "7497.50",
+                round_off: "0.50",
+                total: "157448.00",
+                items: &[[
+                    "Red Chilli Dry",
+                    "0904",
+                    "10",
+                    "Qtl",
+                    "14500",
+                    "",
+                    "",
+                    "145000.00",
+                ]],
+                ..Want::default()
+            },
+        },
+        // 4,720 + 590 = 5,310 with tax; 4,500 before it; 810 is 18%. No price or amount before tax is
+        // printed in a row.
+        Unseen {
+            name: "retail, prices with tax",
+            pdf: include_bytes!("../fixtures/pdf/again-retail.pdf"),
+            want: Want {
+                number: "HEM/R/00912",
+                date: "2026-09-30",
+                gstin: "19ZZZZZ1111Z1ZH",
+                name: "Hooghly Electronics Mart",
+                place: "29-Karnataka",
+                taxable: "4500.00",
+                igst: "810.00",
+                tax: "810.00",
+                total: "5310.00",
+                items: &[
+                    ["Table fan 400 mm (8414)", "8414", "2", "", "", "", "18", ""],
+                    ["LED strip 5 m (9405)", "9405", "1", "", "", "", "18", ""],
+                ],
+                ..Want::default()
+            },
+        },
+        // 2,000 at 9,000 a thousand = 18,000; 5,000 at 640 = 3,200; 18% of 21,200 is 3,816. The rate is
+        // for 1,000, so no rate for one is printed.
+        Unseen {
+            name: "printing press",
+            pdf: include_bytes!("../fixtures/pdf/again-press.pdf"),
+            want: Want {
+                number: "SOP-2026/310",
+                date: "2026-11-16",
+                gstin: "10ZZZZZ1111Z1ZZ",
+                name: "Sone Offset Printers",
+                taxable: "21200.00",
+                igst: "3816.00",
+                total: "25016.00",
+                items: &[
+                    [
+                        "Bill books, duplicate, 50 leaves",
+                        "4820",
+                        "2000",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "18000.00",
+                    ],
+                    [
+                        "Handbills A5 single colour",
+                        "4911",
+                        "5000",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "3200.00",
+                    ],
+                ],
+                ..Want::default()
+            },
+        },
+    ]
+}

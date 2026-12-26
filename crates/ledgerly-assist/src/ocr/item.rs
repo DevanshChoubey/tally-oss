@@ -21,7 +21,7 @@ pub(super) struct Place {
     pub confidence: u16,
     /// Whether the value was given to its label by where it stands, not by standing in one text
     /// with it.
-    pub by_place: bool,
+    pub apart: bool,
 }
 
 impl Place {
@@ -30,7 +30,7 @@ impl Place {
             page: segment.page,
             bbox: segment.bbox,
             confidence: segment.confidence,
-            by_place: false,
+            apart: false,
         }
     }
 
@@ -38,14 +38,14 @@ impl Place {
     pub(super) fn apart(segment: &Segment, label: &Segment) -> Place {
         Place {
             confidence: segment.confidence.min(label.confidence),
-            by_place: true,
+            apart: true,
             ..Place::of(segment)
         }
     }
 
     /// Sends a value that only its place gives a meaning to the person.
     pub(super) fn settle(&mut self) {
-        if self.by_place {
+        if self.apart {
             self.confidence = crate::review::NEEDS_REVIEW_PERMILLE;
         }
     }
@@ -61,7 +61,7 @@ impl Place {
             page: self.page,
             bbox: [x, y, right.saturating_sub(x), bottom.saturating_sub(y)],
             confidence: self.confidence.min(other.confidence),
-            by_place: self.by_place || other.by_place,
+            apart: self.apart || other.apart,
         }
     }
 }

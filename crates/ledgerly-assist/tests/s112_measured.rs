@@ -28,7 +28,7 @@ use ledgerly_model::Masters;
 use support::bills::{Bill, Drawn, Layout, Want, all};
 use support::draw::{PHOTOS, as_ocr, as_pdf, texts};
 use support::measure::{Score, measure, read, show};
-use support::unseen::unseen;
+use support::unseen::{Unseen, again, unseen};
 
 fn by_layout(scores: &BTreeMap<Layout, Score>) -> Vec<(String, Score)> {
     Layout::ALL
@@ -196,9 +196,19 @@ fn designs_the_reader_was_not_written_for_give_nothing_wrong() {
 /// Six designs drawn after the reader was finished: see `support::unseen`.
 #[test]
 fn unseen_designs() {
+    measure_designs("PDFs in designs never tuned for, first six", unseen());
+}
+
+/// Five more, drawn after the mending: see `support::unseen::again`.
+#[test]
+fn unseen_designs_again() {
+    measure_designs("PDFs in designs never tuned for, five more", again());
+}
+
+fn measure_designs(title: &str, designs: Vec<Unseen>) {
     let mut rows = Vec::new();
     let mut notes = Vec::new();
-    for design in unseen() {
+    for design in designs {
         let ocr = read_bill_file(design.pdf, &"ab".repeat(32), None, &CancelToken::new()).unwrap();
         let bill = Bill {
             layout: Layout::TwoColumnHead,
@@ -216,7 +226,7 @@ fn unseen_designs() {
         notes.extend(wrong);
         rows.push((design.name.to_owned(), score));
     }
-    show("PDFs in designs never tuned for", &rows);
+    show(title, &rows);
     for n in &notes {
         println!("{n}");
     }

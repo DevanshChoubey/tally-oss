@@ -159,6 +159,7 @@ pub(crate) fn measure(bill: &Bill, how: &str, r: &OcrReading) -> (Score, Vec<Str
     t.field("CGST", w.cgst, &head(&["cgst", "central"]));
     t.field("SGST", w.sgst, &head(&["sgst", "state tax"]));
     t.field("IGST", w.igst, &head(&["igst", "integrated"]));
+    t.field("cess", w.cess, &head(&["cess"]));
     t.field("total tax", w.tax, &got(d.document_tax.as_ref(), rupees));
     t.field("round-off", w.round_off, &got(d.round_off.as_ref(), rupees));
     t.field("total", w.total, &got(d.document_total.as_ref(), rupees));

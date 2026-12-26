@@ -196,7 +196,7 @@ fn check_tax(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     }
     if heads.abs_diff(tax.get()) <= 2 * ROUNDED.unsigned_abs() {
         if let Some(cell) = read.tax.as_mut() {
-            cell.place.by_place = false;
+            cell.place.apart = false;
         }
     } else {
         doubt(read.tax);
@@ -234,14 +234,14 @@ fn check_total(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     if gap.is_some_and(|g| g.abs() < allowed) {
         // The bill's own sum bears out which figure is which.
         for cell in [&mut *read.taxable, &mut *read.total].into_iter().flatten() {
-            cell.place.by_place = false;
+            cell.place.apart = false;
         }
         for head in read.heads.iter_mut() {
-            head.amount.place.by_place = false;
-            head.name.place.by_place = false;
+            head.amount.place.apart = false;
+            head.name.place.apart = false;
         }
         if let (Some(_), Some(cell)) = (round_off, read.round_off.as_mut()) {
-            cell.place.by_place = false;
+            cell.place.apart = false;
         }
         return;
     }
