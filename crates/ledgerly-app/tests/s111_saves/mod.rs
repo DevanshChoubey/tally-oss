@@ -1,6 +1,8 @@
 //! What the round s111 tests of typing during a save share: a screen in the shell over a company the
 //! worker holds, another program on the same file, and a save that waits until it is let go.
 
+#![allow(dead_code, reason = "each test file uses the part it needs")]
+
 use std::cell::{RefCell, RefMut};
 use std::rc::Rc;
 use std::time::{Duration, Instant};

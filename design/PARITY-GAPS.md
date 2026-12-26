@@ -3770,7 +3770,9 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   and surplus, and stock is Inventories. Trade payables can be divided by each supplier's MSME
   entry; an entry that disagrees with the head chosen holds the statement back.
 - **DELIBERATE** line XI is worked as IX less X. The Schedule prints "(VII-VIII)" beside it, which
-  is line IX, before tax; a note on the report says so.
+  is line IX, before tax. Division II prints the same beside the same words, where VIII is the tax
+  expense. A note on the report says so, and a test holds line XV to our profit and to the movement
+  of the Surplus (`ledgerly-api/tests/s111_agree_schedule3.rs`).
 - **NOT BUILT** the rounding of General Instruction 4 (figures are in rupees and paise: no rule says
   how rounded lines are made to agree with their total), earnings per share (the number of shares is
   not in the books; shown as "Not given"), the notes to accounts with their sub-classification (C2
@@ -6417,6 +6419,24 @@ What fits no section above.
   carrying it was seen.
 - **OPEN** no mock state shows the GSTIN row of the entry screens, and the captures of the GSTINs
   screen are not taken.
+
+### What round s111 left open
+
+- **NOT DONE** the new screens of round s111 have been drawn and looked at only in part (the ledger
+  form, the MSME bank rates and the MSME interest, at 1366 points, English, light). The rest, 1024
+  and 1920 points, Hindi and the dark theme have not, and the captures do not have them.
+- **NOT DONE** typing during a save that may ask about a party's credit limit is not held back, since
+  the keys would answer the question: a voucher made from a bank line or from several, the forex
+  adjustment, the stat payment and the payment of salary tax. A form of these that closes when it is
+  saved takes with it what was typed meanwhile; a refusal keeps it. The two click-only answers of the
+  composition category and the GST filing frequency are not held either. Voucher entry, item invoices
+  and masters were read and found right, not tested again.
+- **NOT DONE** the Balance Sheet of a company with a foreign currency, 1,000,000 vouchers and 2,000
+  parties takes 0.8 s (it took 438 s); the design asks for 0.3 s. A register of a year in columns at
+  that size takes 1.1 s, and the report screen's work for each frame on such a register was not
+  measured or reduced.
+- **NOT DONE** the older MSME dues and year-end reports show the bills of suppliers and need only the
+  right to the Analysis Reports; those of round s111 need the Outstandings too.
 
 ### Credit limits per party
 

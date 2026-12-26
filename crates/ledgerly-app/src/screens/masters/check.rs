@@ -41,13 +41,58 @@ pub(crate) fn clean_name(field: &str, text: &str) -> Result<String, MasterError>
     Ok(name.to_owned())
 }
 
-/// Splits a comma or line separated list, trims each item and drops empty ones.
+/// The aliases as the form shows them, with commas between them. One that has a comma itself is
+/// put in quotes, so that saving the form does not make two of it (round s111).
+pub(super) fn join_aliases(aliases: &[String]) -> String {
+    let shown = aliases.iter().map(|alias| {
+        if alias.contains([',', '\n']) || alias.starts_with('"') {
+            format!("\"{}\"", alias.replace('"', "\"\""))
+        } else {
+            alias.clone()
+        }
+    });
+    shown.collect::<Vec<_>>().join(", ")
+}
+
+/// Splits a comma or line separated list, trims each item and drops empty ones. An item wholly in
+/// quotes is one item whatever is in it, a quote written twice being one; any other quote is a
+/// letter ([`join_aliases`]).
 pub(crate) fn split_list(text: &str) -> Vec<String> {
-    text.split([',', '\n'])
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect()
+    let mut out = Vec::new();
+    let mut rest = text.trim_start();
+    while !rest.is_empty() {
+        let (item, after) = quoted(rest).unwrap_or_else(|| {
+            let (item, after) = rest.split_once([',', '\n']).unwrap_or((rest, ""));
+            (item.to_owned(), after)
+        });
+        let item = item.trim();
+        if !item.is_empty() {
+            out.push(item.to_owned());
+        }
+        rest = after.trim_start();
+    }
+    out
+}
+
+/// The item in quotes that `text` starts with, and what follows its comma; `None` when it does
+/// not start with one that is closed before a comma, a new line or the end.
+fn quoted(text: &str) -> Option<(String, &str)> {
+    let mut rest = text.strip_prefix('"')?;
+    let mut item = String::new();
+    loop {
+        let (part, after) = rest.split_once('"')?;
+        item.push_str(part);
+        if let Some(after) = after.strip_prefix('"') {
+            item.push('"');
+            rest = after;
+            continue;
+        }
+        let after = after.trim_start_matches(' ');
+        if after.is_empty() {
+            return Some((item, after));
+        }
+        return after.strip_prefix([',', '\n']).map(|after| (item, after));
+    }
 }
 
 /// The name followed by the aliases, each checked as a name.
