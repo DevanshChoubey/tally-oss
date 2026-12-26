@@ -3,8 +3,10 @@
 //!
 //! Provenance: `derived` from Protean's "Dos and Don'ts" 2(b), "Bank Branch Code (BSR code) 7
 //! digits, Challan serial number upto 5 digits" (tinpan.proteantech.in, read 2026-12-25). The TANs:
-//! `observed` in the File Validation Utility 9.5 on 2026-12-25, which takes BLRF02329F,
-//! PNEF02329F and BLR102329F, and answers BL1F02329F, BLRFA2329F and BLRF023290 with T-FV-1010.
+//! `observed` in the File Validation Utility 9.5 on 2026-12-25, which takes a TAN of four
+//! letters, five digits and a letter, and one with a digit in the fourth place, and answers a digit in
+//! the third place, a letter in the fifth and a digit in the last with T-FV-1010. Those here are
+//! invented ones of the same shapes.
 
 #![allow(
     clippy::unwrap_used,
@@ -27,18 +29,18 @@ use time::macros::date;
 
 #[test]
 fn the_shapes() {
-    for good in ["BLRF02329F", "PNEF02329F", "MUMN05226E", "BLR102329F"] {
+    for good in ["MUMA12345B", "PNEF12345C", "MUM112345B"] {
         assert_eq!(tan_problem(good), None, "{good}");
     }
     for bad in [
         "",
-        "BLRF02329",
-        "blrf02329f",
-        "BL1F02329F",
-        "BLRFA2329F",
-        "BLRF023290",
+        "MUMA12345",
+        "muma12345b",
+        "MU1A12345B",
+        "MUMAA2345B",
+        "MUMA123450",
         "ABCPK1234D",
-        "BLRF०2329F",
+        "MUMA१2345B",
     ] {
         assert!(tan_problem(bad).is_some(), "{bad}");
     }

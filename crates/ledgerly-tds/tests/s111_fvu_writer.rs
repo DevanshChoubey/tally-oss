@@ -1,5 +1,5 @@
 //! Round s111: files laid out by the writer, as they were given to Protean's File Validation
-//! Utility on 2026-12-25, are written the same today (the evidence is in `fvu/`, with a `README`):
+//! Utility on 2026-12-26, are written the same today (the evidence is in `fvu/`, with a `README`):
 //! rows to non-residents, which the engine refuses for their rate, and one row for every section
 //! and collection code.
 //!
@@ -18,7 +18,7 @@ mod fvu_kept;
 
 use std::collections::BTreeSet;
 
-use fvu_kept::kept;
+use fvu_kept::{kept, numbers};
 
 use ledgerly_core::{Date, Decimal, Outcome, Paise, Rate};
 use ledgerly_tds::statement::{
@@ -35,7 +35,7 @@ fn header(form: StatementForm, year: i32) -> StatementHeader {
         created: date!(2026 - 12 - 20),
         sequence: 1,
         utility: "Ledgerly".into(),
-        tan: "BLRF02329F".into(),
+        tan: numbers().tan,
         pan: "AABCF1234E".into(),
         year,
         quarter: 2,
@@ -75,7 +75,7 @@ fn header(form: StatementForm, year: i32) -> StatementHeader {
             pao_registration: String::new(),
             ddo_code: "DDO0345".into(),
             ddo_registration: String::new(),
-            ain: "1060872".into(),
+            ain: numbers().ain,
             book_entry: true,
         }),
     }
@@ -155,7 +155,7 @@ fn file(form: StatementForm, whole: bool) -> String {
         amount: rs(7_020_000),
         interest: Paise::ZERO,
         fee: Paise::ZERO,
-        bsr_code: "3000012".into(),
+        bsr_code: numbers().receipt,
         challan_number: "00061".into(),
         date: day(time::Month::July, 31),
         rows,
@@ -243,7 +243,7 @@ fn codes(form: StatementForm) -> String {
             .unwrap_or_else(|e| panic!("{e}")),
         interest: Paise::ZERO,
         fee: Paise::ZERO,
-        bsr_code: "3000012".into(),
+        bsr_code: numbers().receipt,
         challan_number: "00061".into(),
         date: day(time::Month::July, 31),
         rows,

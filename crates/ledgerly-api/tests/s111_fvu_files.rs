@@ -2,8 +2,9 @@
 //! Validation Utility, are written the same today.
 //!
 //! Provenance: `observed`. The files under `crates/ledgerly-tds/tests/fvu/` were written by these
-//! tests and read by the utility, offline and with no challan (.csi) file, on 2026-12-25; what it
-//! answered is kept beside each one and explained in that folder's `README.md`. They are the
+//! tests and read by the utility, offline and with no challan (.csi) file, on 2026-12-26 (three
+//! numbers it checks are changed in the kept ones); that folder's `README.md` has what it answered.
+//! They are the
 //! evidence for the layout, not a source of amounts: the tax is derived where each is tested
 //! (`s25_tds_voucher`, `s110_tds_hunt`, `s111_rent_2025_26`, `s27_non_filer`). A test here that
 //! fails means a file the utility has not read: with `LEDGERLY_FVU_OUT` set to a folder the files
@@ -22,7 +23,7 @@ mod s25_tds_fixture;
 
 use std::collections::BTreeMap;
 
-use fvu_kept::kept;
+use fvu_kept::{kept, numbers};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::deposit::DepositDetails;
 use ledgerly_api::tds::masters::{
@@ -63,8 +64,7 @@ enum Deposit {
 fn details(deposit: Deposit) -> DeductorDetails {
     let government = deposit == Deposit::BookEntry;
     DeductorDetails {
-        // A TAN whose check letter the utility takes.
-        tan: "BLRF02329F".to_owned(),
+        tan: numbers().tan,
         office: if government {
             DeductorOffice::Government
         } else {
@@ -77,7 +77,7 @@ fn details(deposit: Deposit) -> DeductorDetails {
                 ministry: "46".to_owned(),
                 pao_code: "PAO0012".to_owned(),
                 ddo_code: "DDO0345".to_owned(),
-                ain: "1060872".to_owned(),
+                ain: numbers().ain,
                 ..GovernmentDetails::default()
             }
         } else {
@@ -299,12 +299,11 @@ fn pay(
         panic!("{draft:?}")
     };
     post(api, v);
-    // 3000012: a Form 24G receipt number whose check digit the utility takes.
     let bsr = match deposit {
-        Deposit::BookEntry => "3000012",
-        Deposit::Challan => "0510308",
+        Deposit::BookEntry => numbers().receipt,
+        Deposit::Challan => "0510308".to_owned(),
     };
-    done(api.set_challan(VoucherId(id), bsr, number, paid).unwrap());
+    done(api.set_challan(VoucherId(id), &bsr, number, paid).unwrap());
 }
 
 fn file(api: &mut Api, tax: TaxKind, year: i32, quarter: u8, options: &StatementOptions) -> String {

@@ -13,7 +13,7 @@
 mod fvu_kept;
 mod s26_payroll_fixture;
 
-use fvu_kept::kept;
+use fvu_kept::{kept, numbers};
 use ledgerly_api::Command;
 use ledgerly_api::payroll::form138::{Form138Options, SalaryChallanDetails};
 use ledgerly_api::tds::TaxKind;
@@ -28,7 +28,7 @@ use time::macros::date;
 fn quarter(book_entry: bool) -> String {
     let (_dir, mut api) = form_138_books();
     let mut details = DeductorDetails {
-        tan: "BLRF02329F".to_owned(),
+        tan: numbers().tan,
         ..tds_details()
     };
     if book_entry {
@@ -37,14 +37,18 @@ fn quarter(book_entry: bool) -> String {
         details.government = GovernmentDetails {
             category: Some(GovernmentCategory::Central),
             ministry: "46".to_owned(),
-            ain: "1060872".to_owned(),
+            ain: numbers().ain,
             ..GovernmentDetails::default()
         };
     }
     ok(api
         .set_deductor_details(TaxKind::Tds, Some(&details))
         .unwrap());
-    let bsr = if book_entry { "3000012" } else { "0510308" };
+    let bsr = if book_entry {
+        numbers().receipt
+    } else {
+        "0510308".to_owned()
+    };
     for (month, first, last, voucher, payment, number) in [
         (
             4,
@@ -76,7 +80,7 @@ fn quarter(book_entry: bool) -> String {
             .set_salary_challan(
                 VoucherId(payment),
                 &SalaryChallanDetails {
-                    bsr_code: bsr.to_owned(),
+                    bsr_code: bsr.clone(),
                     challan_number: number.to_owned(),
                     challan_date: last,
                     interest: rs(0),
