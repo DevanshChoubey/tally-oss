@@ -256,9 +256,12 @@ fn an_advance_for_goods_counts_towards_fifty_lakh() {
         g((50_00_000, 60_00_000)),
         (Some(Paise::ZERO), Some(rs(1_000)))
     );
-    // An advance of 60,00,000: 1,000 by hand. The engine refuses an advance taxed in part and
-    // says to enter the bill first: no figure.
-    assert_eq!(g((60_00_000, 70_00_000)), (None, None));
+    // An advance of 60,00,000: 1,000 by hand (refused until the engine worked it, round s111). The
+    // bill of 70,00,000 set against it adds 10,00,000 to the year: 0.1% = 1,000.
+    assert_eq!(
+        g((60_00_000, 70_00_000)),
+        (Some(rs(1_000)), Some(rs(1_000)))
+    );
 }
 
 #[test]
