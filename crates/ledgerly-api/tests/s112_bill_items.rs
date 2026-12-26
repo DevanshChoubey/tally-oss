@@ -249,7 +249,7 @@ fn a_row_whose_amount_is_not_its_quantity_by_rate_blocks_with_both() {
     let (field, reason) = blocked(&check);
     assert_eq!(field, "items[0].amount");
     assert!(
-        reason.contains("6100") && reason.contains("6000"),
+        reason.contains("6,100.00") && reason.contains("6,000.00"),
         "{reason}"
     );
 }
@@ -316,7 +316,7 @@ fn items_that_do_not_add_up_to_the_printed_taxable_value_block() {
     let (field, reason) = blocked(&check);
     assert_eq!(field, "taxable_value");
     assert!(
-        reason.contains("10000") && reason.contains("6000"),
+        reason.contains("10,000.00") && reason.contains("6,000.00"),
         "{reason}"
     );
 }

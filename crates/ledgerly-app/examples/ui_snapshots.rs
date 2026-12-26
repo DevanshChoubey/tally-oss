@@ -11982,9 +11982,15 @@ impl Snapshots {
                 // A row of a list that has not scrolled to it yet: one notch, then a pause for
                 // the scroll to settle.
                 if let Some(over) = scroll_over
-                    && let Some(pos) = self
-                        .scroll_at
-                        .or_else(|| ledgerly_app::ui::capture::find_named(&self.named, over).ok())
+                    && let Some(pos) = self.scroll_at.or_else(|| {
+                        // The anchor in the words of the shot's language, else as it is.
+                        let named = &self.named;
+                        let find = |name: &str| ledgerly_app::ui::capture::find_named(named, name);
+                        s112::in_words_shown(over)
+                            .iter()
+                            .find_map(|shown| find(shown).ok())
+                            .or_else(|| find(over).ok())
+                    })
                 {
                     // The wheel stays where the anchor row was found, over the list, after
                     // that row has itself scrolled out of view.

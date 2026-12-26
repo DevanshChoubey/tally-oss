@@ -5,6 +5,7 @@
 //! turned upright, a PDF page as its text layer has it. A page of words is drawn on plain paper
 //! and the screen says that the PDF's lines and pictures are not shown.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use egui::{
@@ -13,7 +14,7 @@ use egui::{
 };
 use ledgerly_api::{
     BillFileError, BillPage, DraftField, MAX_FILE_BYTES, MAX_PDF_PAGES, NEEDS_REVIEW_PERMILLE,
-    OcrLine, PageContent, SourceRef, Transcribed, VoucherDraft, open_bill,
+    OcrLine, PageContent, SourceRef, Transcribed, VoucherDraft, needs_review, open_bill,
 };
 use ledgerly_core::CancelToken;
 
@@ -52,12 +53,24 @@ pub(crate) struct Photo {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cuts(Arc<Vec<Cut>>);
 
-/// One cut-out, uploaded when it is first shown.
+/// One cut-out.
 struct Cut {
     page: u32,
     bbox: [u32; 4],
-    image: ColorImage,
-    texture: OnceLock<TextureHandle>,
+    face: CutFace,
+    /// Whether it was on the screen, in sight.
+    seen: AtomicBool,
+}
+
+/// What a cut-out shows.
+enum CutFace {
+    /// A part of a picture, uploaded when it is first shown.
+    Picture {
+        image: ColorImage,
+        texture: OnceLock<TextureHandle>,
+    },
+    /// The words of a PDF's page in and round the place, and the part of the page they stand in.
+    Words { words: Vec<OcrLine>, part: [u32; 4] },
 }
 
 // egui's texture handle has no `Debug`.
@@ -72,7 +85,7 @@ impl std::fmt::Debug for Cut {
 
 impl Cuts {
     /// Shows the place `source` names, enlarged to [`CUT_HEIGHT`] or as far as `width` allows.
-    /// Nothing for a value that was not read from a picture, or that needs no look.
+    /// Nothing for a value that needs no look, or that has no place on the bill.
     #[expect(
         clippy::float_arithmetic,
         reason = "layout: a cut-out is scaled to the room beside its value"
@@ -84,17 +97,59 @@ impl Cuts {
         let Some(cut) = self.0.iter().find(|c| c.page == page && c.bbox == bbox) else {
             return;
         };
-        let texture = cut.texture.get_or_init(|| {
-            let name = format!("bill-cut-{page}-{bbox:?}");
-            ui.ctx()
-                .load_texture(name, cut.image.clone(), TextureOptions::LINEAR)
-        });
-        let [w, h] = texture
-            .size()
-            .map(|n| points(u32::try_from(n).unwrap_or(1)));
+        let (w, h) = match &cut.face {
+            CutFace::Picture { image, .. } => {
+                let [w, h] = image.size.map(|n| points(u32::try_from(n).unwrap_or(1)));
+                (w, h)
+            }
+            CutFace::Words { part, .. } => (points(part[2]), points(part[3])),
+        };
         let scale = (CUT_HEIGHT / h.max(1.0)).min(width / w.max(1.0));
-        let image = egui::Image::new((texture.id(), vec2(w * scale, h * scale)));
-        ui.add(image.alt_text(t("s112.photo.cut")));
+        let size = vec2(w * scale, h * scale);
+        let rect = match &cut.face {
+            CutFace::Picture { image, texture } => {
+                let texture = texture.get_or_init(|| {
+                    let name = format!("bill-cut-{page}-{bbox:?}");
+                    let options = TextureOptions::LINEAR;
+                    ui.ctx().load_texture(name, image.clone(), options)
+                });
+                let shown = egui::Image::new((texture.id(), size));
+                ui.add(shown.alt_text(t("s112.photo.cut"))).rect
+            }
+            CutFace::Words { words, part } => {
+                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                let painter = ui.painter_at(rect);
+                painter.rect_filled(rect, 0.0, PAPER);
+                // The page the part is of, laid so that the part falls in its rectangle.
+                let corner = rect.min - vec2(points(part[0]), points(part[1])) * scale;
+                draw_words(&painter, corner, words, scale);
+                rect
+            }
+        };
+        if ui.clip_rect().contains_rect(rect.shrink(1.0)) {
+            cut.seen.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether every one of `sources` stands among a PDF's own words and was shown beside its
+    /// value.
+    pub(crate) fn all_words_seen(&self, sources: &[&SourceRef]) -> bool {
+        sources.iter().all(|source| {
+            self.words_at(source)
+                .is_some_and(|cut| cut.seen.load(Ordering::Relaxed))
+        })
+    }
+
+    /// Whether every one of `sources` stands among a PDF's own words.
+    pub(crate) fn all_words(&self, sources: &[&SourceRef]) -> bool {
+        !sources.is_empty() && sources.iter().all(|source| self.words_at(source).is_some())
+    }
+
+    fn words_at(&self, source: &SourceRef) -> Option<&Cut> {
+        let (page, bbox) = on_bill(source)?;
+        self.0
+            .iter()
+            .find(|c| c.page == page && c.bbox == bbox && matches!(c.face, CutFace::Words { .. }))
     }
 }
 
@@ -153,9 +208,6 @@ impl Photo {
     pub(crate) fn with_draft(self, draft: &VoucherDraft) -> Self {
         let mut cuts: Vec<Cut> = Vec::new();
         for (page, number) in self.pages.iter().zip(1_u32..) {
-            let Face::Picture { png, .. } = &page.face else {
-                continue;
-            };
             let mut places: Vec<[u32; 4]> = Vec::new();
             for (on, bbox) in waiting(draft).into_iter().filter_map(on_bill) {
                 if on == number && !places.contains(&bbox) {
@@ -165,16 +217,28 @@ impl Photo {
             if places.is_empty() {
                 continue;
             }
-            // It opened a moment ago; without it the boxes on the page still show the places.
-            let Ok(picture) = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-            else {
-                continue;
+            let faces: Vec<([u32; 4], CutFace)> = match &page.face {
+                Face::Words(words) => places
+                    .into_iter()
+                    .map(|bbox| (bbox, words_round(words, bbox)))
+                    .collect(),
+                // It opened a moment ago; without it the boxes on the page still show the places.
+                Face::Picture { png, .. } => {
+                    image::load_from_memory_with_format(png, image::ImageFormat::Png)
+                        .map_or_default(|picture| {
+                            let cut = |bbox| CutFace::Picture {
+                                image: cut_out(&picture, bbox),
+                                texture: OnceLock::new(),
+                            };
+                            places.into_iter().map(|bbox| (bbox, cut(bbox))).collect()
+                        })
+                }
             };
-            cuts.extend(places.into_iter().map(|bbox| Cut {
+            cuts.extend(faces.into_iter().map(|(bbox, face)| Cut {
                 page: number,
                 bbox,
-                image: cut_out(&picture, bbox),
-                texture: OnceLock::new(),
+                face,
+                seen: AtomicBool::new(false),
             }));
         }
         Self {
@@ -184,10 +248,16 @@ impl Photo {
         }
     }
 
-    /// Whether the bill, or a page of it, is a picture.
-    pub(crate) fn is_picture(&self) -> bool {
+    /// The pages that are pictures (1-based): what only an OCR reader reads.
+    pub(crate) fn pictures(&self) -> Vec<u32> {
         let picture = |p: &Page| matches!(p.face, Face::Picture { .. });
-        self.pages.iter().any(picture)
+        let pages = self.pages.iter().zip(1_u32..);
+        pages.filter(|(p, _)| picture(p)).map(|(_, n)| n).collect()
+    }
+
+    /// How many pages the bill has.
+    pub(crate) fn page_count(&self) -> usize {
+        self.pages.len()
     }
 
     /// The file's name and the pages it has.
@@ -244,19 +314,41 @@ fn color_image(picture: &image::DynamicImage) -> ColorImage {
     ColorImage::from_rgba_unmultiplied(sides, rgba.as_raw())
 }
 
-/// The place `bbox` of the picture with a little of what is round it, so that a digit the reader
-/// missed at either end is seen.
-fn cut_out(picture: &image::DynamicImage, [x, y, w, h]: [u32; 4]) -> ColorImage {
+/// The place with a little of what is round it, so that a digit the reader missed at either end is
+/// seen.
+fn round_about([x, y, w, h]: [u32; 4]) -> [u32; 4] {
     let (side, above) = (h.max(4), (h / 3).max(2));
     let (left, top) = (x.saturating_sub(side), y.saturating_sub(above));
     let right = x.saturating_add(w).saturating_add(side);
     let foot = y.saturating_add(h).saturating_add(above);
-    let part = picture.crop_imm(
+    [
         left,
         top,
         right.saturating_sub(left),
         foot.saturating_sub(top),
-    );
+    ]
+}
+
+/// The words of a PDF's page that stand in the place `bbox`. Its characters are the ones the bill
+/// has, so a word beside them, such as the next column's rate, would only mislead.
+fn words_round(words: &[OcrLine], bbox: [u32; 4]) -> CutFace {
+    let meets = |at: u32, long: u32, from: u32, len: u32| {
+        at < from.saturating_add(len) && from < at.saturating_add(long)
+    };
+    let inside = |w: &&OcrLine| {
+        meets(w.bbox[0], w.bbox[2], bbox[0], bbox[2])
+            && meets(w.bbox[1], w.bbox[3], bbox[1], bbox[3])
+    };
+    CutFace::Words {
+        words: words.iter().filter(inside).cloned().collect(),
+        part: round_about(bbox),
+    }
+}
+
+/// The place `bbox` of the picture and what is round it.
+fn cut_out(picture: &image::DynamicImage, bbox: [u32; 4]) -> ColorImage {
+    let [left, top, wide, high] = round_about(bbox);
+    let part = picture.crop_imm(left, top, wide, high);
     if part.width() > SCREEN_SIDE || part.height() > SCREEN_SIDE {
         color_image(&part.thumbnail(SCREEN_SIDE, SCREEN_SIDE))
     } else {
@@ -266,6 +358,19 @@ fn cut_out(picture: &image::DynamicImage, [x, y, w, h]: [u32; 4]) -> ColorImage 
 
 /// Where each value stands that the person is asked to confirm.
 fn waiting(draft: &VoucherDraft) -> Vec<&SourceRef> {
+    let fields = needs_review(draft);
+    let mut out: Vec<&SourceRef> = fields
+        .into_iter()
+        .flat_map(|field| places_of(draft, field))
+        .collect();
+    // A printed place is confirmed however surely it was read.
+    out.extend(draft.place_of_supply.as_ref().map(|p| &p.source));
+    out
+}
+
+/// Where the parts of `field` that wait for the person stand: one place, or one for each cell of an
+/// item row.
+pub(crate) fn places_of(draft: &VoucherDraft, field: DraftField) -> Vec<&SourceRef> {
     fn add<'a, T>(out: &mut Vec<&'a SourceRef>, read: Option<&'a Transcribed<T>>) {
         out.extend(
             read.filter(|r| r.confidence_permille == NEEDS_REVIEW_PERMILLE)
@@ -273,29 +378,31 @@ fn waiting(draft: &VoucherDraft) -> Vec<&SourceRef> {
         );
     }
     let mut out = Vec::new();
-    add(&mut out, draft.party_name.as_ref());
-    add(&mut out, draft.supplier_gstin.as_ref());
-    add(&mut out, draft.invoice_number.as_ref());
-    add(&mut out, draft.date.as_ref());
-    // A printed place is confirmed however surely it was read.
-    out.extend(draft.place_of_supply.as_ref().map(|p| &p.source));
-    for row in &draft.items {
-        add(&mut out, Some(&row.name));
-        add(&mut out, row.hsn.as_ref());
-        add(&mut out, row.qty.as_ref());
-        add(&mut out, row.unit.as_ref());
-        add(&mut out, row.rate.as_ref());
-        add(&mut out, row.discount.as_ref());
-        add(&mut out, row.gst_rate.as_ref());
-        add(&mut out, row.amount.as_ref());
+    let line = |n: usize| draft.lines.get(n);
+    match field {
+        DraftField::PartyName => add(&mut out, draft.party_name.as_ref()),
+        DraftField::SupplierGstin => add(&mut out, draft.supplier_gstin.as_ref()),
+        DraftField::InvoiceNumber => add(&mut out, draft.invoice_number.as_ref()),
+        DraftField::Date => add(&mut out, draft.date.as_ref()),
+        DraftField::PlaceOfSupply => add(&mut out, draft.place_of_supply.as_ref()),
+        DraftField::LineLedger(n) => add(&mut out, line(n).map(|l| &l.ledger_name)),
+        DraftField::LineAmount(n) => add(&mut out, line(n).map(|l| &l.amount)),
+        DraftField::DocumentTotal => add(&mut out, draft.document_total.as_ref()),
+        DraftField::DocumentTax => add(&mut out, draft.document_tax.as_ref()),
+        DraftField::RoundOff => add(&mut out, draft.round_off.as_ref()),
+        DraftField::Item(n) => {
+            if let Some(row) = draft.items.get(n) {
+                add(&mut out, Some(&row.name));
+                add(&mut out, row.hsn.as_ref());
+                add(&mut out, row.qty.as_ref());
+                add(&mut out, row.unit.as_ref());
+                add(&mut out, row.rate.as_ref());
+                add(&mut out, row.discount.as_ref());
+                add(&mut out, row.gst_rate.as_ref());
+                add(&mut out, row.amount.as_ref());
+            }
+        }
     }
-    for line in &draft.lines {
-        add(&mut out, Some(&line.ledger_name));
-        add(&mut out, Some(&line.amount));
-    }
-    add(&mut out, draft.document_total.as_ref());
-    add(&mut out, draft.document_tax.as_ref());
-    add(&mut out, draft.round_off.as_ref());
     out
 }
 
@@ -396,7 +503,9 @@ impl PhotoView {
             }
             Face::Words(words) => {
                 let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                draw_words(ui, rect, words, scale);
+                let painter = ui.painter_at(rect);
+                painter.rect_filled(rect, 0.0, PAPER);
+                draw_words(&painter, rect.min, words, scale);
                 rect
             }
         };
@@ -465,11 +574,9 @@ impl PhotoView {
     clippy::float_arithmetic,
     reason = "layout: a word is drawn at the size its box has on the screen"
 )]
-fn draw_words(ui: &Ui, paper: Rect, words: &[OcrLine], scale: f32) {
-    let painter = ui.painter_at(paper);
-    painter.rect_filled(paper, 0.0, PAPER);
+fn draw_words(painter: &egui::Painter, corner: egui::Pos2, words: &[OcrLine], scale: f32) {
     for word in words {
-        let rect = on_page(paper, word.bbox, scale);
+        let rect = on_page(corner, word.bbox, scale);
         let font = |size: f32| FontId::proportional(size.max(1.0));
         let galley = painter.layout_no_wrap(word.text.clone(), font(rect.height()), INK);
         let wide = galley.size().x;
@@ -490,7 +597,7 @@ fn draw_box(ui: &Ui, page: Rect, place: &PhotoBox, scale: f32, (hot, named): (bo
     // The bill is light paper in every theme, so what is drawn on it has the light theme's ink.
     let t = theme::tokens(ThemeKind::Light);
     let painter = ui.painter_at(page.expand(4.0));
-    let rect = on_page(page, place.bbox, scale).expand(3.0);
+    let rect = on_page(page.min, place.bbox, scale).expand(3.0);
     painter.rect(
         rect,
         2.0,
@@ -513,9 +620,9 @@ fn draw_box(ui: &Ui, page: Rect, place: &PhotoBox, scale: f32, (hot, named): (bo
 }
 
 /// A box of the page as it stands on the screen.
-fn on_page(page: Rect, [x, y, w, h]: [u32; 4], scale: f32) -> Rect {
+fn on_page(corner: egui::Pos2, [x, y, w, h]: [u32; 4], scale: f32) -> Rect {
     Rect::from_min_size(
-        page.min + vec2(points(x), points(y)) * scale,
+        corner + vec2(points(x), points(y)) * scale,
         vec2(points(w), points(h)) * scale,
     )
 }
@@ -627,7 +734,7 @@ fn whole_row(name: &SourceRef, amount: Option<&SourceRef>) -> Option<(u32, [u32;
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, reason = "test code: rule B2")]
+    #![allow(clippy::panic, reason = "test code: rule B2")]
 
     use super::*;
 
@@ -647,6 +754,74 @@ mod tests {
             Some(&Color32::from_rgb(10, 20, 30))
         );
         assert_eq!(cut.pixels.first(), Some(&Color32::from_rgb(250, 247, 240)));
+    }
+
+    /// The rate stands 5 before the unit, inside the margin of its cut-out, and is not shown.
+    #[test]
+    fn a_word_beside_a_pdfs_value_is_not_shown_with_it() {
+        let word = |text: &str, bbox| OcrLine {
+            page: 1,
+            text: text.to_owned(),
+            bbox,
+            confidence_permille: 0,
+        };
+        let page = [
+            word("40.00", [20, 200, 35, 20]),
+            word("Nos", [60, 200, 30, 20]),
+        ];
+        let CutFace::Words { words, .. } = words_round(&page, [60, 200, 30, 20]) else {
+            panic!("a cut-out of words")
+        };
+        let words: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(words, ["Nos"]);
+    }
+
+    /// A PDF's value counts as seen only once its cut-out was wholly in sight: scrolled out of the
+    /// window, it does not.
+    #[test]
+    fn a_value_of_a_pdf_is_seen_only_in_sight() {
+        let bbox = [100, 200, 80, 20];
+        let word = OcrLine {
+            page: 1,
+            text: "4,100.00".to_owned(),
+            bbox,
+            confidence_permille: 0,
+        };
+        let far = OcrLine {
+            bbox: [600, 900, 80, 20],
+            ..word.clone()
+        };
+        let face = words_round(&[word, far], bbox);
+        assert!(matches!(&face, CutFace::Words { words, .. } if words.len() == 1));
+        let cuts = Cuts(Arc::new(vec![Cut {
+            page: 1,
+            bbox,
+            face,
+            seen: AtomicBool::new(false),
+        }]));
+        let source = SourceRef::Document {
+            doc_hash: "ab".to_owned(),
+            page: 1,
+            bbox,
+        };
+        assert!(cuts.all_words(&[&source]));
+        let ctx = egui::Context::default();
+        for in_sight in [false, true] {
+            let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 400.0));
+            let input = egui::RawInput {
+                screen_rect: Some(window),
+                ..egui::RawInput::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                if !in_sight {
+                    let above = ui.max_rect().translate(vec2(0.0, -5000.0));
+                    ui.set_clip_rect(above);
+                }
+                cuts.show(ui, &source, 200.0);
+            });
+            out.drop_without_applying_deltas();
+            assert_eq!(cuts.all_words_seen(&[&source]), in_sight);
+        }
     }
 
     #[test]

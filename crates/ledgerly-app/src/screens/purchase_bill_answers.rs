@@ -44,6 +44,8 @@ pub(crate) enum Pick {
     Ledger(usize, LedgerId),
     /// A value read from the bill, checked against the photo.
     Confirm(DraftField),
+    /// These values of a PDF's own words, each checked beside its place on the page.
+    ConfirmAll(Vec<DraftField>),
     /// The supplier's ledger.
     Supplier(LedgerId),
     /// Create the supplier from the bill.
@@ -92,6 +94,13 @@ impl Pick {
                 if !edits.confirmed.contains(&field) {
                     edits.confirmed.push(field);
                 }
+            }
+            Pick::ConfirmAll(fields) => {
+                let new: Vec<DraftField> = fields
+                    .into_iter()
+                    .filter(|f| !edits.confirmed.contains(f))
+                    .collect();
+                edits.confirmed.extend(new);
             }
             Pick::Supplier(id) => bill.party = Some(id),
             Pick::Place(place) => edits.place_of_supply = place,

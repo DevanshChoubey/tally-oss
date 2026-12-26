@@ -10,6 +10,7 @@
 //! Nothing on a bill ties down its number, its date or its supplier's name, so a misread one of
 //! those is caught by the person alone.
 
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Gstin, Paise};
 use ledgerly_model::TaxLedgerKind;
 use time::macros::date;
@@ -162,7 +163,7 @@ fn check_halves(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
         say(
             rejected,
             "cgst",
-            format!("{} and {}", central.to_rupees(), state.to_rupees()),
+            format!("{} and {}", format_inr(central), format_inr(state)),
             "the central and the State tax should be the same amount; one of them is misread",
         );
     }
@@ -204,7 +205,7 @@ fn check_tax(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
         say(
             rejected,
             "document_tax",
-            tax.to_rupees().to_string(),
+            format_inr(tax),
             "the tax heads printed do not make this total tax; one of the figures is misread",
         );
     }
@@ -251,7 +252,7 @@ fn check_total(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     say(
         rejected,
         "document_total",
-        total.to_rupees().to_string(),
+        format_inr(total),
         "the taxable value and the tax printed do not make this total; one of the figures is \
          misread, or a charge between them was not read",
     );
@@ -280,7 +281,7 @@ fn check_against_rows(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
         say(
             rejected,
             field,
-            value.to_rupees().to_string(),
+            format_inr(value),
             "this is less than one of the bill's own rows: it is misread, or a discount on the whole \
              bill was not read",
         );

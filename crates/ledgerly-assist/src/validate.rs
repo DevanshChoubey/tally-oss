@@ -47,6 +47,7 @@
 //! the caller supplies it through [`validate_draft_with_place`] and without it a GST draft is
 //! `Unsupported`.
 
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{
     DrCr, Gstin, LedgerId, MoneyError, Outcome, Paise, SignedAmount, StateCode, Unsupported,
     VoucherId, VoucherTypeId,
@@ -664,7 +665,7 @@ fn check_figures(v: &Voucher, books: &Books, expected: &Expected) -> Step<()> {
     ];
     for (name, want, got) in heads {
         if want != got {
-            let (want, got) = (want.to_rupees(), got.to_rupees());
+            let (want, got) = (format_inr(want), format_inr(got));
             let basis = if expected.gst {
                 "the engine computes"
             } else {
@@ -687,7 +688,7 @@ fn check_figures(v: &Voucher, books: &Books, expected: &Expected) -> Step<()> {
         ));
     }
     if party_total != expected.total {
-        let (party_total, total) = (party_total.to_rupees(), expected.total.to_rupees());
+        let (party_total, total) = (format_inr(party_total), format_inr(expected.total));
         return Err(Halt::blocked(
             "lines",
             format!(
@@ -729,7 +730,7 @@ fn check_document(d: &VoucherDraft, expected: &Expected, threshold: u16) -> Step
     if let Some(read_total) = read(d.document_total.as_ref(), "document_total", threshold)?
         && *read_total != expected.total
     {
-        let (read_total, total) = (read_total.to_rupees(), expected.total.to_rupees());
+        let (read_total, total) = (format_inr(*read_total), format_inr(expected.total));
         return Err(Halt::blocked(
             "document_total",
             format!("the document total read is {read_total} but the engine computes {total}"),
@@ -738,7 +739,7 @@ fn check_document(d: &VoucherDraft, expected: &Expected, threshold: u16) -> Step
     if let Some(read_tax) = read(d.document_tax.as_ref(), "document_tax", threshold)? {
         let tax = expected.tax.total()?;
         if *read_tax != tax {
-            let (read_tax, tax) = (read_tax.to_rupees(), tax.to_rupees());
+            let (read_tax, tax) = (format_inr(*read_tax), format_inr(tax));
             return Err(Halt::blocked(
                 "document_tax",
                 format!("the document tax read is {read_tax} but the engine computes {tax}"),

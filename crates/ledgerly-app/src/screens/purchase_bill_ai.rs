@@ -133,6 +133,24 @@ impl BillView {
         }
     }
 
+    /// The values a purchase needs that were not read and that only the purchase form can take.
+    fn left_out(&self) -> Vec<String> {
+        let d = &self.draft;
+        let tr = crate::i18n::current();
+        let value = !d.items.is_empty() || d.lines.iter().any(|l| l.side == DrCr::Dr);
+        let name = |field: DraftField| field_name(field, &tr);
+        [
+            (d.invoice_number.is_some(), name(DraftField::InvoiceNumber)),
+            (d.date.is_some(), name(DraftField::Date)),
+            (value, t("s112.fig.taxable")),
+            (d.document_total.is_some(), t("s112.fig.total")),
+        ]
+        .into_iter()
+        .filter(|(read, _)| !read)
+        .map(|(_, name)| name)
+        .collect()
+    }
+
     /// Whether so little was read that the bill is better typed: fewer than three of its number,
     /// its date, its supplier, a value and its total.
     fn little_read(&self) -> bool {
@@ -186,6 +204,9 @@ enum ReadDone {
     Failed(String, String),
     /// The file is not one this build reads; nothing reached the assistant.
     FileError(String, String),
+    /// The file, or a page of it, is a picture and the OCR models are not installed: the words for
+    /// the person.
+    NeedsModels(String),
     /// The person cancelled before the provider ran.
     Cancelled,
     /// The very same file was read before.
@@ -425,7 +446,7 @@ impl AiBill {
             } else {
                 pick
             };
-            let confirmed = matches!(pick, Pick::Confirm(_));
+            let confirmed = matches!(pick, Pick::Confirm(_) | Pick::ConfirmAll(_));
             if pick.apply(&mut view.edits) {
                 self.recheck = true;
                 self.arrived |= confirmed;
@@ -593,7 +614,8 @@ impl AiBill {
                     "The read finished before it could stop; the draft waits in the review queue.",
                 ),
                 Ok(
-                    ReadDone::Refused(_)
+                    ReadDone::NeedsModels(_)
+                    | ReadDone::Refused(_)
                     | ReadDone::Failed(..)
                     | ReadDone::FileError(..)
                     | ReadDone::Cancelled
@@ -629,7 +651,7 @@ impl AiBill {
                 self.notice = Some(lit("Reading cancelled. Nothing was kept."));
                 self.phase = Phase::Choose;
             }
-            Err(reason) => {
+            Ok(ReadDone::NeedsModels(reason)) | Err(reason) => {
                 self.notice = Some(reason);
                 self.phase = Phase::Choose;
             }
@@ -1105,6 +1127,10 @@ impl AiBill {
             (Some(Ok(AiGate::Ready(_))), Phase::Choose) => {
                 asked = self.choose_card(ui);
             }
+            // A photo needs the OCR models; a PDF with words of its own does not.
+            (Some(Ok(missing @ AiGate::NotInstalled(_))), Phase::Choose) => {
+                asked = self.without_models(ui, missing, tr);
+            }
             (Some(Ok(_)), Phase::Reading(_)) => {
                 reading_card(ui);
             }
@@ -1114,8 +1140,10 @@ impl AiBill {
             (Some(Ok(_)), Phase::InForm(..)) => {}
             (Some(Ok(_)), Phase::ReadBefore(_, earlier)) => asked = before_note(ui, earlier),
             (Some(Ok(_)), Phase::Draft(photo, view)) => {
-                if view.little_read() {
-                    asked = little_note(ui, photo.is_picture());
+                let left_out = view.left_out();
+                if !left_out.is_empty() {
+                    let picture = !photo.pictures().is_empty();
+                    asked = little_note(ui, view.little_read(), &left_out, picture);
                 }
                 let note = answers::same_bill_note(ui, &view.bill(&photo.cuts, true), tr);
                 (action, chose) = bill_card(
@@ -1151,6 +1179,16 @@ impl AiBill {
             (Some(Ok(refused)), Phase::Choose) => asked = refused_card(ui, refused, tr),
         }
         (asked, action, chose)
+    }
+
+    /// Asks for a file while the OCR models are not installed, and says what is read without them.
+    fn without_models(&mut self, ui: &mut Ui, missing: &AiGate, tr: &crate::i18n::Tr) -> Ask {
+        let settings = refusal_note(ui, missing, tr);
+        ui.add_space(8.0);
+        note(ui, NoteKind::Info, &t("s112.pdf_needs_none"));
+        ui.add_space(10.0);
+        let chosen = self.choose_card(ui);
+        if settings { Ask::Settings } else { chosen }
     }
 
     /// The card that asks for a file (mock `purchase-bill.choose`).
@@ -1254,10 +1292,15 @@ fn reading_card(ui: &mut Ui) {
     });
 }
 
-/// The note over a bill of which little was read: the purchase form is the way on.
-fn little_note(ui: &mut Ui, picture: bool) -> Ask {
-    let mut words = t("s112.little_read");
-    if picture {
+/// The note over a bill of which a value was left out that this card cannot take: the purchase form
+/// is the way on.
+fn little_note(ui: &mut Ui, little: bool, left_out: &[String], picture: bool) -> Ask {
+    let mut words = if little {
+        t("s112.little_read")
+    } else {
+        crate::i18n::tf("s112.left_out", &[("fields", &left_out.join(", "))])
+    };
+    if little && picture {
         words = format!("{words}\n{}", t("s112.hindi_typed"));
     }
     note(ui, NoteKind::Warn, &words);

@@ -194,9 +194,9 @@ fn looked_at(mut shot: Shot) -> Shot {
 }
 
 fn valued(shot: Shot) -> Shot {
-    shot.click_named(BY_LEDGER)
+    shot.click_named_scrolling(BY_LEDGER, "Place of supply")
         .wait(20)
-        .click_named("Taxable Value: Choose a ledger")
+        .click_named_scrolling("Taxable Value: Choose a ledger", "Place of supply")
         .wait(10)
         .type_text("Purchases")
         .press(&[(Key::Enter, NONE)])

@@ -4,6 +4,7 @@
 //! Every row has to become one: a row that matched no item, prints another unit than the item's, or
 //! was seen but not read blocks the bill, and is never left out.
 
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{Decimal, LedgerId, MoneyError, Paise, Qty, Rate, RoundingRule};
 use ledgerly_core::{StockItemId, round_rupees_to_paise};
 use ledgerly_model::{Books, GodownAllocation, InventoryLine, Masters, StockItem, Unit};
@@ -310,8 +311,11 @@ fn row_amount(
         field,
         format!(
             "the bill prints {} for this row, but its quantity by rate less discount is {}",
-            printed.to_rupees(),
-            exact.normalize()
+            format_inr(printed),
+            round_rupees_to_paise(exact, RoundingRule::HalfUpToPaise)
+                .ok()
+                .filter(|paise| paise.to_rupees() == exact)
+                .map_or_else(|| exact.normalize().to_string(), format_inr)
         ),
     ))
 }

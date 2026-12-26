@@ -429,7 +429,7 @@ fn a_printed_total_or_tax_that_differs_blocks_with_both_figures() {
     let (field, reason) = blocked(&check);
     assert_eq!(field, "document_total");
     assert!(
-        reason.contains("11900") && reason.contains("11800"),
+        reason.contains("11,900.00") && reason.contains("11,800.00"),
         "{reason}"
     );
 
@@ -441,7 +441,7 @@ fn a_printed_total_or_tax_that_differs_blocks_with_both_figures() {
     let (field, reason) = blocked(&check);
     assert_eq!(field, "document_tax");
     assert!(
-        reason.contains("1900") && reason.contains("1800"),
+        reason.contains("1,900.00") && reason.contains("1,800.00"),
         "{reason}"
     );
 }
@@ -734,7 +734,7 @@ fn a_bill_with_freight_of_its_own_is_never_accepted_without_it() {
     let check = api.check_bill(&draft, &edits).unwrap();
     let (_, reason) = blocked(&check);
     assert!(
-        reason.contains("12300.00") && reason.contains("11800.00"),
+        reason.contains("12,300.00") && reason.contains("11,800.00"),
         "{reason}"
     );
     let _ = api.accept_ai_draft(id, &edits).unwrap();

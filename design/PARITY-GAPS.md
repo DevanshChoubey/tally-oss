@@ -2332,12 +2332,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **GAP** (round s112) the file is not kept with the voucher: no store for one exists. The screen says so.
 - **BUILT** (round s112) `ai.purchase-bill.needs-review`: beside each value read from a picture that
   waits for Confirm stands its own place on the picture, enlarged, cut out at the picture's full size.
-  There is no way to confirm all at once. A page of a PDF's words has no cut-outs.
+  A value of a PDF shows its words on the page the same way.
 - **DELIBERATE** (round s112) a bill of which little was read asks for no Confirm first: Enter opens the
   purchase form with what was read. The screen says that Hindi is not read from pictures.
-- **GAP** (round s112) a PDF with words of its own still waits for the OCR models: the gate asks for
-  the reader before it knows the file. The engine's own reasons for a block are English on the Hindi
-  screen, as everywhere.
+- **BUILT** (round s112) a PDF with words of its own is read with no OCR model installed, and the log
+  says "no model ran". One with a page that is a picture is refused whole, the page named, until the
+  models are there: the other pages alone would pass for the bill.
+- **BUILT** (round s112) the values of a PDF's own words can be confirmed together, once each was in
+  sight beside its place on the page. The supplier, the bill's number, its date and the place of
+  supply are confirmed one by one, and so is every value read from a picture.
+- **GAP** (round s112) the engine's and the reader's own reasons are English on the Hindi screen, as
+  everywhere.
 - **BUILT** (round s112) one release constant per feature (`release.rs`); with bill reading alone the
   palette, the sidebar, the home page and AI and privacy name no other feature.
 - **LATER (AI)** with AI out of the release (1.0.x) the queue lists bank matches and Rule D-02

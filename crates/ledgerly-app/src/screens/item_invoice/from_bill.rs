@@ -119,6 +119,11 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// Whether a form filled from a bill has something to look at before it is saved.
+    pub(super) fn bill_has_notes(&self) -> bool {
+        self.from_bill.as_ref().is_some_and(|b| !b.notes.is_empty())
+    }
+
     /// The assistant's draft this form was filled from, until it is saved.
     #[must_use]
     pub fn bill_draft(&self) -> Option<EventSeq> {
