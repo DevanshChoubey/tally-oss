@@ -3664,7 +3664,9 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   holding entries the log never had are refused; a row that may be newer than the log needs
   `--trust-log`, because a stored row carries nothing that says which of the two is newer.
 - **OPEN** (round s111) the entry a repair adds is in the event log and has no screen of its own in
-  the app. **NOT VERIFIED** `ledgerly repair` and `ledgerly post` stopped by force in the middle.
+  the app. `ledgerly repair` and `ledgerly post` were stopped by force 131
+  times in the middle on a plain file of 300 vouchers (by hand, 2026-12-26): each time the file held
+  all of the change or none. **NOT VERIFIED** the same on an encrypted file.
 - **FIXED (round s111)** creating a company and posting ledger-line vouchers from the command line
   (`ledgerly-cli/tests/s111_entry_cli.rs`). **NOT BUILT** stock lines, foreign currency, cost
   centres, payroll and reverse charge in that form: refused.

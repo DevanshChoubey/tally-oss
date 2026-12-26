@@ -277,8 +277,7 @@ fn rebuild(store: &SqliteStore, plan: &Plan<'_>) -> Result<Repaired, StoreError>
     let record = RepairRecord {
         copy: copy
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         copy_sha256: hex::encode(file_hash(&copy)?),
         log_chosen,
         differences: differences.len(),
