@@ -33,6 +33,7 @@ use std::collections::BTreeMap;
 use ledgerly_core::{Date, Outcome, UserId, VoucherId};
 use ledgerly_model::{Books, MasterSnapshot};
 use ledgerly_reports::ReportKind;
+use ledgerly_reports::analysis::AnalysisKind;
 use ledgerly_store::{Actor, AuditRecord, Event};
 
 use crate::ApiError;
@@ -209,7 +210,7 @@ fn user_of(actor: &Actor) -> UserId {
 }
 
 /// The report facility a report belongs to.
-pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
+fn report_facility(kind: &ReportKind) -> ReportFacility {
     match kind {
         ReportKind::TrialBalance => ReportFacility::TrialBalance,
         ReportKind::BalanceSheet => ReportFacility::BalanceSheet,
@@ -219,21 +220,17 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         ReportKind::LedgerVouchers(_)
         | ReportKind::Forex(_)
         | ReportKind::Analysis(
-            ledgerly_reports::analysis::AnalysisKind::Interest
-            | ledgerly_reports::analysis::AnalysisKind::CashBankBook
-            | ledgerly_reports::analysis::AnalysisKind::LedgerInterest(_),
+            AnalysisKind::Interest | AnalysisKind::CashBankBook | AnalysisKind::LedgerInterest(_),
         ) => ReportFacility::Ledger,
         ReportKind::DayBook => ReportFacility::DayBook,
         ReportKind::Register(_) | ReportKind::ChequeRegister => ReportFacility::Registers,
-        ReportKind::Outstanding { .. }
-        | ReportKind::Analysis(ledgerly_reports::analysis::AnalysisKind::CreditLimits) => {
+        ReportKind::Outstanding { .. } | ReportKind::Analysis(AnalysisKind::CreditLimits) => {
             ReportFacility::Outstandings
         }
         // A statement in another currency is that statement.
-        ReportKind::Analysis(ledgerly_reports::analysis::AnalysisKind::InCurrency(
-            statement,
-            ..,
-        )) => report_facility(&statement.kind()),
+        ReportKind::Analysis(AnalysisKind::InCurrency(statement, ..)) => {
+            report_facility(&statement.kind())
+        }
         ReportKind::StockSummary | ReportKind::GodownSummary | ReportKind::BatchSummary => {
             ReportFacility::StockSummary
         }
@@ -243,6 +240,44 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         ReportKind::Analysis(_) => ReportFacility::Analysis,
         ReportKind::Audit(_) => ReportFacility::EditLog,
     }
+}
+
+/// Every report facility a user needs for a report: its own ([`report_facility`]) and, for a report
+/// of round s111, that of each other report whose figures it shows, so that a level denied the
+/// Balance Sheet does not read it in another form ("select the report you want to restrict",
+/// <https://help.tallysolutions.com/security-levels/>, read 2026-12-21).
+fn facilities(kind: &ReportKind) -> Vec<ReportFacility> {
+    let mut all = vec![report_facility(kind)];
+    let ReportKind::Analysis(analysis) = kind else {
+        return all;
+    };
+    match analysis {
+        AnalysisKind::Schedule3BalanceSheet => all.push(ReportFacility::BalanceSheet),
+        AnalysisKind::Schedule3ProfitAndLoss => all.push(ReportFacility::ProfitAndLoss),
+        // The bills falling due, and the balances of the bank and cash ledgers.
+        AnalysisKind::CashFlowProjection { .. } => {
+            all.extend([ReportFacility::Outstandings, ReportFacility::Ledger]);
+        }
+        // The bills of a party: a supplier's, or those interest runs on.
+        AnalysisKind::MsmeInterest
+        | AnalysisKind::MsmePaidLater
+        | AnalysisKind::LedgerInterest(_) => all.push(ReportFacility::Outstandings),
+        AnalysisKind::RatioAnalysis
+        | AnalysisKind::CashFlow
+        | AnalysisKind::CashFlowSummary
+        | AnalysisKind::FundsFlow
+        | AnalysisKind::FundsFlowSummary
+        | AnalysisKind::BudgetVariance(_)
+        | AnalysisKind::TrialBalanceBudget(_)
+        | AnalysisKind::GroupSummaryBudget(..)
+        | AnalysisKind::MsmeDues
+        | AnalysisKind::MsmeYearEnd
+        | AnalysisKind::CreditLimits
+        | AnalysisKind::CashBankBook
+        | AnalysisKind::Interest
+        | AnalysisKind::InCurrency(..) => {}
+    }
+    all
 }
 
 /// The facility a master belongs to.
@@ -906,6 +941,20 @@ impl Api {
         action: Action,
     ) -> Result<(), ApiError> {
         self.guard_facility(Facility::Report(facility), action)
+    }
+
+    /// [`Api::guard_report`] for a report of `kind`, whose every figure the level must allow.
+    ///
+    /// # Errors
+    /// As [`Api::guard_report`], naming the first report that is not allowed.
+    pub(crate) fn guard_report_kind(
+        &self,
+        kind: &ReportKind,
+        action: Action,
+    ) -> Result<(), ApiError> {
+        facilities(kind)
+            .into_iter()
+            .try_for_each(|facility| self.guard_report(facility, action))
     }
 
     /// Refuses unless the signed-in user's level allows `action` on the report `facility`. The
