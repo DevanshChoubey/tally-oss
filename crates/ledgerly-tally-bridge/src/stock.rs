@@ -83,12 +83,13 @@ use ledgerly_model::{
 };
 use ledgerly_tally_xml::masters::RawElement;
 use ledgerly_tally_xml::vouchers::{
-    RawNode, TBatchAllocation, TInventoryEntry, TLedgerEntry, TQty, TVoucher, inventory_entry_of,
+    RawNode, TBatchAllocation, TInventoryEntry, TLedgerEntry, TVoucher, inventory_entry_of,
     ledger_entry_of, parse_amount, parse_quantity, parse_rate_text, parse_tally_date,
 };
 
 use crate::alt_unit::{self, says_nothing};
 use crate::batch_dates::{self, BatchDates};
+use crate::billed;
 use crate::mapping::{MapError, extra_text, normalize_parent, parse_yes_no};
 use crate::quantity::{read_qty, read_rate};
 use crate::tracked;
@@ -278,6 +279,11 @@ const UNIT_FIELDS: [&str; 8] = [
 /// (`NOS-NUMBERS`). Both are pending an observed capture.
 const UNIT_CODE_LIST: &str = "REPORTINGUQCDETAILS.LIST";
 const UNIT_CODE_NAME: &str = "REPORTINGUQCNAME";
+
+/// How a stock item says Average Cost: the native stock item sample on
+/// <https://help.tallysolutions.com/tally-prime-integration-using-json-1/> (read 2026-12-25) has
+/// "costing method": "Avg. Cost".
+pub(crate) const AVG_COST: &str = "Avg. Cost";
 
 /// The GST unit code the export gives a unit, and what of it was not imported. The books hold one
 /// undated code, so dated codes that differ are not chosen between.
@@ -640,7 +646,7 @@ const ITEM_FIELDS: [&str; 24] = [
 /// The valuation method an export names (module sources).
 fn costing_method(object: &str, extra: &[RawElement]) -> Result<ValuationMethod, MapError> {
     match extra_text(extra, "COSTINGMETHOD").map(clean).as_deref() {
-        None | Some("Average Cost" | "Avg. Cost") => Ok(ValuationMethod::AverageCost),
+        None | Some("Average Cost" | AVG_COST) => Ok(ValuationMethod::AverageCost),
         Some("FIFO") => Ok(ValuationMethod::Fifo),
         Some("Last Purchase Cost") => Ok(ValuationMethod::LastPurchaseCost),
         Some("Standard Cost" | "Std. Cost") => Ok(ValuationMethod::StandardCost),
@@ -1396,6 +1402,11 @@ fn node_text<'a>(node: &'a RawNode, tag: &str) -> Option<&'a str> {
         .filter(|t| !t.is_empty())
 }
 
+/// Whether a list has an entry: one the other program writes empty says nothing.
+fn holds_something(node: &RawNode) -> bool {
+    !node.children.is_empty() || !node.text.trim().is_empty()
+}
+
 /// The cost-centre allocations of a ledger line. Each category's centres must total the line in
 /// the line's sign (debit negative), and each centre must be in its category.
 pub(crate) fn line_cost(
@@ -1415,7 +1426,7 @@ pub(crate) fn line_cost(
     for cat in entry
         .extra
         .iter()
-        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST")
+        .filter(|n| n.name == "CATEGORYALLOCATIONS.LIST" && holds_something(n))
     {
         let name =
             node_text(cat, "CATEGORY").map_or_else(|| PRIMARY_COST_CATEGORY.to_owned(), clean);
@@ -1425,7 +1436,7 @@ pub(crate) fn line_cost(
         for alloc in cat
             .children
             .iter()
-            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST")
+            .filter(|c| c.name == "COSTCENTREALLOCATIONS.LIST" && holds_something(c))
         {
             let centre_name = node_text(alloc, "NAME").ok_or_else(|| {
                 unsupported(
@@ -1501,6 +1512,8 @@ pub(crate) struct VoucherStock {
     pub(crate) enable_batches: Vec<StockItemId>,
     /// Fields read but not imported.
     pub(crate) dropped: Vec<String>,
+    /// The tracking numbers of a credit note's lines ([`crate::tracked`]).
+    pub(crate) credit_tracking: Vec<String>,
 }
 
 /// Inward or outward stock.
@@ -1516,16 +1529,17 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::CreditNote => Ok(Way::In),
-        BaseVoucherKind::Sales | BaseVoucherKind::DeliveryNote | BaseVoucherKind::RejectionOut => {
-            Ok(Way::Out)
-        }
+        // A debit note sends goods back to the supplier (round s111, `crate::debit_note`).
+        BaseVoucherKind::Sales
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::DebitNote => Ok(Way::Out),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
         | BaseVoucherKind::Journal
         | BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::DebitNote
         | BaseVoucherKind::StockJournal
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
@@ -1541,7 +1555,10 @@ fn way_of(label: &str, kind: BaseVoucherKind) -> Result<Way, MapError> {
 fn needs_ledger(kind: BaseVoucherKind) -> bool {
     matches!(
         kind,
-        BaseVoucherKind::Sales | BaseVoucherKind::Purchase | BaseVoucherKind::CreditNote
+        BaseVoucherKind::Sales
+            | BaseVoucherKind::Purchase
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
     )
 }
 
@@ -1553,7 +1570,7 @@ fn needs_ledger(kind: BaseVoucherKind) -> bool {
 pub(crate) fn voucher_stock(
     label: &str,
     v: &TVoucher,
-    kind: BaseVoucherKind,
+    (kind, party): (BaseVoucherKind, Option<&str>),
     m: &Masters,
     ledger_of: &dyn Fn(&str) -> Result<LedgerId, MapError>,
     first_batch: u64,
@@ -1565,12 +1582,13 @@ pub(crate) fn voucher_stock(
         .flat_map(|e| {
             e.extra
                 .iter()
-                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST")
+                .filter(|n| n.name == "INVENTORYALLOCATIONS.LIST" && holds_something(n))
                 .map(move |n| (e, n))
         })
         .collect();
     if kind == BaseVoucherKind::StockJournal {
         crate::journal::read(label, v, m, first_batch, &mut out)?;
+        billed::refuse(label, kind, m, &out.inventory)?;
         return Ok(out);
     }
     if v.extra
@@ -1586,12 +1604,13 @@ pub(crate) fn voucher_stock(
         return Ok(out);
     }
     let way = way_of(label, kind)?;
+    let party_named = party.is_some_and(|p| !p.trim().is_empty());
     let mut next_batch = first_batch;
     for entry in &v.inventory_entries {
         let allocations: Vec<&RawNode> = entry
             .extra
             .iter()
-            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST")
+            .filter(|n| n.name == "ACCOUNTINGALLOCATIONS.LIST" && holds_something(n))
             .collect();
         let mut item_cost = Vec::new();
         let ledger = match allocations.as_slice() {
@@ -1680,9 +1699,10 @@ pub(crate) fn voucher_stock(
             ));
         }
         let mut line = inventory_line(label, entry, way, ledger, m, &mut out, &mut next_batch)?;
+        check_debit_note(label, kind, m, entry, &line)?;
         // The item keeps its own cost centres: its ledger line may hold those of other items too.
         line.refs.cost = item_cost.into();
-        let lines = tracked::with_numbers(label, kind, entry, line, m, &mut out.dropped)?;
+        let lines = tracked::with_numbers(label, (kind, party_named), entry, line, m, &mut out)?;
         out.inventory.extend(lines);
     }
     for (ledger_entry, node) in voucher_mode {
@@ -1704,40 +1724,38 @@ pub(crate) fn voucher_stock(
             &mut out,
             &mut next_batch,
         )?;
-        let lines = tracked::with_numbers(label, kind, &entry, line, m, &mut out.dropped)?;
+        check_debit_note(label, kind, m, &entry, &line)?;
+        let lines = tracked::with_numbers(label, (kind, party_named), &entry, line, m, &mut out)?;
         out.inventory.extend(lines);
     }
+    billed::refuse(label, kind, m, &out.inventory)?;
     Ok(out)
+}
+
+/// Refuses a stock line of a debit note that is not read ([`crate::debit_note::refusal`]).
+fn check_debit_note(
+    label: &str,
+    kind: BaseVoucherKind,
+    m: &Masters,
+    entry: &TInventoryEntry,
+    line: &InventoryLine,
+) -> Result<(), MapError> {
+    if kind != BaseVoucherKind::DebitNote {
+        return Ok(());
+    }
+    match crate::debit_note::refusal(m, line) {
+        None => Ok(()),
+        Some(reason) => Err(unsupported(
+            format!("{label}: stock item '{}'", entry.stock_item),
+            reason,
+        )),
+    }
 }
 
 /// Whether an element says nothing: an export writes every field a line could have, the unset ones
 /// empty or `Not Applicable` (the captures of [`crate::batch_dates`]).
 pub(crate) fn is_blank(node: &RawNode) -> bool {
     node.children.is_empty() && says_nothing(&node.text)
-}
-
-/// One quantity from `BILLEDQTY` and `ACTUALQTY`: they must agree when both are written.
-fn one_qty(
-    label: &str,
-    what: &str,
-    billed: Option<&TQty>,
-    actual: Option<&TQty>,
-) -> Result<TQty, MapError> {
-    match (billed, actual) {
-        (Some(b), Some(a)) if b.qty.0 != a.qty.0 || !same(&b.unit, &a.unit) => Err(unsupported(
-            format!(
-                "{label}: {what} has billed quantity {} and actual quantity {}",
-                b.qty.0, a.qty.0
-            ),
-            "a line here has one quantity, for the stock and the bill alike, so a billed quantity \
-             that differs from the actual one is not imported (pending)",
-        )),
-        (Some(q), _) | (None, Some(q)) => Ok(q.clone()),
-        (None, None) => Err(unsupported(
-            format!("{label}: {what} has no quantity"),
-            "the quantity is not guessed",
-        )),
-    }
 }
 
 fn magnitude(label: &str, what: &str, amount: Paise, way: Way) -> Result<Paise, MapError> {
@@ -1777,20 +1795,21 @@ pub(crate) fn inventory_line(
             "a stock line against the voucher's direction is not imported",
         ));
     }
-    let qty = one_qty(
-        label,
-        &what,
-        entry.billed_qty.as_ref(),
-        entry.actual_qty.as_ref(),
-    )?;
     let not_exact = |why: &str| {
         unsupported(
             format!("{label}: {what} cannot be read in the item's units: {why}"),
             "a quantity or rate is converted only when the result is exact",
         )
     };
-    let qty = read_qty(&qty, item, m).map_err(|why| not_exact(&why))?;
-    if qty.base.is_sign_negative() {
+    let written = billed::Written::of(label, &what, entry)?;
+    let qty = read_qty(written.actual, item, m).map_err(|why| not_exact(&why))?;
+    let billed = written
+        .billed
+        .map(|b| read_qty(b, item, m))
+        .transpose()
+        .map_err(|why| not_exact(&why))?
+        .filter(|b| b.base != qty.base);
+    if qty.base.is_sign_negative() || billed.as_ref().is_some_and(|b| b.base.is_sign_negative()) {
         return Err(unsupported(
             format!("{label}: {what} has a negative quantity"),
             "a negative quantity is not imported",
@@ -1798,7 +1817,8 @@ pub(crate) fn inventory_line(
     }
     out.dropped
         .extend(qty.note.iter().map(|n| format!("{what}: {n}")));
-    let rate = entry.rate.as_ref().ok_or_else(|| {
+    let nothing = billed::of_nothing(billed.as_ref());
+    let rate = entry.rate.as_ref().or(nothing.as_ref()).ok_or_else(|| {
         unsupported(
             format!("{label}: {what} has no rate"),
             "the rate is not guessed",
@@ -1806,9 +1826,11 @@ pub(crate) fn inventory_line(
     })?;
     let unit = qty.held_in(Some(rate), item, m);
     let rate = read_rate(rate, unit, item, m).map_err(|why| not_exact(&why))?;
-    let qty = qty
-        .in_unit(unit, item)
-        .ok_or_else(|| not_exact("its quantity is not exact in the unit of its rate"))?;
+    let inexact = || not_exact("its quantity is not exact in the unit of its rate");
+    let qty = qty.in_unit(unit, item).ok_or_else(inexact)?;
+    let billed = billed
+        .map(|b| billed::check(label, &what, entry, &b, unit, (item, m), &mut out.dropped))
+        .transpose()?;
     let amount = entry.amount.ok_or_else(|| {
         unsupported(
             format!("{label}: {what} has no amount"),
@@ -1828,7 +1850,10 @@ pub(crate) fn inventory_line(
         next_batch,
     )?;
     Ok(InventoryLine {
-        refs: ledgerly_model::LineRefs::default(),
+        refs: ledgerly_model::LineRefs {
+            billed,
+            ..ledgerly_model::LineRefs::default()
+        },
         item: item.id,
         qty: Qty(qty),
         unit,
@@ -1931,23 +1956,22 @@ fn allocation(
             ));
         }
     }
-    let qty = match (b.billed_qty.as_ref(), b.actual_qty.as_ref()) {
-        (None, None) if single => line_qty,
-        (billed, actual) => {
-            let written = one_qty(label, what, billed, actual)?;
-            read_qty(&written, item, m)
-                .and_then(|q| {
-                    q.in_unit(unit, item)
-                        .ok_or_else(|| "it is not exact in the unit of the line".to_owned())
-                })
-                .map(Qty)
-                .map_err(|why| {
-                    unsupported(
-                        format!("{label}: a godown quantity of {what} cannot be read: {why}"),
-                        "a quantity is converted only when the result is exact",
-                    )
-                })?
-        }
+    // The goods in the godown are the actual quantity (`crate::billed`).
+    let qty = match b.actual_qty.as_ref().or(b.billed_qty.as_ref()) {
+        None if single => line_qty,
+        None => return Err(billed::no_quantity(label, what)),
+        Some(written) => read_qty(written, item, m)
+            .and_then(|q| {
+                q.in_unit(unit, item)
+                    .ok_or_else(|| "it is not exact in the unit of the line".to_owned())
+            })
+            .map(Qty)
+            .map_err(|why| {
+                unsupported(
+                    format!("{label}: a godown quantity of {what} cannot be read: {why}"),
+                    "a quantity is converted only when the result is exact",
+                )
+            })?,
     };
     let amount = match b.amount {
         None if single => line_amount,

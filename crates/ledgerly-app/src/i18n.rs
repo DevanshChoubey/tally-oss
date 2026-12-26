@@ -296,6 +296,28 @@ pub fn unstopped(reason: &str) -> &str {
     reason.strip_suffix(STOPS).unwrap_or(reason)
 }
 
+/// `reason` ended with one full stop: its own, or a full stop added to it. A question or an
+/// exclamation keeps its mark, and nothing at all stays nothing.
+#[must_use]
+pub fn stopped(reason: &str) -> String {
+    let reason = reason.trim_end();
+    if reason.is_empty() || reason.ends_with(STOPS) || reason.ends_with(['?', '!']) {
+        reason.to_owned()
+    } else {
+        format!("{reason}.")
+    }
+}
+
+/// `reason` as a sentence: a capital first, and one full stop ([`stopped`]).
+#[must_use]
+pub fn sentence(reason: &str) -> String {
+    let mut chars = reason.chars();
+    let capital = chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect::<String>()
+    });
+    stopped(&capital)
+}
+
 /// The key of the built-in English string whose text is `english`, if any.
 #[must_use]
 pub fn phrase_key(english: &str) -> Option<&'static str> {

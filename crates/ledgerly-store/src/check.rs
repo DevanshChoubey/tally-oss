@@ -53,13 +53,27 @@ pub fn verify_store(store: &SqliteStore) -> Result<VerifyReport, StoreError> {
     // One transaction, so that a change another program saves meanwhile is seen by every step or
     // by none.
     let _one_moment = store.conn.unchecked_transaction()?;
+    let (report, _) = examine(store, &mut |_| ())?;
+    Ok(report)
+}
+
+/// The last change of the company record in the log: its event and the record, as JSON.
+pub(crate) type CompanyChange = Option<(EventSeq, String)>;
+
+/// [`verify_store`] inside the caller's transaction, showing `see` every event that can be read.
+/// Gives the last change of the company record too.
+pub(crate) fn examine(
+    store: &SqliteStore,
+    see: &mut dyn FnMut(&Event),
+) -> Result<(VerifyReport, CompanyChange), StoreError> {
     let mut scan = Scan::default();
     let mut found = Vec::new();
     if let Some(detail) = damage_or(integrity(&store.conn), &mut found)?.flatten() {
         found.push(ChainProblem::FileDamaged { detail });
     }
-    let mut last_change: Option<(EventSeq, String)> = None;
+    let mut last_change: CompanyChange = None;
     let read = scan.read(store, &mut |seq, event| {
+        see(event);
         if let Event::SettingChanged { key, after, .. } = event
             && key == COMPANY_RECORD_KEY
         {
@@ -82,7 +96,7 @@ pub fn verify_store(store: &SqliteStore) -> Result<VerifyReport, StoreError> {
         problems = report.problems.len(),
         "company file checked"
     );
-    Ok(report)
+    Ok((report, last_change))
 }
 
 /// [`verify_store`] for a copy that is kept only when it passes.

@@ -81,9 +81,12 @@ use ledgerly_model::{
 use ledgerly_store::{Event, StoreError};
 
 use crate::customer_note::{self, NoteSide};
+use crate::left_out::{LeftOutVoucher, take_out_misfits, take_out_refused};
 use crate::stock::{self, Fields};
 use ledgerly_tally_xml::masters::{ImportMasterKind, MasterRecord, RawElement, TallyMaster};
-use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
+use ledgerly_tally_xml::vouchers::{
+    RawNode, TBillAllocation, TLedgerEntry, TVoucher, change_asked,
+};
 use thiserror::Error;
 
 /// The name Tally gives the reserved profit and loss ledger (research R1, "Reserved ledgers").
@@ -283,6 +286,9 @@ pub struct Mapped {
     /// The ledgers whose `SGST/UTGST` head awaits the company's State: each holds State tax as a
     /// stand-in until [`crate::import::settle_state_heads`] runs.
     pub state_pending: Vec<LedgerId>,
+    /// The vouchers that could not be mapped, each with why. Empty from [`map_with_warnings`],
+    /// which refuses the whole export for the first one.
+    pub left_out: Vec<LeftOutVoucher>,
 }
 
 /// Maps staged Tally masters and vouchers to events, in dependency order.
@@ -315,13 +321,19 @@ pub fn map_with_warnings(
     masters: &[TallyMaster],
     vouchers: &[TVoucher],
 ) -> Result<Mapped, MapError> {
-    map_above(masters, vouchers, UsedIds::default())
+    let mut state = State::new(Reuse::default())?;
+    state.strict = true;
+    state.map_all(masters, vouchers)?;
+    state.check_stock()?;
+    state.name_untracked();
+    Ok(state.into_mapped())
 }
 
-/// [`map_with_warnings`] with new ledgers and vouchers numbered above `used`.
+/// [`map_with_warnings`] with new ledgers and vouchers numbered above `used`, which leaves out a
+/// voucher it cannot map ([`Mapped::left_out`]) instead of refusing the export for it.
 ///
 /// # Errors
-/// As [`map_with_warnings`].
+/// [`MapError`] for the first master that cannot be mapped, or when ids run out.
 pub fn map_above(
     masters: &[TallyMaster],
     vouchers: &[TVoucher],
@@ -332,24 +344,23 @@ pub fn map_above(
         ..Reuse::default()
     })?;
     state.map_all(masters, vouchers)?;
-    state.check_stock()?;
-    Ok(Mapped {
-        events: state.events,
-        warnings: state.warnings,
-        reverse_charge_unsaid: state.reverse_charge_unsaid,
-        gst_unread: state.gst_unread,
-        state_pending: state.heads_pending,
-    })
+    state.leave_out_misfits(|_| None);
+    let refused = take_out_refused(&state.masters, &mut state.vouchers, |_| None, |_| true)?;
+    state.leave_out(refused);
+    // A debit note rests on the receipt note, bill and rejection out that may have gone just now.
+    state.leave_out_misfits(|_| None);
+    state.name_untracked();
+    Ok(state.into_mapped())
 }
 
 /// Like [`map_with_warnings`], for a company that was pulled before and holds `base` and
 /// `base_vouchers`: ids are taken from the company as the module docs say, none new is one of
 /// `used`, and the stock is not
-/// checked. Every master and voucher in the export is still created by an event; the caller
+/// checked. A voucher that cannot be mapped is left out ([`Mapped::left_out`]). Every master and voucher in the export is still created by an event; the caller
 /// compares them with the company.
 ///
 /// # Errors
-/// [`MapError`] for the first object that cannot be mapped, or when the company's ids leave no
+/// [`MapError`] for the first master that cannot be mapped, or when the company's ids leave no
 /// room to number a new object.
 pub fn map_onto(
     masters: &[TallyMaster],
@@ -363,13 +374,9 @@ pub fn map_onto(
         ..Reuse::of(base, base_vouchers)
     })?;
     state.map_all(masters, vouchers)?;
-    Ok(Mapped {
-        events: state.events,
-        warnings: state.warnings,
-        reverse_charge_unsaid: state.reverse_charge_unsaid,
-        gst_unread: state.gst_unread,
-        state_pending: state.heads_pending,
-    })
+    state.leave_out_misfits(|id| base_vouchers.get(&id).cloned());
+    state.name_untracked();
+    Ok(state.into_mapped())
 }
 
 /// The kinds of object a GUID is looked up for.
@@ -564,6 +571,9 @@ struct State {
     /// Items some of whose dated GST details were not taken ([`Mapped`]).
     gst_unread: BTreeMap<StockItemId, Vec<GstHistory>>,
     heads_pending: Vec<LedgerId>,
+    /// Whether a voucher that cannot be mapped refuses the export.
+    strict: bool,
+    left_out: Vec<LeftOutVoucher>,
 }
 
 impl State {
@@ -613,6 +623,8 @@ impl State {
             reverse_charge_unsaid: BTreeSet::new(),
             gst_unread: BTreeMap::new(),
             heads_pending: Vec::new(),
+            strict: false,
+            left_out: Vec::new(),
         })
     }
 
@@ -621,14 +633,68 @@ impl State {
         self.map_stock_masters(masters, vouchers)?;
         self.map_ledgers(masters)?;
         self.map_voucher_types(masters)?;
-        for voucher in vouchers {
-            self.map_voucher(voucher)?;
+        let mut untold = self.untold(vouchers);
+        for (at, voucher) in vouchers.iter().enumerate() {
+            let (events, warnings) = (self.events.len(), self.warnings.len());
+            let mapped = match untold.remove(&at) {
+                Some(reason) => Err(MapError::Unsupported {
+                    what: voucher_label(voucher),
+                    reason,
+                }),
+                None => match change_asked(&voucher.attrs, &voucher.extra) {
+                    Some(reason) => Err(MapError::Unsupported {
+                        what: voucher_label(voucher),
+                        reason,
+                    }),
+                    None => self.map_voucher(voucher),
+                },
+            };
+            let Err(why) = mapped else {
+                continue;
+            };
+            // A voucher is refused before it changes anything. Running out of ids meets every
+            // voucher after it too.
+            let alone = self.events.len() == events && !matches!(why, MapError::IdOverflow { .. });
+            if self.strict || !alone {
+                return Err(why);
+            }
+            self.warnings.truncate(warnings);
+            self.left_out.push(LeftOutVoucher::of(voucher, &why));
         }
+        Ok(())
+    }
+
+    fn into_mapped(self) -> Mapped {
+        Mapped {
+            events: self.events,
+            warnings: self.warnings,
+            reverse_charge_unsaid: self.reverse_charge_unsaid,
+            gst_unread: self.gst_unread,
+            state_pending: self.heads_pending,
+            left_out: self.left_out,
+        }
+    }
+
+    /// Takes back the postings of the vouchers `refused` and lists them.
+    fn leave_out(&mut self, refused: BTreeMap<VoucherId, LeftOutVoucher>) {
+        if !refused.is_empty() {
+            self.events
+                .retain(|e| !matches!(e, Event::VoucherPosted(v) if refused.contains_key(&v.id)));
+            self.left_out.extend(refused.into_values());
+        }
+    }
+
+    fn leave_out_misfits(&mut self, held: impl Fn(VoucherId) -> Option<Voucher>) {
+        let refused = take_out_misfits(&self.masters, &mut self.vouchers, held);
+        self.leave_out(refused);
+    }
+
+    /// Names the invoices whose note is not there.
+    fn name_untracked(&mut self) {
         for (object, note) in crate::tracked::without_note(&self.masters, &self.vouchers, |_| true)
         {
             self.warn(&object, note);
         }
-        Ok(())
     }
 
     /// The id the company gives the object of `kind` with `guid`, or the next from `counter`.
@@ -1388,7 +1454,23 @@ impl State {
     /// voucher whose stock effect they refuse is refused here, so the import never leaves a
     /// company that cannot be opened.
     fn check_stock(&self) -> Result<(), MapError> {
+        let mut all = self.vouchers.clone();
+        if let Some((_, left)) = take_out_misfits(&self.masters, &mut all, |_| None).pop_first() {
+            return Err(MapError::Unsupported {
+                what: left.object(),
+                reason: left.reason,
+            });
+        }
         check_stock(&self.masters, &self.vouchers)
+    }
+
+    /// The invoices whose goods may have moved with a note the export does not tie them to
+    /// ([`crate::tracked::untold`]).
+    fn untold(&self, vouchers: &[TVoucher]) -> BTreeMap<usize, String> {
+        crate::tracked::untold(vouchers, &|name| {
+            let id = self.voucher_types.get(name)?;
+            self.masters.voucher_types.get(id).map(|t| t.base)
+        })
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1428,7 +1510,7 @@ impl State {
         let stock = stock::voucher_stock(
             &label,
             v,
-            base,
+            (base, v.party.as_deref()),
             &self.masters,
             &ledger_of,
             self.next_batch.0,
@@ -1437,6 +1519,7 @@ impl State {
         self.warn_all(&label, supply.notes.clone());
         let mut extra = voucher_extra(v);
         supply.consume(&mut extra);
+        crate::tracked::keep_numbers(&mut extra, &stock.credit_tracking);
         self.register_guid(guid)?;
         let id = VoucherId(Self::id_for(
             &self.reuse,
@@ -1857,8 +1940,10 @@ pub(crate) fn base_kind(name: &str) -> Option<BaseVoucherKind> {
         "Reversing Journal" => BaseVoucherKind::ReversingJournal,
         "Receipt Note" => BaseVoucherKind::ReceiptNote,
         "Delivery Note" => BaseVoucherKind::DeliveryNote,
-        "Rejection In" => BaseVoucherKind::RejectionIn,
-        "Rejection Out" => BaseVoucherKind::RejectionOut,
+        // The type's name on <https://help.tallysolutions.com/sales-return-tally/> (read
+        // 2026-12-25) is Rejections In; the singular is this app's own.
+        "Rejection In" | "Rejections In" => BaseVoucherKind::RejectionIn,
+        "Rejection Out" | "Rejections Out" => BaseVoucherKind::RejectionOut,
         "Stock Journal" => BaseVoucherKind::StockJournal,
         "Physical Stock" => BaseVoucherKind::PhysicalStock,
         "Sales Order" => BaseVoucherKind::SalesOrder,

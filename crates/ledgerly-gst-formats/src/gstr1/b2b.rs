@@ -1,7 +1,7 @@
 //! GSTR-1 table 4 (B2B) and table 9A (amended B2B, B2BA) JSON.
 
 use super::emit::{
-    amt, date_str, doc_number, flag, items_json, kv, map_arr, obj, pos_str, require_some, text,
+    date_str, doc_number, flag, items_json, kv, map_arr, obj, pos_str, positive, require_some, text,
 };
 use super::{B2bInvoice, B2bInvoiceType, B2bParty, B2baParty};
 use crate::FormatError;
@@ -20,7 +20,7 @@ pub(super) fn b2b_invoice_fields(path: &str, inv: &B2bInvoice) -> Result<Vec<Str
     Ok(vec![
         kv("inum", &doc_number(&format!("{path}.inum"), &inv.num)?),
         kv("idt", &date_str(inv.date)),
-        kv("val", &amt(inv.value)),
+        kv("val", &positive(&format!("{path}.val"), inv.value)?),
         kv("pos", &pos_str(inv.pos)),
         kv("rchrg", flag(inv.reverse_charge)),
         kv("inv_typ", &text(inv_type_code(inv.inv_type))?),

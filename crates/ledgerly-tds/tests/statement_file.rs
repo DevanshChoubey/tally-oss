@@ -27,6 +27,11 @@
 //! test gives it in `AbroadRow::file_rate`; these tests check the layout, not which rate the form
 //! means. With no rate given the file is refused: that test was written first and seen failing
 //! (the file was written with the income-tax rate) before the refusal was added.
+//!
+//! Corrected in round s111, after the official validation utility (FVU 9.5 and 1.2, run
+//! 2026-12-25) refused what these tests expected: the Form 26Q deductee code is one character
+//! ("1" or "2", T-FV-4056), and a party reference number has ten (`T_FV_4325`), so "L17" is
+//! written "0000000L17".
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
@@ -273,7 +278,7 @@ fn form_140_lays_out_one_challan_and_one_deductee() {
 fn form_26q_lays_out_one_challan_and_one_deductee() {
     let d = date!(2025 - 05 - 10);
     let h = header(StatementForm::Form26Q, 2025);
-    let c = [challan(vec![row("94C", "01", d)], date!(2025 - 06 - 05))];
+    let c = [challan(vec![row("94C", "1", d)], date!(2025 - 06 - 05))];
     let got = lines(StatementForm::Form26Q, &h, &c);
     let fh = record(
         18,
@@ -364,9 +369,9 @@ fn form_26q_lays_out_one_challan_and_one_deductee() {
             (4, "1"), // Challan-Detail Record Number
             (5, "1"), // Deductee / Party Detail Record No
             (6, "O"),
-            (8, "01"),
+            (8, "1"),
             (10, "AAACB5678K"),
-            (12, "L17"),
+            (12, "0000000L17"),
             (13, "Build Co"),
             (14, "2000.00"),
             (15, "0.00"),
@@ -384,7 +389,7 @@ fn form_26q_lays_out_one_challan_and_one_deductee() {
 }
 
 /// F143 and F27EQ: TCS on scrap (collection code 1073 in F143, E in F27EQ). File Type TC1;
-/// the collectee code (F143 field 12, F27EQ field 8), non-resident (F143 11, F27EQ 31) and
+/// the collectee code (F143 field 12, F27EQ field 8), non-resident (F143 11) and
 /// opting out (F143 14, F27EQ 49) are written; F27EQ field 21 carries the value of purchase.
 /// F27EQ field 31 is empty beside a PAN: `observed`, File Validation Utility 9.5, 2026-12-25,
 /// T-FV-4339 "No value to be provided under this field" (round s111; this test expected N, which
@@ -411,6 +416,8 @@ fn tcs_statements_write_the_collectee_fields() {
     assert!(got[0].starts_with("1^FH^TC1^R^"), "{}", got[0]);
     let f: Vec<&str> = got[3].split('^').collect();
     assert_eq!(f.len(), 54);
+    // Field 31 was "N" here until round s111: the utility takes no value in it for a row with a
+    // PAN (FVU 9.5, T-FV-4339).
     assert_eq!(
         (f[7], f[20], f[21], f[30], f[32], f[48]),
         ("01", "100000.00", "100000.00", "", "E", "N"),
@@ -524,7 +531,7 @@ fn form_27eq_writes_the_certificate_and_no_pan_remarks() {
     );
     assert_eq!(
         (second[9], second[11], second[29], second[33]),
-        ("PANNOTAVBL", "L17", "C", "")
+        ("PANNOTAVBL", "0000000L17", "C", "")
     );
 }
 
@@ -534,7 +541,7 @@ fn form_27eq_writes_the_certificate_and_no_pan_remarks() {
 fn a_row_without_a_pan_needs_its_reference() {
     let d = date!(2025 - 05 - 10);
     let h = header(StatementForm::Form26Q, 2025);
-    let mut r = row("94C", "01", d);
+    let mut r = row("94C", "1", d);
     r.pan = "PANNOTAVBL".into();
     r.reason = RowReason::NoPan;
     r.reference = String::new();
@@ -832,7 +839,7 @@ fn form_27q_lays_out_the_split_country_and_nature_of_remittance() {
             (6, "O"),
             (8, "07"),
             (10, "AAAFB5678K"),
-            (12, "L17"),
+            (12, "0000000L17"),
             (13, "Build Co"),
             (14, "30000.00"),
             (15, "0.00"),
@@ -1017,7 +1024,7 @@ fn rows_to_non_residents_go_only_in_27q_or_144_and_must_add_up() {
             surcharge: Paise::ZERO,
             cess: Paise::ZERO,
         }),
-        ..challan(vec![row("94C", "01", d)], ch)
+        ..challan(vec![row("94C", "1", d)], ch)
     }];
     let r = refusal(&header(StatementForm::Form27Q, 2025), &c);
     assert!(r.contains("not a sum to a non-resident"), "{r}");
@@ -1148,7 +1155,7 @@ fn non_resident_codes_follow_the_annexures() {
 fn a_26q_challan_carries_its_interest_and_fee() {
     let d = date!(2025 - 05 - 10);
     let h = header(StatementForm::Form26Q, 2025);
-    let mut c = challan(vec![row("94C", "01", d)], date!(2025 - 08 - 05));
+    let mut c = challan(vec![row("94C", "1", d)], date!(2025 - 08 - 05));
     c.interest = Paise::new(6_000);
     c.fee = Paise::new(10_000);
     let got = lines(StatementForm::Form26Q, &h, &[c.clone()]);
@@ -1229,7 +1236,7 @@ fn a_certificate_number_has_the_length_its_form_takes() {
 fn a_row_with_no_tax_stands_under_a_nil_challan() {
     use ledgerly_tds::statement::write_statement_with_nil;
     for (form, year, section, code) in [
-        (StatementForm::Form26Q, 2025, "94C", "02"),
+        (StatementForm::Form26Q, 2025, "94C", "2"),
         (StatementForm::Form140, 2026, "1024", ""),
     ] {
         let day = |m, d| match time::Date::from_calendar_date(year, m, d) {

@@ -48,9 +48,11 @@ pub const DEFAULT_BILL_MODEL: &str = "claude-sonnet-5-5";
 /// The model plain words use with the Messages format when the user names none (owner's
 /// decision, 2026-11-27).
 pub const DEFAULT_WORDS_MODEL: &str = "claude-haiku-5-5";
-/// The output token limit sent with each request (the Messages API requires one). A proposal is
-/// one short JSON object; 1024 tokens is ample for it.
-const MAX_OUTPUT_TOKENS: u32 = 1024;
+/// The output token limit sent with each request (the Messages API requires one). The
+/// answer is short, but the default models think first and their thinking counts towards the limit
+/// (platform.claude.com/docs/en/build-with-claude/thinking, read 2026-12-25), so a
+/// limit sized for the answer alone cuts it off.
+const MAX_OUTPUT_TOKENS: u32 = 16_000;
 /// The keychain service the cloud key is saved under.
 pub const KEY_SERVICE: &str = "ledgerly-ai-cloud";
 

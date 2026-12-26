@@ -37,6 +37,10 @@ pub enum ApiError {
     /// and says whether it may be confirmed.
     #[error("{0}")]
     StockBelowZero(crate::stock_gate::StockRefusal),
+    /// The company is open for reading only, because its file or folder cannot be written (round
+    /// s111). Nothing was written. The text is in the language of the screen that asked.
+    #[error("{0}")]
+    ReadOnly(String),
     /// The store failed. When a commit failed, nothing was written.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -102,6 +106,18 @@ pub enum ApiError {
         /// The file.
         path: std::path::PathBuf,
         /// Why it could not be written.
+        reason: String,
+    },
+    /// The files of an e-invoice export were written, and recording the export failed in a way that
+    /// may have saved the record (round s111): the files are kept.
+    #[error(
+        "the e-invoices were written to {}, but recording the export did not finish, so it may or may not be in the books: {reason}. Open the company again and see the e-Invoice report: under Exported, the files are recorded; under Pending, delete them and export again",
+        shown(files)
+    )]
+    ExportNotConfirmed {
+        /// The files, all still on disk.
+        files: Vec<std::path::PathBuf>,
+        /// What went wrong.
         reason: String,
     },
     /// The file of mapping templates saved for all companies (round s32) could not be read or
@@ -320,4 +336,10 @@ pub enum ApiError {
     /// that cannot be altered). Nothing was written.
     #[error("{0}")]
     Security(String),
+}
+
+/// `files` in one line.
+fn shown(files: &[std::path::PathBuf]) -> String {
+    let all: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
+    all.join(", ")
 }

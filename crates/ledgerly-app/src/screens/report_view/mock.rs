@@ -892,8 +892,9 @@ pub(super) fn godown_summary(
 /// and outwards quantities (round s27), then the godown summary's columns (closing quantity, unit,
 /// rate, value), each batch row with its item's unit. A batch has no value of its own when its
 /// item is in more than one batch: the engine's `Unsupported` rate and value are left blank
-/// there, and the report's note under the table says why. A report without the engine's columns
-/// is returned as it came.
+/// there, and the report's note under the table says why. An item with no value (round s111) keeps
+/// the engine's refused cells on its own row, as in the stock summary. A report without the
+/// engine's columns is returned as it came.
 pub(super) fn batch_summary(
     report: ViewReport,
     facts: &dyn Fn(StockItemId) -> Option<ItemFacts>,
@@ -926,6 +927,11 @@ pub(super) fn batch_summary(
                 .cells
                 .iter()
                 .map(|c| match c {
+                    ViewCell::Unsupported(_)
+                        if row.depth == 0 && super::stock_words::is_unshown(c) =>
+                    {
+                        c.clone()
+                    }
                     ViewCell::Unsupported(_) => ViewCell::Empty,
                     ViewCell::Amount(_)
                     | ViewCell::Signed(_)
@@ -1097,8 +1103,8 @@ pub(super) fn provisional_banner(
         Mock::ProfitLoss => Some((
             "Closing stock is Provisional.".to_owned(),
             format!(
-                "{}. The stock engine keeps the figure and marks it Provisional. The profit figures that follow from it are provisional too.",
-                capital(&reasons.join("; "))
+                "{} The stock engine keeps the figure and marks it Provisional. The profit figures that follow from it are provisional too.",
+                crate::i18n::sentence(&reasons.join("; "))
             ),
         )),
         Mock::Stock | Mock::Godowns | Mock::Batches => {
@@ -1112,17 +1118,26 @@ pub(super) fn provisional_banner(
                     capital(&reasons.join("; ")),
                 ),
                 (false, Some(tail)) => (
-                    format!("Value is Provisional for {}.", items.join(", ")),
+                    format!(
+                        "Value is Provisional for {}",
+                        crate::i18n::stopped(&items.join(", "))
+                    ),
                     format!("Its quantity{tail}"),
                 ),
                 (false, None) => (
-                    format!("Value is Provisional for {}.", items.join(", ")),
+                    format!(
+                        "Value is Provisional for {}",
+                        crate::i18n::stopped(&items.join(", "))
+                    ),
                     capital(&reasons.join("; ")),
                 ),
             };
             Some((
                 lead,
-                format!("{why}. The value is shown and marked, and the total with it."),
+                format!(
+                    "{} The value is shown and marked, and the total with it.",
+                    crate::i18n::stopped(&why)
+                ),
             ))
         }
         Mock::Trial

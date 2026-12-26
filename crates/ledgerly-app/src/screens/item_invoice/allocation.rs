@@ -429,6 +429,12 @@ pub(super) fn line_allocations(
             "the {what} quantities add up to {sum} but the line quantity is {qty}"
         )));
     }
+    if typed.len() > 1 && row.billed(qty).is_ok_and(|b| b.is_some()) {
+        return Err(bad(
+            "the quantity billed from each allocation is not known when the billed quantity is not the actual one; enter one line per allocation"
+                .to_owned(),
+        ));
+    }
     let mut out = Vec::with_capacity(typed.len());
     for alloc in &typed {
         let godown = if asks_godowns(masters) {

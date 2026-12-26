@@ -22,6 +22,7 @@ use ledgerly_tds::pack::TaxBase;
 use ledgerly_tds::{DeductionStatus, EarlierCredit, TdsNature, tds_rule};
 
 use super::advance::voucher_name;
+use super::cover::CreditBook;
 use super::several::{readable_workings, stored_tds_workings};
 use super::voucher_ref;
 use crate::error::ApiError;
@@ -115,6 +116,29 @@ pub(super) fn excess_taxed(
             what_to_do(&short)
         ),
     ))
+}
+
+/// Works out, for each reading of `book` that leaves out what the party paid back, how much of its
+/// excess was taxed before. A reading whose earlier bills fell short keeps `taxed`, the figure of the
+/// book itself.
+///
+/// The tax taken on a sum paid back is counted in either reading: for a purchase returned for money
+/// it "may be adjusted against the next purchase from the same seller" (CBDT Circular 13/2021, as
+/// ICAI gives it, 13.67).
+pub(super) fn other_reading(
+    books: &Books,
+    nature: TdsNature,
+    on: Date,
+    taxed: Option<Paise>,
+    book: &mut CreditBook,
+) -> Result<(), ApiError> {
+    for alt in book.alts.iter_mut().filter(|a| a.refunds) {
+        alt.goods = match excess_taxed(books, nature, on, &alt.earlier, &alt.used_up)? {
+            Outcome::Value(own) => own,
+            Outcome::Unsupported(_) => taxed,
+        };
+    }
+    Ok(())
 }
 
 /// What puts the tax on the bills that fell short: a bill with no TDS working takes it when it is

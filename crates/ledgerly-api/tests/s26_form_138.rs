@@ -28,14 +28,17 @@ use std::fmt::Debug;
 use ledgerly_api::payroll::form138::{
     Form138File, Form138Options, SALARY_CHALLAN_KEY, SalaryChallanDetails,
 };
+use ledgerly_api::payroll::masters::PAY_HEAD_PREFIX;
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{Calculation, PayHeadType, SalaryOwner};
 use ledgerly_api::payroll::vouchers::PayrollFill;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::TdsLedgerRole;
 use ledgerly_api::{Api, ApiError, Command};
-use ledgerly_core::{Clock, DrCr, Outcome, Paise, VoucherId};
+use ledgerly_core::{Clock, DrCr, Outcome, Paise, UserId, VoucherId};
+use ledgerly_store::{Actor, AuditMeta, Event, SqliteStore, Store};
 use s26_payroll_fixture::*;
+use time::OffsetDateTime;
 use time::macros::{date, datetime};
 
 fn value<T: Debug>(out: Result<Outcome<T>, ApiError>) -> T {
@@ -86,6 +89,7 @@ fn options() -> Form138Options {
         sequence: 1,
         earlier_regular: false,
         previous_token: None,
+        on_duty_counted: None,
     }
 }
 
@@ -180,7 +184,8 @@ fn a_salary_tax_ledger_with_a_tds_duty_role_is_refused() {
 fn the_first_quarter_file_holds_each_salary_month_under_its_challan() {
     let (_dir, api) = paid_books();
     let f: Form138File = value(api.form_138_file(1, &options()));
-    assert_eq!(f.file_name, "PNEF12345C_138_Q1_2026-27.txt");
+    // Corrected in round s111: the utility stops at a file name of more than 12 characters.
+    assert_eq!(f.file_name, "138Q126.txt");
     assert_eq!(f.left_out, vec!["Ravi Patil".to_owned()]);
     let fh = record(
         18,
@@ -229,6 +234,9 @@ fn the_first_quarter_file_holds_each_salary_month_under_its_challan() {
             (44, "91"),
             (45, "9800000001"),
             (47, "27734.00"),
+            // Corrected in round s111: the validation utility (FVU 1.2) refuses an empty count of
+            // salary details (T-FV-2127), and Protean's sample file 138RQ1.txt has 0.
+            (49, "0"),
             (52, "N"),
             (59, "ABCPK1234D"),
         ],
@@ -339,13 +347,34 @@ fn the_screen_rows_belong_to_the_quarter_of_their_voucher_date() {
 #[test]
 fn a_row_with_an_earning_that_is_not_taxable_refuses_the_file() {
     // provenance: derived; DD field 20 asks for "the Amount paid to Employee", and the published
-    // layout does not say whether an exempt earning counts. The head is made exempt after the
-    // salaries are posted, so the rows reach the file.
-    let (_dir, mut api) = paid_books();
+    // layout does not say whether an exempt earning counts. The head was made exempt after the
+    // salaries were posted, which versions before round s111 allowed and which is refused since, so
+    // the setting is stored as an older version stored it.
+    let (dir, mut api) = paid_books();
     value(api.form_138_file(1, &options()));
     let mut exempt = head(HRA, PayHeadType::Earnings, Calculation::FlatRate);
     exempt.taxable = false;
-    ok(api.put_pay_head(&exempt).unwrap());
+    assert!(refusal(api.put_pay_head(&exempt)).contains("create another pay head"));
+    drop(api);
+    let path = dir.path().join("company.ledgerly");
+    SqliteStore::open(&path)
+        .unwrap()
+        .commit(
+            &[Event::SettingChanged {
+                key: format!("{PAY_HEAD_PREFIX}{}", HRA.0),
+                before: String::new(),
+                after: serde_json::to_string(&exempt).unwrap(),
+            }],
+            &AuditMeta {
+                actor: Actor::User(UserId(1)),
+                at: OffsetDateTime::UNIX_EPOCH,
+                reason: None,
+                app_version: "test".to_owned(),
+            },
+        )
+        .unwrap();
+    let mut api = Api::open(&path).unwrap();
+    api.set_clock(Clock::Fixed(datetime!(2026-07-20 10:00 UTC)));
     let why = refusal(api.form_138_file(1, &options()));
     assert!(why.contains("an earning that is not taxable"), "{why}");
 }
@@ -529,4 +558,16 @@ fn the_tds_outstandings_name_the_tax_pending_on_salary() {
     let (_dir, api) = paid_books();
     let o = value(api.tds_outstandings(TaxKind::Tds, date!(2026 - 06 - 30)));
     assert_eq!(o.salary, Outcome::Value(None));
+}
+
+/// Round s111: a payment dated after the day had not been made on it. `derived`: 13,867 a month
+/// for April and May, both paid on 7 June: on 6 June 27,734 is still owed.
+#[test]
+fn salary_tax_paid_after_the_day_is_outstanding_on_it() {
+    let (_dir, api) = paid_books();
+    let o = value(api.tds_outstandings(TaxKind::Tds, date!(2026 - 06 - 06)));
+    let Outcome::Value(Some(s)) = o.salary else {
+        panic!("{:?}", o.salary)
+    };
+    assert_eq!(s.pending, rs(27_734));
 }

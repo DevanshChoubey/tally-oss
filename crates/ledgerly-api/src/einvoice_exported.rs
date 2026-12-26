@@ -25,7 +25,8 @@ use std::path::Path;
 
 use ledgerly_core::{Outcome, VoucherId};
 use ledgerly_model::edoc::EDocEvent;
-use ledgerly_store::Event;
+use ledgerly_store::shared::Head;
+use ledgerly_store::{Event, StoreError};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
@@ -132,9 +133,29 @@ impl Api {
         self.guard_change(&events, self.actor())
     }
 
-    /// Records the export of each row of `done` that was written, in one commit; when the commit
-    /// fails, the files are removed, so that an export is both in the folder and in the books or
-    /// in neither.
+    /// Whether the change that failed with `e` was certainly not saved: it was refused before the
+    /// save, or the log of the company file kept here still ends where it did (`before`). A company
+    /// kept by another computer may have saved it and the answer been lost.
+    fn surely_not_saved(&self, e: &ApiError, before: Option<Head>) -> bool {
+        if matches!(
+            e,
+            ApiError::AccessDenied(_)
+                | ApiError::SignInRequired
+                | ApiError::Store(StoreError::Moved)
+        ) {
+            return true;
+        }
+        self.upstream.is_none() && before.is_some() && self.store().head().ok() == before
+    }
+
+    /// Records the export of each row of `done` that was written, in one commit. When the commit
+    /// fails and nothing was saved, the files are removed. When it was saved and could not be read
+    /// back, or that is not known, they stay and the error names them: a record without its file
+    /// would list as exported what nobody can upload.
+    ///
+    /// # Errors
+    /// The error of the commit, with the files gone; [`ApiError::ExportNotConfirmed`] with the
+    /// files kept.
     pub(crate) fn record_written(
         &mut self,
         done: &[EInvoiceExportRow],
@@ -155,7 +176,14 @@ impl Api {
             }
         }
         let actor = self.actor().clone();
+        let before = self.store().head().ok();
         if let Err(e) = self.commit_as(&events, &actor) {
+            if !self.surely_not_saved(&e, before) {
+                return Err(ApiError::ExportNotConfirmed {
+                    files: files.into_iter().cloned().collect(),
+                    reason: e.to_string(),
+                });
+            }
             for path in files {
                 // Best effort: an unrecorded export is not left for the upload.
                 let _removed = std::fs::remove_file(path);

@@ -129,6 +129,7 @@ fn items(
         |l| l.discount_percent.filter(|d| !d.0.is_zero()).map(percent);
     let share: fn(&InventoryLine) -> Option<String> =
         |l| l.refs.cost_allocation.map(|r: Rate| percent(r));
+    let billed: fn(&InventoryLine) -> Option<String> = |l| l.refs.billed.map(|q| plain(q.0));
     let valued = lines.iter().any(|l| l.amount != Paise::ZERO);
     let placed = lines.iter().any(|l| !l.godowns.is_empty());
     let mut cols: Vec<Column<'_>> = vec![
@@ -148,10 +149,14 @@ fn items(
     if valued {
         cols.push(column("Rate", 10, Align::Right));
     }
-    let extra: Vec<OptionalColumn> = [("Disc", 6, discount), ("Cost share", 8, share)]
-        .into_iter()
-        .filter(|c| valued && held(c.2))
-        .collect();
+    let extra: Vec<OptionalColumn> = [
+        ("Billed", 8, billed),
+        ("Disc", 6, discount),
+        ("Cost share", 8, share),
+    ]
+    .into_iter()
+    .filter(|c| valued && held(c.2))
+    .collect();
     cols.extend(
         extra
             .iter()

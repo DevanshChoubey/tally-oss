@@ -7,7 +7,8 @@ use ledgerly_core::{Outcome, Pan, StateCode};
 use ledgerly_model::{Company, EntityKind, GstRegistration, NegativeStockPolicy};
 
 use super::form::{
-    GstinCheck, REGISTRATIONS, Registration, check_gstin, financial_year_end, parse_books_begin,
+    GstinCheck, REGISTRATIONS, Registration, check_gstin, feature_rows, financial_year_end,
+    more_feature_rows, parse_books_begin,
 };
 use super::{
     FIELD_GAP_X, FIELD_GAP_Y, company_form, feature_table, field, field_column, gstin_hint, input,
@@ -326,10 +327,7 @@ impl CompanyDetailsScreen {
 
 /// `words` as a sentence: a capital first, and a full stop.
 fn sentence(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map_or_else(String::new, |first| {
-        format!("{}{}.", first.to_uppercase(), chars.as_str())
-    })
+    crate::i18n::sentence(words)
 }
 
 /// The name, mailing name, address, PIN code and type.
@@ -592,7 +590,9 @@ impl Screen for CompanyDetailsScreen {
                     );
                     crate::ui::keycap::keycap(ui, "F11");
                 });
-                feature_table(ui, &mut d.features);
+                let mut rows = feature_rows();
+                rows.extend(more_feature_rows());
+                feature_table(ui, &mut d.features, rows);
                 if d.features.inventory && stock.is_some() {
                     draw_stock_choice(ui, stock);
                 }

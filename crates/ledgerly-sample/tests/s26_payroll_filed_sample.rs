@@ -28,9 +28,7 @@ use std::fmt::Debug;
 use ledgerly_api::payroll::form138::{Form138Options, SalaryChallanDetails};
 use ledgerly_api::{Api, ApiError, Command};
 use ledgerly_core::{Clock, Outcome, Paise, VoucherId};
-use ledgerly_sample::payroll::{
-    BANK, MEERA, SALARY_BSR, SALARY_CHALLANS, TAN, create_payroll_filed,
-};
+use ledgerly_sample::payroll::{BANK, MEERA, SALARY_BSR, SALARY_CHALLANS, create_payroll_filed};
 use time::macros::date;
 
 fn value<T: Debug>(out: Result<Outcome<T>, ApiError>) -> T {
@@ -106,9 +104,10 @@ fn the_third_quarter_file_holds_october_and_names_the_factory_left_out() {
             sequence: 1,
             earlier_regular: false,
             previous_token: None,
+            on_duty_counted: None,
         },
     ));
-    assert_eq!(f.file_name, format!("{TAN}_138_Q3_2026-27.txt"));
+    assert_eq!(f.file_name, "138Q326.txt");
     assert_eq!(
         f.left_out,
         vec!["Ravi Patil".to_owned(), "Arjun Rao".to_owned()]

@@ -202,6 +202,11 @@ pub struct VoucherEntryScreen {
     pub(super) entry_print: crate::screens::entry_print::EntryPrint,
     /// Alt+T: the engine's TDS working for the draft.
     pub(super) tds_card: super::tds_card::TdsCard,
+    /// Whether a sum the party paid back of an advance counts towards the year's limits, as this
+    /// voucher's TDS card was answered.
+    pub(super) paid_back: Option<ledgerly_api::tds::rules::PaidBack>,
+    /// The warning on a receipt of such a sum.
+    pub(super) repaid_note: super::repaid::RepaidNote,
     /// Alt+J on a journal: the reverse-charge tax in the books (mock `journal.rcm-adjust`).
     pub(super) stat_card: super::stat_card::StatCard,
     /// Ctrl+F on a payment: the reverse-charge tax raised, paid and due (mock `payment.rcm-liability`).
@@ -315,6 +320,8 @@ impl VoucherEntryScreen {
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
+            paid_back: None,
+            repaid_note: super::repaid::RepaidNote::default(),
             stat_card: super::stat_card::StatCard::default(),
             pay_card: super::pay_card::PayCard::default(),
             advance_card: super::advance_card::AdvanceCard::default(),
@@ -403,6 +410,8 @@ impl VoucherEntryScreen {
         }));
         screen.advance_card.load(stored);
         screen.advance_tds_card.load(stored);
+        screen.paid_back =
+            ledgerly_api::tds::voucher::stored_paid_back(stored).and_then(Result::ok);
         // The tax saving added is worked out again on the draft: the card shows it.
         if typed != stored {
             screen.tds_card.toggle();
@@ -541,6 +550,7 @@ impl VoucherEntryScreen {
                 if let Some((key, value)) = advance_tds {
                     v.rare.extra.insert(key, value);
                 }
+                super::repaid::mark(&mut v, self.paid_back);
                 for (_, key, value) in marks
                     .into_iter()
                     .flatten()
@@ -1349,7 +1359,7 @@ impl VoucherEntryScreen {
         let i = panel.row;
         let amount = match self.draft.line_amount(i) {
             Ok(Some(amount)) => amount,
-            Ok(None) => return self.fail("Type an amount."),
+            Ok(None) => return self.fail(self.tr.t("voucher.type_amount")),
             Err(e) => return self.fail(e.to_string()),
         };
         let mut settled = ledgerly_core::Paise::ZERO;
@@ -1366,7 +1376,10 @@ impl VoucherEntryScreen {
                 Err(e) => return self.fail(format!("{}: {e}", bill.name)),
             };
             if part.is_zero() {
-                return self.fail(format!("{}: an amount of zero settles nothing.", bill.name));
+                return self.fail(crate::i18n::tf(
+                    "s111.refs.zero_bill",
+                    &[("name", &bill.name)],
+                ));
             }
             settled = match settled.checked_add(part) {
                 Ok(sum) => sum,
@@ -1394,19 +1407,25 @@ impl VoucherEntryScreen {
             };
         }
         if !(typed.is_empty() && refs.is_empty()) && settled != amount {
-            let mut text = format!(
-                "The bills settle {} of {}. Make them add up to the line, or clear them to leave it On Account.",
-                crate::ui::format::amount(settled),
-                crate::ui::format::amount(amount),
+            let mut text = crate::i18n::tf(
+                "s111.refs.sum",
+                &[
+                    ("part", &crate::ui::format::amount(settled)),
+                    ("whole", &crate::ui::format::amount(amount)),
+                ],
             );
             let typed = self.draft.rows.get(i).map(|r| r.amount_text.trim());
             if let Some(line) = typed.filter(|t| super::forex::is_foreign_amount(t)) {
                 // Bills rounded one by one may come to a paisa more or less than the line (s111).
                 let line = line.split('=').next().unwrap_or(line).trim();
-                text = format!(
-                    "{text} If only the rounding differs, type the bills' total after the rate: {line} = {}.",
-                    crate::ui::format::amount(settled)
+                let hint = crate::i18n::tf(
+                    "s111.refs.rounding",
+                    &[
+                        ("line", line),
+                        ("amount", &crate::ui::format::amount(settled)),
+                    ],
                 );
+                text = format!("{text} {hint}");
             }
             return self.fail(text);
         }

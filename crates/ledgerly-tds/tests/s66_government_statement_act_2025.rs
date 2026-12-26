@@ -212,7 +212,8 @@ fn a_central_government_office_by_book_entry_writes_its_header_and_book_adjustme
         // 13 mode B; 15 Form 24G receipt number; 17 DDO serial number; 19 date; 23 no minor head.
         assert_eq!(
             fields(cd, &[13, 15, 17, 19, 23]),
-            ["B", "2400118", "00061", "10052026", ""],
+            // The last day of the month (corrected in round s111; FVU 1.2 and 9.5, T_FV_3157).
+            ["B", "2400118", "00061", "31052026", ""],
             "{form:?}"
         );
     }

@@ -206,6 +206,14 @@ fn consignee_state(doc: &Doc<'_>) -> Result<StateCode, PrintError> {
 /// The name of a tax column and the amount of a line it holds.
 type TaxHead = (&'static str, fn(&LineTaxes) -> Paise);
 
+/// Whether a line is billed for another quantity than its actual one (round s111).
+fn bills_apart(doc: &Doc<'_>) -> bool {
+    doc.v
+        .inventory_lines
+        .iter()
+        .any(|l| l.refs.billed.is_some())
+}
+
 /// The item table of a challan and, under it, its totals. `taxes` has one entry per line, or none
 /// when the challan charges no tax.
 fn challan_items(
@@ -243,6 +251,11 @@ fn challan_items(
         column("Rate", 10, Align::Right),
         column("Taxable value", 13, Align::Right),
     ];
+    // The rate multiplies the billed quantity, so a line that has its own shows both (round s111).
+    let billed = bills_apart(doc);
+    if billed {
+        cols.insert(4, column("Billed qty", 8, Align::Right));
+    }
     if !taxes.is_empty() {
         cols.push(column("GST", 6, Align::Right));
     }
@@ -267,6 +280,9 @@ fn challan_items(
             two_places(line.rate.0),
             format_inr(line.amount),
         ];
+        if billed {
+            row.insert(4, plain(line.billed_qty().0));
+        }
         if let Some(tax) = taxes.get(at) {
             row.push(percent(tax.rate));
             row.extend(charged.iter().map(|(_, of, _)| format_inr(of(tax))));

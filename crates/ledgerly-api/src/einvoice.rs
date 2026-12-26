@@ -39,6 +39,9 @@
 //! `ExpDtls` comes from the voucher's export keys ([`EXPORT_SHIPPING_BILL_NO_KEY`] and the
 //! others); the shipping bill number, its date and the port code go together, as the product
 //! sends them only when all three are given.
+//!
+//! An address of delivery the voucher records is written to `ShipDtls` (round s111), or the document is
+//! refused with the particulars it lacks (`delivery_address`).
 
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{
@@ -370,22 +373,15 @@ impl Api {
         Ok(is_note.then(|| format!("{} moves no goods, so it has no e-way bill", note_name(v))))
     }
 
-    /// Why no e-way bill JSON is written for voucher `id`: [`Api::no_ewb_reason`], or the goods go to
-    /// an address other than the buyer's (round s111), which the JSON has no place for. A bill made on
-    /// the portal can still be recorded.
-    pub(crate) fn no_ewb_json_reason(&self, id: VoucherId) -> Result<Option<String>, ApiError> {
-        let books = self.cached_books()?.value();
-        let elsewhere = books
-            .and_then(|b| b.vouchers.get(&id))
-            .is_some_and(crate::delivery_address::is_recorded);
-        if elsewhere {
-            return Ok(Some(
-                "the sale is delivered to an address other than the buyer's, and an e-way bill with a \
-                 separate ship-to place is not written; make it on the e-way bill portal"
-                    .to_owned(),
-            ));
-        }
-        self.no_ewb_reason(id)
+    /// Why no e-way bill JSON is written for voucher `id` when its goods go to, or start from, another
+    /// place than the parties' own (round s111, [`crate::delivery_address::no_eway_json`]). A bill made
+    /// on the portal can still be recorded.
+    pub(crate) fn ships_elsewhere(&self, id: VoucherId) -> Result<Option<String>, ApiError> {
+        let Some(books) = self.cached_books()?.value() else {
+            return Ok(None);
+        };
+        let voucher = books.vouchers.get(&id);
+        Ok(voucher.and_then(|v| crate::delivery_address::no_eway_json(books, v)))
     }
 }
 
@@ -733,6 +729,19 @@ fn operator_for(books: &Books, v: &Voucher) -> Result<Option<Gstin>, String> {
     }
 }
 
+/// The `ExpDtls` and the `ShipDtls` of the document, each `None` when the voucher records nothing for
+/// it.
+fn optional_blocks(
+    books: &Books,
+    v: &Voucher,
+    supply_type: SupplyType,
+) -> Result<(Option<ExportDetails>, Option<EInvParty>), String> {
+    Ok((
+        export_details(books, v, supply_type)?,
+        crate::delivery_address::ship_to(books, v)?,
+    ))
+}
+
 fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result<Mapped, ApiError> {
     let doc_type = match doc_type_of(books, v) {
         Ok(t) => t,
@@ -762,8 +771,8 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
         Outcome::Value(t) => t,
         Outcome::Unsupported(u) => return Ok(Mapped(Outcome::Unsupported(u))),
     };
-    let export = match export_details(books, v, supply_type) {
-        Ok(x) => x,
+    let (export, ship_to) = match optional_blocks(books, v, supply_type) {
+        Ok(blocks) => blocks,
         Err(why) => return Ok(no(why)),
     };
     let (items, preceding) = match (
@@ -806,6 +815,7 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
         seller,
         buyer,
         place_of_supply,
+        ship_to,
         items,
         totals,
         preceding,
@@ -1009,12 +1019,12 @@ fn item_of(
         return Err("cess is not mapped".to_owned());
     }
     let round = |d: Decimal| round_rupees_to_paise(d, RoundingRule::HalfUpToPaise);
+    let (quantity, free_quantity) = crate::billed::einvoice_quantities(inv, &item.name)?;
     let gross = if price_rise {
         line.taxable
     } else {
         round(
-            inv.qty
-                .0
+            quantity
                 .checked_mul(inv.rate.0)
                 .ok_or("the line amount overflows")?,
         )
@@ -1038,8 +1048,8 @@ fn item_of(
         description: Some(item.name.clone()),
         is_service,
         hsn,
-        quantity: (!(price_rise && is_service)).then_some(inv.qty.0),
-        free_quantity: None,
+        quantity: (!(price_rise && is_service)).then_some(quantity),
+        free_quantity,
         unit,
         unit_price: inv.rate.0,
         gross_amount: gross,

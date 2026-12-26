@@ -30,9 +30,9 @@ use ledgerly_core::{Clock, Date, StateCode};
 use ledgerly_model::{EntityKind, Features};
 
 use self::form::{
-    CompanyForm, GstinCheck, KeyInput, KeyOutcome, Step, ai_notice, build_company, check_gstin,
-    default_features, feature_rows, financial_year_end, financial_year_start, parse_books_begin,
-    state_from_gstin, step_outcome,
+    CompanyForm, FeatureRow, GstinCheck, KeyInput, KeyOutcome, Step, ai_notice, build_company,
+    check_gstin, default_features, feature_rows, financial_year_end, financial_year_start,
+    parse_books_begin, state_from_gstin, step_outcome,
 };
 use crate::shell::navigate::{self, MASTERS_KEY};
 use crate::shell::{GatewayScreen, hand_over, spawn_file_job};
@@ -1207,7 +1207,7 @@ impl SetupScreen {
             );
         });
         ui.add_space(12.0);
-        feature_table(ui, &mut self.features);
+        feature_table(ui, &mut self.features, feature_rows());
     }
 
     /// The AI step (index.html:1879-1884). The tier is stored when the company is created; the
@@ -1688,10 +1688,10 @@ fn state_options() -> Vec<PickOption<StateCode>> {
 }
 
 /// The feature rows, each with its switch.
-fn feature_table(ui: &mut egui::Ui, features: &mut Features) {
+fn feature_table(ui: &mut egui::Ui, features: &mut Features, rows: Vec<FeatureRow>) {
     let t = tokens(ui);
     let rule = egui::Stroke::new(border_width(kind(ui)), t.border);
-    for row in feature_rows() {
+    for row in rows {
         let drawn = ui.horizontal_top(|ui| {
             ui.add_space(FEATURE_PAD);
             ui.vertical(|ui| {

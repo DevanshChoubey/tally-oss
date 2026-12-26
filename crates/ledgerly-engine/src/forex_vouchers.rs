@@ -306,9 +306,10 @@ pub fn forex_ledger_balance(
                 .filter(|f| f.currency == kept.currency)
                 .ok_or_else(|| {
                     invalid(format!(
-                        "voucher {} has a line on '{}' without its amount in the currency the \
-                         ledger is kept in",
-                        v.id.0, master.name
+                        "{} has a line on '{}' without its amount in the currency the ledger is \
+                         kept in",
+                        crate::bills::voucher_label(books, v),
+                        master.name
                     ))
                 })?;
             base = base.checked_add(line.amount.to_signed()?)?;

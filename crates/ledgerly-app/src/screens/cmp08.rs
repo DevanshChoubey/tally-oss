@@ -15,7 +15,7 @@ use ledgerly_model::Books;
 use time::Month;
 
 use crate::i18n::Tr;
-use crate::screens::home::draw::{split, title};
+use crate::screens::home::draw::{split_from, title};
 use crate::screens::setup::form::{COMPOSITION_CATEGORIES, category_label};
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::shell::navigate::NavError;
@@ -34,6 +34,9 @@ use crate::{AppCtx, Screen, ScreenAction};
 const VALUE_W: f32 = 96.0;
 /// Width of each tax column.
 const TAX_W: f32 = 78.0;
+/// The least width of a row's words: beside the card on a 1024 window they were one letter wide
+/// (round s111), so the card goes under the table there.
+const LABEL_LEAST: f32 = 180.0;
 /// Space above and below a row's label (`td{padding:7px 10px}`).
 const ROW_PAD_Y: f32 = 7.0;
 /// A body line with no selection, hover or fill.
@@ -629,9 +632,11 @@ impl Cmp08Screen {
     }
 
     /// Table 3 in a card on the left and the category's card on the right.
+    #[allow(clippy::float_arithmetic, reason = "the least width of the table")]
     fn draw_working(&self, ui: &mut Ui, w: &Cmp08Working) {
-        split(
+        split_from(
             ui,
+            LABEL_LEAST + VALUE_W + TAX_W * 4.0,
             |ui| draw_table(ui, w, &self.tr),
             |ui| {
                 crate::ui::card::card(ui, |ui| {
@@ -736,10 +741,17 @@ fn rows(w: &Cmp08Working) -> (Vec<Row<'_>>, Row<'_>) {
     (out, amounts_row(total, None, &w.tax_payable))
 }
 
+/// The width of a tax column in a line `width` points wide: "Integrated" is whole where the table
+/// has the page to itself.
+fn tax_width(width: f32) -> f32 {
+    if width >= 700.0 { TAX_W + 12.0 } else { TAX_W }
+}
+
 /// The label cell and the five figure cells of a line.
 #[allow(clippy::float_arithmetic, reason = "laying out the columns")]
 fn columns(line: Rect) -> [Rect; 6] {
-    let figures_w = VALUE_W + TAX_W * 4.0;
+    let tax_w = tax_width(line.width());
+    let figures_w = VALUE_W + tax_w * 4.0;
     let label = Rect::from_min_max(
         line.min,
         egui::pos2(line.right() - figures_w, line.bottom()),
@@ -748,7 +760,7 @@ fn columns(line: Rect) -> [Rect; 6] {
         Rect::from_min_max(egui::pos2(x, line.top()), egui::pos2(x + w, line.bottom()))
     };
     let value = cell(label.right(), VALUE_W);
-    let tax = |i: f32| cell(value.right() + TAX_W * i, TAX_W);
+    let tax = |i: f32| cell(value.right() + tax_w * i, tax_w);
     [label, value, tax(0.0), tax(1.0), tax(2.0), tax(3.0)]
 }
 

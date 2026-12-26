@@ -23,7 +23,9 @@ use serde::Serialize;
 use super::TaxKind;
 use super::payment::{PendingDeduction, deductions, due_date, duty_map, stored_challan};
 use super::untaxed::{UntaxedSum, untaxed_sums};
-use super::voucher::{Residence, counts, readable_workings, residence, stored_tcs_working};
+use super::voucher::{
+    Residence, counts, readable_workings, residence, shown_name, stored_tcs_working,
+};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -193,7 +195,7 @@ impl Api {
         if !self.payroll_features()?.statutory_on() {
             return Ok(Outcome::Value(None));
         }
-        let rows = match self.pending_salary_tax() {
+        let rows = match self.pending_salary_tax_paid_by(Some(as_of)) {
             Ok(Outcome::Value(rows)) => rows,
             Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
             // A level that may see the TDS reports and not the payroll ones keeps the rest.
@@ -220,7 +222,8 @@ impl Api {
         ))
     }
 
-    /// Tax deducted (or collected) on or before `as_of` and not yet paid.
+    /// Tax deducted (or collected) on or before `as_of` and not paid by the end of that day: a
+    /// payment dated later does not count.
     ///
     /// # Errors
     /// As [`Api::pending_deductions`].
@@ -229,7 +232,7 @@ impl Api {
         tax: TaxKind,
         as_of: Date,
     ) -> Result<Outcome<Outstandings>, ApiError> {
-        let pending = match self.pending_deductions(tax)? {
+        let pending = match self.pending_deductions_on(tax, as_of)? {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -353,6 +356,7 @@ impl Api {
             tax,
             details.office,
             details.government_challan,
+            None,
         )?;
         let in_quarter = |d: Date| d >= from && d <= to;
 
@@ -555,8 +559,8 @@ impl Api {
             }
             if !c.is_complete() {
                 uncertain.push(format!(
-                    "Payment {}: enter the BSR code, challan number and challan date.",
-                    id.0
+                    "{}: enter the BSR code, challan number and challan date.",
+                    shown_name(&books, *id)
                 ));
             }
             challans.push(ChallanRow {

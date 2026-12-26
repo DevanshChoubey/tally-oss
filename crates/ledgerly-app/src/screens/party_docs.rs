@@ -42,6 +42,8 @@ use crate::{AppCtx, Screen, ScreenAction};
 
 /// The height of the party list, in points; it scrolls inside.
 const LIST_HEIGHT: f32 = 300.0;
+/// The height of a row of fields, in points.
+const FIELD_ROW: f32 = 34.0;
 /// The width of a date field, in points.
 const DATE_WIDTH: f32 = 130.0;
 
@@ -505,7 +507,7 @@ impl PartyDocsScreen {
 
     /// The dates and the folder.
     fn draw_fields(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        field_row(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(12.0, 6.0);
             match self.kind {
                 PartyDocKind::Statement => {
@@ -530,7 +532,7 @@ impl PartyDocsScreen {
         let tk = tokens(ui);
         let listed = self.listed();
         let chosen = self.chosen().len();
-        ui.horizontal(|ui| {
+        field_row(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(12.0, 6.0);
             field(ui, &t("s110.docs.find"), &mut self.find, 200.0);
             let secondary = ButtonKind::Secondary;
@@ -810,6 +812,13 @@ impl PartyDocsScreen {
             Some(Ok(_)) => self.draw_parties(ui),
         }
     }
+}
+
+/// A row of labelled fields and buttons, as tall as a field from the start: a label drawn before
+/// its field then stands level with it.
+fn field_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    let size = vec2(ui.available_width(), FIELD_ROW);
+    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), add);
 }
 
 /// A labelled one-line field.

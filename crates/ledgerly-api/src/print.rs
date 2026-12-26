@@ -425,8 +425,11 @@ fn item_rows(books: &Books, voucher: &Voucher, out: &mut VoucherRows) -> Result<
             .units
             .get(&line.unit)
             .ok_or_else(|| render_error(format!("unit {} is not in the books", line.unit.0)))?;
+        let billed = line.refs.billed.map_or_else(String::new, |b| {
+            format!(", {} {} billed", b.0.normalize(), unit.symbol)
+        });
         out.note(format!(
-            "{}: {} {} at {} = {}",
+            "{}: {} {}{billed} at {} = {}",
             item.name,
             line.qty.0.normalize(),
             unit.symbol,
@@ -671,12 +674,14 @@ impl Api {
             Ok(own) => own,
             Err(reason) => return Ok(Err(PrintError::Unsupported { reason })),
         };
-        let delivery = match crate::delivery_address::recorded(voucher) {
+        let delivery = match crate::delivery_address::recorded(books, voucher) {
             Ok(delivery) => delivery,
             Err(reason) => return Ok(Err(PrintError::Unsupported { reason })),
         };
         let extras = InvoiceExtras {
-            delivery,
+            delivery: delivery
+                .as_ref()
+                .map(crate::delivery_address::Recorded::printed),
             declaration: kind == BaseVoucherKind::Sales
                 && edoc.irn.is_none()
                 && self.carries_declaration(books, voucher)?,

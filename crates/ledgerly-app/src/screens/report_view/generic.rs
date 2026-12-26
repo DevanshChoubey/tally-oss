@@ -713,9 +713,7 @@ pub(super) fn draw(
     // A table wider than the card (the trial balance with a pair of columns per month) scrolls
     // sideways, as the mock's `trial-balance.monthly` does, rather than squeezing its figures.
     if need > ui.available_width() {
-        ScrollArea::horizontal()
-            .id_salt("report-wide")
-            .show(ui, body);
+        crate::ui::sideways::table(ui, "report-wide", body);
     } else {
         body(ui);
     }
@@ -1469,12 +1467,33 @@ fn paint_total(ui: &Ui, rect: Rect, cols: &Columns, report: &ViewReport) {
     for (i, cell) in totals.iter().enumerate() {
         if let Some((cell_rect, place)) = cols.cell(rect, i) {
             let text = drawn_cell_text(headings.get(i).map_or("", String::as_str), cell);
+            let cell_rect = match place {
+                CellPlace::Left(_) => words_rect(rect, cell_rect, cols, totals),
+                CellPlace::Right => cell_rect,
+            };
             table::paint_cell_text(ui, cell_rect, 3.0, &text, font.clone(), t.text, place);
             if matches!(cell, ViewCell::Provisional { .. }) {
                 marks.paint(ui, i, &text);
             }
         }
     }
+}
+
+/// The room for words on the total line that start in `cell`: over the empty cells after it, to
+/// the next cell that holds something (round s111: "7 open bills" was cut to "7 open bi..." in a
+/// voucher number's column with empty cells beside it).
+fn words_rect(line: Rect, cell: Rect, cols: &Columns, totals: &[ViewCell]) -> Rect {
+    let filled = totals
+        .iter()
+        .enumerate()
+        .filter(|(_, total)| !matches!(total, ViewCell::Empty))
+        .filter_map(|(i, _)| cols.cell(line, i).map(|(rect, _)| rect))
+        .chain(std::iter::once(cols.label(line)));
+    let end = filled
+        .map(|rect| rect.left())
+        .filter(|left| *left >= cell.right() - 0.5)
+        .fold(line.right(), f32::min);
+    Rect::from_min_max(cell.min, pos2(end, cell.max.y))
 }
 
 /// The words of a total that would include an item without a value, in the label column after

@@ -110,7 +110,9 @@ pub fn command_route(action: Action) -> CommandRoute {
         // The palette's "Import masters or vouchers from a file" row is a screen target
         // (`navigate::IMPORT_FILE_KEY`), so the action itself is not listed twice.
         | Action::ImportFile
-        | Action::NextRegion => CommandRoute::Hidden,
+        | Action::NextRegion
+        | Action::ScrollLeft
+        | Action::ScrollRight => CommandRoute::Hidden,
     }
 }
 
@@ -242,7 +244,9 @@ fn single_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavErr
         | Action::Export
         | Action::Email
         | Action::ImportFile
-        | Action::NextRegion => Err(NavError::NotNavigation),
+        | Action::NextRegion
+        | Action::ScrollLeft
+        | Action::ScrollRight => Err(NavError::NotNavigation),
     }
 }
 

@@ -581,7 +581,8 @@ pub enum InstrumentKind {
 pub struct InventoryLine {
     /// Item.
     pub item: StockItemId,
-    /// Quantity in `unit`.
+    /// Quantity in `unit`: the actual one, which the stock moves by. The rate multiplies
+    /// [`InventoryLine::billed_qty`].
     pub qty: Qty,
     /// Unit the quantity is in.
     pub unit: UnitId,
@@ -602,6 +603,13 @@ pub struct InventoryLine {
 }
 
 impl InventoryLine {
+    /// The quantity the rate multiplies: the billed one, which is the actual one unless the line
+    /// says otherwise ([`crate::billed`], round s111).
+    #[must_use]
+    pub fn billed_qty(&self) -> Qty {
+        self.refs.billed.unwrap_or(self.qty)
+    }
+
     /// Whether this line moves stock on a voucher of `kind`. A sales or purchase invoice line
     /// with a tracking number moves none: its goods move with the delivery or receipt note of
     /// that number, which updates the stock (<https://help.tallysolutions.com/delivery-note/>,
@@ -658,6 +666,12 @@ pub struct LineRefs {
     /// the invoice posts takes the parts of all its lines. Empty on every line stored before.
     #[serde(default, skip_serializing_if = "ThinVec::is_empty")]
     pub cost: ThinVec<CostAllocation>,
+    /// The quantity billed, in the line's unit, when it is not the quantity that moved
+    /// (round s111, [`crate::billed`]): free goods or a short bill. `None`, as on every line
+    /// stored before, bills the whole of [`InventoryLine::qty`]. Read it through
+    /// [`InventoryLine::billed_qty`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billed: Option<Qty>,
 }
 
 impl LineRefs {
@@ -671,6 +685,7 @@ impl LineRefs {
             && self.cost_allocation.is_none()
             && self.preclose.is_none()
             && self.cost.is_empty()
+            && self.billed.is_none()
     }
 }
 

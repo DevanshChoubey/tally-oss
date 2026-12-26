@@ -1010,6 +1010,18 @@ mod data {
             {
                 shown.insert(at.saturating_add(1), ItemColumn::Discount);
             }
+            // The rate multiplies the billed quantity, so a line that has its own shows both.
+            let billed = self
+                .v
+                .inventory_lines
+                .iter()
+                .any(|l| l.refs.billed.is_some());
+            if billed
+                && !shown.contains(&ItemColumn::BilledQuantity)
+                && let Some(at) = shown.iter().position(|c| *c == ItemColumn::Quantity)
+            {
+                shown.insert(at.saturating_add(1), ItemColumn::BilledQuantity);
+            }
             shown
         }
 
@@ -1252,6 +1264,7 @@ mod data {
                         ))
                     })?,
                 ItemColumn::Quantity => plain(line.qty.0),
+                ItemColumn::BilledQuantity => plain(line.billed_qty().0),
                 ItemColumn::Unit => unit.symbol.clone(),
                 ItemColumn::Rate => two_places(line.rate.0),
                 ItemColumn::Discount => line
@@ -2794,7 +2807,11 @@ fn item_columns(cols: &[ItemColumn]) -> Vec<Column<'_>> {
             ItemColumn::Serial => column("#", 4, Align::Left),
             ItemColumn::Description => column("Description", 24, Align::Left),
             ItemColumn::Hsn => column("HSN/SAC", 9, Align::Left),
+            ItemColumn::Quantity if cols.contains(&ItemColumn::BilledQuantity) => {
+                column("Actual qty", 7, Align::Right)
+            }
             ItemColumn::Quantity => column("Qty", 7, Align::Right),
+            ItemColumn::BilledQuantity => column("Billed qty", 7, Align::Right),
             ItemColumn::Unit => column("Unit", 5, Align::Left),
             ItemColumn::Rate => column("Rate", 10, Align::Right),
             ItemColumn::Discount => column("Disc", 6, Align::Right),

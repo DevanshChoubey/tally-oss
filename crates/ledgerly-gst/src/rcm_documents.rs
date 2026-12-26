@@ -413,11 +413,12 @@ fn line_source_parts(
                 .and_then(|i| i.hsn.as_ref())
                 .map(|h| h.as_str().to_owned());
             let quantity = inv.and_then(|i| {
-                input
-                    .masters
-                    .units
-                    .get(&i.unit)
-                    .map(|u| format!("{} {}", i.qty.0.normalize(), u.symbol))
+                input.masters.units.get(&i.unit).map(|u| {
+                    let billed = i.refs.billed.map_or_else(String::new, |b| {
+                        format!(" ({} {} billed)", b.0.normalize(), u.symbol)
+                    });
+                    format!("{} {}{billed}", i.qty.0.normalize(), u.symbol)
+                })
             });
             if item_particulars && quantity.is_none() {
                 missing.push(format!(

@@ -83,7 +83,7 @@ fn value_of(row: &Outstanding, line: &InventoryLine) -> Result<Outcome<Paise>, S
     if row.pending == line.qty {
         return Ok(Outcome::Value(line.amount));
     }
-    if to_paise(exact_paise(line, line.qty)?)? != line.amount {
+    if to_paise(exact_paise(line, line.billed_qty())?)? != line.amount {
         return Ok(Outcome::unsupported(
             what(),
             "the order's amount is not its quantity at its rate, so the rate does not give the value of a part of it",

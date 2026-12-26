@@ -129,6 +129,10 @@ pub(crate) struct Form138Args {
     /// The 15-digit token number of the immediately previous regular statement.
     #[arg(long)]
     previous_token: Option<String>,
+    /// When the quarter has pay for travel or conveyance on duty: whether the amount paid to the
+    /// employee counts it.
+    #[arg(long, value_enum)]
+    on_duty_counted: Option<YesNo>,
     /// File sequence number.
     #[arg(long, default_value_t = 1)]
     sequence: u32,
@@ -409,6 +413,7 @@ fn form138(a: &Form138Args) -> anyhow::Result<ExitCode> {
         sequence: a.sequence,
         earlier_regular: a.earlier_regular.yes(),
         previous_token: a.previous_token.clone(),
+        on_duty_counted: a.on_duty_counted.map(YesNo::yes),
     };
     let f = take!(api.form_138_file(a.quarter, &options)?);
     std::fs::write(&a.out, f.text.as_bytes())

@@ -43,12 +43,13 @@
 //!   quantity (notes less rejections) less the billed quantity (bills less debit notes). A positive figure is goods not
 //!   yet billed; a negative one is billed goods not yet received or delivered.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, Decimal, FinancialYear, LedgerId, Qty, StockItemId, VoucherId};
+use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
-    BaseVoucherKind, Books, InventoryLine, Masters, RestartPeriod, ValuationMethod, Voucher,
-    VoucherStatus,
+    BaseVoucherKind, Books, InventoryLine, Masters, NumberingMethod, RestartPeriod,
+    ValuationMethod, Voucher, VoucherStatus,
 };
 
 use crate::StockError;
@@ -128,6 +129,13 @@ fn invalid(field: &str, reason: String) -> StockError {
     }
 }
 
+fn no_tracking_on_kind() -> StockError {
+    invalid(
+        "inventory_lines",
+        "only delivery and receipt notes, rejections, sales and purchase invoices and debit notes carry a tracking number".to_owned(),
+    )
+}
+
 fn kind_of(masters: &Masters, v: &Voucher) -> Result<BaseVoucherKind, StockError> {
     masters
         .voucher_types
@@ -179,20 +187,21 @@ pub(crate) fn restarts_between(masters: &Masters, v: &Voucher, other: &Voucher) 
 
 /// The tracked lines of the books' regular and post-dated vouchers on or before `as_of`, with each voucher's
 /// side, role and party, skipping the voucher `skip`.
-fn tracked(
-    books: &Books,
+fn tracked<'a>(
+    masters: &Masters,
+    vouchers: &'a SharedMap<VoucherId, Voucher>,
     as_of: Option<Date>,
     skip: Option<VoucherId>,
-) -> Result<Vec<Tracked<'_>>, StockError> {
+) -> Result<Vec<Tracked<'a>>, StockError> {
     let mut out = Vec::new();
-    for v in books.vouchers.values() {
+    for v in vouchers.values() {
         if Some(v.id) == skip || !is_live(v) || as_of.is_some_and(|d| v.date > d) {
             continue;
         }
         if !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some()) {
             continue;
         }
-        let kind = kind_of(&books.masters, v)?;
+        let kind = kind_of(masters, v)?;
         let Some((side, role)) = role_of(kind) else {
             continue;
         };
@@ -240,12 +249,21 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
     }
     let kind = kind_of(&books.masters, v)?;
     let Some((side, role)) = role_of(kind) else {
-        return Err(invalid(
-            "inventory_lines",
-            "only delivery and receipt notes, rejections, sales and purchase invoices and debit notes carry a tracking number".to_owned(),
-        ));
+        return Err(no_tracking_on_kind());
     };
-    let others = tracked(books, None, Some(v.id))?;
+    let others = tracked(&books.masters, &books.vouchers, None, Some(v.id))?;
+    let others: Vec<&Tracked<'_>> = others.iter().collect();
+    check_lines(v, &books.masters, (side, role), &others)
+}
+
+/// Checks the tracked lines of `v`, whose side and role are given, against `others`, the tracked
+/// lines already recorded ([`check_voucher`]).
+fn check_lines(
+    v: &Voucher,
+    masters: &Masters,
+    (side, role): (TrackingSide, Role),
+    others: &[&Tracked<'_>],
+) -> Result<(), StockError> {
     for (index, line) in v.inventory_lines.iter().enumerate() {
         let Some(number) = &line.refs.tracking else {
             continue;
@@ -254,8 +272,12 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
         if number.trim().is_empty() {
             return Err(invalid(&field, "the tracking number is empty".to_owned()));
         }
-        check_unit(&books.masters, line, &field)?;
-        let under: Vec<&Tracked<'_>> = others.iter().filter(|o| o.number == *number).collect();
+        check_unit(masters, line, &field)?;
+        let under: Vec<&Tracked<'_>> = others
+            .iter()
+            .copied()
+            .filter(|o| o.number == *number)
+            .collect();
         let own = under
             .iter()
             .any(|o| o.side == side && o.voucher.party == v.party);
@@ -277,7 +299,9 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
             }
             if other.voucher.party != v.party {
                 let another_number = match role {
-                    Role::Note => restarts_between(&books.masters, v, other.voucher),
+                    Role::Note => {
+                        restarts_between(masters, v, other.voucher) || numbered_by_hand(masters, v)
+                    }
                     Role::Rejection | Role::Bill | Role::BillReturn => own,
                 };
                 if another_number {
@@ -299,10 +323,59 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                 && other.line.item == line.item
                 && !same_rate(line, other.line)?
             {
-                check_rate_difference(books, v, line, role, other, number, &field)?;
+                check_rate_difference(masters, v, line, role, other, number, &field)?;
             }
         }
         if role == Role::BillReturn {
+            check_debit_note(v, line, number, others, &field)?;
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a change from `before` to `after` that takes from under a debit note what it rests on
+/// (`check_debit_note`): the rejection out that sent the goods back, the bill they were on, or the
+/// receipt note at its rate. The debit note moves no stock, so without the rejection the goods would
+/// be back in the stock while the supplier's account has them returned. A debit note that did not
+/// fit `before` either is left out: the change is not its cause.
+///
+/// # Errors
+/// [`StockError::Invalid`] naming the debit note.
+pub fn check_debit_notes(before: &Books, after: &Books) -> Result<(), StockError> {
+    for v in after.vouchers.values() {
+        if !is_live(v)
+            || !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some())
+            || kind_of(&after.masters, v)? != BaseVoucherKind::DebitNote
+        {
+            continue;
+        }
+        let Err(e) = check_debit_note_lines(v, after) else {
+            continue;
+        };
+        if check_debit_note_lines(v, before).is_ok() {
+            return Err(match e {
+                StockError::Invalid { field, reason } => invalid(
+                    &field,
+                    format!("debit note {} on {}: {reason}", label(v), v.date),
+                ),
+                other @ (StockError::Money(_)
+                | StockError::Unit { .. }
+                | StockError::NoStandardCost { .. }
+                | StockError::NegativeStockBlocked { .. }) => other,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// [`check_debit_note`] for each tracked line of debit note `v` against the other vouchers of
+/// `books`.
+fn check_debit_note_lines(v: &Voucher, books: &Books) -> Result<(), StockError> {
+    let others = tracked(&books.masters, &books.vouchers, None, Some(v.id))?;
+    let others: Vec<&Tracked<'_>> = others.iter().collect();
+    for (index, line) in v.inventory_lines.iter().enumerate() {
+        if let Some(number) = &line.refs.tracking {
+            let field = format!("inventory line {}", index.saturating_add(1));
             check_debit_note(v, line, number, &others, &field)?;
         }
     }
@@ -316,7 +389,7 @@ fn check_debit_note(
     v: &Voucher,
     line: &InventoryLine,
     number: &str,
-    others: &[Tracked<'_>],
+    others: &[&Tracked<'_>],
     field: &str,
 ) -> Result<(), StockError> {
     let refuse = |why: String| Err(invalid(field, format!("tracking number {number}: {why}")));
@@ -363,7 +436,7 @@ fn check_debit_note(
         *sum = sum.checked_add(other.line.qty.0).ok_or_else(overflow)?;
     }
     if !received {
-        return refuse("no receipt note of this supplier brought the item in under it".to_owned());
+        return refuse("no receipt note of this supplier brought the item in under it; a debit note takes the number of a receipt note whose goods are tracked with a Rejections Out".to_owned());
     }
     if returned > rejected {
         return refuse(format!(
@@ -382,12 +455,93 @@ fn check_debit_note(
     Ok(())
 }
 
+/// Whether `v`'s type is numbered by hand. Such a type has no counter, so a number used for two
+/// parties is two numbers: two series that both begin at 1, or numbers that start again each year or
+/// month (round s111: every type an import brings in is numbered by hand here). Nothing is mixed up:
+/// an invoice or a rejection finds its note by party, number and item.
+fn numbered_by_hand(masters: &Masters, v: &Voucher) -> bool {
+    masters
+        .voucher_types
+        .get(&v.type_id)
+        .is_some_and(|t| t.numbering.method == NumberingMethod::Manual)
+}
+
+/// Checks the tracking numbers of all `vouchers` together, for vouchers that come in as one change
+/// and are not posted one by one (round s111): each against the ones before it, notes first, then
+/// rejections, then invoices, then debit notes, each by date. Returns every voucher
+/// [`check_voucher`] would refuse in that order, with the reason; the ones after it are checked as
+/// if it were not there.
+#[must_use]
+pub fn misfits(
+    masters: &Masters,
+    vouchers: &SharedMap<VoucherId, Voucher>,
+) -> BTreeMap<VoucherId, StockError> {
+    let mut out = BTreeMap::new();
+    let mut all = Vec::new();
+    for v in vouchers.values() {
+        if !v.inventory_lines.iter().any(|l| l.refs.tracking.is_some()) {
+            continue;
+        }
+        let (side, role) = match kind_of(masters, v).map(role_of) {
+            Ok(Some(known)) => known,
+            Ok(None) => {
+                out.insert(v.id, no_tracking_on_kind());
+                continue;
+            }
+            Err(e) => {
+                out.insert(v.id, e);
+                continue;
+            }
+        };
+        let turn = match role {
+            Role::Note => 0_u8,
+            Role::Rejection => 1,
+            Role::Bill => 2,
+            Role::BillReturn => 3,
+        };
+        all.push((turn, v.date, v, side, role));
+    }
+    all.sort_by_key(|(turn, date, v, ..)| (*turn, *date, v.id));
+    let mut recorded: BTreeMap<&str, Vec<Tracked<'_>>> = BTreeMap::new();
+    for (_, _, v, side, role) in all {
+        let numbers: BTreeSet<&str> = v
+            .inventory_lines
+            .iter()
+            .filter_map(|l| l.refs.tracking.as_deref())
+            .collect();
+        let others: Vec<&Tracked<'_>> = numbers
+            .iter()
+            .filter_map(|n| recorded.get(n))
+            .flatten()
+            .collect();
+        if let Err(e) = check_lines(v, masters, (side, role), &others) {
+            out.insert(v.id, e);
+            continue;
+        }
+        if !is_live(v) {
+            continue;
+        }
+        for line in &v.inventory_lines {
+            if let Some(number) = line.refs.tracking.as_deref() {
+                recorded.entry(number).or_default().push(Tracked {
+                    voucher: v,
+                    side,
+                    role,
+                    number,
+                    line,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// A receipt note or purchase line of tracking number `number` at another rate than `other`'s
 /// line of the same item. Allowed only as the average cost page's case: an average cost item, a
 /// purchase dated on or after the receipt note, and a difference in whole paise (two bills at
 /// different rates are both measured against the note). Everything else is refused.
 fn check_rate_difference(
-    books: &Books,
+    masters: &Masters,
     v: &Voucher,
     line: &InventoryLine,
     role: Role,
@@ -395,8 +549,7 @@ fn check_rate_difference(
     number: &str,
     field: &str,
 ) -> Result<(), StockError> {
-    let average = books
-        .masters
+    let average = masters
         .stock_items
         .get(&line.item)
         .is_some_and(|i| i.valuation == ValuationMethod::AverageCost);
@@ -487,7 +640,7 @@ pub fn pending(books: &Books, side: TrackingSide, as_of: Date) -> Result<Vec<Pen
     type Key = (String, LedgerId, StockItemId);
     let mut sums: BTreeMap<Key, (Date, Decimal, Decimal)> = BTreeMap::new();
     let overflow = || invalid("inventory_lines", "quantity overflow".to_owned());
-    for t in tracked(books, Some(as_of), None)? {
+    for t in tracked(&books.masters, &books.vouchers, Some(as_of), None)? {
         if t.side != side {
             continue;
         }

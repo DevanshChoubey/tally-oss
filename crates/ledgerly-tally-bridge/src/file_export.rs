@@ -393,7 +393,15 @@ fn file_signed(amount: SignedAmount) -> Paise {
 /// What a voucher holds that the import form has no field for.
 fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     let mut lost = Vec::new();
-    if v.rare.extra.keys().any(|k| crate::kept_here::is_working(k)) {
+    let mut kept = v
+        .rare
+        .extra
+        .keys()
+        .filter(|k| crate::kept_here::is_working(k));
+    if kept.clone().any(|k| crate::kept_here::is_fact(k)) {
+        lost.push("address of delivery, or the details of its advance");
+    }
+    if kept.any(|k| !crate::kept_here::is_fact(k)) {
         lost.push("the working kept with it (TDS, TCS, payroll, input credit or a challan)");
     }
     if v.rare.price_level.is_some() {

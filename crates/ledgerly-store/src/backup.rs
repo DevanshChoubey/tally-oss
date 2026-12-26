@@ -1021,7 +1021,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
 }
 
 /// The company file's stem, as backup names start with it.
-fn company_stem(company_file: &Path) -> String {
+pub(crate) fn company_stem(company_file: &Path) -> String {
     company_file
         .file_stem()
         .and_then(|s| s.to_str())
@@ -1030,7 +1030,7 @@ fn company_stem(company_file: &Path) -> String {
 }
 
 /// The clock's time in UTC as `YYYYMMDDTHHMMSSZ`.
-fn utc_stamp(clock: Clock) -> String {
+pub(crate) fn utc_stamp(clock: Clock) -> String {
     let at = clock.now().to_offset(UtcOffset::UTC);
     format!(
         "{:04}{:02}{:02}T{:02}{:02}{:02}Z",

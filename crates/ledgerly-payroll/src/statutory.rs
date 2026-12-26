@@ -208,18 +208,7 @@ fn pf_amount(
     };
     Ok(Outcome::Value(StatutoryAmount {
         amount,
-        wages: match ty {
-            // Part of the month's wages for a member brought into EPS inside it.
-            StatutoryType::EpsAccount => shares.eps_wages.unwrap_or(shares.wages),
-            StatutoryType::PfAccount
-            | StatutoryType::EdliContribution
-            | StatutoryType::AdminCharges
-            | StatutoryType::EmployeeStateInsurance
-            | StatutoryType::ProfessionalTax
-            | StatutoryType::NpsTier1
-            | StatutoryType::NpsTier2
-            | StatutoryType::IncomeTax => shares.wages,
-        },
+        wages: shares.wages,
         working: shares.working,
     }))
 }

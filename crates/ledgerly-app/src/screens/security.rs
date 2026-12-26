@@ -1912,17 +1912,7 @@ fn submit_back(ui: &mut egui::Ui, icon: Option<Icon>, words: &str) -> Option<Wan
 
 /// The reason as a sentence: a capital first letter and a full stop.
 fn sentence(reason: &str) -> String {
-    let mut chars = reason.chars();
-    let first = chars
-        .next()
-        .map_or_else(String::new, |c| c.to_uppercase().collect());
-    let rest: String = chars.collect();
-    let text = format!("{first}{rest}");
-    if text.ends_with('.') {
-        text
-    } else {
-        format!("{text}.")
-    }
+    crate::i18n::sentence(reason)
 }
 
 /// A level's name as shown: the predefined levels are translated, the others are as typed.

@@ -7,7 +7,7 @@
 //! field the master does not hold shows "None" and a bill list the engine could not give shows
 //! why.
 
-use egui::{Align, Layout, RichText, Ui, vec2};
+use egui::{Align, Id, Layout, RichText, Ui, vec2};
 use ledgerly_api::PartySide;
 use ledgerly_core::{LedgerId, Period};
 use ledgerly_model::Books;
@@ -155,6 +155,46 @@ impl LedgerSide {
             }
         });
         click
+    }
+}
+
+/// The height kept under a ledger's table for [`hint_below`], so the table stays put when the hint
+/// comes and goes.
+pub(super) const HINT_HEIGHT: f32 = 28.0;
+
+/// Where a click on the hint drawn in `ui` leaves word for [`show_card`], in the area above it.
+pub(super) fn card_wanted(ui: &Ui) -> Id {
+    ui.scope_id().with("ledger-card-wanted")
+}
+
+/// Scrolls to the card drawn from `top` to where `ui` is now, when the hint was clicked.
+pub(super) fn show_card(ui: &Ui, top: f32, wanted: Id) {
+    if ui.data_mut(|d| d.remove_temp::<bool>(wanted)).is_some() {
+        let foot = egui::Rect::from_min_max(
+            egui::pos2(ui.max_rect().left(), top),
+            egui::pos2(ui.max_rect().right(), ui.cursor().top()),
+        );
+        ui.scroll_to_rect(foot, Some(Align::BOTTOM));
+    }
+}
+
+/// While the card under a long ledger's table is out of sight, says that it is there and how to
+/// reach it, under `shown`, the part of the page the area above shows. A click, or Enter on the
+/// hint, scrolls to the card, whose top was drawn at `card_top` (round s111).
+#[allow(clippy::float_arithmetic, reason = "layout in points")]
+pub(super) fn hint_below(ui: &mut Ui, shown: egui::Rect, card_top: f32) {
+    // A line's height of the card is not yet a card in sight.
+    if card_top + T_ROW_HEIGHT <= shown.bottom() {
+        return;
+    }
+    let t = tokens(ui);
+    let words = RichText::new(crate::i18n::t("s111.ledger.card_below"))
+        .size(TEXT_META)
+        .color(t.text_2);
+    let wanted = card_wanted(ui);
+    if ui.add(egui::Button::new(words).frame(false)).clicked() {
+        ui.data_mut(|d| d.insert_temp(wanted, true));
+        ui.ctx().request_repaint();
     }
 }
 

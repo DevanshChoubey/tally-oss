@@ -157,6 +157,7 @@ struct LineFacts {
     name: String,
     hsn: Hsn,
     quantity: Option<Decimal>,
+    free_quantity: Option<Decimal>,
     unit: Option<String>,
     unit_price: Decimal,
     gross: Paise,
@@ -184,9 +185,8 @@ fn facts_of(books: &Books, v: &Voucher, line: &RcmLine) -> Result<LineFacts, Str
                 .get(&inv.unit)
                 .and_then(|u| u.uqc.clone())
                 .ok_or_else(|| format!("the unit of item {} has no UQC code", item.name))?;
-            let exact = inv
-                .qty
-                .0
+            let (quantity, free_quantity) = crate::billed::einvoice_quantities(inv, &item.name)?;
+            let exact = quantity
                 .checked_mul(inv.rate.0)
                 .ok_or("the line amount overflows")?;
             let gross = round_rupees_to_paise(exact, RoundingRule::HalfUpToPaise)
@@ -194,7 +194,8 @@ fn facts_of(books: &Books, v: &Voucher, line: &RcmLine) -> Result<LineFacts, Str
             Ok(LineFacts {
                 name: item.name.clone(),
                 hsn,
-                quantity: Some(inv.qty.0),
+                quantity: Some(quantity),
+                free_quantity,
                 unit: Some(unit),
                 unit_price: inv.rate.0,
                 gross,
@@ -222,6 +223,7 @@ fn facts_of(books: &Books, v: &Voucher, line: &RcmLine) -> Result<LineFacts, Str
                 name: ledger.name.clone(),
                 hsn,
                 quantity: None,
+                free_quantity: None,
                 unit: None,
                 unit_price: line.taxable.to_rupees(),
                 gross: line.taxable,
@@ -259,7 +261,7 @@ fn item_of(books: &Books, v: &Voucher, line: &RcmLine) -> Result<EInvItem, Strin
         is_service: facts.hsn.is_sac(),
         hsn: facts.hsn,
         quantity: facts.quantity,
-        free_quantity: None,
+        free_quantity: facts.free_quantity,
         unit: facts.unit,
         unit_price: facts.unit_price,
         gross_amount: facts.gross,
@@ -333,6 +335,7 @@ fn document(
         seller,
         buyer,
         place_of_supply,
+        ship_to: None,
         items,
         totals,
         preceding: Vec::new(),
@@ -427,6 +430,13 @@ impl Api {
                         .to_owned(),
                 );
             }
+        }
+        if crate::delivery_address::is_recorded(v) {
+            return no(
+                "the purchase records an address of delivery, and no source read says how the \
+                 recipient's own e-invoice gives one; report it on the portal"
+                    .to_owned(),
+            );
         }
         let status = self.rcm_self_invoice_status(id)?;
         let Some(issued) = status.issued else {

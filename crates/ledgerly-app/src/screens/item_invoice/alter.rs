@@ -39,7 +39,7 @@ use crate::worker::Ticket;
 /// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34), its
 /// address of delivery, and what the value of a sale to another GSTIN of the company rests on (round
 /// s111).
-const EXPORT_KEYS: [&str; 7] = [
+const EXPORT_KEYS: [&str; 11] = [
     ledgerly_api::RULE_28_KEY,
     ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY,
     ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY,
@@ -47,6 +47,10 @@ const EXPORT_KEYS: [&str; 7] = [
     ledgerly_api::EXPORT_SERVICE_PLACE_KEY,
     ledgerly_api::DELIVERY_ADDRESS_KEY,
     ledgerly_api::DELIVERY_STATE_KEY,
+    ledgerly_api::DELIVERY_NAME_KEY,
+    ledgerly_api::DELIVERY_PLACE_KEY,
+    ledgerly_api::DELIVERY_PIN_KEY,
+    ledgerly_api::DELIVERY_GSTIN_KEY,
 ];
 
 /// What the refusals of [`draft_of`] are for.
@@ -111,10 +115,11 @@ fn refusal(v: &Voucher) -> Option<&'static str> {
             "the invoice carries additional costs, which the invoice screen does not show",
         ),
         (
-            v.rare
-                .extra
-                .iter()
-                .any(|(k, value)| !EXPORT_KEYS.contains(&k.as_str()) && !is_harmless(k, value)),
+            v.rare.extra.iter().any(|(k, value)| {
+                !EXPORT_KEYS.contains(&k.as_str())
+                    && k != ledgerly_api::tds::voucher::ADVANCE_REPAID_KEY
+                    && !is_harmless(k, value)
+            }),
             "the invoice carries details another screen made (export, tax or import), which the invoice screen does not show",
         ),
     ];
@@ -148,6 +153,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     let mut draft =
         InvoiceDraft::new(v.type_id, kind, manual_number, format_entry_date(v.date)).in_mode(mode);
     draft.gst_enabled = books.company.features.gst;
+    draft.actual_billed = books.company.features.actual_billed;
     draft.registration = GstinChoice::recorded(&books.company, v);
     v.number
         .as_deref()
@@ -167,6 +173,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     // Round s105: the stated fact of a debit note is kept, and one altered to drop it is rebuilt
     // without it.
     draft.customer_debit_note = v.rare.customer_debit_note;
+    draft.paid_back = ledgerly_api::tds::voucher::stored_paid_back(v).and_then(Result::ok);
     // Round s99: the e-commerce operator and section are kept, and a sale altered to name none
     // takes them off (the voucher is rebuilt from the draft).
     if let Some(e) = v.rare.ecommerce {
@@ -382,6 +389,7 @@ fn row_of(
         item: Some(item.id),
         item_text: item.name.clone(),
         qty_text: decimal_text(qty),
+        billed_text: billed_text(l),
         rate_text: decimal_text(rate),
         discount_text: discount.map_or_else(String::new, decimal_text),
         cost: cost_parts(&l.refs.cost, masters),
@@ -409,7 +417,7 @@ fn row_of(
                 item.name
             )
         })?;
-    } else if worked_out(qty, rate, discount) != Some(l.amount) {
+    } else if worked_out(l.billed_qty().0, rate, discount) != Some(l.amount) {
         // The amount is typed only when quantity x rate less discount does not give it.
         row.amount_text = plain(l.amount);
     }
@@ -444,6 +452,13 @@ fn row_of(
     Ok(row)
 }
 
+/// What the Billed box of a stored line holds: blank when the whole quantity is billed.
+fn billed_text(l: &InventoryLine) -> String {
+    l.refs
+        .billed
+        .map_or_else(String::new, |b| decimal_text(b.0))
+}
+
 /// The cost centres `cost` of a stored line, by name with their parts, each in its own category
 /// (round s47; the category kept since round s49, so a line allocated in parallel opens as saved).
 fn cost_parts(cost: &[ledgerly_model::CostAllocation], masters: &Masters) -> Vec<super::CostPart> {
@@ -459,13 +474,14 @@ fn cost_parts(cost: &[ledgerly_model::CostAllocation], masters: &Masters) -> Vec
         .collect()
 }
 
-/// `true` when `refs` carries nothing but a tracking number, an order number and cost centres
-/// (round s47).
+/// `true` when `refs` carries nothing but a tracking number, an order number, cost centres
+/// (round s47) and a billed quantity (round s111).
 fn only_tracking_and_order(refs: &ledgerly_model::LineRefs) -> bool {
     let bare = ledgerly_model::LineRefs {
         tracking: refs.tracking.clone(),
         order: refs.order.clone(),
         cost: refs.cost.clone(),
+        billed: refs.billed,
         ..ledgerly_model::LineRefs::default()
     };
     &bare == refs

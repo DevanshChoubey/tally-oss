@@ -134,10 +134,7 @@ enum Ask {
 
 /// `words` as a sentence: a capital first, and a full stop.
 fn sentence(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map_or_else(String::new, |first| {
-        format!("{}{}.", first.to_uppercase(), chars.as_str())
-    })
+    crate::i18n::sentence(words)
 }
 
 /// The value of an answer, or its reason in a sentence.

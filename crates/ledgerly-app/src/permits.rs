@@ -148,7 +148,9 @@ pub fn action_kind(action: Action) -> Option<BaseVoucherKind> {
         | Action::Export
         | Action::Email
         | Action::ImportFile
-        | Action::NextRegion => None,
+        | Action::NextRegion
+        | Action::ScrollLeft
+        | Action::ScrollRight => None,
     }
 }
 

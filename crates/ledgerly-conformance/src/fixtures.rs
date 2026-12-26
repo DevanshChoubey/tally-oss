@@ -267,6 +267,7 @@ fn company() -> Result<Company, FixtureError> {
             bank_reconciliation: true,
             optional_vouchers: true,
             post_dated: false,
+            actual_billed: false,
         },
         negative_stock: NegativeStockPolicy::Warn,
         keyboard_preset: None,

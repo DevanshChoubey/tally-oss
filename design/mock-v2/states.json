@@ -995,10 +995,10 @@
   },
   {
    "id": "payment.advance-tds-gst",
-   "kind": "validation-error",
+   "kind": "happy",
    "hash": "screen=payment&state=advance-tds-gst",
    "title": "Payment, advance with GST in it",
-   "description": "With GST in it is chosen: the card says the tax on such an advance is not worked out, and the payment is refused naming itself. Pay the advance without the GST, or deduct by hand."
+   "description": "With GST in it is chosen and the GST that the agreement shows separately is typed: of 59,000.00, 9,000.00 is GST, so 2% is on 50,000.00 = 1,000.00 and the account pays 58,000.00. With no GST typed, the card asks for it and the payment is refused."
   },
   {
    "id": "receipt.advance-details",
@@ -3540,6 +3540,55 @@
    "hash": "screen=start&state=recent",
    "title": "Start, recent companies",
    "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."
+  },
+  {
+   "id": "sales-invoice.gstin-choose",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=gstin-choose",
+   "title": "Sales invoice, GSTIN not chosen",
+   "description": "The company holds two GSTINs: the row under the head asks which one the invoice belongs to; none is filled in."
+  },
+  {
+   "id": "sales-invoice.gstin-chosen",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=gstin-chosen",
+   "title": "Sales invoice, GSTIN chosen",
+   "description": "The GSTIN chosen, with its State; the tax, the number and the return follow it."
+  },
+  {
+   "id": "payment.gstin-choose",
+   "kind": "happy",
+   "hash": "screen=payment&state=gstin-choose",
+   "title": "Payment, GSTIN not chosen",
+   "description": "The company holds two GSTINs: the row says it is needed only when the voucher carries GST or takes an advance."
+  },
+  {
+   "id": "party-docs.statement",
+   "kind": "happy",
+   "hash": "screen=party-docs&state=statement",
+   "title": "Statements and letters, statement",
+   "description": "Opened from a customer's vouchers with Alt+L: that customer is marked; the period, the folder and the parties."
+  },
+  {
+   "id": "party-docs.reminder",
+   "kind": "happy",
+   "hash": "screen=party-docs&state=reminder",
+   "title": "Statements and letters, reminder",
+   "description": "The payment reminder has one date and lists customers only."
+  },
+  {
+   "id": "party-docs.wording",
+   "kind": "happy",
+   "hash": "screen=party-docs&state=wording",
+   "title": "Statements and letters, wording",
+   "description": "Alt+W: the company's own words above and under the figures, with the names filled in for each party."
+  },
+  {
+   "id": "party-docs.done",
+   "kind": "happy",
+   "hash": "screen=party-docs&state=done",
+   "title": "Statements and letters, saved",
+   "description": "How many PDFs were saved, the folder, and the file of each party."
   },
   {
    "id": "gst-registrations.one",

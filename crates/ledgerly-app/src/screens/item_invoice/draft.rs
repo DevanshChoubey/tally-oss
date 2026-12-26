@@ -26,8 +26,11 @@ pub struct InvoiceRow {
     pub item: Option<StockItemId>,
     /// The text in the item field (the query, or the picked item's name).
     pub item_text: String,
-    /// Quantity in the item's unit.
+    /// Quantity in the item's unit: the actual one, when the line has a billed one too.
     pub qty_text: String,
+    /// The quantity billed, when it is not the actual one (round s111, `billed`); empty bills the
+    /// whole quantity.
+    pub billed_text: String,
     /// Rate per unit, in rupees, or in a foreign currency with its rate of exchange (`$10 @ 82`).
     pub rate_text: String,
     /// Discount in percent; empty for none.
@@ -76,6 +79,8 @@ pub struct PriceKey {
     pub item: StockItemId,
     /// The quantity, in the item's unit.
     pub qty: Decimal,
+    /// The quantity billed, when it is another (round s111).
+    pub billed: Option<Decimal>,
     /// The price level; `None` takes the standard selling price.
     pub level: Option<String>,
     /// The voucher date.
@@ -87,6 +92,7 @@ impl InvoiceRow {
         self.item.is_none()
             && self.item_text.trim().is_empty()
             && self.qty_text.trim().is_empty()
+            && self.billed_text.trim().is_empty()
             && self.rate_text.trim().is_empty()
             && self.discount_text.trim().is_empty()
             && self.amount_text.trim().is_empty()
@@ -324,12 +330,18 @@ fn line_value(
     if qty.is_zero() {
         return Err(bad("quantity must be more than zero".to_owned()));
     }
-    if qty.normalize().scale() > u32::from(unit.decimals) {
+    let too_fine = |q: Decimal| q.normalize().scale() > u32::from(unit.decimals);
+    // The rate is for the billed quantity (`ledgerly_model::billed`).
+    let billed = row
+        .billed(qty)
+        .map_err(|e| bad(format!("billed quantity: {e}")))?;
+    if too_fine(qty) || billed.is_some_and(too_fine) {
         return Err(bad(format!(
             "unit '{}' allows {} decimal places",
             unit.symbol, unit.decimals
         )));
     }
+    let qty = billed.unwrap_or(qty);
     let rate = parse_rate(&row.rate_text).map_err(|e| bad(format!("rate: {e}")))?;
     let discount = if row.discount_text.trim().is_empty() {
         Decimal::ZERO
@@ -376,6 +388,10 @@ fn line_value(
 
 /// An invoice being entered, as typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing of the invoice, independent of the others"
+)]
 pub struct InvoiceDraft {
     /// The voucher type.
     pub type_id: VoucherTypeId,
@@ -430,6 +446,9 @@ pub struct InvoiceDraft {
     /// document, not a purchase return. Read through `customer_debit`, which ignores it on any
     /// other kind.
     pub customer_debit_note: bool,
+    /// Whether a sum the party paid back of an advance counts towards the year's TDS limits, as the
+    /// TDS card (Alt+T) of this purchase was answered (round s111).
+    pub paid_back: Option<ledgerly_api::tds::rules::PaidBack>,
     /// "Applicable for Reverse Charge" set for this purchase alone with F12; `None` follows the
     /// ledgers and items of the lines (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
     /// read 2026-11-29).
@@ -459,6 +478,9 @@ pub struct InvoiceDraft {
     /// (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>,
     /// read 2026-11-30). `true` for a new draft; the screen sets it from the company.
     pub gst_enabled: bool,
+    /// Whether the company uses separate Actual and Billed quantity columns (round s111,
+    /// `billed`). `false` for a new draft; the screen sets it from the company.
+    pub actual_billed: bool,
     /// The cash or bank ledger the invoice value was received (or paid) in, when the party is
     /// the buyer (or supplier) and not the ledger the value is on: a cash sale entered with Cash
     /// as the Party A/c name and the buyer in Party Details
@@ -531,6 +553,7 @@ impl InvoiceDraft {
             own_supply: None,
             registration: GstinChoice::default(),
             customer_debit_note: false,
+            paid_back: None,
             reverse_charge: None,
             supply_date_text: String::new(),
             acceptance_text: String::new(),
@@ -539,6 +562,7 @@ impl InvoiceDraft {
             order: None,
             price_level: None,
             gst_enabled: true,
+            actual_billed: false,
             received_in: None,
             received_text: None,
             itc_marks: BTreeMap::new(),
@@ -925,7 +949,7 @@ impl InvoiceDraft {
         } else {
             None
         };
-        Ok(Voucher {
+        let mut made = Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: self.typed_number().map(Into::into),
@@ -966,7 +990,9 @@ impl InvoiceDraft {
             inventory_lines: inventory_lines.into(),
             gst: None,
             tally: None,
-        })
+        };
+        crate::screens::voucher_entry::repaid::mark(&mut made, self.paid_back);
+        Ok(made)
     }
 
     /// Why particular `index` (`row`) cannot be a ledger line yet; `None` when it can.
@@ -1220,6 +1246,10 @@ fn inventory_line(
         })
     };
     let qty = number("quantity", &row.qty_text)?;
+    let billed = row.billed(qty).map_err(|reason| InvoiceError::Line {
+        line,
+        reason: format!("billed quantity: {reason}"),
+    })?;
     let rate = match foreign {
         Some(f) => f.rupee_rate,
         None => number("rate", &row.rate_text)?,
@@ -1241,7 +1271,10 @@ fn inventory_line(
         amount,
     )?;
     let line = InventoryLine {
-        refs: ledgerly_model::LineRefs::default(),
+        refs: ledgerly_model::LineRefs {
+            billed: billed.map(Qty),
+            ..ledgerly_model::LineRefs::default()
+        },
         item: item.id,
         qty: Qty(qty),
         unit: item.unit,

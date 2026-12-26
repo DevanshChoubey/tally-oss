@@ -17,8 +17,10 @@ use super::employee_form::{EmpPick, date_text, parse_date};
 use super::employee_previous::{read_year, year_text};
 use super::masters_draw::text;
 use super::salary_tax::typed_rupees;
-use super::settings_draw::heading;
+use super::settings_draw::{across, heading};
 use crate::i18n::Tr;
+use crate::theme::TEXT_META;
+use crate::ui::{para, tokens};
 
 /// A tax year's declaration, as typed; an empty amount is none declared.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -250,6 +252,17 @@ pub(super) fn section(
             EmpPick::ParentsSenior(n),
             "payroll.employee.claims.parents_senior",
         );
+        // The Rs 5,000 for preventive check-ups is inside each of the two limits (2025 Act
+        // s.126(3)); the form takes one sum, so the engine cannot check it.
+        across(ui, |ui| {
+            let ink = tokens(ui).text_2;
+            para(
+                ui,
+                &tr.t("payroll.employee.claims.checkup_hint"),
+                TEXT_META,
+                ink,
+            );
+        });
         field(
             ui,
             n,

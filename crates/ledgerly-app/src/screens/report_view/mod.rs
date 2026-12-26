@@ -763,9 +763,9 @@ impl ReportViewScreen {
             return;
         };
         if self.is_loading() {
-            self.notice = Some(Notice::Info(
-                "The report is still computing; export it once it is shown.".to_owned(),
-            ));
+            self.notice = Some(Notice::Info(crate::i18n::lit(
+                "The report is still computing; export it once it is shown.",
+            )));
             return;
         }
         let Some(run) = self.worker.as_ref() else {
@@ -1497,7 +1497,12 @@ impl ReportViewScreen {
         match self.worker.as_ref() {
             Some(run) => {
                 let drilled = drill_title(title, &run.engine.kind);
-                if drilled == *title {
+                if let Some((what, name)) = drilled.split_once(": ")
+                    && ["Ledger Monthly Summary", "Daily Breakup of Ledger"].contains(&what)
+                {
+                    // The engine names the report and its ledger; the ledger's name stays.
+                    format!("{}: {name}", tr.lit(what))
+                } else if drilled == *title {
                     tr.lit(title)
                 } else {
                     drilled
@@ -2865,15 +2870,23 @@ fn draw_beside_card(
             |ui| click = side.draw(ui),
         );
     } else {
-        egui::ScrollArea::vertical()
+        let room = egui::vec2(room.x, room.y - ledger_side::HINT_HEIGHT);
+        let mut card_top = 0.0;
+        let wanted = ledger_side::card_wanted(ui);
+        let shown = egui::ScrollArea::vertical()
             .id_salt("ledger-and-card")
+            .max_height(room.y)
             .show(ui, |ui| {
                 ui.allocate_ui(room, |ui| {
                     drawn = Some(generic::draw(ui, report, selected, scroll));
                 });
                 ui.add_space(12.0);
+                card_top = ui.cursor().top();
                 click = side.draw(ui);
-            });
+                ledger_side::show_card(ui, card_top, wanted);
+            })
+            .inner_rect;
+        ledger_side::hint_below(ui, shown, card_top);
     }
     (
         drawn.unwrap_or_else(|| generic::draw(ui, report, selected, scroll)),

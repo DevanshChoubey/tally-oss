@@ -1,0 +1,4 @@
+1^FH^TC1^R^20112025^1^D^MUMA12345B^1^Ledgerly^^^^^^^^
+2^BH^1^1^27EQ^^^^^^^^MUMA12345B^^AABCF1234E^202627^202526^Q2^Fictional Fabricators^Pune works^Plot 4, MIDC Bhosari^^^^^19^411026^accounts@fictional.example^^^N^K^Asha Kulkarni^Director^7 Lake View^^^^^19^411001^asha@fictional.example^9800000001^^^N^0.00^^^^N^N^^^^^^^ABCPK1234D^^^^^^^^^^^^^
+3^CD^1^1^1^Y^^^^^^^^^^^^30092025^^^^0.00^0.00^0.00^0.00^0.00^0.00^^0.00^0.00^0.00^0.00^0.00^0.00^0.00^^^^0.00^^
+4^DD^1^1^1^O^^01^^AAACR1234N^^0000000053^Rerolling Mill^0.00^0.00^0.00^0.00^^0.00^^200000.00^200000.00^11072025^^^0.0000^^^^B^^^E^^^^^^^^^^^^^^^^N^^^^^

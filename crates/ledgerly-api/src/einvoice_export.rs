@@ -34,8 +34,9 @@
 //! exported for generation, and only one with an IRN the IRP still cancels
 //! (24 hours, no active e-way bill: [`Api::irn_cancel_json`]) for cancellation; any other is left
 //! out with the reason. Nothing is sent anywhere. Since round s111 an export for generation is
-//! recorded on each voucher written (`einvoice_exported`), all in one commit or, when the commit
-//! fails, not at all, and then the files are taken away again; an export for cancellation records
+//! recorded on each voucher written (`einvoice_exported`), all in one commit or, when nothing
+//! was saved, not at all, and then the files are taken away again (they stay, and the error names
+//! them, when it is not known that nothing was saved); an export for cancellation records
 //! nothing.
 
 use std::collections::BTreeMap;
@@ -122,7 +123,8 @@ impl Api {
     /// # Errors
     /// [`ApiError::FileExport`] when a file cannot be written for another reason than one already
     /// being there, plus the errors of [`Api::einvoice_report`] and [`Api::einvoice_json`], and
-    /// those of the commit; nothing is written or recorded then.
+    /// those of the commit; nothing is written or recorded then, except with
+    /// [`ApiError::ExportNotConfirmed`], which names the files kept.
     pub fn export_einvoices(
         &mut self,
         from: Date,

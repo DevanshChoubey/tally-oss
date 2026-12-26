@@ -1447,6 +1447,10 @@ fn ledger_base_cols(tr: &crate::i18n::Tr) -> [look::Col; 4] {
     ]
 }
 
+/// The least width of the ledger form that keeps its open bills beside it; under it, they go below
+/// (round s111: on a 1024 window "SI/0412" was "SI/0..." and the days ran off the card).
+const BESIDE_BILLS: f32 = 560.0;
+
 /// The stock item list's columns (index.html:1798), with the Stock and value headings' hover
 /// text and the value's "stock engine" chip set from what the figures are now.
 fn item_cols(figures: &stock::ItemStockFigures, tr: &crate::i18n::Tr) -> [look::Col; 5] {
@@ -1787,8 +1791,10 @@ impl MastersScreen {
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     if bills {
-                        crate::screens::home::draw::split(
+                        // Beside a narrower form the bills lose their numbers and dates.
+                        crate::screens::home::draw::split_from(
                             ui,
+                            BESIDE_BILLS,
                             |ui| {
                                 clicks = sheet(
                                     ui,

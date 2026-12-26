@@ -56,9 +56,7 @@ impl VoucherEntryScreen {
                 mode_label(kind).clone_into(text);
                 Ok(())
             }
-            None => Err(format!(
-                "The mode '{typed}' is none of Cheque, NEFT, RTGS, IMPS, UPI, Card or Other."
-            )),
+            None => Err(crate::i18n::tf("s111.bank.mode", &[("typed", typed)])),
         }
     }
 
@@ -197,7 +195,7 @@ impl VoucherEntryScreen {
                         ui.set_width(WIDTH - 28.0);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(format!("Bank details for {name}"))
+                                RichText::new(crate::i18n::tf("s111.bank.title", &[("name", &name)]))
                                     .font(bold_font(ui, TEXT_BODY + 1.0))
                                     .color(t.text),
                             );
@@ -213,7 +211,7 @@ impl VoucherEntryScreen {
                             );
                         });
                         ui.label(para_text(
-                            "Opened because the line is on a bank account. Enter on Inst date closes it.",
+                            &crate::i18n::lit("Opened because the line is on a bank account. Enter on Inst date closes it."),
                             TEXT_CAP,
                             t.text_3,
                         ));

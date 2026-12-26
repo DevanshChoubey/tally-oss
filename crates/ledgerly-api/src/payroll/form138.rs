@@ -17,10 +17,10 @@ use ledgerly_core::{Date, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, LedgerLine, Voucher, VoucherMode, VoucherStatus};
 use ledgerly_payroll::Process;
 use ledgerly_payroll::income_tax::TAX_YEAR;
-use ledgerly_payroll::masters::{EmployeeId, PanEntry, PayHeadType, StatutoryType};
+use ledgerly_payroll::masters::{EmployeeId, PanEntry, PayHeadType, StatutoryType, TaxComponent};
 use ledgerly_tds::statement::{
     RowReason, SALARY_OTHER_THAN_GOVERNMENT, StatementChallan, StatementForm, StatementRow,
-    government_salary_section, write_statement,
+    government_salary_section, statement_file_name, write_statement,
 };
 use serde::{Deserialize, Serialize};
 use time::Month;
@@ -140,6 +140,10 @@ pub struct Form138Options {
     pub earlier_regular: bool,
     /// The 15-digit token number of the immediately previous regular statement (BH field 9).
     pub previous_token: Option<String>,
+    /// Whether "the Amount paid to Employee" (DD field 20) counts pay for travel and conveyance on
+    /// duty, which is not taxed. The format does not say, so a quarter that has such pay is refused
+    /// until the person does (round s111).
+    pub on_duty_counted: Option<bool>,
 }
 
 /// A Form 138 file ready to be validated.
@@ -272,6 +276,15 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] for a challan
     /// this build cannot read.
     pub fn pending_salary_tax(&self) -> Result<Outcome<Vec<PendingSalaryTax>>, ApiError> {
+        self.pending_salary_tax_paid_by(None)
+    }
+
+    /// As [`Api::pending_salary_tax`], counting only the payments dated on or before
+    /// `paid_until`, when it is given.
+    pub(crate) fn pending_salary_tax_paid_by(
+        &self,
+        paid_until: Option<Date>,
+    ) -> Result<Outcome<Vec<PendingSalaryTax>>, ApiError> {
         if let Outcome::Unsupported(u) = self.payroll_gate("Salary tax", Needs::Statutory)? {
             return Ok(Outcome::Unsupported(u));
         }
@@ -284,7 +297,8 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let mut paid: BTreeMap<(VoucherId, EmployeeId), Paise> = BTreeMap::new();
-        for p in &payments {
+        let in_time = |date: Date| paid_until.is_none_or(|day| date <= day);
+        for p in payments.iter().filter(|p| in_time(p.date)) {
             for c in &p.challan.covers {
                 let e = paid.entry((c.voucher, c.employee)).or_insert(Paise::ZERO);
                 *e = add(*e, c.amount)?;
@@ -575,8 +589,9 @@ impl Api {
     /// in [`Form138File::left_out`].
     ///
     /// Unsupported: Q4 (its layout is not published); an earning that is not taxable, an employer's
-    /// NPS contribution, or a reimbursement, loan or gratuity paid on a row (DD field 20, "the Amount paid to
-    /// Employee", is not settled for them); tax not paid by exactly one salary challan, or a
+    /// NPS contribution, or a reimbursement, loan or gratuity paid on a row (DD field 20, "the
+    /// Amount paid to Employee", is not settled for them; pay for travel or conveyance on duty is
+    /// asked about, [`Form138Options::on_duty_counted`]); tax not paid by exactly one salary challan, or a
     /// challan without its counterfoil; a statutory or autonomous body or local authority (its
     /// employees' section code); and whatever
     /// [`write_statement`] refuses.
@@ -662,6 +677,27 @@ impl Api {
                     continue;
                 };
                 let unsettled = match h.kind {
+                    PayHeadType::Earnings | PayHeadType::Reimbursements
+                        if h.statutory.is_none() && h.tax_component == TaxComponent::OnDuty =>
+                    {
+                        let Some(counted) = options.on_duty_counted else {
+                            return Ok(refused(
+                                WHAT,
+                                format!(
+                                    "{} was paid {} for travel or conveyance on duty on {}; say \
+                                     whether \"the Amount paid to Employee\" (DD field 20) counts \
+                                     such pay, which the format does not settle",
+                                    e.name,
+                                    head_name(l.pay_head),
+                                    p.date
+                                ),
+                            ));
+                        };
+                        if counted {
+                            amount = add(amount, l.amount)?;
+                        }
+                        None
+                    }
                     PayHeadType::Earnings if h.statutory.is_none() => {
                         if h.taxed() {
                             amount = add(amount, l.amount)?;
@@ -822,7 +858,7 @@ impl Api {
             address_changed: false,
             responsible_address_changed: false,
         };
-        let (header, details) = match self.statement_header(TaxKind::Tds, &input)? {
+        let (header, _) = match self.statement_header(TaxKind::Tds, &input)? {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -858,7 +894,7 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         Ok(Outcome::Value(Form138File {
-            file_name: format!("{}_138_Q{quarter}_2026-27.txt", details.tan),
+            file_name: statement_file_name(StatementForm::Form138, 2026, quarter),
             text,
             left_out,
         }))

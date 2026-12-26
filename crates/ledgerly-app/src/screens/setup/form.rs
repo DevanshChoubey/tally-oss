@@ -10,10 +10,8 @@ use std::path::Path;
 use crate::i18n::Tr;
 
 use ledgerly_api::{AiTier, Api, CompositionCategory, GstFiling};
-use ledgerly_core::{Clock, CompanyId, Date, Gstin, GstinError, Outcome, Pan, StateCode};
-use ledgerly_model::{
-    Address, Company, EntityKind, Features, GstRegistration, NegativeStockPolicy,
-};
+use ledgerly_core::{Clock, Date, Gstin, GstinError, Outcome, StateCode};
+use ledgerly_model::{Company, EntityKind, Features};
 use time::Month;
 
 /// One step of the wizard, in the order the mock's step rail draws them (index.html:1855).
@@ -544,6 +542,18 @@ pub fn feature_rows() -> Vec<FeatureRow> {
     ]
 }
 
+/// The switches the company's details show after [`feature_rows`]: what the wizard does not ask
+/// a new company, off until it is turned on there (F11).
+#[must_use]
+pub fn more_feature_rows() -> Vec<FeatureRow> {
+    vec![FeatureRow {
+        label: crate::i18n::t("setup.feature.actual_billed.label"),
+        hint: crate::i18n::t("setup.feature.actual_billed.hint"),
+        default_on: false,
+        switch: |f| &mut f.actual_billed,
+    }]
+}
+
 /// The features the wizard starts with: the default-on rows that have a model switch.
 #[must_use]
 pub fn default_features() -> Features {
@@ -581,55 +591,28 @@ pub struct CompanyForm {
 /// # Errors
 /// A message naming the field that is not acceptable.
 pub fn build_company(form: &CompanyForm, features: Features) -> Result<Company, String> {
-    let name = form.name.trim();
-    if name.is_empty() {
+    if form.name.trim().is_empty() {
         return Err(crate::i18n::t("setup.notice.type_name"));
     }
-    let (registrations, pan) = match check_gstin(&form.gstin, form.state) {
-        GstinCheck::Blank => (Vec::new(), None),
-        GstinCheck::Valid(gstin) => {
-            let pan = Pan::parse(gstin.pan_str()).map_err(|e| e.to_string())?;
-            let registration = GstRegistration {
-                gstin,
-                state: form.state,
-                // derived: the registration is taken to apply from the first day of the year.
-                effective_from: form.fy_start,
-                composition: false,
-                type_changes: Vec::new(),
-                address: None,
-            };
-            (vec![registration], Some(pan))
-        }
+    // The field's own words, in the language on the screen; the record is built where the command
+    // line builds it too.
+    match check_gstin(&form.gstin, form.state) {
+        GstinCheck::Blank | GstinCheck::Valid(_) => {}
         GstinCheck::Invalid(reason) => return Err(reason),
         GstinCheck::Mismatch { message, .. } => return Err(message),
-    };
-    let lines = if form.city.trim().is_empty() {
-        Vec::new()
-    } else {
-        vec![form.city.trim().to_owned()]
-    };
-    Ok(Company {
-        ineligible_itc_default: None,
-        id: CompanyId(1),
-        name: name.to_owned(),
-        mailing_name: None,
-        address: Address {
-            lines,
-            pincode: None,
-            state: Some(form.state),
-            country: String::new(),
-        },
+    }
+    ledgerly_api::NewCompany {
+        name: &form.name,
+        kind: form.kind,
+        city: &form.city,
+        gstin: &form.gstin,
         state: form.state,
-        pan,
-        registrations,
         fy_start: form.fy_start,
         books_begin: form.books_begin,
-        entity_kind: form.kind,
         features,
-        // Ask first: the vendor's documented behaviour (`ledgerly_api`, stock_gate.rs).
-        negative_stock: NegativeStockPolicy::Warn,
-        keyboard_preset: None,
-    })
+    }
+    .build()
+    .map_err(|e| e.to_string())
 }
 
 /// Stores the backup step's choices with the new company: the folder typed (empty means the

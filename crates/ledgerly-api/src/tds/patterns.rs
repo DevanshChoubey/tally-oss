@@ -12,10 +12,11 @@
 //!   (Form 26Q format v7.8, CD fields 16 and 14).
 //! - TAN: "a unique 10 digit alphanumeric code" (Protean's TAN page). Its letters and digits are
 //!   printed in none of these; they were observed in the File Validation Utility, the official
-//!   offline tool, version 9.5: it takes BLRF02329F, PNEF02329F, MUMN05226E and BLR102329F, and
-//!   answers BL1F02329F, BLRFA2329F, BLRF023290, BLRF12345C and MUMN05226F with T-FV-1010. The
-//!   last two have the shape, so the last letter is a check letter. How
-//!   it is worked out is published nowhere read, so it is not checked here.
+//!   offline tool, version 9.5: it takes the TANs of Protean's sample files, one of them
+//!   with a digit in the fourth place too, and answers one with a digit in the third place, a letter
+//!   in the fifth or a digit in the last with T-FV-1010. It answers an invented TAN of the right
+//!   shape so too: the last letter is a check letter. How it is worked out is published nowhere
+//!   read, so it is not checked here.
 
 /// Digits in a BSR code, and in a Form 24G receipt number.
 const BSR_DIGITS: usize = 7;
@@ -42,7 +43,7 @@ pub fn tan_problem(tan: &str) -> Option<&'static str> {
         _ => c.is_ascii_digit(),
     });
     (!shaped).then_some(
-        "a TAN is four letters, five digits and a letter, such as BLRF02329F; copy it from the \
+        "a TAN is four letters, five digits and a letter, such as MUMA12345B; copy it from the \
          allotment letter",
     )
 }

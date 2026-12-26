@@ -355,8 +355,11 @@ pub enum ItemColumn {
     Description,
     /// HSN or SAC code.
     Hsn,
-    /// Quantity.
+    /// Quantity: the actual one, which the goods moved by.
     Quantity,
+    /// The quantity billed (round s111). It prints after the quantity whenever a line is billed for
+    /// another than its actual one, whether the template names it or not.
+    BilledQuantity,
     /// Unit of measure.
     Unit,
     /// Rate per unit.
@@ -373,11 +376,12 @@ pub enum ItemColumn {
 
 impl ItemColumn {
     /// Every column, in documentation order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Serial,
         Self::Description,
         Self::Hsn,
         Self::Quantity,
+        Self::BilledQuantity,
         Self::Unit,
         Self::Rate,
         Self::Discount,
@@ -394,6 +398,7 @@ impl ItemColumn {
             Self::Description => "description",
             Self::Hsn => "hsn",
             Self::Quantity => "quantity",
+            Self::BilledQuantity => "billed_quantity",
             Self::Unit => "unit",
             Self::Rate => "rate",
             Self::Discount => "discount",

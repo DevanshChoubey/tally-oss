@@ -16,6 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **TDS and TCS statement files** (round s111): the Form 26Q and 27EQ files carried a deductee code,
   a reference number and a residence value that the official validation utility rejects. Write the
   file again if the utility refused one.
+- **TDS and TCS outstanding on a past day** (round s111): the list left out tax that was paid after
+  the day. If you used it for a year end, look at it again.
+- **Imported stock** (round s111): in books made from an XML file or a pull, an invoice against a
+  delivery or receipt note moved the goods a second time, and so did a credit note beside a
+  Rejections In under the same tracking number. Closing stock and profit can be wrong: compare
+  stock with the other program. Pull again, or import the file again with overwrite.
+- **Rule 42 reversal** (round s111): with sales through an e-commerce operator that pays the tax
+  under section 9(5) and exempt sales, too much credit was shown for reversal. Check months already
+  reversed.
+- **ESI of the lowest paid** (round s111): pay of up to Rs 176 a day was exempt from the employee's
+  share in June to November 2026. No official text read settles that for those months, so they are
+  refused now. Look at what you posted for such employees.
 
 ### Added
 
@@ -65,8 +77,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   receipt voucher (rule 50) and a payment set against it as a refund voucher (rule 51). Choose it in
   the print card or with `print-voucher --advance-voucher`. A missing particular is named; enter it
   with Alt+J on the receipt.
-- **Address of delivery** (round s111): a sale can record one in More details and it prints on the
-  invoice. No e-way bill JSON is written for such a sale.
 - **Rule 46(s) declaration** (round s111): printed on tax invoices that e-invoicing does not cover
   once its date is set, or on every tax invoice that is not an e-invoice if the company chooses.
 - **More vouchers print** (round s111): receipt notes, rejections in and out, stock and manufacturing
@@ -81,8 +91,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selected row, when the value is exact to the paisa.
 - **Physical counts** (round s111): a count can share a date with sales and purchases entered before
   it, and can be above the book for items at last purchase cost or standard cost.
-- **Debit note after a rejection out** (round s111): it can carry the receipt note's tracking number
-  and moves no stock.
 - **Moving in with stock** (round s111): the import brings in quantities in two units,
   alternate units, batch manufacturing and expiry dates, price lists, standard rates, a party's price
   level and stock journals. A quantity or rate that is not exact is reported, never rounded.
@@ -111,11 +119,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   travel and conveyance spent on duty (not taxed), and tax on a bonus can be deducted in the month it
   is paid.
 - **Payroll process tab** (round s111): a voucher date and a narration.
-- **Professional tax** (round s111): Tripura from November 2018; nil in Odisha from April 2026, and in
-  Himachal Pradesh, Haryana, Rajasthan and Chhattisgarh; an employee who joins inside a month in
-  Gujarat.
-- **PF and ESI** (round s111) from the December 2025 wage month, with PF admin charges for every
-  month; PF for an employee who enters the fund or the pension scheme on 17 September 2026.
 - A party's credit limit, overdue check and MSME details can be entered on the ledger form itself,
   on create and alter, under More details. The ledger and these facts are saved together or not at
   all (round s111).
@@ -174,6 +177,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A payment, receipt or journal line in a foreign currency that settles several bills can be given
   its rupee value, `$1205.68 @ 74.16 = 89413.22`, when the bills' rounded values come to a paisa
   more or less (round s111).
+- **Address of delivery** (round s111): a sale can record one in More details and it prints on the
+  invoice. With the name, place, PIN code and GSTIN (or URP) entered, the e-invoice JSON carries it as
+  the ship-to details, also with Part B; without them the e-invoice is refused and the missing one
+  named. The separate e-way bill JSON is refused for such a sale or delivery note.
+- **Imported consignee and dispatch details** (round s111): an e-invoice or e-way bill JSON is refused,
+  naming the detail, when an imported voucher gives another place than the buyer's or the company's.
+- **Debit note after a rejection out** (round s111): it can carry the receipt note's tracking number
+  and moves no stock. The rejection out, bill or receipt note it rests on can no longer be changed,
+  cancelled or deleted from under it.
+- **Stock value with goods returned to suppliers** (round s111): it is shown whenever every reading
+  of where the goods came from gives one figure, worked out exactly over any number of purchases
+  (before: at most 2,500 combinations). Goods bought and returned at one price, and goods all sold
+  since, are valued however many returns there are.
+- **Debit notes with an amount only** (round s111): under FIFO and last purchase cost they no longer
+  hide the item's value when the goods they can be for are all sold, or a later purchase sets the
+  rate.
+- **Godown and batch summaries** (round s111): an item that cannot be valued no longer stops the
+  report; its values and the totals that include it say why.
+- **Actual and billed quantity** (round s111): an item line can be billed for another quantity than was
+  supplied (free goods, a short bill). The stock moves by the actual quantity and the rate is for the
+  billed one. Turn the two columns on in the company's features. The import brings in both, prints
+  show both, and the e-invoice gives the free quantity. GSTR-1's HSN summary and the e-way bill refuse
+  such a line by name, since no official source says which quantity they take.
+- **Debit notes with items in the import** (round s111): a purchase return with stock lines comes in
+  from a file and from the live pull. Goods on a sales ledger are still refused.
+- **Closing stock value in the check** (round s111): after a live pull, each item's closing value is
+  compared with the other program's when its answer has one. A year whose answer has none is named.
+- **Credit periods on opening bills** (round s111): type weeks, months or years, such as 2 w, 3 m or
+  1 y.
+- **Repair a company** (round s111): `ledgerly repair` builds the stored tables again from the event
+  log, after a checked copy of the file. It lists every difference first, and adds one entry to the
+  log that says who repaired it, when, what differed, and the name and SHA-256 of the copy. A file
+  whose log is damaged, cut or altered is refused and not changed. One whose tables may be newer
+  than its log is refused too, unless you give `--trust-log`: a log whose newest entries were cut
+  off looks the same, so compare the entries listed with your papers and backups first.
+- **New company from the command line** (round s111): `ledgerly create-company` makes a company file
+  as the setup screen does.
+- **Post from the command line** (round s111): `ledgerly post` saves groups, ledgers and vouchers
+  written as JSON, all or none, and prints the voucher numbers. Stock lines are not taken.
+- **Open for reading only** (round s111): the app opens a company it cannot write, says so above
+  every screen, and refuses changes with the reason.
+- **Wide tables by keyboard** (round s111): Alt+PgDn and Alt+PgUp scroll them sideways, also
+  while typing. The keys are in the keyboard map.
+- **A long ledger says that its card is under the table** (round s111): a click on the line goes to
+  the card.
+- **Pay on duty in Form 138** (round s111): the statement form asks whether the amount paid counts pay
+  for travel or conveyance on duty.
+- **Professional tax** (round s111): Tripura from November 2018 to December 2023; nil in Odisha from
+  April 2026, and in Himachal Pradesh and Haryana; an employee who joins inside a month in Gujarat.
+- **PF** (round s111) from the December 2025 wage month, with admin charges for every month.
 
 ### Changed
 
@@ -185,14 +238,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (round s111) A GSTR-1 Table 7 row, and a GSTR-3B 3.1(a) or 3.1(b) figure from September 2024,
   below zero is shown with its minus sign instead of being refused. The JSON file and the payment of
   tax are still refused for such a month, with the reason.
-- **PF past 58** (round s111): once EPS membership is taken off the employee, the employer's whole
-  share goes to EPF.
 - **Employer's NPS contribution** (round s111): in the regular regime the limit on its deduction
   follows the kind of employer.
 - **TAN, BSR code and challan number** (round s111) are checked for their shape when entered; what a
   company file already holds is kept until it is changed.
 - **An advance is refused** (round s111) while it is not clear which of the party's other advances with
   one reference a bill used; such an advance was counted twice towards the year's limit.
+- **A pull no longer stops for one voucher** (round s111): the rest comes in, and each voucher left
+  out is listed first with its type, number, date and reason, under "NOT COMPLETE". Pull again once
+  it is corrected. `import-tally` then exits with 3.
+- **PF at 58 and 60** (round s111): the month of the birthday is refused unless the employee is shown
+  to be outside EPS.
+- **A pay head in use** (round s111): whether it is taxed cannot change while posted payroll vouchers
+  hold it, because Form 16 and Form 138 read the posted months by it. Create another pay head.
 
 ### Fixed
 
@@ -209,6 +267,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A credit limit typed while a save was running was replaced when the save came back. The
   MSME suppliers form had the same fault: it closed with the later typing, and could close another
   entry's form (round s111).
+- **Pulling again after tracking numbers** (round s111): a locked period, foreign currency amounts or
+  an address of delivery no longer stop the pull. Stored GST and an Order No. entered here are kept,
+  and what cannot be kept is named.
+- **Debit notes with a tracking number** (round s111) are imported when they fit the receipt note.
+- **Rejections In and Rejections Out in the import** (round s111): voucher types under these names,
+  which our own export writes, were refused. They come in now.
+- **Opening bills with a comma in the name** (round s111): they can be saved again. Put such a name
+  in double quotes.
+- **TDS and TCS outstanding on a past day** (round s111): tax paid after the day is shown as
+  outstanding on it, salary tax too. It was left out, so the tax of March paid in April was missing
+  on 31 March.
+- **GSTR-9 rows 4G and 4H** (round s111): a month whose credit notes are more than its sales no
+  longer holds them back.
+- **Refusals name the voucher** (round s111): when a bill cannot be changed because another voucher
+  settles it, that voucher is named by type, number and date. The TDS working names earlier bills by
+  type and number.
+- **TDS lists and refusals name the voucher** (round s111): `ledgerly tds` lists end each row with
+  its type and number, and the return and statement file name payments the same way.
+- **Assistant answers** (round s111): an answer in several parts, or after the model's thinking, is
+  read. One that was cut off or declined is not used, and the message says so. The assistant stays
+  off unless you turn it on.
+- **Cheque Register** (round s111): a cheque the bank cleared after the period's last day is shown as
+  unreconciled, as the bank reconciliation of that day has it. A cheque dated before its voucher
+  counts from the voucher's date.
+- **Words and columns are whole on a 1024 window** (round s111): the count of open bills, the day
+  book's Origin column, CMP-08's rows, the bank lines' card and a ledger's open bills.
+- **More of the app is in Hindi** (round s111): GSTR-1 table names, the bill and cost centre boxes,
+  the import steps, the audit card and the totals of a voucher.
+- **A message ends with one full stop** (round s111): a reason that brought its own no longer gets a
+  second.
+- **TDS and TCS statement files** (round s111): the official File Validation Utility refused every
+  Form 26Q file for the deductee code, Forms 26Q, 27Q and 27EQ for a short party number, Form 27EQ
+  for the residence fields, Form 138 for an empty count and book-entry deposits for their date. All
+  are corrected, and the suggested file name is short enough for the utility to open. A name not in
+  plain English letters, or a previous token number that is not 15 digits, is refused with the field
+  named.
+- **GSTR-1 file** (round s111): Table 12 no longer has the total value, which GSTN's published
+  schema refuses beside a rate, and its quantities have two decimals. Document, shipping bill, port
+  and operator numbers and negative amounts that the schema refuses are refused with the field named.
+- **E-invoice** (round s111): a round-off of 100 rupees or more is refused.
+- **XML import** (round s111): a voucher the file asks to delete, cancel or alter, and a master it
+  deletes, are listed and no longer added. An opening balance given only under another name is listed,
+  not taken as nil. Items costed at "Avg. Cost", bills rounded down and sales that name their party
+  only on its line come in. One voucher that cannot be read no longer stops a voucher file. Masters
+  among vouchers, and vouchers among masters, are said.
+- **Hindi** (round s111): 392 strings corrected, about 40 of them in meaning, such as the credit
+  column, reversed credit, receivables and closing stock. "e-Invoice" is ई-बीजक, not ई-चालान. No
+  native reader has checked them.
+- **docs/signing.md** (round s111): Apple's requirements added; the SignPath steps are marked as not
+  checked against current pages.
 
 ## [1.1.0] - 2026-12-22
 

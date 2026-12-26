@@ -124,7 +124,7 @@ impl AdvanceTdsCard {
         ));
         ui.horizontal_wrapped(|ui| {
             for nature in NATURES {
-                let _pick = ui.radio_value(&mut self.nature, Some(nature), nature.label());
+                let _pick = ui.radio_value(&mut self.nature, Some(nature), tr.lit(nature.label()));
             }
         });
         ui.horizontal(|ui| {

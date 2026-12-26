@@ -71,11 +71,11 @@ use crate::other_methods::returned_goods_rate;
 use crate::{ProvisionalReason, StockError, StockValuation, ValuationStatus};
 
 /// An unconsumed cost layer.
-#[derive(Debug, Clone, Copy)]
-struct Layer {
-    qty: Decimal,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Layer {
+    pub(crate) qty: Decimal,
     /// What it cost; `None` for goods a customer returned that the books never issued.
-    value: Option<Paise>,
+    pub(crate) value: Option<Paise>,
 }
 
 fn invalid(field: &str, reason: impl Into<String>) -> StockError {
@@ -128,7 +128,7 @@ fn split(layer: &mut Layer, qty: Decimal) -> Result<Layer, StockError> {
 
 /// Consumes `qty` from the oldest layers, puts what it took on `issued`, and returns the quantity
 /// no layer could supply.
-fn consume(
+pub(crate) fn consume(
     layers: &mut VecDeque<Layer>,
     issued: &mut Vec<Layer>,
     qty: Decimal,
@@ -150,7 +150,31 @@ fn consume(
     Ok(remaining)
 }
 
-fn opening_layer(o: &OpeningStock) -> Result<Option<Layer>, StockError> {
+/// Puts `qty` of what was issued last back in front of `layers`, at the cost it left at, and
+/// returns the quantity that was never issued.
+pub(crate) fn put_back(
+    layers: &mut VecDeque<Layer>,
+    issued: &mut Vec<Layer>,
+    qty: Decimal,
+) -> Result<Decimal, StockError> {
+    let mut left = qty;
+    while left > Decimal::ZERO {
+        let Some(last) = issued.last_mut() else {
+            break;
+        };
+        if last.qty <= left {
+            left = dec_sub(left, last.qty)?;
+            layers.push_front(*last);
+            issued.pop();
+        } else {
+            layers.push_front(split(last, left)?);
+            left = Decimal::ZERO;
+        }
+    }
+    Ok(left)
+}
+
+pub(crate) fn opening_layer(o: &OpeningStock) -> Result<Option<Layer>, StockError> {
     if o.qty.0.is_sign_negative() || o.rate.0.is_sign_negative() {
         return Err(invalid(
             "opening",
@@ -261,23 +285,12 @@ impl Book {
     fn take_back(&mut self, qty: Decimal) -> Result<(), StockError> {
         let cover = self.shortfall.min(qty);
         self.shortfall = dec_sub(self.shortfall, cover)?;
-        let mut left = dec_sub(qty, cover)?;
-        while left > Decimal::ZERO {
-            let Some(last) = self.issued.last_mut() else {
-                self.layers.push_front(Layer {
-                    qty: left,
-                    value: None,
-                });
-                break;
-            };
-            if last.qty <= left {
-                left = dec_sub(left, last.qty)?;
-                self.layers.push_front(*last);
-                self.issued.pop();
-            } else {
-                self.layers.push_front(split(last, left)?);
-                left = Decimal::ZERO;
-            }
+        let left = put_back(&mut self.layers, &mut self.issued, dec_sub(qty, cover)?)?;
+        if left > Decimal::ZERO {
+            self.layers.push_front(Layer {
+                qty: left,
+                value: None,
+            });
         }
         Ok(())
     }

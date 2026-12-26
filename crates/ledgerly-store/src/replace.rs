@@ -53,15 +53,22 @@ pub(crate) fn replace_with(path: &Path, part: &Path) -> Result<(), StoreError> {
         remove_if_there(part);
         return Err(io(path, e));
     }
-    // The new name reaches the disk with its folder. The replacement itself is done, so a file
-    // system that cannot flush a folder is only noted.
-    #[cfg(unix)]
-    if let Some(Err(e)) = path
-        .parent()
-        .map(|dir| std::fs::File::open(dir).and_then(|dir| dir.sync_all()))
-    {
+    // The replacement itself is done, so a file system that cannot flush a folder is only noted.
+    if let Err(e) = flush_folder(path) {
         tracing::debug!(error = %e, "the folder of the company file could not be flushed");
     }
+    Ok(())
+}
+
+/// Flushes the folder of `path`: the name a file was just given reaches the disk with it. Windows
+/// has no such call.
+pub(crate) fn flush_folder(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    if let Some(dir) = path.parent() {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
     Ok(())
 }
 

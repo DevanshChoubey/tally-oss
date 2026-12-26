@@ -45,7 +45,7 @@ use time::Date;
 
 use crate::i18n::{t, tf};
 use crate::screen::{AppCtx, KeyHint, Screen, ScreenAction};
-use crate::screens::home::draw::{split, title};
+use crate::screens::home::draw::{split_from, title};
 use crate::screens::voucher_entry::{parse_entry_date, parse_forex};
 use crate::screens::voucher_sheet::FIELD_HEIGHT;
 use crate::screens::wire::{Done, Latest};
@@ -895,8 +895,9 @@ impl CurrenciesScreen {
         let selected = self.selected;
         let mut clicked = None;
         let (mut save, mut close, mut delete) = (false, false, false);
-        split(
+        split_from(
             ui,
+            mock_table::least_width(&CURRENCY_COLUMNS),
             |ui| clicked = draw_left(ui, &state, selected),
             |ui| {
                 card(ui, |ui| {

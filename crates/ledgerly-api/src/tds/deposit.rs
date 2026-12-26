@@ -285,6 +285,7 @@ impl Api {
             challan.tax,
             details.office,
             details.government_challan,
+            None,
         )?;
         late_deposit(
             challan.covers.iter().filter_map(|c| {
@@ -420,7 +421,7 @@ pub(crate) fn statement_problem(
     let s = sums(challan)?;
     if s.total.get().rem_euclid(100) != 0 {
         return Ok(Some(format!(
-            "payment {payment} is posted at {} with paise; a challan deposits whole rupees. On \
+            "{payment} is posted at {} with paise; a challan deposits whole rupees. On \
              the TDS and TCS screen's Challans tab, press Enter on the payment and name the \
              ledger for the {} that makes it a whole rupee (or `ledgerly tds challan \
              --rounding-ledger`)",
@@ -434,7 +435,7 @@ pub(crate) fn statement_problem(
         .is_some_and(|d| d.interest.is_some());
     Ok(match late {
         Some(l) if !answered => Some(format!(
-            "payment {payment}: {}. Interest is paid before the statement is furnished; enter \
+            "{payment}: {}. Interest is paid before the statement is furnished; enter \
              the interest the challan shows on the TDS and TCS screen's Challans tab (or \
              `ledgerly tds challan --interest`), or 0 if none is on this challan",
             l.text()

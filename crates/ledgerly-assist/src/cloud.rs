@@ -41,12 +41,14 @@ use time::macros::format_description;
 
 use crate::redact::{Redaction, Redactor, restore, to_original_range};
 
+mod answer;
 mod bill;
 mod explain;
 use crate::{
     AssistError, Proposal, ProposalInput, Proposer, ReportQuery, SourceRef, Transcribed,
     VoucherDraft,
 };
+use answer::answer_text;
 pub use bill::{
     BILL_PROMPT_TEMPLATE_VERSION, BillPreview, BillToSend, CloudBillOutcome, base64_encode,
     media_type_of,
@@ -671,27 +673,6 @@ fn output_error(reason: &str) -> AssistError {
     AssistError::Output {
         reason: reason.to_owned(),
     }
-}
-
-/// The model's text out of the provider's envelope.
-fn answer_text(provider: CloudProvider, body: &str) -> Result<String, AssistError> {
-    let value: Value = serde_json::from_str(body)
-        .map_err(|_| output_error("the provider's answer is not JSON"))?;
-    let text = match provider {
-        CloudProvider::OpenAiCompatible => value
-            .get("choices")
-            .and_then(|c| c.get(0))
-            .and_then(|c| c.get("message"))
-            .and_then(|m| m.get("content"))
-            .and_then(Value::as_str),
-        CloudProvider::Anthropic => value
-            .get("content")
-            .and_then(|c| c.get(0))
-            .and_then(|c| c.get("text"))
-            .and_then(Value::as_str),
-    };
-    text.map(str::to_owned)
-        .ok_or_else(|| output_error("the provider's answer has no text"))
 }
 
 /// The outermost `{ ... }` of the text, tolerating a code fence or a sentence around it.

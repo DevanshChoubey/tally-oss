@@ -214,12 +214,14 @@ pub fn subtitle(period: Period) -> String {
 #[must_use]
 pub fn empty_title(period: Period) -> String {
     if period.from() == period.to() {
-        format!("No vouchers on {} yet", format::date(period.to()))
+        crate::i18n::tf("s111.day.none_on", &[("day", &format::date(period.to()))])
     } else {
-        format!(
-            "No vouchers from {} to {}",
-            format::date(period.from()),
-            format::date(period.to())
+        crate::i18n::tf(
+            "s111.day.none_between",
+            &[
+                ("from", &format::date(period.from())),
+                ("to", &format::date(period.to())),
+            ],
         )
     }
 }
@@ -277,7 +279,7 @@ pub(super) fn draw_empty(
                 );
                 ui.add_space(4.0);
                 ui.label(
-                    egui::RichText::new(EMPTY_SENTENCE)
+                    egui::RichText::new(crate::i18n::lit(EMPTY_SENTENCE))
                         .size(TEXT_BODY)
                         .color(t.text_2),
                 );
@@ -285,12 +287,15 @@ pub(super) fn draw_empty(
                 ui.horizontal(|ui| {
                     let widths: f32 = EMPTY_ACTIONS
                         .iter()
-                        .map(|(label, key, _)| button_width(ui, label, key) + 8.0)
+                        .map(|(label, key, _)| {
+                            button_width(ui, &crate::i18n::lit(label), key) + 8.0
+                        })
                         .sum();
                     ui.add_space(((ui.available_width() - widths) / 2.0).max(0.0));
                     ui.spacing_mut().item_spacing.x = 8.0;
                     for (label, key, action) in EMPTY_ACTIONS {
-                        if button(ui, label, Some(key), ButtonKind::Secondary).clicked() {
+                        let label = crate::i18n::lit(label);
+                        if button(ui, &label, Some(key), ButtonKind::Secondary).clicked() {
                             chosen = Some(action);
                         }
                     }
@@ -384,6 +389,8 @@ const AMOUNT_W: f32 = 130.0;
 const BY_W: f32 = 107.0;
 const ORIGIN_W: f32 = 175.0;
 const PARTICULARS_MIN: f32 = 160.0;
+/// The columns of fixed width, all but Particulars.
+const FIXED_W: f32 = DATE_W + TYPE_W + NUMBER_W + AMOUNT_W + BY_W + ORIGIN_W;
 /// What the narration line adds to a row's height (the mock's rows are 51 and 33 tall).
 const META_LINE: f32 = 17.0;
 /// The padding over and under a cell's text.
@@ -392,8 +399,7 @@ const PAD_Y: f32 = 7.0;
 /// The seven column rectangles of a line, left to right: Date, Type, No., Particulars, Amount,
 /// Entered by, Origin.
 fn column_rects(rect: Rect) -> [Rect; 7] {
-    let fixed = DATE_W + TYPE_W + NUMBER_W + AMOUNT_W + BY_W + ORIGIN_W;
-    let particulars = (rect.width() - fixed).max(PARTICULARS_MIN);
+    let particulars = (rect.width() - FIXED_W).max(PARTICULARS_MIN);
     let widths = [
         DATE_W,
         TYPE_W,
@@ -445,19 +451,30 @@ pub(super) fn draw(
     let foot_id = ui.make_persistent_id(("u7-day-book-foot", report.token.0.as_str()));
     let foot_height = ui.data(|d| d.get_temp::<f32>(foot_id)).unwrap_or(40.0);
     let room = (ui.available_height() - foot_height - T_HEAD_HEIGHT - 8.0).max(T_ROW_HEIGHT * 3.0);
-    Frame::new()
-        .fill(t.surface)
-        .stroke(Stroke::new(border_width(k), t.border))
-        .corner_radius(RADIUS_M)
-        .shadow(shadow_1(k))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
+    let least = FIXED_W + PARTICULARS_MIN;
+    let wide = least > ui.available_width() - 2.0 * border_width(k);
+    let mut body = |ui: &mut Ui| {
+        let card = Frame::new()
+            .fill(t.surface)
+            .stroke(Stroke::new(border_width(k), t.border))
+            .corner_radius(RADIUS_M)
+            .shadow(shadow_1(k));
+        card.show(ui, |ui| {
+            let width = ui.available_width().max(least);
+            ui.set_min_width(width);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            let width = ui.available_width();
             let (head, _) = ui.allocate_exact_size(vec2(width, T_HEAD_HEIGHT), Sense::hover());
             paint_heading(ui, head);
             events = draw_rows(ui, report, columns, selected, scroll_to_selected, room);
         });
+    };
+    // Narrower than its columns, the table scrolls sideways (round s111: on a 1024 window the
+    // Origin column was cut at the edge and could not be reached).
+    if wide {
+        crate::ui::sideways::table(ui, "u7-day-book-wide", body);
+    } else {
+        body(ui);
+    }
     ui.add_space(6.0);
     let foot = ui
         .scope(|ui| {
