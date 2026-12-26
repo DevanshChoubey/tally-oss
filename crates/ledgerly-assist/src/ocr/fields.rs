@@ -8,10 +8,11 @@ use ledgerly_core::{Date, Decimal, Gstin, Paise};
 use ledgerly_model::TaxLedgerKind;
 
 use super::RejectedField;
+use super::item::{Cell, Place};
 use super::labels::{Field, Label, is_title};
 use super::layout::{Layout, Segment};
 use super::place::state_of;
-use super::table::{Cell, Place, Tables};
+use super::table::Tables;
 use super::values::{parse_amount_tail, parse_date, parse_percent, parse_round_off};
 
 /// A label found on the document, with the segment it stands in.
@@ -704,9 +705,10 @@ pub(super) fn into_cell<T>((value, place): (T, Place)) -> Cell<T> {
 fn starts_with_label(text: &str, label: &Label<'_>) -> bool {
     text.find(label.printed).is_some_and(|at| {
         text.get(..at).is_some_and(|before| {
-            before
-                .split_whitespace()
-                .all(|w| !w.chars().any(|c| c.is_ascii_alphanumeric()) || is_lead(w))
+            before.trim_end().ends_with('/')
+                || before
+                    .split_whitespace()
+                    .all(|w| !w.chars().any(|c| c.is_ascii_alphanumeric()) || is_lead(w))
         })
     })
 }

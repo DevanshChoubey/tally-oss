@@ -250,32 +250,91 @@ impl Placed {
 }
 
 /// The page's tilt in thousandths: the slope at which the most pieces stand level with another.
-/// `None` when two different slopes fit equally well, so that the rows cannot be told.
+///
+/// Rows set evenly under each other fit a second, false slope nearly as well: the one that puts
+/// each figure beside the label one row up or down. Every figure would then be read for the wrong
+/// label. The boxes tell the two apart: a box around leaning text is higher the wider it is.
+/// `None` when they do not, so that the rows cannot be told.
 fn tilt(pieces: &[Placed]) -> Option<i64> {
-    let mut heights: Vec<i64> = pieces.iter().map(|p| p.height).collect();
-    heights.sort_unstable();
-    let Some(typical) = heights.get(heights.len() / 2).copied() else {
-        return Some(0);
-    };
-    let near = (typical / 6).max(1);
+    let near = (middle(pieces.iter().map(|p| p.height).collect()).unwrap_or(6) / 6).max(1);
     let scores: Vec<(i64, i64)> = (-MAX_SLOPE / SLOPE_STEP..=MAX_SLOPE / SLOPE_STEP)
         .map(|n| {
             let slope = n * SLOPE_STEP;
             (slope, level_pairs(pieces, slope, near))
         })
         .collect();
-    let level = scores.iter().find(|s| s.0 == 0).map_or(0, |s| s.1);
     let best = scores.iter().map(|s| s.1).max().unwrap_or(0);
-    // A level page wins a near tie: a tilt must explain clearly more rows than none does.
-    if best * 5 <= level * 6 {
+    if best == 0 {
         return Some(0);
     }
-    let fits: Vec<i64> = scores.iter().filter(|s| s.1 == best).map(|s| s.0).collect();
-    let (first, last) = (fits.first().copied()?, fits.last().copied()?);
-    let runs_on = fits
-        .windows(2)
-        .all(|w| matches!(w, [a, b] if b - a == SLOPE_STEP));
-    runs_on.then_some(i64::midpoint(first, last))
+    // The stretches of slopes that fit well, each with its best fit: (score, slope).
+    let mut fits: Vec<(i64, i64)> = Vec::new();
+    let mut stretch: Vec<(i64, i64)> = Vec::new();
+    for (slope, score) in scores.into_iter().chain(std::iter::once((0, 0))) {
+        if score * 10 >= best * 7 {
+            stretch.push((slope, score));
+        } else if let Some(top) = stretch.iter().map(|s| s.1).max() {
+            let tops: Vec<i64> = stretch.iter().filter(|s| s.1 == top).map(|s| s.0).collect();
+            fits.extend(middle(tops).map(|slope| (top, slope)));
+            stretch.clear();
+        }
+    }
+    if let [(_, only)] = fits.as_slice() {
+        // A stretch that takes in no tilt at all is a level page.
+        return Some(if only.abs() <= 2 * SLOPE_STEP {
+            0
+        } else {
+            *only
+        });
+    }
+    let Some(lean) = lean(pieces) else {
+        // Nothing wide enough to show a lean: only a page that is level best is taken.
+        let level = fits.iter().find(|f| f.1.abs() <= 2 * SLOPE_STEP);
+        return level.filter(|f| f.0 == best).map(|_| 0);
+    };
+    let mut by_lean: Vec<(i64, i64)> = fits
+        .iter()
+        .map(|(_, slope)| ((slope.abs() - lean).abs(), *slope))
+        .collect();
+    by_lean.sort_unstable();
+    match by_lean.as_slice() {
+        [(first, slope), (second, _), ..] if second - first >= 8 => {
+            Some(if slope.abs() <= 2 * SLOPE_STEP {
+                0
+            } else {
+                *slope
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The middle value.
+fn middle(mut values: Vec<i64>) -> Option<i64> {
+    values.sort_unstable();
+    values.get(values.len() / 2).copied()
+}
+
+/// How far the text leans, in thousandths and without its direction, by how much higher the boxes
+/// of wide texts are than those of narrow ones. `None` with too few of either.
+fn lean(pieces: &[Placed]) -> Option<i64> {
+    let wide = |p: &&Placed| p.piece.x1 - p.piece.x0;
+    let high = middle(pieces.iter().map(|p| p.height).collect())?;
+    let narrow: Vec<&Placed> = pieces.iter().filter(|p| wide(p) <= 4 * high).collect();
+    if narrow.len() < 2 {
+        return None;
+    }
+    let base = middle(narrow.iter().map(|p| p.height).collect())?;
+    let across = middle(narrow.iter().map(wide).collect())?;
+    let leans: Vec<i64> = pieces
+        .iter()
+        .filter(|p| wide(p) >= 6 * high)
+        .map(|p| ((p.height - base) * 1000 / (wide(&p) - across).max(1)).max(0))
+        .collect();
+    if leans.len() < 2 {
+        return None;
+    }
+    middle(leans)
 }
 
 /// How many pairs of pieces stand within `near` pixels of level at this slope. Pieces one above
@@ -364,9 +423,16 @@ mod tests {
     }
 
     /// Five rows 30 apart; the amounts stand 700 to the right, and every x moves a piece down by
-    /// `slope` thousandths, worked out by hand: 700 x 0.026 = 18.
+    /// `slope` thousandths, worked out by hand: 700 x 0.026 = 18. A box is higher by its width's
+    /// share of the slope, as an upright box around leaning text is.
     fn page(slope: u32) -> Vec<OcrLine> {
-        let mut out = Vec::new();
+        let leaning = |text: &str, x: u32, y: u32, w: u32| {
+            line(text, [x, y + x * slope / 1000, w, 20 + w * slope / 1000])
+        };
+        let mut out = vec![
+            leaning("Kaveri Stationers, 12 Lake Road", 40, 20, 400),
+            leaning("Amount in words: as printed above", 40, 300, 400),
+        ];
         for (n, (label, amount)) in [
             ("Taxable Value", "15,000.00"),
             ("CGST", "1,350.00"),
@@ -378,8 +444,8 @@ mod tests {
         .enumerate()
         {
             let y = 100 + 30 * u32::try_from(n).unwrap();
-            out.push(line(label, [40, y + 90 * slope / 1000, 100, 20]));
-            out.push(line(amount, [740, y + 790 * slope / 1000, 100, 20]));
+            out.push(leaning(label, 40, y, 100));
+            out.push(leaning(amount, 740, y, 80));
         }
         out
     }
@@ -388,9 +454,32 @@ mod tests {
     fn labels_and_amounts_share_a_row_level_or_tilted() {
         for slope in [0, 10, 26] {
             let got = rows(&page(slope));
-            assert_eq!(got.len(), 5, "{slope}: {got:?}");
-            assert_eq!(got[0], ["Taxable Value", "15,000.00"], "{slope}");
-            assert_eq!(got[4], ["Total", "17,700.00"], "{slope}");
+            assert_eq!(got.len(), 7, "{slope}: {got:?}");
+            assert_eq!(got[1], ["Taxable Value", "15,000.00"], "{slope}");
+            assert_eq!(got[5], ["Total", "17,700.00"], "{slope}");
+        }
+    }
+
+    /// The same rows further apart than they are high, tilted so that a second slope puts each
+    /// amount beside the next label: rows 42 apart, amounts 600 to the right, 42 / 600 = 70
+    /// thousandths between the two. A box 300 wide leans by 300 x 0.020 = 6.
+    #[test]
+    fn a_tilt_that_would_shift_every_row_by_one_is_not_taken() {
+        let mut lines = Vec::new();
+        for n in 0..5_u32 {
+            let y = 200 + 42 * n;
+            let label = format!("{n} label");
+            lines.push(line(&label, [1000, y + 20, 80, 22]));
+            lines.push(line(&format!("{n}.00"), [1600, y + 32, 80, 22]));
+        }
+        // Without wide texts there is no telling: nothing is paired.
+        assert_eq!(Layout::new(&lines).unsure_pages, [1]);
+        lines.push(line("a wide line of text", [100, 500, 300, 26]));
+        lines.push(line("another of the same", [100, 700, 300, 26]));
+        let got = rows(&lines);
+        for n in 0..5 {
+            let row = vec![format!("{n} label"), format!("{n}.00")];
+            assert!(got.contains(&row), "{got:?}");
         }
     }
 

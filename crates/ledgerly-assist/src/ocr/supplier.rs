@@ -3,9 +3,9 @@
 use ledgerly_core::Gstin;
 
 use super::fields::{Candidate, Fields, Hit, head_tail, into_cell};
+use super::item::{Cell, Place};
 use super::labels::{Field, is_title};
 use super::layout::Segment;
-use super::table::{Cell, Place};
 use crate::review::NEEDS_REVIEW_PERMILLE;
 
 impl<'a> Fields<'a> {
@@ -13,9 +13,16 @@ impl<'a> Fields<'a> {
     /// the buyer's block. The company's own is the buyer's on a purchase, wherever it stands.
     pub(super) fn supplier_gstin(&mut self) -> Option<Cell<String>> {
         let mut hits = self.hits_of(|f| f == Field::SupplierGstin);
+        let mut sure = true;
         if hits.is_empty() {
-            hits = self.hits_of(|f| f == Field::PlainGstin);
+            let plain = self.hits_of(|f| f == Field::PlainGstin);
+            let all = plain.len();
+            hits = plain;
             hits.retain(|h| self.segment(h).is_none_or(|s| !self.in_buyers_block(s)));
+            // With no word on whose it is, and our own GSTINs not known, it may be ours: unless
+            // the bill prints another that is said to be the buyer's.
+            let buyers = hits.len() < all || !self.hits_of(|f| f == Field::BuyerGstin).is_empty();
+            sure = buyers || !self.own.is_empty();
         }
         let parse = |text: &str| {
             Gstin::parse(text)
@@ -34,7 +41,11 @@ impl<'a> Fields<'a> {
             );
             return None;
         }
-        self.choose("supplier_gstin", others).map(into_cell)
+        let mut cell = self.choose("supplier_gstin", others).map(into_cell)?;
+        if !sure {
+            cell.place.confidence = NEEDS_REVIEW_PERMILLE;
+        }
+        Some(cell)
     }
 
     /// Whether a segment stands in the block of the buyer or the consignee: under such a heading,

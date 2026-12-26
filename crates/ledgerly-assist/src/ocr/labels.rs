@@ -57,6 +57,8 @@ pub(super) enum Field {
     RoundOff,
     /// Something added to or taken off the bill that a draft has no field for.
     Adjustment,
+    /// A GSTIN said to be the buyer's.
+    BuyerGstin,
     /// The head of the block that says who buys or receives.
     Buyer,
     /// Another document's number or date (`Order No`): a date beside it is that document's.
@@ -87,6 +89,7 @@ impl Field {
             | Field::Party
             | Field::PlaceOfSupply
             | Field::Buyer
+            | Field::BuyerGstin
             | Field::OtherDocument
             | Field::Other => false,
         }
@@ -196,6 +199,7 @@ const LABELS: &[(&str, Field)] = &[
     ("roundoff", Field::RoundOff),
     ("rounded off", Field::RoundOff),
     ("rounding off", Field::RoundOff),
+    ("rounding", Field::RoundOff),
     ("discount", Field::Adjustment),
     ("total discount", Field::Adjustment),
     ("trade discount", Field::Adjustment),
@@ -274,14 +278,14 @@ const LABELS: &[(&str, Field)] = &[
     ("order date", Field::Other),
     ("po date", Field::Other),
     ("delivery note date", Field::Other),
-    ("buyer gstin", Field::Other),
-    ("buyer's gstin", Field::Other),
-    ("buyer's gstin/uin", Field::Other),
-    ("customer gstin", Field::Other),
-    ("recipient gstin", Field::Other),
-    ("consignee gstin", Field::Other),
-    ("party gstin", Field::Other),
-    ("your gstin", Field::Other),
+    ("buyer gstin", Field::BuyerGstin),
+    ("buyer's gstin", Field::BuyerGstin),
+    ("buyer's gstin/uin", Field::BuyerGstin),
+    ("customer gstin", Field::BuyerGstin),
+    ("recipient gstin", Field::BuyerGstin),
+    ("consignee gstin", Field::BuyerGstin),
+    ("party gstin", Field::BuyerGstin),
+    ("your gstin", Field::BuyerGstin),
     ("transporter gstin", Field::Other),
     ("supplier's ref", Field::Other),
     ("supplier ref", Field::Other),
@@ -482,8 +486,20 @@ fn first_label(words: &[Word<'_>]) -> Option<(usize, Field, usize)> {
     let skip = lead(words);
     // The label in English after its Hindi name is the longer known one; a Hindi label alone is
     // looked up where it stands.
-    [skip, 0]
+    let stroke = words
+        .iter()
+        .take(LONGEST)
+        .position(|w| w.text == "/")
+        .filter(|at| {
+            let before = words.iter().take(*at);
+            before
+                .flat_map(|w| w.plain.chars())
+                .all(|c| !c.is_ascii_digit())
+        });
+    // An OCR engine for Latin letters makes nonsense of the Hindi name before the stroke.
+    [Some(skip), Some(0), stroke.map(|at| at + 1)]
         .into_iter()
+        .flatten()
         .find_map(|at| label_at(words, at).map(|(field, len)| (at, field, len)))
 }
 
@@ -583,21 +599,30 @@ pub(super) fn is_title(text: &str) -> bool {
         "triplicate for supplier",
         "customer copy",
         "computer generated invoice",
-        "composition taxable person, not eligible to collect tax on supplies",
-        "जीएसटी",
+        "composition taxable person not eligible to collect tax on supplies",
     ];
+    const HINDI: &[&str] = &["कर बीजक", "बीजक", "जीएसटी बीजक", "कर चालान"];
     let mut plain = String::new();
+    let mut hindi = String::new();
     for word in text.split_whitespace() {
         let word = plain_word(word);
-        if word.is_empty() || word.chars().any(is_devanagari) || word == "/" {
+        if word.is_empty() || word == "/" {
             continue;
         }
-        if !plain.is_empty() {
-            plain.push(' ');
+        let to = if word.chars().any(is_devanagari) {
+            &mut hindi
+        } else {
+            &mut plain
+        };
+        if !to.is_empty() {
+            to.push(' ');
         }
-        plain.push_str(&word);
+        to.push_str(&word);
     }
-    plain.is_empty() || TITLES.iter().any(|t| *t == plain)
+    if plain.is_empty() {
+        return hindi.is_empty() || HINDI.contains(&hindi.as_str());
+    }
+    TITLES.contains(&plain.as_str())
 }
 
 #[cfg(test)]
@@ -659,5 +684,14 @@ mod tests {
             [(Field::Party, "Supplier", "Total Date Traders")]
         );
         assert_eq!(found("Totality Traders"), []);
+        assert_eq!(found("12 / Total 5.00"), []);
+    }
+
+    #[test]
+    fn nonsense_for_a_hindi_name_does_not_hide_the_label_after_the_stroke() {
+        assert_eq!(
+            found("uTq RT / Grand Total 5.00"),
+            [(Field::GrandTotal, "Grand Total", "5.00")]
+        );
     }
 }
