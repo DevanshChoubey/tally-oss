@@ -26,7 +26,8 @@ pub(super) fn count_unread(layout: &Layout, out: &mut Tables) {
                 for (kind, other) in &heads {
                     let lean = (other.x0 - head.x0).abs() * MAX_LEAN / 1000;
                     let near = (other.y - head.y).abs() <= head.height + lean;
-                    if near && !matches!(kind, Kind::HeadTax(_)) && !kinds.contains(kind) {
+                    let head = matches!(kind, Kind::HeadTax(_) | Kind::StateTax);
+                    if near && !head && !kinds.contains(kind) {
                         kinds.push(*kind);
                     }
                 }
@@ -68,5 +69,8 @@ fn is_figure_heading(kind: Kind) -> bool {
             | Kind::Amount
             | Kind::LineTotal
             | Kind::WithTax
+            | Kind::PricePer
+            | Kind::Part
+            | Kind::Free
     )
 }

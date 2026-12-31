@@ -10,11 +10,10 @@ use std::collections::BTreeSet;
 use ledgerly_core::Paise;
 
 use super::columns::{Column, Kind, column_under, heading_at, kind_of, reach_out, widen};
-use super::item::{Cell, ItemRow, Place, keep, percent_off};
+use super::item::{Cell, ItemRow, Place};
 use super::labels::{Field, Label};
 use super::layout::{Layout, Piece, Row, Segment};
-use super::values::{parse_cell_amount, parse_hsn, parse_percent, parse_price, parse_quantity};
-use crate::proposal::DraftDiscount;
+use super::values::parse_cell_amount;
 
 /// A figure a table's own total row prints.
 #[derive(Debug)]
@@ -64,11 +63,26 @@ fn sort_of(columns: &[Column]) -> Option<Sort> {
     let valued = has(|k| matches!(k, Kind::Taxable | Kind::Amount | Kind::LineTotal));
     if has(|k| k == Kind::Description) && valued {
         Some(Sort::Items)
-    } else if has(|k| matches!(k, Kind::HeadTax(_))) && has(|k| k == Kind::Taxable) {
+    } else if has(|k| matches!(k, Kind::HeadTax(_) | Kind::StateTax))
+        && has(|k| k == Kind::Taxable)
+        && !lists_goods(&has)
+    {
         Some(Sort::TaxSummary)
     } else {
         None
     }
+}
+
+/// Whether a table has columns only a list of goods has. One with tax columns and these, and no
+/// description the reader knows, is no tax summary: it is left to be counted as not read.
+fn lists_goods(has: &impl Fn(fn(Kind) -> bool) -> bool) -> bool {
+    let only_goods = has(|k| {
+        matches!(
+            k,
+            Kind::WithTax | Kind::Free | Kind::Part | Kind::PricePer | Kind::PackSize
+        )
+    });
+    only_goods || (has(|k| k == Kind::Quantity) && has(|k| k == Kind::Price))
 }
 
 /// What a row of a table is, by the text it starts with.
@@ -275,7 +289,7 @@ fn ends_in_figure(text: &str) -> bool {
 pub(super) struct Table<'a> {
     layout: &'a Layout,
     labels: &'a [Vec<Label<'a>>],
-    columns: Vec<Column>,
+    pub(super) columns: Vec<Column>,
     sort: Sort,
     first: usize,
     /// The row after the table.
@@ -416,6 +430,9 @@ impl<'a> Table<'a> {
                     | Kind::Amount
                     | Kind::LineTotal
                     | Kind::WithTax
+                    | Kind::PricePer
+                    | Kind::Part
+                    | Kind::Free
             )
         );
         // A figure under no column, or under several, still makes the row one to report.
@@ -434,113 +451,33 @@ impl<'a> Table<'a> {
         })
     }
 
-    pub(super) fn item(&self, cells: &[(usize, Placed)]) -> ItemRow {
-        let mut item = ItemRow {
-            text: row_text(cells),
-            ..ItemRow::default()
-        };
-        let digit = |c: &Placed| c.segment.text.chars().any(|x| x.is_ascii_digit());
-        let mut seen: Vec<usize> = Vec::new();
-        let mut astray = false;
-        for (_, cell) in cells {
-            match cell.column {
-                Some(i) if !seen.contains(&i) => seen.push(i),
-                // Words of one description that stand apart are still its words.
-                Some(i) if self.kind(Some(i)) == Some(Kind::Description) => {}
-                // A unit printed under its quantity.
-                Some(i) if self.kind(Some(i)) == Some(Kind::Quantity) && !digit(cell) => {}
-                // Words under no heading put no figure in doubt.
-                None if !digit(cell) => item.problems.push(format!(
-                    "'{}' stands under no heading",
-                    cell.segment.text.trim()
-                )),
-                _ => astray = true,
-            }
-        }
-        let left = cells.iter().map(|(_, c)| c.segment.x0).min();
-        for (_, cell) in cells {
-            let Some(column) = cell.column.and_then(|i| self.columns.get(i)) else {
-                continue;
-            };
-            let twice = cells
-                .iter()
-                .filter(|(_, c)| {
-                    c.column == cell.column && (column.kind != Kind::Quantity || digit(c))
-                })
-                .count()
-                > 1;
-            // When a figure stands under no one column, only what stands right under its own
-            // heading is read, and the person looks at the row.
-            let sure = column.heads(&cell.segment) && !twice;
-            if astray && !sure && column.kind != Kind::Description {
-                continue;
-            }
-            // A row number whose heading was not read stands left of the description.
-            let number = cell.segment.text.trim().chars().all(|c| c.is_ascii_digit());
-            if left == Some(cell.segment.x0) && twice && number && column.kind == Kind::Description
-            {
-                continue;
-            }
-            self.take(&mut item, column.kind, &cell.segment);
-            if let (Kind::Quantity, Some(unit), None) = (column.kind, &column.unit, &item.unit) {
-                item.unit = Some(Cell {
-                    value: unit.clone(),
-                    place: Place::of(&cell.segment),
-                });
-            }
-        }
-        if astray {
-            item.problems
-                .push("a figure does not stand under one heading".to_owned());
-            item.distrust();
-        }
-        if item.name.is_none() {
-            item.problems.push("no description".to_owned());
-        }
-        let counts = |c: &&Column| c.kind == Kind::Unknown && c.unit.is_some();
-        if !self.has(Kind::Quantity) && self.columns.iter().filter(counts).count() > 1 {
-            item.problems.push(
-                "two columns hold a quantity, and the bill does not say which the rate is for"
-                    .to_owned(),
-            );
-        }
-        if self.priced_with_tax() {
-            item.problems.push(
-                "the price and the amount include tax, so neither is the taxable value".to_owned(),
-            );
-        }
-        item.settle_amount();
-        item.code_in_name();
-        // A discount not read, or a figure under a heading not known, may be why they differ.
-        let explained = self.has(Kind::Discount)
-            || self.has(Kind::DiscountPercent)
-            || self.has(Kind::DiscountAmount)
-            || cells
-                .iter()
-                .any(|(_, c)| digit(c) && self.kind(c.column) == Some(Kind::Unknown));
-        item.check_product(explained);
-        item.settle();
-        item
-    }
-
     /// Whether the table prints tax, so that a bare `Amount` may hold it.
-    fn prints_tax(&self) -> bool {
+    pub(super) fn prints_tax(&self) -> bool {
         self.columns
             .iter()
-            .any(|c| matches!(c.kind, Kind::HeadTax(_) | Kind::TotalTax))
+            .any(|c| matches!(c.kind, Kind::HeadTax(_) | Kind::StateTax | Kind::TotalTax))
+    }
+
+    /// Whether the column the table's rows would give their value from may hold the tax too: no
+    /// column is headed taxable, a GST rate is printed, and the value is headed `Total` or `Net
+    /// Amount`, or `Amount` beside a price with tax.
+    pub(super) fn may_hold_tax(&self) -> bool {
+        let rated = self.has(Kind::GstRate) || self.has(Kind::HeadRate);
+        let net = !self.has(Kind::Amount) && self.has(Kind::LineTotal);
+        rated && !self.has(Kind::Taxable) && !self.prints_tax() && (net || self.has(Kind::WithTax))
     }
 
     /// Whether the only prices the table prints are said to include tax: then so do its amounts.
-    fn priced_with_tax(&self) -> bool {
+    pub(super) fn priced_with_tax(&self) -> bool {
         self.has(Kind::WithTax) && !self.has(Kind::Price) && !self.has(Kind::Taxable)
     }
 
-    fn has(&self, kind: Kind) -> bool {
+    pub(super) fn has(&self, kind: Kind) -> bool {
         self.columns.iter().any(|c| c.kind == kind)
     }
 
     /// Whether this column is the row's value before tax.
-    fn is_value(&self, kind: Kind) -> bool {
+    pub(super) fn is_value(&self, kind: Kind) -> bool {
         match kind {
             Kind::Taxable => true,
             Kind::Amount => {
@@ -566,89 +503,13 @@ impl<'a> Table<'a> {
             | Kind::GstRate
             | Kind::HeadRate
             | Kind::HeadTax(_)
+            | Kind::StateTax
             | Kind::TotalTax
+            | Kind::Part
+            | Kind::Free
+            | Kind::PricePer
+            | Kind::PackSize
             | Kind::Unknown => false,
-        }
-    }
-
-    fn take(&self, item: &mut ItemRow, kind: Kind, seg: &Segment) {
-        let place = Place::of(seg);
-        let text = seg.text.trim();
-        // A dash is how a bill prints an empty cell.
-        if matches!(text, "-" | "--" | "\u{2013}" | "\u{2014}") && kind != Kind::Description {
-            return;
-        }
-        match kind {
-            Kind::Description => item.describe(Cell {
-                value: text.to_owned(),
-                place,
-            }),
-            Kind::Hsn => item.hsn = keep(parse_hsn(text), &place, &mut item.problems),
-            Kind::Quantity if !text.chars().any(|c| c.is_ascii_digit()) => {
-                item.unit = Some(Cell {
-                    value: text.trim_end_matches('.').to_owned(),
-                    place,
-                });
-            }
-            Kind::Quantity => {
-                if let Some(read) = keep(parse_quantity(text), &place, &mut item.problems) {
-                    let (number, unit) = read.value;
-                    item.quantity = Some(Cell {
-                        value: number,
-                        place: place.clone(),
-                    });
-                    if let Some(unit) = unit {
-                        item.unit = Some(Cell { value: unit, place });
-                    }
-                }
-            }
-            Kind::Unit => {
-                let word = text.trim_end_matches('.');
-                if word.chars().any(|c| c.is_ascii_digit()) {
-                    item.problems.push(format!("'{text}' is not a unit"));
-                } else {
-                    item.unit = Some(Cell {
-                        value: word.to_owned(),
-                        place,
-                    });
-                }
-            }
-            Kind::Price => item.rate = keep(parse_price(text), &place, &mut item.problems),
-            Kind::DiscountPercent => {
-                item.discount = keep(
-                    parse_percent(text, true).map(percent_off),
-                    &place,
-                    &mut item.problems,
-                );
-            }
-            Kind::DiscountAmount => {
-                item.discount = keep(
-                    parse_cell_amount(text).map(DraftDiscount::Amount),
-                    &place,
-                    &mut item.problems,
-                );
-            }
-            Kind::Discount => {
-                item.discount = keep(bare_discount(text), &place, &mut item.problems);
-            }
-            Kind::GstRate => {
-                item.gst_rate = keep(parse_percent(text, true), &place, &mut item.problems);
-            }
-            Kind::Taxable | Kind::Amount | Kind::LineTotal if self.is_value(kind) => {
-                item.amount = keep(parse_cell_amount(text), &place, &mut item.problems);
-            }
-            Kind::Amount if self.prints_tax() && !self.has(Kind::Taxable) => {
-                item.maybe_amount = keep(parse_cell_amount(text), &place, &mut item.problems);
-            }
-            Kind::HeadTax(_) => item.taxes.extend(parse_cell_amount(text).ok()),
-            Kind::LineTotal => item.with_tax = parse_cell_amount(text).ok(),
-            Kind::Taxable
-            | Kind::Amount
-            | Kind::Serial
-            | Kind::WithTax
-            | Kind::HeadRate
-            | Kind::TotalTax
-            | Kind::Unknown => {}
         }
     }
 
@@ -713,6 +574,7 @@ impl<'a> Table<'a> {
             let field = match self.kind(cell.column) {
                 Some(Kind::Taxable) => Field::Taxable,
                 Some(Kind::HeadTax(head)) => Field::Tax(head),
+                Some(Kind::StateTax) => Field::StateOrUnionTax,
                 Some(Kind::TotalTax) => Field::TotalTax,
                 // Items: `Total` is the bill's only when nothing is added after it.
                 Some(Kind::LineTotal) if self.sort == Sort::Items => Field::PlainTotal,
@@ -756,17 +618,6 @@ impl<'a> Table<'a> {
             (None, _) => {}
         }
     }
-}
-
-/// A discount under a heading that says neither per cent nor amount: a cell with a per cent sign,
-/// or nothing, which is nothing either way.
-fn bare_discount(text: &str) -> Result<DraftDiscount, String> {
-    if parse_cell_amount(text) == Ok(Paise::ZERO) {
-        return Ok(DraftDiscount::Amount(Paise::ZERO));
-    }
-    parse_percent(text, false)
-        .map(percent_off)
-        .map_err(|_| format!("the discount '{text}' may be a percentage or an amount"))
 }
 
 pub(super) fn row_text(cells: &[(usize, Placed)]) -> String {

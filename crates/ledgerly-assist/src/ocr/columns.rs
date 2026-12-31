@@ -1,12 +1,13 @@
 //! The heading row of a table: which column is which.
 
-use std::collections::BTreeMap;
-use std::sync::LazyLock;
-
 use ledgerly_model::TaxLedgerKind;
 
-use super::labels::shape;
 use super::layout::{Layout, Row, Segment};
+
+mod names;
+
+use names::{finishes, opens, plain, says};
+pub(super) use names::{kind_of, unit_named};
 
 /// What a column of a bill's table holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +38,16 @@ pub(super) enum Kind {
     HeadRate,
     /// The amount of one head.
     HeadTax(TaxLedgerKind),
+    /// The amount of State tax or Union territory tax, the heading naming both.
+    StateTax,
+    /// One part of a quantity split over cases, dozens or pieces.
+    Part,
+    /// A free quantity: said, never added.
+    Free,
+    /// A price for a dozen or a case: not the rate of one.
+    PricePer,
+    /// How many units a case holds (`UPC`): beside it, a quantity in pieces is not the whole.
+    PackSize,
     /// The row's whole tax.
     TotalTax,
     /// A column the reader has no use for; its cells must not be taken for a neighbour's.
@@ -53,408 +64,13 @@ pub(super) struct Column {
     pub head: (i64, i64),
     pub x0: i64,
     pub x1: i64,
-}
-
-/// A heading, lower case, without punctuation, currency words and Hindi.
-fn plain(heading: &str) -> String {
-    let mut out = String::new();
-    let spaced = heading.replace('%', " % ").replace('/', " / ");
-    for word in spaced.split_whitespace() {
-        let word = word
-            .trim_matches(|c: char| !(c.is_alphanumeric() || c == '%' || c == '/' || c == '#'))
-            .to_lowercase();
-        let empty = matches!(
-            word.as_str(),
-            "" | "rs" | "inr" | "in" | "of" | "the" | "&" | "and"
-        ) || word.chars().any(|c| matches!(c, '\u{0900}'..='\u{097F}'));
-        if empty || (word == "/" && out.is_empty()) {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(&word);
-    }
-    out.trim_end_matches([' ', '/']).to_owned()
-}
-
-const HEADINGS: &[(Kind, &[&str])] = &[
-    (
-        Kind::Serial,
-        &[
-            "sl",
-            "sr",
-            "sl no",
-            "sr no",
-            "s no",
-            "s / n",
-            "sno",
-            "no",
-            "#",
-            "serial no",
-            "si no",
-        ],
-    ),
-    (
-        Kind::Description,
-        &[
-            "quality",
-            "commodity",
-            "item description",
-            "medicine",
-            "medicine name",
-            "product / service",
-            "goods description",
-            "details",
-            "work description",
-            "article",
-            "description",
-            "description goods",
-            "description goods services",
-            "description services",
-            "description service",
-            "description goods / services",
-            "description goods or services",
-            "particulars",
-            "item",
-            "item name",
-            "item description",
-            "items",
-            "product",
-            "product name",
-            "product description",
-            "name product",
-            "name product / service",
-            "name item",
-            "goods",
-            "service",
-            "services",
-            "service description",
-        ],
-    ),
-    (
-        Kind::Hsn,
-        &[
-            "sac / hsn",
-            "hsn / sac no",
-            "hsn code no",
-            "hsn",
-            "sac",
-            "hsn / sac",
-            "hsn code",
-            "sac code",
-            "hsn / sac code",
-            "hsn no",
-            "hsn sac",
-            "service code",
-        ],
-    ),
-    (
-        Kind::Quantity,
-        &[
-            "quantity unit",
-            "weight",
-            "wt",
-            "quantity supplied",
-            "qty",
-            "quantity",
-            "qty / unit",
-            "qty unit",
-            "billed qty",
-            "total qty",
-        ],
-    ),
-    (Kind::Unit, &["unit", "uom", "per", "units", "uqc"]),
-    (
-        Kind::Price,
-        &[
-            "rate",
-            "price",
-            "unit price",
-            "unit rate",
-            "rate / unit",
-            "price / unit",
-            "rate per unit",
-            "rate / item",
-            "basic rate",
-        ],
-    ),
-    (
-        Kind::WithTax,
-        &[
-            "price incl gst",
-            "rate incl gst",
-            "rate with tax",
-            "price with tax",
-            "rate incl tax",
-            "rate incl",
-            "price incl tax",
-            "mrp",
-            "rate inclusive tax",
-        ],
-    ),
-    (
-        Kind::DiscountPercent,
-        &["disc %", "discount %", "dis %", "% disc", "% discount"],
-    ),
-    (
-        Kind::DiscountAmount,
-        &[
-            "disc amt",
-            "discount amt",
-            "discount amount",
-            "disc amount",
-            "less discount amount",
-        ],
-    ),
-    (
-        Kind::Discount,
-        &["disc", "discount", "less discount", "dis"],
-    ),
-    (
-        Kind::Taxable,
-        &[
-            "taxable value",
-            "taxable amount",
-            "taxable",
-            "taxable amt",
-            "assessable value",
-            "value before tax",
-        ],
-    ),
-    (Kind::Amount, &["amount", "value", "amt", "gross amount"]),
-    (
-        Kind::LineTotal,
-        &[
-            "net amt",
-            "net value",
-            "amount incl gst",
-            "total incl gst",
-            "total with tax",
-            "total",
-            "line total",
-            "total amount",
-            "net amount",
-            "amount incl tax",
-            "total value",
-            "total amt",
-            "amount with tax",
-        ],
-    ),
-    (
-        Kind::GstRate,
-        &[
-            "gst %",
-            "gst rate",
-            "gst",
-            "tax %",
-            "tax rate",
-            "rate tax",
-            "igst %",
-            "igst rate",
-            "integrated tax rate",
-            "gst rate %",
-            "tax rate %",
-            "igst rate %",
-        ],
-    ),
-    (
-        Kind::HeadRate,
-        &[
-            "cgst %",
-            "sgst %",
-            "utgst %",
-            "cgst rate",
-            "sgst rate",
-            "utgst rate",
-            "cess %",
-            "cess rate",
-            "central tax rate",
-            "state tax rate",
-            "sgst / utgst rate",
-            "sgst / utgst %",
-            "cgst rate %",
-            "sgst rate %",
-        ],
-    ),
-    (
-        Kind::HeadTax(TaxLedgerKind::Cgst),
-        &[
-            "cgst",
-            "cgst amt",
-            "cgst amount",
-            "central tax",
-            "central tax amount",
-        ],
-    ),
-    (
-        Kind::HeadTax(TaxLedgerKind::Sgst),
-        &[
-            "sgst",
-            "sgst amt",
-            "sgst amount",
-            "state tax",
-            "state tax amount",
-        ],
-    ),
-    (
-        Kind::HeadTax(TaxLedgerKind::Utgst),
-        &["utgst", "utgst amt", "utgst amount"],
-    ),
-    (
-        Kind::HeadTax(TaxLedgerKind::Igst),
-        &[
-            "igst",
-            "igst amt",
-            "igst amount",
-            "integrated tax",
-            "integrated tax amount",
-        ],
-    ),
-    (
-        Kind::HeadTax(TaxLedgerKind::Cess),
-        &["cess", "cess amt", "cess amount"],
-    ),
-    (
-        Kind::TotalTax,
-        &[
-            "total tax",
-            "total tax amount",
-            "tax amount",
-            "gst amount",
-            "gst amt",
-            "tax amt",
-            "total gst",
-        ],
-    ),
-];
-
-/// Words for one of a unit, as a heading names it.
-fn is_unit(word: &str) -> bool {
-    matches!(
-        word,
-        "kg" | "kgs"
-            | "qtl"
-            | "qtls"
-            | "ton"
-            | "tons"
-            | "mt"
-            | "ltr"
-            | "ltrs"
-            | "mtr"
-            | "mtrs"
-            | "metres"
-            | "meters"
-            | "pcs"
-            | "pieces"
-            | "nos"
-            | "bag"
-            | "bags"
-            | "box"
-            | "boxes"
-            | "unit"
-            | "piece"
-            | "pc"
-            | "copies"
-            | "hours"
-            | "hrs"
-            | "days"
-            | "sqft"
-    )
-}
-
-/// The unit a quantity's heading names: `Quantity (Kgs)`, `Mtrs`.
-pub(super) fn unit_named(heading: &str) -> Option<String> {
-    let last = heading
-        .split(|c: char| c.is_whitespace() || matches!(c, '/' | '(' | ')'))
-        .rfind(|w| !w.is_empty())?
-        .trim_matches('.');
-    (is_unit(&last.to_lowercase()) && !matches!(last.to_lowercase().as_str(), "unit" | "copies"))
-        .then(|| last.to_owned())
-}
-
-/// A heading known by its first words: `Particulars of printing`, `Quantity (Kgs)`, `Rate per kg`.
-fn begins_with(heading: &str) -> Option<Kind> {
-    let words = plain(heading);
-    let mut words: Vec<&str> = words.split(' ').collect();
-    match words.as_slice() {
-        ["description" | "particulars", _, ..] => return Some(Kind::Description),
-        ["qty" | "quantity" | "wt" | "weight" | "oty", unit] if is_unit(unit) => {
-            return Some(Kind::Quantity);
-        }
-        [unit] if is_unit(unit) => return Some(Kind::Quantity),
-        _ => {}
-    }
-    words.retain(|w| !matches!(*w, "per" | "/" | "price" | "rate"));
-    let priced = plain(heading).starts_with("rate") || plain(heading).starts_with("price");
-    match words.as_slice() {
-        [unit] if priced && is_unit(unit) => Some(Kind::Price),
-        _ => None,
-    }
-}
-
-/// The headings by their [`shape`].
-static NAMED: LazyLock<BTreeMap<String, Kind>> = LazyLock::new(|| {
-    let mut out = BTreeMap::new();
-    for (kind, names) in HEADINGS {
-        for name in *names {
-            out.entry(shape(name)).or_insert(*kind);
-        }
-    }
-    out
-});
-
-/// What a heading's words say the column holds. A heading in two languages with a stroke between
-/// them is known by the one that is known, when the other says nothing.
-pub(super) fn kind_of(heading: &str) -> Option<Kind> {
-    let kind = kind_by_name(heading)?;
-    // `Discount (Rs.)` says an amount.
-    let rupees = heading
-        .split(|c: char| !(c.is_alphanumeric() || c == '\u{20b9}'))
-        .any(|w| w.eq_ignore_ascii_case("rs") || w == "\u{20b9}");
-    if kind == Kind::Discount && rupees {
-        return Some(Kind::DiscountAmount);
-    }
-    Some(kind)
-}
-
-fn kind_by_name(heading: &str) -> Option<Kind> {
-    let named = |heading: &str| NAMED.get(&shape(&plain(heading))).copied();
-    named(heading)
-        .or_else(|| {
-            let (first, second) = heading.split_once(" / ")?;
-            match (named(first), named(second)) {
-                (Some(kind), None) | (None, Some(kind)) => Some(kind),
-                (Some(_), Some(_)) | (None, None) => None,
-            }
-        })
-        .or_else(|| begins_with(heading))
-}
-
-/// Words that only finish a heading begun on the row above.
-fn finishes(text: &str) -> bool {
-    let words = plain(text);
-    is_unit(&words)
-        || matches!(
-            words.as_str(),
-            "" | "no"
-                | "code"
-                | "value"
-                | "amount"
-                | "amt"
-                | "rate"
-                | "%"
-                | "per"
-                | "unit"
-                | "tax"
-                | "goods"
-                | "services"
-                | "goods services"
-                | "goods / services"
-                | "price"
-                | "sac"
-                | "goods or services"
-        )
+    /// Whether the heading says that its price is before tax.
+    pub before_tax: bool,
+    /// Whether the column is headed as some rate or price the reader does not know: a rival of
+    /// the column the rate would be read from.
+    pub other_rate: bool,
+    /// Whether the heading says `GST` or `Tax` and neither per cent, rate nor amount.
+    pub bare_tax: bool,
 }
 
 /// A heading cell on its way to being a column.
@@ -516,7 +132,9 @@ fn join(upper: Vec<Cell>, lower: Vec<Cell>) -> Vec<Cell> {
         let home = nearest.filter(|(_, u)| {
             let overlaps = u.x1.min(cell.x1) > u.x0.max(cell.x0);
             // `Rate` and `Amount` stand to the left and right of the head centred over them.
-            let taxed = matches!(kind_of(&u.text), Some(Kind::HeadTax(_) | Kind::GstRate))
+            let head = Some(Kind::StateTax);
+            let taxed = (matches!(kind_of(&u.text), Some(Kind::HeadTax(_) | Kind::GstRate))
+                || kind_of(&u.text) == head)
                 && matches!(plain(&cell.text).as_str(), "rate" | "amount" | "amt" | "%");
             overlaps || taxed
         });
@@ -569,7 +187,9 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
         let known = next.iter().filter(|c| kind_of(&c.text).is_some()).count();
         // The first row may have columns the reader does not know; the rows under it only finish.
         let heads = if taken == 0 {
+            let begun = |c: &Cell| opens(&c.text) || kind_of(&c.text).is_some();
             known >= 1 && (known >= 2 || next.len() == 1)
+                || (next.len() >= 2 && next.iter().all(begun))
         } else {
             next.iter()
                 .all(|c| finishes(&c.text) || kind_of(&c.text).is_some())
@@ -618,6 +238,12 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
             head: (c.x0, c.x1),
             x0: c.x0,
             x1: c.x1,
+            before_tax: plain(&c.text)
+                .split(' ')
+                .any(|w| says(w, &["excl", "excluding", "exclusive", "basic", "base"])),
+            other_rate: kind_of(&c.text).is_none()
+                && (plain(&c.text).starts_with("rate") || plain(&c.text).starts_with("price")),
+            bare_tax: matches!(plain(&c.text).as_str(), "gst" | "tax"),
         })
         .collect();
     Some((columns, taken))
@@ -681,34 +307,6 @@ pub(super) fn widen(columns: &mut [Column], cells: &[Segment]) {
         }
         if !grew {
             break;
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn headings_in_their_ordinary_words() {
-        for (text, kind) in [
-            ("Description of Goods", Kind::Description),
-            ("HSN/SAC", Kind::Hsn),
-            ("Rate (Rs.)", Kind::Price),
-            ("Taxable Value (\u{20b9})", Kind::Taxable),
-            ("Disc. %", Kind::DiscountPercent),
-            ("GST%", Kind::GstRate),
-            ("विवरण / Particulars", Kind::Description),
-            ("Sl. No.", Kind::Serial),
-        ] {
-            assert_eq!(kind_of(text), Some(kind), "{text}");
-        }
-        assert_eq!(kind_of("Batch"), None);
-        assert_eq!(kind_of("Oty"), Some(Kind::Quantity));
-        for (kind, names) in HEADINGS {
-            for name in *names {
-                assert_eq!(kind_of(name), Some(*kind), "{name}");
-            }
         }
     }
 }

@@ -1,8 +1,9 @@
 //! Which lines of an item table are one row: figures over two lines, wrapped descriptions, and
 //! descriptions centred beside their figures.
 
-use super::columns::Kind;
-use super::item::{Cell, ItemRow};
+use super::columns::{Kind, kind_of};
+use super::item::{Cell, ItemRow, Place, parse_grouped_hsn};
+use super::labels::shape;
 use super::table::{Placed, RowSort, Table, Tables, row_text};
 
 impl Table<'_> {
@@ -14,7 +15,9 @@ impl Table<'_> {
         for (n, sort) in rows {
             let Some(row) = self.row(*n) else { continue };
             let cells = self.cells(row);
+            let heads = group_code(&row_text(&cells)).is_some();
             let joins = *sort == RowSort::Body
+                && !heads
                 && out.last().is_some_and(|band| {
                     let close = (row.y - band.last) * 100 < 85 * band.height.min(row.height);
                     let digit = |c: &Placed| c.segment.text.chars().any(|x| x.is_ascii_digit());
@@ -26,7 +29,7 @@ impl Table<'_> {
                                 .iter()
                                 .any(|(_, b)| b.column == c.column && digit(b))
                     });
-                    band.sort == RowSort::Body && close && !clash
+                    band.sort == RowSort::Body && !band.heads && close && !clash
                 });
             match out.last_mut() {
                 Some(band) if joins => {
@@ -40,6 +43,7 @@ impl Table<'_> {
                     height: row.height,
                     row: *n,
                     cells,
+                    heads,
                 }),
             }
         }
@@ -56,8 +60,23 @@ impl Table<'_> {
         // Lines of words since the last row with figures, with their height on the page.
         let mut words: Vec<Line> = Vec::new();
         let mut above: Option<(i64, i64)> = None;
+        // The code of the row that heads the group the items stand in, once one was seen.
+        let mut group: Option<Group<Cell<String>>> = None;
+        let coded = self.has(Kind::Hsn);
         for band in self.bands(rows) {
             let cells = &band.cells;
+            if let (true, Some((_, first))) = (band.heads, cells.first()) {
+                share_out(&mut words, above.take(), None, out);
+                out.covered.extend(cells.iter().map(|(i, _)| *i));
+                group = group_code(&row_text(cells)).map(|read| match read {
+                    Group::Code(value) => Group::Code(Cell {
+                        value,
+                        place: Place::of(&first.segment),
+                    }),
+                    Group::Unread => Group::Unread,
+                });
+                continue;
+            }
             match band.sort {
                 RowSort::Body => {}
                 RowSort::Between | RowSort::End | RowSort::Total => {
@@ -70,7 +89,10 @@ impl Table<'_> {
             }
             if cells.iter().any(|(_, c)| self.is_figure(c)) {
                 out.covered.extend(cells.iter().map(|(i, _)| *i));
-                let item = self.item(cells);
+                let mut item = self.item(cells);
+                if !coded {
+                    head_with(&mut item, group.as_ref());
+                }
                 share_out(&mut words, above, Some((item, band.first)), out);
                 above = Some((band.last, band.height));
                 continue;
@@ -87,6 +109,60 @@ impl Table<'_> {
     }
 }
 
+/// A row that heads a group of items (`HSN: 3306.10.20`) and is none itself.
+enum Group<T> {
+    Code(T),
+    /// The row looks like one and its code cannot be read.
+    Unread,
+}
+
+/// Reads such a row. Without its colon only a whole code of six digits or more makes a line of
+/// words one: `Sac 25 kg` is part of a description.
+fn group_code(text: &str) -> Option<Group<String>> {
+    let text = text.trim();
+    let pointed = text.split_once(':');
+    let (label, code) = pointed.or_else(|| text.split_once(' '))?;
+    let label: String = label.chars().filter(|c| c.is_alphanumeric()).collect();
+    let label = shape(&label.to_lowercase());
+    if !code.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let code = parse_grouped_hsn(code.trim()).ok();
+    if kind_of(&label) == Some(Kind::Hsn) {
+        let whole = code.as_ref().is_some_and(|c| c.len() >= 6);
+        return (pointed.is_some() || whole).then(|| code.map_or(Group::Unread, Group::Code));
+    }
+    // `H5M:` is the label misread.
+    let alike = label.len() == 3
+        && label.starts_with('h')
+        && label
+            .chars()
+            .zip("hsn".chars())
+            .filter(|(a, b)| a == b)
+            .count()
+            >= 2;
+    (alike && pointed.is_some()).then_some(Group::Unread)
+}
+
+/// Gives an item of a table with no HSN column the code of the row heading its group. It waits for
+/// the person, since only its place says whose code it is.
+fn head_with(item: &mut ItemRow, group: Option<&Group<Cell<String>>>) {
+    if item.hsn.is_some() {
+        return;
+    }
+    match group {
+        Some(Group::Code(code)) => {
+            let mut code = code.clone();
+            code.place.confidence = crate::review::NEEDS_REVIEW_PERMILLE;
+            item.hsn = Some(code);
+        }
+        Some(Group::Unread) => item
+            .problems
+            .push("no HSN: the row that heads this group was not read".to_owned()),
+        None => {}
+    }
+}
+
 /// The lines of a table that are one row of it.
 struct Band {
     sort: RowSort,
@@ -97,6 +173,8 @@ struct Band {
     /// Its first row in the layout.
     row: usize,
     cells: Vec<(usize, Placed)>,
+    /// Whether it is a row that heads a group of items, and so no item.
+    heads: bool,
 }
 
 /// A line of a table with no figure in it.
