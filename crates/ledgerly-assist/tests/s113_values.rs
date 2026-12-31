@@ -141,6 +141,20 @@ fn a_column_headed_credit_note_amt_does_not_refuse_a_tax_invoice() {
     }
 }
 
+/// An OCR engine lost the first letter of the title; the row of column headings is as clear as before.
+#[test]
+fn a_title_with_its_first_letter_misread_still_says_tax_invoice() {
+    let title: [Line<'_>; 1] = [&[("lax Invoice", 300)]];
+    let gap: [Line<'_>; 1] = [&[]];
+    let rows: Vec<Line<'_>> = [&title[..], &HEAD[1..], &ITEMS, &TOTALS, &gap, &NOTES].concat();
+    assert_the_invoice(&read_at(&rows, 0));
+    // Another word before `Invoice` is no such title, and a credit note stays refused.
+    let other: [Line<'_>; 1] = [&[("Old Invoice", 300)]];
+    let rows: Vec<Line<'_>> = [&other[..], &HEAD[1..], &ITEMS, &TOTALS, &gap, &NOTES].concat();
+    assert!(refused(&rows));
+    assert!(lines_refused(&["lax Invoice", "Credit Note No: CN/12"]));
+}
+
 #[test]
 fn a_small_table_of_credit_notes_does_not_refuse_and_gives_no_value() {
     let gap: [Line<'_>; 1] = [&[]];

@@ -133,7 +133,11 @@ fn titles_tax_invoice(layout: &Layout, row: &layout::Row) -> bool {
         let own = words
             .iter()
             .filter(|w| *w != "gst" && !COPY_WORDS.contains(&w.as_str()));
-        own.eq(["tax", "invoice"].iter())
+        match own.collect::<Vec<_>>().as_slice() {
+            // The `T` of a title is often misread (`lax Invoice`); no other word ends so.
+            [tax, invoice] => tax.len() == 3 && tax.ends_with("ax") && *invoice == "invoice",
+            _ => false,
+        }
     };
     layout.row_segments(row).any(|(_, s)| is_title(&s.text))
         && !layout.row_segments(row).any(|(_, s)| heads_column(&s.text))
