@@ -415,7 +415,8 @@ pub(super) fn parse_quantity(cell: &str) -> Result<(Decimal, Option<String>), St
     let unit = unit.trim_end_matches('.');
     // Letters that are misread digits and nothing else are no unit (`1OO` is not 1 "OO").
     let misread = |c: char| matches!(c, 'O' | 'o' | 'l' | 'I' | 'S' | 'B' | 'Z' | '|');
-    if !unit.is_empty() && unit.chars().all(misread) {
+    // Nor are marks alone (`6.00)`), which may be a digit too.
+    if !unit.is_empty() && unit.chars().all(|c| misread(c) || !c.is_alphanumeric()) {
         return Err(format!("'{cell}' is not a quantity"));
     }
     Ok((value, (!unit.is_empty()).then(|| unit.to_owned())))

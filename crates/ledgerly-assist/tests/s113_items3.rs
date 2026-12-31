@@ -101,6 +101,17 @@ fn a_quantity_that_lost_its_point_is_left_out() {
 }
 
 #[test]
+fn a_mark_after_a_quantity_is_no_unit_and_may_be_a_lost_digit() {
+    // `6.00)` may be 6.00 with a stroke of the grid, or a figure whose last digit was misread.
+    let a = row("Coconut Soap", "3.00", "20.00", "60.00");
+    let b = row("Sandal Talc", "6.00)", "10.00", "60.00");
+    let r = read(&[HEAD, &a, &b]);
+    let b = &r.draft.items[1];
+    assert_eq!((qty(b), b.unit.is_none()), (None, true), "{:?}", b.unit);
+    assert!(why(&r, 2).contains("'6.00)'"), "{:?}", r.rejected);
+}
+
+#[test]
 fn a_quantity_the_sum_shows_stays() {
     // 600 x 10.00 = 6,000.00.
     let a = row("Coconut Soap", "3.00", "20.00", "60.00");
