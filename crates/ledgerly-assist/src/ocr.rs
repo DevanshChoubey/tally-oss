@@ -420,7 +420,8 @@ impl Page<'_> {
     }
 
     /// Debit lines for the tax heads read, each on the one tax ledger that fits. A head with no
-    /// ledger at all is suggested for creation.
+    /// ledger at all is suggested for creation. A head read as nil charges nothing and gets
+    /// neither; it has already served the sums in [`agree::check`].
     fn tax_lines(
         &self,
         masters: &Masters,
@@ -428,7 +429,7 @@ impl Page<'_> {
         create_ledgers: &mut Vec<String>,
     ) -> Vec<DraftLine> {
         let mut lines = Vec::new();
-        for tax in taxes {
+        for tax in taxes.into_iter().filter(|t| !t.amount.value.is_zero()) {
             let ledger = match resolve_tax(masters, tax.kind, tax.rate) {
                 TaxMatch::One(id) => Some(id),
                 TaxMatch::Ambiguous => None,
