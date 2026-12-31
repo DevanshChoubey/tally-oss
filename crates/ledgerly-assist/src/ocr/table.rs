@@ -253,14 +253,13 @@ fn go_on(
 /// told apart, so its rows are counted and none is read.
 fn run_together(layout: &Layout, labels: &[Vec<Label<'_>>], at: usize) -> Option<usize> {
     let row = layout.rows.get(at)?;
-    let (_, seg) = layout.row_segments(row).next()?;
-    if row.segments.len() > 2 || seg.text.chars().any(|c| c.is_ascii_digit()) {
+    let texts = || layout.row_segments(row).map(|(_, seg)| seg.text.as_str());
+    if row.segments.len() > 2 || texts().any(|t| t.chars().any(|c| c.is_ascii_digit())) {
         return None;
     }
-    let words = seg.text.split_whitespace();
     let mut known = 0;
     let mut described = false;
-    for kind in words.filter_map(kind_of) {
+    for kind in texts().flat_map(str::split_whitespace).filter_map(kind_of) {
         known += 1;
         described |= kind == Kind::Description;
     }
@@ -302,6 +301,8 @@ pub(super) struct Table<'a> {
 pub(super) struct Placed {
     pub column: Option<usize>,
     pub segment: Segment,
+    /// Another reading of the same place, with other figures.
+    pub differs: Option<String>,
 }
 
 impl<'a> Table<'a> {
@@ -381,7 +382,14 @@ impl<'a> Table<'a> {
             let column = column_under(&self.columns, segment.x0, segment.x1);
             if column.is_some() || segment.pieces.len() < 2 {
                 let segment = segment.clone();
-                out.push((i, Placed { column, segment }));
+                out.push((
+                    i,
+                    Placed {
+                        column,
+                        segment,
+                        differs: None,
+                    },
+                ));
                 continue;
             }
             let mut group: Vec<Piece> = Vec::new();
@@ -395,6 +403,7 @@ impl<'a> Table<'a> {
                         Placed {
                             column: under,
                             segment,
+                            differs: None,
                         },
                     ));
                     group.clear();
@@ -408,6 +417,7 @@ impl<'a> Table<'a> {
                 Placed {
                     column: under,
                     segment,
+                    differs: None,
                 },
             ));
         }

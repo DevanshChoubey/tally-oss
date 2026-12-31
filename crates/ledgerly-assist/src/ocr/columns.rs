@@ -6,7 +6,7 @@ use super::layout::{Layout, Row, Segment};
 
 mod names;
 
-use names::{finishes, opens, plain, says};
+use names::{finishes, opens, plain, repaired, says};
 pub(super) use names::{kind_of, unit_named};
 
 /// What a column of a bill's table holds.
@@ -79,11 +79,30 @@ struct Cell {
     text: String,
     x0: i64,
     x1: i64,
+    top: i64,
+    bottom: i64,
 }
 
 impl Cell {
+    fn of(text: &str, x0: i64, x1: i64, top: i64, bottom: i64) -> Cell {
+        Cell {
+            text: text.to_owned(),
+            x0,
+            x1,
+            top,
+            bottom,
+        }
+    }
+
     fn centre(&self) -> i64 {
         i64::midpoint(self.x0, self.x1)
+    }
+
+    fn area(&self) -> Area {
+        Area {
+            x: (self.x0, self.x1),
+            y: (self.top, self.bottom),
+        }
     }
 }
 
@@ -103,20 +122,120 @@ fn cells(layout: &Layout, row: &Row) -> Vec<Cell> {
             before.text.push_str(" %");
             before.x1 = seg.x1;
         } else if apart {
-            out.extend(seg.pieces.iter().map(|p| Cell {
-                text: p.text.clone(),
-                x0: p.x0,
-                x1: p.x1,
-            }));
+            out.extend(
+                seg.pieces
+                    .iter()
+                    .map(|p| Cell::of(&p.text, p.x0, p.x1, p.top, p.bottom)),
+            );
         } else {
-            out.push(Cell {
-                text: seg.text.clone(),
-                x0: seg.x0,
-                x1: seg.x1,
-            });
+            let area = Area::of(seg);
+            out.push(Cell::of(&seg.text, seg.x0, seg.x1, area.y.0, area.y.1));
         }
     }
     out
+}
+
+/// The stretch of a page a text covers, as printed, before any tilt is taken out.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Area {
+    x: (i64, i64),
+    y: (i64, i64),
+}
+
+impl Area {
+    pub(super) fn of(segment: &Segment) -> Area {
+        let [x, y, w, h] = segment.bbox.map(i64::from);
+        Area {
+            x: (x, x + w),
+            y: (y, y + h),
+        }
+    }
+
+    /// Whether most of the smaller of the two lies on the other.
+    pub(super) fn mostly_on(self, other: Area) -> bool {
+        let shared = |a: (i64, i64), b: (i64, i64)| (a.1.min(b.1) - a.0.max(b.0)).max(0);
+        let size = |a: Area| (a.x.1 - a.x.0).saturating_mul(a.y.1 - a.y.0).max(1);
+        let both = shared(self.x, other.x).saturating_mul(shared(self.y, other.y));
+        both.saturating_mul(10) >= size(self).min(size(other)).saturating_mul(6)
+    }
+}
+
+/// Whether one text is the other with letters missing, spaces and case aside.
+pub(super) fn letters_missing(a: &str, b: &str) -> bool {
+    let letters = |t: &str| -> Vec<char> {
+        t.chars()
+            .filter(|c| !c.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let (mut short, mut long) = (letters(a), letters(b));
+    if short.len() > long.len() {
+        std::mem::swap(&mut short, &mut long);
+    }
+    let mut rest = long.iter();
+    short.iter().all(|c| rest.any(|l| l == c))
+}
+
+/// Takes out of a heading row the words that are a heading already held, returned a second time
+/// with letters missing; the longer text is the one kept.
+fn read_once(held: &mut [Cell], next: &mut Vec<Cell>) {
+    next.retain(|new| {
+        let twin = held
+            .iter_mut()
+            .find(|old| old.area().mostly_on(new.area()) && letters_missing(&old.text, &new.text));
+        let Some(old) = twin else {
+            return true;
+        };
+        if new.text.len() > old.text.len() {
+            *old = new.clone();
+        }
+        false
+    });
+}
+
+/// Whether a row stands right under the heading so far, judged word by word where they are
+/// printed: on a page that leans, or whose lines lean unevenly, the row's one height misleads.
+fn stands_under(heading: &[Cell], next: &[Cell]) -> bool {
+    let mut under = false;
+    for cell in next {
+        let over = heading
+            .iter()
+            .filter(|h| h.x1.min(cell.x1) > h.x0.max(cell.x0));
+        let Some(gap) = over.map(|h| cell.top - h.bottom).min() else {
+            continue;
+        };
+        if gap > cell.bottom - cell.top {
+            return false;
+        }
+        under = true;
+    }
+    under
+}
+
+/// Takes into the first heading row the rows under it that are pieces of the same printed line,
+/// as a leaning line comes back, or words set half a line down: every word of such a row has no
+/// digit, stands close under the nearest word held, and over none. A held box that runs on over
+/// the whole of a word does not count as under it. Returns how many rows were taken.
+fn same_line(layout: &Layout, rows: &[Row], at: usize, line: &mut Vec<Cell>) -> usize {
+    let page = rows.get(at).map(|r| r.page);
+    let mut taken = 0;
+    for row in rows.iter().skip(at + 1).take(HEADING_ROWS) {
+        let beside = cells(layout, row).iter().all(|cell| {
+            let runaway = |h: &Cell| h.x0 < cell.x0 && h.x1 >= cell.x1 && h.bottom > cell.top;
+            let held = line.iter().filter(|h| !runaway(h));
+            let apart = |h: &&Cell| (h.x0 - cell.x1).max(cell.x0 - h.x1);
+            held.min_by_key(apart).is_some_and(|h| {
+                apart(&h) >= 0 && cell.top <= h.bottom + (cell.bottom - cell.top) / 4
+            }) && !has_digit(&cell.text)
+        });
+        if Some(row.page) != page || !beside {
+            break;
+        }
+        line.extend(cells(layout, row));
+        taken += 1;
+    }
+    line.sort_by_key(|c| c.x0);
+    taken
 }
 
 /// Joins a second heading row to the first: a word under a heading finishes it (`Taxable` over
@@ -145,20 +264,25 @@ fn join(upper: Vec<Cell>, lower: Vec<Cell>) -> Vec<Cell> {
     }
     let mut out = own;
     for (head, children) in upper.into_iter().zip(under) {
-        if children.len() <= 1 {
-            let (x0, x1) = children.first().map_or((head.x0, head.x1), |c| {
-                (head.x0.min(c.x0), head.x1.max(c.x1))
-            });
-            let text = children
-                .first()
-                .map_or(head.text.clone(), |c| format!("{} {}", head.text, c.text));
-            out.push(Cell { text, x0, x1 });
-        } else {
-            out.extend(children.into_iter().map(|c| Cell {
-                text: format!("{} {}", head.text, c.text),
-                x0: c.x0,
-                x1: c.x1,
-            }));
+        // `o` under a heading is the per cent sign misread.
+        let word = |c: &Cell| {
+            let text = if c.text.trim() == "o" { "%" } else { &c.text };
+            format!("{} {text}", head.text)
+        };
+        match children.as_slice() {
+            [] => out.push(head),
+            [only] => out.push(Cell::of(
+                &word(only),
+                head.x0.min(only.x0),
+                head.x1.max(only.x1),
+                head.top.min(only.top),
+                head.bottom.max(only.bottom),
+            )),
+            _ => out.extend(
+                children
+                    .iter()
+                    .map(|c| Cell::of(&word(c), c.x0, c.x1, c.top, c.bottom)),
+            ),
         }
     }
     out.sort_by_key(|c| c.x0);
@@ -179,11 +303,26 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
     let mut heading: Vec<Cell> = Vec::new();
     let mut taken = 0;
     let mut last: Option<&Row> = None;
-    for row in rows.iter().skip(at).take(HEADING_ROWS) {
+    let mut cut = 0;
+    for (n, row) in rows.iter().enumerate().skip(at).take(HEADING_ROWS) {
+        // Rows already taken as pieces of the first line.
+        if n > at && n <= at + cut {
+            continue;
+        }
+        let mut next = cells(layout, row);
+        if n == at {
+            cut = same_line(layout, rows, at, &mut next);
+        }
+        read_once(&mut heading, &mut next);
+        if next.is_empty() && taken > 0 {
+            taken += 1;
+            continue;
+        }
         let near = last.is_none_or(|l| {
-            l.page == row.page && (row.y - l.y) * 2 <= 3 * l.height.max(row.height)
+            l.page == row.page
+                && ((row.y - l.y) * 2 <= 3 * l.height.max(row.height)
+                    || stands_under(&heading, &next))
         });
-        let next = cells(layout, row);
         let known = next.iter().filter(|c| kind_of(&c.text).is_some()).count();
         // The first row may have columns the reader does not know; the rows under it only finish.
         let heads = if taken == 0 {
@@ -212,15 +351,29 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
             join(heading, next)
         };
         taken += 1;
-        last = Some(row);
+        if n == at {
+            taken += cut;
+            last = rows.get(at + cut);
+        } else {
+            last = Some(row);
+        }
     }
-    if heading
+    Some((columns_of(heading)?, taken))
+}
+
+/// The columns of a heading's cells: `None` with fewer than three known.
+fn columns_of(mut heading: Vec<Cell>) -> Option<Vec<Column>> {
+    let known = heading
         .iter()
         .filter(|c| kind_of(&c.text).is_some())
-        .count()
-        < 3
-    {
+        .count();
+    if known < 3 {
         return None;
+    }
+    for cell in &mut heading {
+        if let (None, Some(meant)) = (kind_of(&cell.text), repaired(&cell.text)) {
+            meant.clone_into(&mut cell.text);
+        }
     }
     // Pieces and metres each have a column: which of them the rate is for is not said.
     let quantities = heading
@@ -228,7 +381,7 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
         .filter(|c| kind_of(&c.text) == Some(Kind::Quantity))
         .count();
     let doubtful = |c: &Cell| quantities > 1 && unit_named(&c.text).is_some();
-    let columns = heading
+    let mut columns: Vec<Column> = heading
         .into_iter()
         .map(|c| Column {
             kind: kind_of(&c.text)
@@ -246,7 +399,22 @@ pub(super) fn heading_at(layout: &Layout, rows: &[Row], at: usize) -> Option<(Ve
             bare_tax: matches!(plain(&c.text).as_str(), "gst" | "tax"),
         })
         .collect();
-    Some((columns, taken))
+    clip(&mut columns);
+    Some(columns)
+}
+
+/// Cuts short a heading whose box runs on over the whole of the next one, as an engine's box
+/// sometimes does.
+fn clip(columns: &mut [Column]) {
+    let next: Vec<(i64, i64)> = columns.iter().skip(1).map(|c| c.head).collect();
+    for (column, (x0, x1)) in columns.iter_mut().zip(next) {
+        // Short of the next one, since a cell may start a little left of its own heading.
+        let end = x0 - (x1 - x0) / 4;
+        if column.head.0 < end && column.head.1 >= x1 {
+            column.head.1 = end;
+            column.x1 = end;
+        }
+    }
 }
 
 /// Which column a stretch of the page stands under: the one it shares width with. `None` when it
