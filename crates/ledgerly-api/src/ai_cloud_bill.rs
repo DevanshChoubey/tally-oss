@@ -168,6 +168,8 @@ impl Api {
             input_hash,
             cancel,
         )
+        // A cloud provider's answer comes with no boxes, so no picture need be turned for it.
+        .map(|(read, _)| read)
         .map_err(|e| reason_of(&e))
     }
 

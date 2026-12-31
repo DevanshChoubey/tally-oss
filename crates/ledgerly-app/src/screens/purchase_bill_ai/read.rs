@@ -165,7 +165,9 @@ fn show_draft(
 ) -> Result<ReadDone, ledgerly_api::ApiError> {
     let edits = DraftEdits::default();
     let checked = check(api, &draft, &edits)?;
-    let photo = photo.with_draft(&draft);
+    // The pictures the reader turned are turned so here, under the boxes it read from them.
+    let turns = api.draft_page_turns(id)?;
+    let photo = photo.with_draft(&draft, &turns);
     let view = BillView {
         id,
         review: needs_review(&draft),

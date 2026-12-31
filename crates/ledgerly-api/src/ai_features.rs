@@ -9,7 +9,9 @@
 //! A read that runs is always logged: a draft as `DraftStored` (it then waits in the review
 //! queue), a failure as `ReadFailed`. A refused read runs nothing and logs nothing.
 
-use ledgerly_assist::bill_file::{BillFileError, PageContent, open_bill};
+use std::collections::BTreeMap;
+
+use ledgerly_assist::bill_file::{BillFileError, PageContent, PageTurn, open_bill, read_turned};
 use ledgerly_assist::cloud::media_type_of;
 use ledgerly_assist::nl_entry::MasterLedger;
 use ledgerly_assist::ocr::{OcrLine, OcrOutput, OcrReading, RejectedField, read_bill_on};
@@ -142,23 +144,26 @@ fn pages_need_ocr(pages: &[u32], reason: &str) -> String {
     )
 }
 
-/// The lines of a bill's file: a PDF's own words, and what `read_png` reads of every picture, a
-/// photo turned upright first. A file that is no PNG, JPEG or PDF, or a PNG that does not open,
+/// The lines of a bill's file: a PDF's own words, and what `read_png` reads of every picture,
+/// turned the way it reads ([`read_turned`]); with them, the pages so turned. A file that is no PNG, JPEG or PDF, or a PNG that does not open,
 /// goes to `read_png` as it is: it is the reader's to refuse.
 pub(crate) fn lines_of(
     read_png: impl Fn(&[u8]) -> Result<OcrOutput, AssistError>,
     bytes: &[u8],
     sha256: &str,
     cancel: &CancelToken,
-) -> Result<OcrOutput, AssistError> {
+) -> Result<(OcrOutput, BTreeMap<u32, PageTurn>), AssistError> {
     let kind = media_type_of(bytes);
     let pages = match open_bill(bytes, cancel) {
         Ok(pages) => pages,
         Err(BillFileError::Cancelled) => return Err(AssistError::Cancelled),
-        Err(_) if kind.is_none() || kind == Some("image/png") => return read_png(bytes),
+        Err(_) if kind.is_none() || kind == Some("image/png") => {
+            return Ok((read_png(bytes)?, BTreeMap::new()));
+        }
         Err(e) => return Err(e.into()),
     };
     let mut lines = Vec::new();
+    let mut turns = BTreeMap::new();
     for page in pages {
         if cancel.is_cancelled() {
             return Err(AssistError::Cancelled);
@@ -166,7 +171,14 @@ pub(crate) fn lines_of(
         match page.content {
             PageContent::Text(words) => lines.extend(words),
             PageContent::Picture { png } => {
-                let read = read_png(&png)?.lines.into_iter();
+                let (read, turn) = read_turned(&png, &read_png, cancel)?;
+                match turn {
+                    PageTurn::Unturned => {}
+                    PageTurn::Right | PageTurn::Half | PageTurn::Left => {
+                        turns.insert(page.number, turn);
+                    }
+                }
+                let read = read.lines.into_iter();
                 lines.extend(read.map(|line| OcrLine {
                     page: page.number,
                     ..line
@@ -174,10 +186,11 @@ pub(crate) fn lines_of(
             }
         }
     }
-    Ok(OcrOutput {
+    let output = OcrOutput {
         doc_hash: sha256.to_owned(),
         lines,
-    })
+    };
+    Ok((output, turns))
 }
 
 impl Api {
@@ -368,17 +381,39 @@ impl Api {
             }
             Some(Ok(None)) | None => {}
         }
-        let ocr = match (self.assistant(), self.bill_ocr()) {
+        let ocr = self.file_lines(bytes, &input_hash, cancel);
+        let mut turns = BTreeMap::new();
+        let read = match ocr {
+            Ok((ocr, turned)) => match self.books()? {
+                Outcome::Value(books) => {
+                    turns = turned;
+                    read_in(&ocr, &books, self.clock_date())
+                }
+                Outcome::Unsupported(u) => Err(AssistError::Unsupported(u)),
+            },
+            Err(e) => Err(e),
+        };
+        self.store_reading(info, label, input_hash, (read, turns))
+    }
+
+    /// [`lines_of`] the file through whatever reads pictures here.
+    fn file_lines(
+        &self,
+        bytes: &[u8],
+        input_hash: &str,
+        cancel: &CancelToken,
+    ) -> Result<(OcrOutput, BTreeMap<u32, PageTurn>), AssistError> {
+        match (self.assistant(), self.bill_ocr()) {
             (Some(provider), _) => lines_of(
-                |png| provider.ocr(png, &input_hash, cancel),
+                |png| provider.ocr(png, input_hash, cancel),
                 bytes,
-                &input_hash,
+                input_hash,
                 cancel,
             ),
             (None, Some(reader)) => lines_of(
-                |png| reader.read_png(png, &input_hash, cancel),
+                |png| reader.read_png(png, input_hash, cancel),
                 bytes,
-                &input_hash,
+                input_hash,
                 cancel,
             ),
             // Reached for a PDF of words alone: the gate refuses the rest.
@@ -389,18 +424,10 @@ impl Api {
                     })
                 },
                 bytes,
-                &input_hash,
+                input_hash,
                 cancel,
             ),
-        };
-        let read = match ocr {
-            Ok(ocr) => match self.books()? {
-                Outcome::Value(books) => read_in(&ocr, &books, self.clock_date()),
-                Outcome::Unsupported(u) => Err(AssistError::Unsupported(u)),
-            },
-            Err(e) => Err(e),
-        };
-        self.store_reading(info, label, input_hash, read)
+        }
     }
 
     fn is_cloud(&self) -> Result<bool, ApiError> {
@@ -413,22 +440,25 @@ impl Api {
         info: ProviderInfo,
         label: &str,
         input_hash: String,
-        read: Result<OcrReading, AssistError>,
+        (read, turns): (Result<OcrReading, AssistError>, BTreeMap<u32, PageTurn>),
     ) -> Result<BillRead, ApiError> {
         match read {
             Ok(reading) => {
                 let proposal = Proposal::VoucherDraft(Box::new(reading.draft));
                 let confidence_permille = confidence_of(&proposal);
-                let id = self.record_ai_draft(NewAiDraft {
-                    feature: AiFeature::BillReading,
-                    provider: info.name,
-                    model_version: info.version,
-                    prompt_template_version: BILL_READER.to_owned(),
-                    input_label: label.to_owned(),
-                    input_hash,
-                    proposal: proposal.clone(),
-                    confidence_permille,
-                })?;
+                let id = self.record_turned_draft(
+                    NewAiDraft {
+                        feature: AiFeature::BillReading,
+                        provider: info.name,
+                        model_version: info.version,
+                        prompt_template_version: BILL_READER.to_owned(),
+                        input_label: label.to_owned(),
+                        input_hash,
+                        proposal: proposal.clone(),
+                        confidence_permille,
+                    },
+                    &turns,
+                )?;
                 Ok(BillRead::Drafted {
                     id,
                     proposal,

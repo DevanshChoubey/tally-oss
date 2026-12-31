@@ -2,9 +2,12 @@
 //! they stand on its pages, with a box over every value read.
 //!
 //! The file is opened by the reader's own `open_bill`, so what is shown is what was read: a photo
-//! turned upright, a PDF page as its text layer has it. A page of words is drawn on plain paper
+//! turned upright, a PDF page as its text layer has it. A picture the reader turned before it
+//! read it is turned the same way here, so that the boxes lie on what they were read from
+//! ([`Photo::with_draft`]). A page of words is drawn on plain paper
 //! and the screen says that the PDF's lines and pictures are not shown.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -14,7 +17,7 @@ use egui::{
 };
 use ledgerly_api::{
     BillFileError, BillPage, DraftField, MAX_FILE_BYTES, MAX_PDF_PAGES, NEEDS_REVIEW_PERMILLE,
-    OcrLine, PageContent, SourceRef, Transcribed, VoucherDraft, needs_review, open_bill,
+    OcrLine, PageContent, PageTurn, SourceRef, Transcribed, VoucherDraft, needs_review, open_bill,
 };
 use ledgerly_core::CancelToken;
 
@@ -167,7 +170,7 @@ pub(crate) struct PhotoBox {
 }
 
 /// One page of the bill.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Page {
     /// Its width and height in the measure of its boxes.
     size: [u32; 2],
@@ -176,11 +179,15 @@ struct Page {
 }
 
 /// What a page shows.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Face {
-    /// A photo or a scanned page: a copy no larger than [`SCREEN_SIDE`], and the picture itself as
-    /// a PNG, which the cut-outs are taken from.
-    Picture { copy: ColorImage, png: Vec<u8> },
+    /// A photo or a scanned page: a copy no larger than [`SCREEN_SIDE`], and the picture as the
+    /// file holds it, as a PNG. The copy and the cut-outs are that picture turned by `turn`.
+    Picture {
+        copy: ColorImage,
+        png: Vec<u8>,
+        turn: PageTurn,
+    },
     /// The words of a PDF.
     Words(Vec<OcrLine>),
 }
@@ -203,14 +210,21 @@ impl Photo {
         })
     }
 
-    /// The bill with the places of what `draft` read from it. Each value that waits for the person
-    /// is cut out of the picture at its full size.
-    pub(crate) fn with_draft(self, draft: &VoucherDraft) -> Self {
+    /// The bill with the places of what `draft` read from it, its pictures turned by `turns` as
+    /// the reader turned them. Each value that waits for the person is cut out of the picture at
+    /// its full size.
+    pub(crate) fn with_draft(
+        mut self,
+        draft: &VoucherDraft,
+        turns: &BTreeMap<u32, PageTurn>,
+    ) -> Self {
+        // A picture that can not be turned gets no boxes: they would lie on other things.
+        let lost = turn_pages(Arc::make_mut(&mut self.pages).as_mut_slice(), turns);
         let mut cuts: Vec<Cut> = Vec::new();
         for (page, number) in self.pages.iter().zip(1_u32..) {
             let mut places: Vec<[u32; 4]> = Vec::new();
             for (on, bbox) in waiting(draft).into_iter().filter_map(on_bill) {
-                if on == number && !places.contains(&bbox) {
+                if on == number && !lost.contains(&on) && !places.contains(&bbox) {
                     places.push(bbox);
                 }
             }
@@ -223,16 +237,13 @@ impl Photo {
                     .map(|bbox| (bbox, words_round(words, bbox)))
                     .collect(),
                 // It opened a moment ago; without it the boxes on the page still show the places.
-                Face::Picture { png, .. } => {
-                    image::load_from_memory_with_format(png, image::ImageFormat::Png)
-                        .map_or_default(|picture| {
-                            let cut = |bbox| CutFace::Picture {
-                                image: cut_out(&picture, bbox),
-                                texture: OnceLock::new(),
-                            };
-                            places.into_iter().map(|bbox| (bbox, cut(bbox))).collect()
-                        })
-                }
+                Face::Picture { png, turn, .. } => turned(png, *turn).map_or_default(|picture| {
+                    let cut = |bbox| CutFace::Picture {
+                        image: cut_out(&picture, bbox),
+                        texture: OnceLock::new(),
+                    };
+                    places.into_iter().map(|bbox| (bbox, cut(bbox))).collect()
+                }),
             };
             cuts.extend(faces.into_iter().map(|(bbox, face)| Cut {
                 page: number,
@@ -241,8 +252,10 @@ impl Photo {
                 seen: AtomicBool::new(false),
             }));
         }
+        let mut boxes = boxes_of(draft);
+        boxes.retain(|b| !lost.contains(&b.page));
         Self {
-            boxes: boxes_of(draft),
+            boxes,
             cuts: Cuts(Arc::new(cuts)),
             ..self
         }
@@ -290,20 +303,55 @@ fn page(page: BillPage) -> Result<Page, String> {
             })
         }
         PageContent::Picture { png } => {
-            let decoded = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+            let decoded = turned(&png, PageTurn::Unturned)
                 .map_err(|e| tf("s112.file.damaged", &[("reason", &e.to_string())]))?;
-            let size = [decoded.width(), decoded.height()];
-            let shown = if size.iter().any(|side| *side > SCREEN_SIDE) {
-                decoded.thumbnail(SCREEN_SIDE, SCREEN_SIDE)
-            } else {
-                decoded
-            };
-            let copy = color_image(&shown);
             Ok(Page {
-                size,
-                face: Face::Picture { copy, png },
+                size: [decoded.width(), decoded.height()],
+                face: Face::Picture {
+                    copy: screen_copy(&decoded),
+                    png,
+                    turn: PageTurn::Unturned,
+                },
             })
         }
+    }
+}
+
+/// The page's picture, `png` turned by `turn`.
+fn turned(png: &[u8], turn: PageTurn) -> Result<image::DynamicImage, image::ImageError> {
+    image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .map(|picture| turn.apply(picture))
+}
+
+/// Turns the pictures of the pages named by `turns`, and names those that could not be.
+fn turn_pages(pages: &mut [Page], turns: &BTreeMap<u32, PageTurn>) -> Vec<u32> {
+    let mut lost = Vec::new();
+    for (page, number) in pages.iter_mut().zip(1_u32..) {
+        let Some(&to) = turns.get(&number) else {
+            continue;
+        };
+        match &mut page.face {
+            Face::Picture { copy, png, turn } => match turned(png, to) {
+                Ok(picture) => {
+                    page.size = [picture.width(), picture.height()];
+                    *copy = screen_copy(&picture);
+                    *turn = to;
+                }
+                Err(_) => lost.push(number),
+            },
+            // A PDF's own words are never turned by the reader.
+            Face::Words(_) => lost.push(number),
+        }
+    }
+    lost
+}
+
+/// The picture as the screen keeps it, no larger than [`SCREEN_SIDE`].
+fn screen_copy(picture: &image::DynamicImage) -> ColorImage {
+    if picture.width() > SCREEN_SIDE || picture.height() > SCREEN_SIDE {
+        color_image(&picture.thumbnail(SCREEN_SIDE, SCREEN_SIDE))
+    } else {
+        color_image(picture)
     }
 }
 
@@ -348,12 +396,7 @@ fn words_round(words: &[OcrLine], bbox: [u32; 4]) -> CutFace {
 /// The place `bbox` of the picture and what is round it.
 fn cut_out(picture: &image::DynamicImage, bbox: [u32; 4]) -> ColorImage {
     let [left, top, wide, high] = round_about(bbox);
-    let part = picture.crop_imm(left, top, wide, high);
-    if part.width() > SCREEN_SIDE || part.height() > SCREEN_SIDE {
-        color_image(&part.thumbnail(SCREEN_SIDE, SCREEN_SIDE))
-    } else {
-        color_image(&part)
-    }
+    screen_copy(&picture.crop_imm(left, top, wide, high))
 }
 
 /// Where each value stands that the person is asked to confirm.
@@ -830,5 +873,42 @@ mod tests {
     fn a_box_at_the_edge_of_the_picture_is_cut_where_the_picture_ends() {
         let picture = image::RgbImage::new(100, 50);
         assert_eq!(cut_out(&picture.into(), [90, 40, 30, 12]).size, [22, 14]);
+    }
+
+    #[test]
+    fn a_turned_picture_is_shown_and_cut_as_the_reader_read_it() {
+        // 40 wide and 80 high, its left upper corner black: a quarter clockwise makes it 80 wide
+        // and 40 high with the black corner at the right upper.
+        let picture = image::GrayImage::from_fn(40, 80, |x, y| {
+            image::Luma([if x < 10 && y < 10 { 0 } else { 255 }])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        picture
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let photo = Photo::open("side.png".to_owned(), png.get_ref(), &CancelToken::new())
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let mut pages = photo.pages.to_vec();
+        let turns = BTreeMap::from([(1, PageTurn::Right)]);
+        assert_eq!(turn_pages(&mut pages, &turns), Vec::<u32>::new());
+        // Turned from the file's picture each time, so twice is as once.
+        assert_eq!(turn_pages(&mut pages, &turns), Vec::<u32>::new());
+        let Some(Page {
+            size,
+            face: Face::Picture { copy, png, turn },
+        }) = pages.first()
+        else {
+            panic!("a picture");
+        };
+        assert_eq!(*size, [80, 40]);
+        assert_eq!(copy.size, [80, 40]);
+        assert_eq!(copy[(79, 0)], Color32::BLACK);
+        assert_eq!(copy[(0, 0)], Color32::WHITE);
+        let shown = turned(png, *turn).unwrap_or_else(|e| panic!("{e}"));
+        // A value's box in the turned picture, over the black corner: its cut-out holds it. With
+        // a margin of 8 to the side and 2 above, the cut starts at (62, 0).
+        let cut = cut_out(&shown, [70, 0, 10, 8]);
+        assert_eq!(cut[(cut.size[0] - 1, 0)], Color32::BLACK);
+        assert_eq!(cut[(0, 0)], Color32::WHITE);
     }
 }

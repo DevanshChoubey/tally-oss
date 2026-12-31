@@ -1,8 +1,9 @@
 //! Opening a bill's file: a PNG or JPEG photo, or a PDF.
 //!
 //! A photo is decoded within limits, turned the way its EXIF orientation says, and handed on as a
-//! PNG for the OCR reader. A PDF's text layer is read with the place of every word; a page that is
-//! only a picture is handed on as one.
+//! PNG for the OCR reader, which [`read_turned`] turns where it lies on its side or its head.
+//! A PDF's text layer is read with the place of every word; a page that is only a picture is
+//! handed on as one.
 //!
 //! # How sure a PDF's text is
 //!
@@ -46,6 +47,9 @@ mod metrics;
 mod pdf;
 mod picture;
 mod text;
+mod turn;
+
+pub use turn::{PageTurn, read_turned};
 
 /// The confidence of a PDF's visible text (see the module's note).
 pub const PDF_TEXT_PERMILLE: u16 = 900;
@@ -178,7 +182,8 @@ pub fn open_bill(bytes: &[u8], cancel: &CancelToken) -> Result<Vec<BillPage>, Bi
     }
 }
 
-/// Reads a bill's file into OCR lines: a PDF's text layer as it is, pictures through `ocr`.
+/// Reads a bill's file into OCR lines: a PDF's text layer as it is, pictures through `ocr`,
+/// each turned the way it reads ([`read_turned`], which also says how).
 ///
 /// # Errors
 /// [`AssistError::Unsupported`] for a file [`open_bill`] refuses, or a picture with no OCR reader
@@ -203,7 +208,8 @@ pub fn read_bill_file(
                         reason: "it is a picture, and no OCR reader is set up".to_owned(),
                     }));
                 };
-                let read = reader.read_png(&png, sha256, cancel)?;
+                let (read, _) =
+                    read_turned(&png, |png| reader.read_png(png, sha256, cancel), cancel)?;
                 lines.extend(read.lines.into_iter().map(|line| OcrLine {
                     page: page.number,
                     ..line
