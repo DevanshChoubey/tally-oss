@@ -9,12 +9,16 @@ use ledgerly_model::TaxLedgerKind;
 
 use super::RejectedField;
 use super::item::{Cell, Place};
-use super::labels::{Field, Label, heads_alone, is_title};
-use super::layout::{Layout, Segment};
+use super::labels::{Field, Label, ends_qualified, heads_alone, is_title};
+use super::layout::{Layout, Row, Segment};
 use super::place::state_of;
 use super::table::Tables;
 use super::values::{parse_amount_tail, parse_percent, parse_round_off};
 use crate::review::NEEDS_REVIEW_PERMILLE;
+use level::Level;
+
+mod level;
+mod totals;
 
 /// A label found on the document, with the segment it stands in.
 #[derive(Debug, Clone, Copy)]
@@ -92,8 +96,12 @@ impl<'a> Fields<'a> {
                 }
                 let found = labels.get(*index).map_or(&[][..], Vec::as_slice);
                 for (i, label) in found.iter().enumerate() {
+                    let mut label = *label;
+                    if i == 0 && label.field == Field::PlainDate && qualified(layout, row, *index) {
+                        label.field = Field::Other;
+                    }
                     hits.push(Hit {
-                        label: *label,
+                        label,
                         segment: *index,
                         last: i + 1 == found.len(),
                         before,
@@ -164,10 +172,18 @@ impl<'a> Fields<'a> {
         let Some(row) = self.layout.rows.get(self.row_number(hit.segment)) else {
             return Vec::new();
         };
-        self.layout
+        let mut right: Vec<(usize, &'a Segment)> = self
+            .layout
             .row_segments(row)
             .skip_while(|(i, _)| *i != hit.segment)
             .skip(1)
+            .collect();
+        if right.is_empty() {
+            right = self.level_with(from);
+        }
+        right
+            .into_iter()
+            .filter(|(_, s)| !only_colons(&s.text))
             .take_while(|(i, _)| !self.is_label(*i) && !self.tables.covered.contains(i))
             .collect()
     }
@@ -177,7 +193,7 @@ impl<'a> Fields<'a> {
         let Some(from) = self.segment(hit) else {
             return Vec::new();
         };
-        if !hit.last || !self.pairs(from) {
+        if !hit.last || !self.pairs(from) || ends_a_longer_text(from, &hit.label) {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -194,7 +210,7 @@ impl<'a> Fields<'a> {
             let Some((i, seg)) = self
                 .layout
                 .row_segments(row)
-                .find(|(_, s)| from.stands_over(s))
+                .find(|(_, s)| from.stands_over(s) && !only_colons(&s.text))
             else {
                 continue;
             };
@@ -228,13 +244,29 @@ impl<'a> Fields<'a> {
                 text,
             };
         }
-        let places = [
-            self.beside(hit).into_iter().next(),
-            self.under(hit).into_iter().next(),
-        ];
+        let places = match self.level_value(from) {
+            // A colon and the value's own lean say which value is this label's.
+            Level::One(i, seg) if hit.last && self.pairs(from) => [Some((i, seg)), None],
+            Level::Torn if hit.last && self.pairs(from) => {
+                return Candidate {
+                    value: Some(Err("two values stand about level with the label".to_owned())),
+                    text,
+                };
+            }
+            Level::One(..) | Level::Torn | Level::Unsaid => [
+                self.beside(hit)
+                    .into_iter()
+                    .next()
+                    .filter(|(_, s)| !Self::off_level(from, s)),
+                self.under(hit).into_iter().next(),
+            ],
+        };
         let mut failed = None;
         for (i, seg) in places.into_iter().flatten() {
-            match parse(seg.text.trim()) {
+            if self.reads_as_label(i) {
+                continue;
+            }
+            match parse(after_colon(&seg.text)) {
                 Ok(value) => {
                     self.used.push(i);
                     let place = Place::apart(seg, from);
@@ -328,7 +360,10 @@ impl<'a> Fields<'a> {
     }
 
     fn amount_candidate(&mut self, hit: &Hit<'a>) -> Candidate<Paise> {
-        let figure = self.figure_of(hit, false);
+        let mut figure = self.figure_of(hit, false);
+        if figure.is_none() && hit.label.field == Field::GrandTotal {
+            figure = self.near_figure(hit);
+        }
         let label = self.segment(hit).map_or(String::new(), |s| s.text.clone());
         match figure {
             Some((text, place)) => Candidate {
@@ -482,7 +517,9 @@ impl<'a> Fields<'a> {
         let next = self
             .hits
             .iter()
-            .find(|h| h.label.field.is_amount() && self.row_number(h.segment) > row)
+            .find(|h| {
+                h.label.field.is_amount() && self.row_number(h.segment) > row && !self.is_nil(h)
+            })
             .map(|h| h.label.field);
         match next {
             Some(Field::Tax(_) | Field::StateOrUnionTax) if hits.len() == 1 => {
@@ -504,68 +541,6 @@ impl<'a> Fields<'a> {
         let mut found = self.amounts(Field::TotalTax);
         found.extend(self.table_totals(Field::TotalTax));
         self.choose("document_tax", found).map(into_cell)
-    }
-
-    /// The bill's whole value: `Grand Total` and the like; else a bare `Total` that nothing is
-    /// added to after it.
-    pub(super) fn document_total(&mut self) -> Option<Cell<Paise>> {
-        let named = self.amounts(Field::GrandTotal);
-        if named.iter().any(|c| c.value.is_some()) {
-            return self.choose("document_total", named).map(into_cell);
-        }
-        let hits = self.hits_of(|f| f == Field::PlainTotal);
-        let mut found = Vec::new();
-        let mut early: Option<String> = None;
-        for hit in &hits {
-            if self.more_follows(self.row_number(hit.segment)) {
-                early = self.segment(hit).map(|s| s.text.clone());
-            } else {
-                found.push(self.amount_candidate(hit));
-            }
-        }
-        for (n, total) in self.table_totals(Field::PlainTotal).into_iter().enumerate() {
-            let row = self
-                .tables
-                .totals
-                .iter()
-                .filter(|t| t.field == Field::PlainTotal)
-                .nth(n)
-                .map_or(0, |t| self.row_number(t.segment));
-            if self.more_follows(row) {
-                early = Some(total.text);
-            } else {
-                found.push(total);
-            }
-        }
-        if let (true, Some(text)) = (found.is_empty(), early) {
-            self.reject(
-                "document_total",
-                &text,
-                "tax or another charge is printed after this total, so it is not the bill's",
-            );
-            return None;
-        }
-        self.choose("document_total", found).map(into_cell)
-    }
-
-    /// Whether the bill goes on to add or take off something after the total on this row: a
-    /// charge or a round-off, or the tax when none stood above.
-    fn more_follows(&self, row: usize) -> bool {
-        let is_tax = |f: Field| matches!(f, Field::Tax(_) | Field::StateOrUnionTax | Field::AnyGst);
-        let rows = |wanted: &dyn Fn(Field) -> bool| -> Vec<usize> {
-            self.hits
-                .iter()
-                .filter(|h| wanted(h.label.field) && self.has_figure(h))
-                .map(|h| self.row_number(h.segment))
-                .collect()
-        };
-        let taxes = rows(&is_tax);
-        let taxed_above = taxes.iter().any(|r| *r < row);
-        let taxed_after = taxes.iter().any(|r| *r > row);
-        let changed_after = rows(&|f| matches!(f, Field::RoundOff | Field::Adjustment))
-            .iter()
-            .any(|r| *r > row);
-        changed_after || (taxed_after && !taxed_above)
     }
 
     fn has_figure(&self, hit: &Hit<'_>) -> bool {
@@ -590,7 +565,7 @@ impl<'a> Fields<'a> {
     /// Reports each charge or discount on the bill that a draft has no field for.
     pub(super) fn report_adjustments(&mut self) {
         for hit in self.hits_of(|f| f == Field::Adjustment) {
-            if !self.has_figure(&hit) {
+            if !self.has_figure(&hit) || self.is_nil(&hit) {
                 continue;
             }
             let text = self.segment(&hit).map_or("", |s| s.text.as_str());
@@ -625,7 +600,10 @@ impl<'a> Fields<'a> {
         );
         let hits =
             self.hits_of(|f| f == Field::Tax(kind) || (shared && f == Field::StateOrUnionTax));
-        let table = self.table_totals(Field::Tax(kind));
+        let mut table = self.table_totals(Field::Tax(kind));
+        if shared {
+            table.extend(self.table_totals(Field::StateOrUnionTax));
+        }
         let mut found = Vec::new();
         for hit in &hits {
             found.push(self.head_candidate(hit, union_territory));
@@ -724,14 +702,54 @@ fn starts_with_label(text: &str, label: &Label<'_>) -> bool {
     })
 }
 
+/// Whether the label is the last words of a text that begins with something else: what stands
+/// below that text need not stand below the label.
+fn ends_a_longer_text(segment: &Segment, label: &Label<'_>) -> bool {
+    let text = segment.text.trim_end_matches([' ', '.']);
+    label.tail.is_empty() && text.ends_with(label.printed) && !starts_with_label(text, label)
+}
+
+/// Whether the text close to the left of a `Date` says it is another date (`FSSAI Exp`).
+fn qualified(layout: &Layout, row: &Row, date: usize) -> bool {
+    let before = row.segments.iter().take_while(|i| **i != date).last();
+    let (Some(before), Some(date)) = (
+        before.and_then(|i| layout.segment(*i)),
+        layout.segment(date),
+    ) else {
+        return false;
+    };
+    date.x0 - before.x1 <= 2 * date.height && ends_qualified(&before.text)
+}
+
 fn is_lead(word: &str) -> bool {
     let word = word.trim_end_matches(':').to_lowercase();
     matches!(word.as_str(), "add" | "less" | "output" | "input")
 }
 
-/// A head value after a dash: `Invoice No - KS/42`.
+fn is_colon(c: char) -> bool {
+    matches!(c, ':' | '\u{ff1a}')
+}
+
+fn only_colons(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| is_colon(c) || c.is_whitespace())
+}
+
+/// A head value after a dash or a colon: `Invoice No - KS/42`, `: KS/42`.
 pub(super) fn head_tail(tail: &str) -> &str {
-    tail.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '\u{2013}'))
+    tail.trim_start_matches(|c: char| {
+        c.is_whitespace() || is_colon(c) || matches!(c, '-' | '\u{2013}')
+    })
+}
+
+/// A value that stands apart, without a colon left on it. A dash is taken off only after a colon:
+/// alone it may be a minus sign.
+fn after_colon(text: &str) -> &str {
+    let text = text.trim();
+    if text.starts_with(is_colon) {
+        head_tail(text)
+    } else {
+        text
+    }
 }
 
 /// Whether a text beside a total is a figure or a part of one: a digit, or nothing but a sign or

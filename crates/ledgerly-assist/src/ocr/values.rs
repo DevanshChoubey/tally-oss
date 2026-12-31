@@ -40,6 +40,24 @@ pub(super) fn commas_for_points(text: &str) -> String {
     text.split(' ').map(word).collect::<Vec<_>>().join(" ")
 }
 
+/// A text without a lone `?` before an amount in rupees and paise: an OCR engine returns the rupee
+/// sign so. A `1` in that place may be a digit of the figure and stays. Used only on text that
+/// waits for the person whatever is read from it.
+pub(super) fn without_rupee_marks(text: &str) -> String {
+    let paise = |word: &str| {
+        let figure = word.strip_suffix("/-").unwrap_or(word);
+        figure.rsplit_once('.').is_some_and(|(_, p)| p.len() == 2) && parse_amount(word).is_ok()
+    };
+    let mut words = text.split(' ').peekable();
+    let mut kept = Vec::new();
+    while let Some(word) = words.next() {
+        if !(word == "?" && words.peek().is_some_and(|next| paise(next))) {
+            kept.push(word);
+        }
+    }
+    kept.join(" ")
+}
+
 /// Tokens that may precede an amount and carry no information. A lone `-` is not one: a minus
 /// sign is never dropped, so a separate dash token reaches `parse_amount` and is rejected.
 fn is_filler(token: &str) -> bool {
@@ -217,12 +235,79 @@ pub(super) struct BillDate {
     pub short_year: bool,
 }
 
+/// A date's text without the time printed after it (`29/07/2025 16:02:29`, `29-Jul-2025 4:02 PM`);
+/// anything else as it is. The time is hours, minutes and seconds of a day of 24 hours, or hours
+/// and minutes, with seconds or without, followed by AM or PM. `10:30` alone stays refused.
+fn without_time(text: &str) -> &str {
+    let text = text.trim();
+    let Some((head, last)) = text.rsplit_once(char::is_whitespace) else {
+        return text;
+    };
+    let last = last.to_ascii_lowercase();
+    if last == "am" || last == "pm" {
+        return match head.trim_end().rsplit_once(char::is_whitespace) {
+            Some((date, clock)) if is_time(clock, true) => date,
+            _ => text,
+        };
+    }
+    let timed = match last.strip_suffix("am").or_else(|| last.strip_suffix("pm")) {
+        Some(clock) => is_time(clock, true),
+        None => is_time(&last, false),
+    };
+    if timed { head } else { text }
+}
+
+/// Whether a text is a time: of a 12 hour clock (`4:02`, `04:02:29`) or of a 24 hour one, which
+/// must then give its seconds (`16:02:29`).
+fn is_time(clock: &str, twelve: bool) -> bool {
+    let parts: Vec<&str> = clock.split(':').collect();
+    let Some((hour, rest)) = parts.split_first() else {
+        return false;
+    };
+    let number = |part: &str| all_digits(part).then(|| part.parse::<u8>().ok()).flatten();
+    let hour_fits = hour.len() <= 2
+        && number(hour).is_some_and(|h| {
+            if twelve {
+                (1..=12).contains(&h)
+            } else {
+                h <= 23
+            }
+        });
+    let enough = rest.len() == 2 || (twelve && rest.len() == 1);
+    hour_fits
+        && enough
+        && rest
+            .iter()
+            .all(|p| p.len() == 2 && number(p).is_some_and(|n| n <= 59))
+}
+
+/// The parts of a text in which a month's name is run into the figures beside it (`Aug2025`,
+/// `13Aug`, `13Aug2025`); any other text as one part.
+fn split_at_month(part: &str) -> [&str; 3] {
+    let whole = [part, "", ""];
+    let Some(start) = part.find(|c: char| c.is_ascii_alphabetic()) else {
+        return whole;
+    };
+    let (before, rest) = part.split_at_checked(start).unwrap_or((part, ""));
+    let end = rest
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(rest.len());
+    let (name, after) = rest.split_at_checked(end).unwrap_or((rest, ""));
+    let figures = |s: &str| s.is_empty() || all_digits(s);
+    if month_from_name(name).is_some() && figures(before) && figures(after) {
+        [before, name, after]
+    } else {
+        whole
+    }
+}
+
 /// Parses a day-first date: day, month (number or name) and a four-digit year. A two-digit year is
 /// taken as 20xx only when `today` is known and the day falls between the start of GST and it.
 pub(super) fn parse_date(text: &str, today: Option<Date>) -> Result<BillDate, String> {
     let bad = || format!("'{text}' is not a day-first date such as 15/03/2026");
-    let parts: Vec<&str> = text
+    let parts: Vec<&str> = without_time(text)
         .split(|c: char| matches!(c, '/' | '-' | '.') || c.is_whitespace())
+        .flat_map(split_at_month)
         .filter(|p| !p.is_empty())
         .collect();
     let (day, month, year) = match parts.as_slice() {
@@ -387,7 +472,12 @@ pub(super) fn parse_round_off(tail: &str, label_says_less: bool) -> Result<Paise
         .strip_prefix('(')
         .and_then(|r| r.strip_suffix(')'))
         .map(|rest| (rest, true));
-    let (figure, less) = match (prefixed.or(bracketed), label_says_less) {
+    // `0.04-`. The dash of `0.04/-` closes a figure in rupees and says nothing.
+    let trailing = bare
+        .strip_suffix('-')
+        .filter(|rest| !rest.ends_with('/'))
+        .map(|rest| (rest, true));
+    let (figure, less) = match (prefixed.or(bracketed).or(trailing), label_says_less) {
         (Some((rest, less)), _) => (rest, Some(less)),
         (None, true) => (bare.as_str(), Some(true)),
         (None, false) => (bare.as_str(), None),
