@@ -212,6 +212,9 @@ pub(super) const HEADINGS: &[(Kind, &[&str])] = &[
             "discount amt",
             "discount amount",
             "disc amount",
+            "dis amt",
+            "sch amt",
+            "sche amt",
             "less discount amount",
         ],
     ),
@@ -244,6 +247,7 @@ pub(super) const HEADINGS: &[(Kind, &[&str])] = &[
         Kind::LineTotal,
         &[
             "net amt",
+            "netamt",
             "net value",
             "amount incl gst",
             "total incl gst",
@@ -444,6 +448,43 @@ static NAMED: LazyLock<BTreeMap<String, Kind>> = LazyLock::new(|| {
     out
 });
 
+/// Short headings as an engine returns them, too short or too far gone to be matched by a letter.
+const MISREAD: [(&str, &str); 3] = [("qtv", "qty"), ("a / ty", "qty"), ("produu", "product")];
+
+/// Whether `read` is `word` with one letter lost or misread.
+fn one_letter_off(read: &str, word: &str) -> bool {
+    let (read, word): (Vec<char>, Vec<char>) = (read.chars().collect(), word.chars().collect());
+    let same = read.iter().zip(&word).take_while(|(a, b)| a == b).count();
+    let after = |of: &[char], skip: usize| of.get(same + skip..).map(<[char]>::to_vec);
+    let letter = word.get(same).is_some_and(|c| c.is_alphanumeric());
+    let lost = word.len() == read.len() + 1 && after(&read, 0) == after(&word, 1);
+    let misread = word.len() == read.len()
+        && read.get(same).is_some_and(|c| c.is_alphanumeric())
+        && after(&read, 1) == after(&word, 1);
+    letter && (lost || misread)
+}
+
+/// The known heading a heading was misread from: one of the short forms met, or, for five letters
+/// or more, the only known heading that is one letter off. It is used only on a heading with
+/// enough words read right to show that it is one.
+pub(in super::super) fn repaired(heading: &str) -> Option<&'static str> {
+    let read = plain(heading);
+    if let Some((_, meant)) = MISREAD.iter().find(|(seen, _)| *seen == read) {
+        return Some(meant);
+    }
+    let read = shape(&read);
+    if read.chars().filter(|c| c.is_alphanumeric()).count() < 5 {
+        return None;
+    }
+    let mut near = HEADINGS
+        .iter()
+        .flat_map(|(_, names)| names.iter())
+        .filter(|name| one_letter_off(&read, &shape(name)));
+    let first = *near.next()?;
+    near.all(|name| shape(name) == shape(first))
+        .then_some(first)
+}
+
 /// What a heading's words say the column holds. A heading in two languages with a stroke between
 /// them is known by the one that is known, when the other says nothing.
 pub(in super::super) fn kind_of(heading: &str) -> Option<Kind> {
@@ -512,6 +553,7 @@ pub(super) fn finishes(text: &str) -> bool {
                 | "excl"
                 | "excluding"
                 | "exclusive"
+                | "o"
         )
 }
 

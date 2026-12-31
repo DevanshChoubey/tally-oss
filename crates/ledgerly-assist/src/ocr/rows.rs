@@ -1,7 +1,7 @@
 //! Which lines of an item table are one row: figures over two lines, wrapped descriptions, and
 //! descriptions centred beside their figures.
 
-use super::columns::{Kind, kind_of};
+use super::columns::{Area, Kind, kind_of, letters_missing};
 use super::item::{Cell, ItemRow, Place, parse_grouped_hsn};
 use super::labels::shape;
 use super::table::{Placed, RowSort, Table, Tables, row_text};
@@ -23,11 +23,12 @@ impl Table<'_> {
                     let digit = |c: &Placed| c.segment.text.chars().any(|x| x.is_ascii_digit());
                     let clash = cells.iter().any(|(_, c)| {
                         digit(c)
+                            && c.column.is_some()
                             && self.kind(c.column) != Some(Kind::Description)
                             && band
                                 .cells
                                 .iter()
-                                .any(|(_, b)| b.column == c.column && digit(b))
+                                .any(|(_, b)| b.column == c.column && digit(b) && !same_place(b, c))
                     });
                     band.sort == RowSort::Body && !band.heads && close && !clash
                 });
@@ -48,12 +49,42 @@ impl Table<'_> {
             }
         }
         for band in &mut out {
+            self.read_once(&mut band.cells);
             band.cells.sort_by_key(|(_, c)| {
                 let name = self.kind(c.column) == Some(Kind::Description);
                 (name, if name { c.segment.y } else { 0 }, c.segment.x0)
             });
         }
         out
+    }
+
+    /// Makes one of the texts an engine returned twice over one place: the longer, where the
+    /// other is it with letters missing and no digit differs. Figures that differ are kept as one
+    /// cell that says both, to be left out.
+    fn read_once(&self, cells: &mut Vec<(usize, Placed)>) {
+        let digits = |c: &Placed| -> String {
+            let all = c.segment.text.chars();
+            all.filter(char::is_ascii_digit).collect()
+        };
+        let mut kept: Vec<(usize, Placed)> = Vec::new();
+        for (i, cell) in cells.drain(..) {
+            let named = self.kind(cell.column) == Some(Kind::Description);
+            let Some((at, old)) = kept.iter_mut().find(|(_, old)| same_place(old, &cell)) else {
+                kept.push((i, cell));
+                continue;
+            };
+            let (mine, theirs) = (digits(old), digits(&cell));
+            if mine == theirs && letters_missing(&old.segment.text, &cell.segment.text) {
+                if cell.segment.text.len() > old.segment.text.len() {
+                    (*at, *old) = (i, cell);
+                }
+            } else if mine != theirs && !named {
+                old.differs = Some(cell.segment.text.trim().to_owned());
+            } else {
+                kept.push((i, cell));
+            }
+        }
+        *cells = kept;
     }
 
     pub(super) fn read_items(&self, rows: &[(usize, RowSort)], out: &mut Tables) {
@@ -161,6 +192,11 @@ fn head_with(item: &mut ItemRow, group: Option<&Group<Cell<String>>>) {
             .push("no HSN: the row that heads this group was not read".to_owned()),
         None => {}
     }
+}
+
+/// Whether two texts are printed over nearly the same place.
+fn same_place(a: &Placed, b: &Placed) -> bool {
+    Area::of(&a.segment).mostly_on(Area::of(&b.segment))
 }
 
 /// The lines of a table that are one row of it.

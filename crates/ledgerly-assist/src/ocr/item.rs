@@ -91,6 +91,9 @@ pub(super) struct ItemRow {
     pub agrees: bool,
     /// How many cells of the row stand under a discount and are not a dash.
     pub discount_cells: usize,
+    /// A rate printed with no decimal point, which may have been lost: kept only where the
+    /// quantity and it make the amount.
+    pub unpointed_rate: Option<String>,
     /// What could not be read, in words for the person.
     pub problems: Vec<String>,
     /// The row's text, for the report of a row that is not read.
@@ -336,6 +339,21 @@ impl ItemRow {
         }
     }
 
+    /// Leaves out a rate printed with no point that the row's other figures do not bear out:
+    /// `7039` may be 70.39.
+    pub(super) fn settle_unpointed_rate(&mut self) {
+        let Some(text) = self.unpointed_rate.take() else {
+            return;
+        };
+        if !self.agrees {
+            self.rate = None;
+            self.problems.push(format!(
+                "the rate '{text}' may have lost its decimal point, and quantity times rate does \
+                 not show that it is right"
+            ));
+        }
+    }
+
     /// Compares quantity times rate, less the discount, with the amount printed. The product is
     /// never shown or stored: a row that differs by more than a rupee has a misread or misplaced
     /// figure, or a rate that includes tax, so the person looks at all of it.
@@ -532,6 +550,7 @@ impl Table<'_> {
                 let placed = Placed {
                     column: cell.column,
                     segment: cell.segment.clone(),
+                    differs: cell.differs.clone(),
                 };
                 out.push((*i, placed));
             }
@@ -581,6 +600,13 @@ impl Table<'_> {
             if column.kind == Kind::Price && cell.column != price {
                 continue;
             }
+            if let Some(other) = &cell.differs {
+                item.problems.push(format!(
+                    "'{}' and '{other}' were both read in one place; neither is taken",
+                    cell.segment.text.trim()
+                ));
+                continue;
+            }
             self.take(&mut item, column, &cell.segment);
             if let (Kind::Quantity, Some(unit), None) = (column.kind, &column.unit, &item.unit) {
                 item.unit = Some(Cell {
@@ -603,6 +629,7 @@ impl Table<'_> {
                 .iter()
                 .any(|(_, c)| digit(c) && self.kind(c.column) == Some(Kind::Unknown));
         item.check_product(explained);
+        item.settle_unpointed_rate();
         item.settle();
         item
     }
@@ -647,7 +674,7 @@ impl Table<'_> {
                     });
                 }
             }
-            Kind::Price => item.rate = keep(parse_price(text), &place, &mut item.problems),
+            Kind::Price => take_rate(item, seg, text, &place),
             Kind::DiscountPercent | Kind::DiscountAmount | Kind::Discount => {
                 take_discount(item, kind, text, &place);
             }
@@ -685,6 +712,16 @@ impl Table<'_> {
             | Kind::Unknown => {}
         }
     }
+}
+
+/// The rate. One read from a picture with three figures or more and no point may have lost it.
+fn take_rate(item: &mut ItemRow, seg: &Segment, text: &str, place: &Place) {
+    let figures = text.chars().filter(char::is_ascii_digit).count();
+    let picture = seg.confidence == crate::review::NEEDS_REVIEW_PERMILLE;
+    if picture && figures >= 3 && !text.contains('.') {
+        item.unpointed_rate = Some(text.to_owned());
+    }
+    item.rate = keep(parse_price(text), place, &mut item.problems);
 }
 
 /// A quantity's cell with no digit: its unit, printed apart from the number. Marks alone are no
