@@ -23,6 +23,8 @@ pub(super) struct Piece {
     pub top: i64,
     pub bottom: i64,
     pub confidence: u16,
+    /// How far the engine says this piece leans, in thousandths.
+    pub lean: Option<i64>,
 }
 
 /// Pieces of one row that stand a space apart, read as one text.
@@ -43,6 +45,11 @@ pub(super) struct Segment {
 }
 
 impl Segment {
+    /// The lean the engine gives this text's own pieces, the middle one.
+    pub(super) fn lean(&self) -> Option<i64> {
+        middle(self.pieces.iter().filter_map(|p| p.lean).collect())
+    }
+
     /// Some of this segment's pieces as a segment of their own.
     pub(super) fn part(&self, pieces: &[Piece]) -> Segment {
         let least = |f: fn(&Piece) -> i64| pieces.iter().map(f).min().unwrap_or(0);
@@ -216,6 +223,7 @@ impl Placed {
                 top: y,
                 bottom: y + h,
                 confidence: line.confidence_permille,
+                lean: line.tilt_permille.map(i64::from),
             },
             y: y + h / 2,
             height: h.max(1),

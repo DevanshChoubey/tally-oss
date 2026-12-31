@@ -132,6 +132,21 @@ fn head_with_rate(word: &str) -> Option<Field> {
     .map(|(_, kind)| Field::Tax(kind))
 }
 
+/// Words before `Date` that make it some other date: a licence's, a delivery's, a printing.
+const OTHER_DATES: &[&str] = &[
+    "exp", "expiry", "fssai", "licence", "license", "lic", "mfg", "mfd", "due", "delivery",
+    "order", "ack", "printed",
+];
+
+/// Whether one of the last two words of a text says that a date after them is not the bill's.
+pub(super) fn ends_qualified(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || c == '.')
+        .filter(|w| !w.is_empty())
+        .rev()
+        .take(2)
+        .any(|w| OTHER_DATES.contains(&plain_word(w).as_str()))
+}
+
 /// The most words a label has.
 const LONGEST: usize = 8;
 
@@ -157,6 +172,60 @@ static SHAPES: LazyLock<BTreeMap<String, Field>> = LazyLock::new(|| {
         .map(|(label, field)| (shape(label), *field))
         .collect()
 });
+
+/// The fields whose labels are known with their spaces lost (`Druglicno`, `BillNo`). No label of
+/// an amount is among them: it would make a figure read where none was.
+fn may_run_together(field: Field) -> bool {
+    matches!(
+        field,
+        Field::InvoiceNumber
+            | Field::InvoiceDate
+            | Field::PlainGstin
+            | Field::SupplierGstin
+            | Field::Buyer
+            | Field::OtherDocument
+            | Field::Other
+    )
+}
+
+/// A label's words run together, by their [`shape`].
+static RUN_TOGETHER: LazyLock<BTreeMap<String, Field>> = LazyLock::new(|| {
+    LABELS
+        .iter()
+        .filter(|(_, field)| may_run_together(*field))
+        .map(|(label, field)| (shape(&label.replace(' ', "")), *field))
+        .filter(|(label, _)| label.len() >= 6)
+        .collect()
+});
+
+/// A label of two words or more without the first letter of its first, as an engine returns one
+/// at the edge of a picture (`nvoice No`). Only exactly that is known.
+fn short_of_a_letter(words: &[Word<'_>]) -> Option<(usize, Field, usize)> {
+    let mut joined = String::new();
+    let mut best = None;
+    for (n, word) in words.iter().take(LONGEST).enumerate() {
+        if word.plain.is_empty() {
+            continue;
+        }
+        if !joined.is_empty() {
+            joined.push(' ');
+        }
+        joined.push_str(&word.plain);
+        let known = LABELS.iter().find(|(label, _)| {
+            let first = label.split(' ').next().unwrap_or("");
+            let mut rest = label.chars();
+            rest.next();
+            first.len() >= 5 && label.contains(' ') && rest.as_str() == joined
+        });
+        if let Some((_, field)) = known {
+            best = Some((0, *field, n + 1));
+        }
+        if word.text.ends_with(':') {
+            break;
+        }
+    }
+    best
+}
 
 /// A label found in a text, with where it is and where its value starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -275,7 +344,8 @@ fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
         // `Inv.No` is written without the space.
         let known = SHAPES
             .get(&shape(&joined))
-            .or_else(|| SHAPES.get(&shape(&joined.replace('.', " "))));
+            .or_else(|| SHAPES.get(&shape(&joined.replace('.', " "))))
+            .or_else(|| RUN_TOGETHER.get(&shape(&joined.replace([' ', '.'], ""))));
         if let Some(field) = known {
             best = Some((*field, n + 1));
         }
@@ -372,11 +442,19 @@ pub(super) fn labels_in(text: &str) -> Vec<Label<'_>> {
                 .trim_end(),
         }];
     }
-    let mut found: Vec<(usize, Field, usize)> = first_label(&words).into_iter().collect();
+    let first = first_label(&words).or_else(|| short_of_a_letter(&words));
+    let mut found: Vec<(usize, Field, usize)> = first.into_iter().collect();
     let mut at = found.first().map_or(1, |(at, _, len)| at + len);
     while at < words.len() {
         match label_at(&words, at) {
-            Some((field, len)) if may_follow(&words, at, field, len) => {
+            // `... BUYER'S NAME: KAVERI STORES INVOICE NO.`: the value is in the next piece.
+            Some((field, len))
+                if may_follow(&words, at, field, len)
+                    || (field == Field::InvoiceNumber
+                        && len > 1
+                        && at + len == words.len()
+                        && !found.is_empty()) =>
+            {
                 found.push((at, field, len));
                 at += len;
             }
@@ -389,6 +467,14 @@ pub(super) fn labels_in(text: &str) -> Vec<Label<'_>> {
         .filter_map(|(at, _, _)| words.get(*at).map(|w| w.start))
         .chain(std::iter::once(text.len()))
         .collect();
+    for (at, field, _) in &mut found {
+        let before = words.get(..*at).unwrap_or_default();
+        let start = before.len().saturating_sub(2);
+        let near: Vec<&str> = before.iter().skip(start).map(|w| w.text).collect();
+        if *field == Field::PlainDate && ends_qualified(&near.join(" ")) {
+            *field = Field::Other;
+        }
+    }
     found
         .iter()
         .zip(ends)
@@ -526,6 +612,12 @@ mod tests {
     fn labels_of_different_fields_never_look_alike() {
         for (label, field) in LABELS {
             assert_eq!(SHAPES.get(&shape(label)), Some(field), "{label}");
+        }
+        for (label, field) in LABELS {
+            let joined = shape(&label.replace(' ', ""));
+            if may_run_together(*field) && joined.len() >= 6 {
+                assert_eq!(RUN_TOGETHER.get(&joined), Some(field), "{label}");
+            }
         }
         assert_eq!(
             found("Buver (Bill to)"),
