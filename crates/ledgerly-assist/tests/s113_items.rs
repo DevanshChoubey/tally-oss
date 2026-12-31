@@ -734,7 +734,7 @@ const MARKED_HEAD: &[(&str, u32)] = &[
 ];
 
 /// 10 x 45.00 = 450.00, each figure with `mark` set apart at its left.
-fn marked<'a>(mark: &'a str) -> [(&'a str, u32); 6] {
+fn marked(mark: &str) -> [(&str, u32); 6] {
     [
         ("Steel Water Bottle", 60),
         ("10", 400),
