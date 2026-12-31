@@ -705,3 +705,16 @@ fn an_item_table_without_a_known_description_is_counted_not_summed() {
         r.rejected
     );
 }
+
+/// `RS Disc` names a scheme, not rupees: a bare figure under it may be a per cent.
+#[test]
+fn a_figure_under_rs_disc_is_not_taken_as_rupees() {
+    let row: Vec<(&str, u32)> = CASES_ONE
+        .iter()
+        .map(|(t, x)| if *x == 880 { ("5.00", *x) } else { (*t, *x) })
+        .collect();
+    let r = read(&[(100, CASES_TOP), (122, CASES_LOW), (160, &row)]);
+    let item = r.draft.items.first().unwrap();
+    assert_eq!(item.discount, None, "{:?}", r.rejected);
+    assert!(why(&r, 1).contains("percentage or an amount"));
+}

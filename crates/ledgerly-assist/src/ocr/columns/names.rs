@@ -449,9 +449,12 @@ static NAMED: LazyLock<BTreeMap<String, Kind>> = LazyLock::new(|| {
 pub(in super::super) fn kind_of(heading: &str) -> Option<Kind> {
     let kind = kind_by_name(heading)?;
     // `Discount (Rs.)` says an amount.
+    // `RS Disc`, the letters first, names a scheme.
     let rupees = heading
         .split(|c: char| !(c.is_alphanumeric() || c == '\u{20b9}'))
-        .any(|w| w.eq_ignore_ascii_case("rs") || w == "\u{20b9}");
+        .filter(|w| !w.is_empty())
+        .enumerate()
+        .any(|(n, w)| (n > 0 && w.eq_ignore_ascii_case("rs")) || w == "\u{20b9}");
     if kind == Kind::Discount && rupees {
         return Some(Kind::DiscountAmount);
     }
