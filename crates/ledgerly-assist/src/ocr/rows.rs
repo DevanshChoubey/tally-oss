@@ -94,6 +94,7 @@ impl Table<'_> {
         // The code of the row that heads the group the items stand in, once one was seen.
         let mut group: Option<Group<Cell<String>>> = None;
         let coded = self.has(Kind::Hsn);
+        let mut number = None;
         for band in self.bands(rows) {
             let cells = &band.cells;
             if let (true, Some((_, first))) = (band.heads, cells.first()) {
@@ -121,6 +122,8 @@ impl Table<'_> {
             if cells.iter().any(|(_, c)| self.is_figure(c)) {
                 out.covered.extend(cells.iter().map(|(i, _)| *i));
                 let mut item = self.item(cells);
+                item.set_apart_number(number);
+                number = item.number;
                 if !coded {
                     head_with(&mut item, group.as_ref());
                 }
@@ -137,6 +140,9 @@ impl Table<'_> {
             });
         }
         share_out(&mut words, above, None, out);
+        for item in &mut out.items {
+            item.drop_tag_name();
+        }
     }
 }
 
