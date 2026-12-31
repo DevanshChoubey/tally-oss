@@ -12,6 +12,9 @@
 //! draft through `ledgerly_assist::validate` (the engine and GST crates recompute it). A draft the
 //! engine blocks has no amount; the block's reason is shown instead.
 
+use std::collections::BTreeMap;
+
+use ledgerly_assist::bill_file::PageTurn;
 use ledgerly_assist::validate::{DraftCheck, validate_draft_with_place};
 use ledgerly_assist::{Proposal, SourceRef, Transcribed, VoucherDraft};
 use ledgerly_core::{Date, DrCr, EventSeq, LedgerId, Outcome, StateCode, VoucherId};
@@ -184,11 +187,17 @@ impl Api {
     /// - [`ApiError::AiDraftUnreadable`] when the proposal cannot be written as JSON.
     /// - [`ApiError::Store`] when the commit fails.
     pub fn record_ai_draft(&mut self, draft: NewAiDraft) -> Result<EventSeq, ApiError> {
-        let proposal_json =
-            serde_json::to_string(&draft.proposal).map_err(|e| ApiError::AiDraftUnreadable {
-                id: 0,
-                reason: e.to_string(),
-            })?;
+        self.record_turned_draft(draft, &BTreeMap::new())
+    }
+
+    /// [`Api::record_ai_draft`] for a bill some of whose pictures were turned before they were
+    /// read: the boxes of the draft's values are in the turned pictures.
+    pub(crate) fn record_turned_draft(
+        &mut self,
+        draft: NewAiDraft,
+        turns: &BTreeMap<u32, PageTurn>,
+    ) -> Result<EventSeq, ApiError> {
+        let proposal_json = proposal_json(&draft.proposal, turns)?;
         let event = Event::AiActivityRecorded(AiActivity {
             feature: draft.feature,
             provider: draft.provider,
@@ -206,6 +215,32 @@ impl Api {
         receipt
             .and_then(|r| r.seqs.first().copied())
             .ok_or(ApiError::Stale)
+    }
+
+    /// The pages (1-based) of draft `id` whose pictures were turned before they were read, and
+    /// how. A screen turns a page the same way before it lays the draft's boxes on it. Empty for
+    /// a draft with none, decided or not.
+    ///
+    /// # Errors
+    /// - [`ApiError::UnknownAiDraft`] when no draft has that id.
+    /// - [`ApiError::AiDraftUnreadable`] when what is stored is not a turn this build knows.
+    /// - [`ApiError::Store`] when the audit log cannot be read.
+    pub fn draft_page_turns(&self, id: EventSeq) -> Result<BTreeMap<u32, PageTurn>, ApiError> {
+        let entry = self.ai_activity()?.into_iter().find(|e| e.seq == id);
+        match entry.map(|e| e.activity.kind) {
+            Some(AiActivityKind::DraftStored { proposal_json, .. }) => {
+                page_turns(id, &proposal_json)
+            }
+            Some(
+                AiActivityKind::DraftAccepted { .. }
+                | AiActivityKind::DraftRejected { .. }
+                | AiActivityKind::Answered { .. }
+                | AiActivityKind::ReadFailed { .. }
+                | AiActivityKind::CloudConsent { .. }
+                | AiActivityKind::NotRun { .. },
+            )
+            | None => Err(ApiError::UnknownAiDraft { id: id.0 }),
+        }
     }
 
     /// Records an assistant event that is not a draft (a question answered, a read that failed,
@@ -609,6 +644,56 @@ fn decided_draft(kind: &AiActivityKind) -> Option<EventSeq> {
 }
 
 /// The stored proposal, read back.
+/// The key of the turned pages inside a stored voucher draft. A build that does not know it
+/// reads the draft as before.
+const PAGE_TURNS: &str = "page_turns";
+
+fn proposal_json(proposal: &Proposal, turns: &BTreeMap<u32, PageTurn>) -> Result<String, ApiError> {
+    let unwritable = |e: serde_json::Error| ApiError::AiDraftUnreadable {
+        id: 0,
+        reason: e.to_string(),
+    };
+    if turns.is_empty() {
+        return serde_json::to_string(proposal).map_err(unwritable);
+    }
+    let mut value = serde_json::to_value(proposal).map_err(unwritable)?;
+    let Some(draft) = value
+        .get_mut("VoucherDraft")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return Err(ApiError::AiDraftUnreadable {
+            id: 0,
+            reason: "only a voucher draft has pages".to_owned(),
+        });
+    };
+    let degrees = turns
+        .iter()
+        .map(|(page, turn)| (page.to_string(), turn.degrees().into()))
+        .collect();
+    draft.insert(PAGE_TURNS.to_owned(), serde_json::Value::Object(degrees));
+    serde_json::to_string(&value).map_err(unwritable)
+}
+
+fn page_turns(id: EventSeq, json: &str) -> Result<BTreeMap<u32, PageTurn>, ApiError> {
+    let unreadable = |reason: String| ApiError::AiDraftUnreadable { id: id.0, reason };
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| unreadable(e.to_string()))?;
+    let Some(stored) = value.get("VoucherDraft").and_then(|d| d.get(PAGE_TURNS)) else {
+        return Ok(BTreeMap::new());
+    };
+    let not_turns = || unreadable("its turned pages do not read".to_owned());
+    stored
+        .as_object()
+        .ok_or_else(not_turns)?
+        .iter()
+        .map(|(page, degrees)| {
+            let page = page.parse().ok().ok_or_else(not_turns)?;
+            let turn = degrees.as_u64().and_then(PageTurn::from_degrees);
+            Ok((page, turn.ok_or_else(not_turns)?))
+        })
+        .collect()
+}
+
 fn parse_proposal(id: EventSeq, json: &str) -> Result<Proposal, ApiError> {
     serde_json::from_str(json).map_err(|e| ApiError::AiDraftUnreadable {
         id: id.0,
