@@ -517,7 +517,9 @@ impl<'a> Fields<'a> {
         let next = self
             .hits
             .iter()
-            .find(|h| h.label.field.is_amount() && self.row_number(h.segment) > row)
+            .find(|h| {
+                h.label.field.is_amount() && self.row_number(h.segment) > row && !self.is_nil(h)
+            })
             .map(|h| h.label.field);
         match next {
             Some(Field::Tax(_) | Field::StateOrUnionTax) if hits.len() == 1 => {
@@ -563,7 +565,7 @@ impl<'a> Fields<'a> {
     /// Reports each charge or discount on the bill that a draft has no field for.
     pub(super) fn report_adjustments(&mut self) {
         for hit in self.hits_of(|f| f == Field::Adjustment) {
-            if !self.has_figure(&hit) {
+            if !self.has_figure(&hit) || self.is_nil(&hit) {
                 continue;
             }
             let text = self.segment(&hit).map_or("", |s| s.text.as_str());
