@@ -270,3 +270,58 @@ fn a_total_left_out_is_always_said() {
         assert!(said(&r, "document_total"), "{:?}", r.rejected);
     }
 }
+
+// --- an adjustment of nothing -------------------------------------------------------------------
+
+/// 900.00 + 81.00 + 81.00 = 1,062.00, and a discount of 0.00 changes none of it.
+fn with_discount(discount: &[&str]) -> OcrReading {
+    let mut lines = vec![at("Subtotal", 60, 60), at("900.00", 400, 60)];
+    lines.push(at("Discount", 60, 86));
+    for (x, figure) in (0_u32..).zip(discount) {
+        lines.push(at(figure, 400 + 90 * x, 86));
+    }
+    for (y, label, figure) in [
+        (112, "CGST", "81.00"),
+        (138, "SGST", "81.00"),
+        (164, "Total", "1,062.00"),
+    ] {
+        lines.push(at(label, 60, y));
+        lines.push(at(figure, 400, y));
+    }
+    read(lines)
+}
+
+fn taxable(r: &OcrReading) -> bool {
+    r.draft.lines.iter().any(|l| l.amount.value.get() == 90_000)
+}
+
+#[test]
+fn a_discount_of_nothing_is_passed_over() {
+    let r = with_discount(&["0.00"]);
+    assert!(!said(&r, "other_charges"), "{:?}", r.rejected);
+    assert!(!said(&r, "taxable_value"), "{:?}", r.rejected);
+    assert!(taxable(&r), "{:?}", r.draft.lines);
+    assert_eq!(total(&r), Some(106_200));
+}
+
+#[test]
+fn a_discount_missing_unreadable_or_not_nothing_stays_as_it_was() {
+    for figure in [&[][..], &["O.OO"], &["0"], &["10.00"], &["0.00", "10.00"]] {
+        let r = with_discount(figure);
+        assert!(!taxable(&r), "{figure:?}");
+    }
+    for figure in [&["10.00"][..], &["0.00", "10.00"], &["0"]] {
+        assert!(said(&with_discount(figure), "other_charges"), "{figure:?}");
+    }
+}
+
+#[test]
+fn a_charge_of_nothing_after_the_total_leaves_it_the_total() {
+    let r = read(vec![
+        at("Total", 60, 60),
+        at("500.00", 400, 60),
+        at("Freight", 60, 86),
+        at("0.00", 400, 86),
+    ]);
+    assert_eq!(total(&r), Some(50_000), "{:?}", r.rejected);
+}

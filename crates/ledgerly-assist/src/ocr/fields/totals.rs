@@ -6,7 +6,7 @@ use super::super::item::{Cell, Place};
 use super::super::labels::Field;
 use super::super::layout::Segment;
 use super::super::values::parse_amount_tail;
-use super::{BELOW, Fields, Hit, into_cell};
+use super::{BELOW, Fields, Hit, into_cell, is_figure};
 
 impl<'a> Fields<'a> {
     /// The one amount that stands just below a total's label, though not squarely under it: a row
@@ -179,6 +179,7 @@ impl<'a> Fields<'a> {
             self.hits
                 .iter()
                 .filter(|h| wanted(h.label.field) && (self.has_figure(h) || self.figure_under(h)))
+                .filter(|h| !self.is_nil(h))
                 .map(&place)
                 .collect()
         };
@@ -189,6 +190,25 @@ impl<'a> Fields<'a> {
             .iter()
             .any(|p| *p > at);
         changed_after || (taxed_after && !taxed_above)
+    }
+
+    /// Whether this is a charge or discount whose figure, after the label and beside it, reads as
+    /// exactly `0.00`: it changes nothing. A figure missing or not read so changes something for
+    /// all that is known.
+    pub(super) fn is_nil(&self, hit: &Hit<'_>) -> bool {
+        if hit.label.field != Field::Adjustment {
+            return false;
+        }
+        let mut figure = hit.label.tail.to_owned();
+        for (_, segment) in self.beside(hit) {
+            if !is_figure(&segment.text) {
+                break;
+            }
+            figure.push(' ');
+            figure.push_str(segment.text.trim());
+        }
+        is_money(&figure)
+            && matches!(parse_amount_tail(&figure, true), Ok((amount, _)) if amount == Paise::ZERO)
     }
 
     fn figure_under(&self, hit: &Hit<'_>) -> bool {
