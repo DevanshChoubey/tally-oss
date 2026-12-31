@@ -126,11 +126,16 @@ fn a_nil_central_tax_does_not_question_an_inter_state_place_of_supply() {
 }
 
 #[test]
-fn an_inter_state_bill_drafts_the_integrated_tax_alone() {
+fn an_inter_state_bill_suggests_a_ledger_for_the_integrated_tax_alone() {
     let reading = read(ELSEWHERE, &INTER);
     assert_eq!(
         lines(&reading),
-        [("Taxable Value", 40_000, 900), ("IGST", 7_200, 900)]
+        [
+            ("Taxable Value", 40_000, 900),
+            ("CGST", 0, 900),
+            ("SGST", 0, 900),
+            ("IGST", 7_200, 900)
+        ]
     );
     assert_eq!(suggested_tax(&reading), ["IGST"]);
     // The sum of all that is printed still bears out the figures.
@@ -138,7 +143,7 @@ fn an_inter_state_bill_drafts_the_integrated_tax_alone() {
 }
 
 #[test]
-fn a_bill_within_the_state_drafts_no_nil_integrated_tax() {
+fn a_bill_within_the_state_suggests_no_ledger_for_nil_integrated_tax() {
     let reading = read(HERE, &WITHIN);
     assert_eq!(place(&reading), Some(("Karnataka (29)", 900)));
     assert_eq!(refused(&reading, "place_of_supply"), None);
@@ -147,14 +152,15 @@ fn a_bill_within_the_state_drafts_no_nil_integrated_tax() {
         [
             ("Taxable Value", 40_000, 900),
             ("CGST", 3_600, 900),
-            ("SGST", 3_600, 900)
+            ("SGST", 3_600, 900),
+            ("IGST", 0, 900)
         ]
     );
     assert_eq!(suggested_tax(&reading), ["CGST", "SGST"]);
 }
 
 #[test]
-fn a_bill_that_charges_nothing_drafts_no_tax() {
+fn a_bill_that_charges_nothing_keeps_its_nil_heads_and_suggests_no_ledger() {
     let reading = read(
         HERE,
         &[
@@ -165,7 +171,16 @@ fn a_bill_that_charges_nothing_drafts_no_tax() {
             ("Grand Total", "400.00"),
         ],
     );
-    assert_eq!(lines(&reading), [("Taxable Value", 40_000, 900)]);
+    // The heads were printed and read: the screen must not say that they were not.
+    assert_eq!(
+        lines(&reading),
+        [
+            ("Taxable Value", 40_000, 900),
+            ("CGST", 0, 900),
+            ("SGST", 0, 900),
+            ("IGST", 0, 900)
+        ]
+    );
     assert_eq!(suggested_tax(&reading), Vec::<&str>::new());
     assert_eq!(total(&reading), Some((Paise::new(40_000), 900)));
 }
@@ -194,6 +209,9 @@ fn a_head_that_was_not_read_is_not_nil() {
     totals[4] = ("Grand Total", "400.00");
     let reading = read(ELSEWHERE, &totals);
     assert!(refused(&reading, "igst").is_some());
-    assert_eq!(lines(&reading), [("Taxable Value", 40_000, 0)]);
+    assert_eq!(
+        lines(&reading),
+        [("Taxable Value", 40_000, 0), ("CGST", 0, 0), ("SGST", 0, 0)]
+    );
     assert_eq!(total(&reading), Some((Paise::new(40_000), 0)));
 }
