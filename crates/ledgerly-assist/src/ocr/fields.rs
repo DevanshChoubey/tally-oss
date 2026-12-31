@@ -9,13 +9,15 @@ use ledgerly_model::TaxLedgerKind;
 
 use super::RejectedField;
 use super::item::{Cell, Place};
-use super::labels::{Field, Label, heads_alone, is_title};
-use super::layout::{Layout, Segment};
+use super::labels::{Field, Label, ends_qualified, heads_alone, is_title};
+use super::layout::{Layout, Row, Segment};
 use super::place::state_of;
 use super::table::Tables;
 use super::values::{parse_amount_tail, parse_percent, parse_round_off};
 use crate::review::NEEDS_REVIEW_PERMILLE;
+use level::Level;
 
+mod level;
 mod totals;
 
 /// A label found on the document, with the segment it stands in.
@@ -94,8 +96,12 @@ impl<'a> Fields<'a> {
                 }
                 let found = labels.get(*index).map_or(&[][..], Vec::as_slice);
                 for (i, label) in found.iter().enumerate() {
+                    let mut label = *label;
+                    if i == 0 && label.field == Field::PlainDate && qualified(layout, row, *index) {
+                        label.field = Field::Other;
+                    }
                     hits.push(Hit {
-                        label: *label,
+                        label,
                         segment: *index,
                         last: i + 1 == found.len(),
                         before,
@@ -145,34 +151,6 @@ impl<'a> Fields<'a> {
         segment.placed && !self.layout.unsure_pages.contains(&segment.page)
     }
 
-    /// Whether a text reads as a label the reader may not know, and so is no value: it ends in a
-    /// colon, holds another colon after words (`Bill Type: Credit`), or the next piece on its row
-    /// begins with one (`Drug Lic No`, `: 123`). `Name:` before a name is not such a label.
-    pub(super) fn reads_as_label(&self, segment: usize) -> bool {
-        let Some(text) = self.layout.segment(segment).map(|s| s.text.trim()) else {
-            return false;
-        };
-        if self.is_label(segment) {
-            return true;
-        }
-        let words =
-            |s: &str| s.chars().any(char::is_alphabetic) && !s.chars().any(|c| c.is_ascii_digit());
-        if let Some((before, _)) = text.split_once(is_colon) {
-            return words(before) && !before.trim().eq_ignore_ascii_case("name");
-        }
-        let next = self
-            .layout
-            .rows
-            .get(self.row_number(segment))
-            .and_then(|row| {
-                self.layout
-                    .row_segments(row)
-                    .skip_while(|(i, _)| *i != segment)
-                    .nth(1)
-            });
-        words(text) && next.is_some_and(|(_, s)| s.text.trim_start().starts_with(is_colon))
-    }
-
     fn is_label(&self, segment: usize) -> bool {
         self.labels.get(segment).is_some_and(|l| {
             l.first().is_some_and(|label| {
@@ -210,32 +188,12 @@ impl<'a> Fields<'a> {
             .collect()
     }
 
-    /// The segments right of this one that stand level with it, left to right, whatever row they
-    /// were put in. On a page that still leans a little, pieces far to the left can draw a row
-    /// away from a value that stands level with its own label.
-    fn level_with(&self, from: &Segment) -> Vec<(usize, &'a Segment)> {
-        let layout = self.layout;
-        let mut level: Vec<(usize, &'a Segment)> = layout
-            .segments
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| {
-                s.page == from.page
-                    && s.placed
-                    && s.x0 >= from.x1
-                    && (s.y - from.y).abs() * 2 <= from.height.min(s.height)
-            })
-            .collect();
-        level.sort_by_key(|(_, s)| s.x0);
-        level
-    }
-
     /// The segments under a label in its column, nearest first, up to the next label there.
     pub(super) fn under(&self, hit: &Hit<'_>) -> Vec<(usize, &'a Segment)> {
         let Some(from) = self.segment(hit) else {
             return Vec::new();
         };
-        if !hit.last || !self.pairs(from) {
+        if !hit.last || !self.pairs(from) || ends_a_longer_text(from, &hit.label) {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -286,10 +244,23 @@ impl<'a> Fields<'a> {
                 text,
             };
         }
-        let places = [
-            self.beside(hit).into_iter().next(),
-            self.under(hit).into_iter().next(),
-        ];
+        let places = match self.level_value(from) {
+            // A colon and the value's own lean say which value is this label's.
+            Level::One(i, seg) if hit.last && self.pairs(from) => [Some((i, seg)), None],
+            Level::Torn if hit.last && self.pairs(from) => {
+                return Candidate {
+                    value: Some(Err("two values stand about level with the label".to_owned())),
+                    text,
+                };
+            }
+            Level::One(..) | Level::Torn | Level::Unsaid => [
+                self.beside(hit)
+                    .into_iter()
+                    .next()
+                    .filter(|(_, s)| !Self::off_level(from, s)),
+                self.under(hit).into_iter().next(),
+            ],
+        };
         let mut failed = None;
         for (i, seg) in places.into_iter().flatten() {
             if self.reads_as_label(i) {
@@ -724,6 +695,25 @@ fn starts_with_label(text: &str, label: &Label<'_>) -> bool {
                     .all(|w| !w.chars().any(|c| c.is_ascii_alphanumeric()) || is_lead(w))
         })
     })
+}
+
+/// Whether the label is the last words of a text that begins with something else: what stands
+/// below that text need not stand below the label.
+fn ends_a_longer_text(segment: &Segment, label: &Label<'_>) -> bool {
+    let text = segment.text.trim_end_matches([' ', '.']);
+    label.tail.is_empty() && text.ends_with(label.printed) && !starts_with_label(text, label)
+}
+
+/// Whether the text close to the left of a `Date` says it is another date (`FSSAI Exp`).
+fn qualified(layout: &Layout, row: &Row, date: usize) -> bool {
+    let before = row.segments.iter().take_while(|i| **i != date).last();
+    let (Some(before), Some(date)) = (
+        before.and_then(|i| layout.segment(*i)),
+        layout.segment(date),
+    ) else {
+        return false;
+    };
+    date.x0 - before.x1 <= 2 * date.height && ends_qualified(&before.text)
 }
 
 fn is_lead(word: &str) -> bool {

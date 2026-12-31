@@ -4,7 +4,7 @@ use ledgerly_core::Gstin;
 
 use super::fields::{Candidate, Fields, Hit, head_tail, into_cell};
 use super::item::{Cell, Place};
-use super::labels::{Field, is_title};
+use super::labels::{Field, is_title, labels_in};
 use super::layout::Segment;
 use super::place::state_of;
 use crate::review::NEEDS_REVIEW_PERMILLE;
@@ -190,6 +190,7 @@ impl<'a> Fields<'a> {
                     && !self.used.contains(i)
                     && !self.tables.covered.contains(i)
                     && !is_title(&s.text)
+                    && !is_mark(&s.text)
                     && !self.beside_a_label(*i)
                     && self.pairs(s)
             })
@@ -293,6 +294,17 @@ impl<'a> Fields<'a> {
     }
 }
 
+/// A page's number, a copy's mark, or a letter or two: printed on a bill, and no one's name.
+fn is_mark(text: &str) -> bool {
+    let text = text.to_lowercase();
+    let copy = text.contains("copy")
+        && ["original", "duplicate", "triplicate", "quadruplicate"]
+            .iter()
+            .any(|w| text.contains(w));
+    let page = text.starts_with("page") && text.chars().any(|c| c.is_ascii_digit());
+    copy || page || text.chars().filter(|c| c.is_alphanumeric()).count() <= 2
+}
+
 /// Words a heading is made of, which alone name no one.
 fn only_label_words(text: &str) -> bool {
     const WORDS: &[&str] = &[
@@ -344,9 +356,13 @@ fn name_in(text: &str, with_address: bool, inline: bool) -> Result<String, Strin
         text = after.trim();
     }
     let no_name = || Err(format!("'{text}' is no name"));
+    // `... BUYER'S NAME KAVERI STORES`: another label runs on inside the text.
+    let runs_on = labels_in(text).iter().any(|l| {
+        matches!(l.field, Field::Buyer | Field::InvoiceNumber) && !text.starts_with(l.printed)
+    });
     let part_of_a_heading =
         only_label_words(text) || text.starts_with(['&', '/', ':']) || text.contains(':');
-    if part_of_a_heading || is_title(text) || !text.chars().any(char::is_alphabetic) {
+    if runs_on || part_of_a_heading || is_title(text) || !text.chars().any(char::is_alphabetic) {
         return no_name();
     }
     if !with_address {
@@ -422,7 +438,7 @@ fn only<'s>(all: &[&'s Segment], test: impl Fn(&Segment) -> bool) -> Option<&'s 
     found.all(|s| s.text == first.text).then_some(first)
 }
 
-fn is_company(text: &str) -> bool {
+pub(super) fn is_company(text: &str) -> bool {
     let last = text.split_whitespace().last().unwrap_or("");
     matches!(
         last.trim_matches(|c: char| !c.is_alphanumeric())

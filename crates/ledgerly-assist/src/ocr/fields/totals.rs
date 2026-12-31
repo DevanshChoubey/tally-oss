@@ -54,6 +54,32 @@ impl<'a> Fields<'a> {
     /// added to after it. A bill that names its total is not given another figure in its place,
     /// and a figure with paise that a round-off follows is not what is paid.
     pub(in crate::ocr) fn document_total(&mut self) -> Option<Cell<Paise>> {
+        let total = self.total_read();
+        let said = self.rejected.iter().any(|r| r.field == "document_total");
+        if total.is_none()
+            && !said
+            && let Some(text) = self.total_printed()
+        {
+            self.reject("document_total", &text, "no figure was read for the total");
+        }
+        total
+    }
+
+    /// The first text that speaks of a total, when the bill has one.
+    fn total_printed(&self) -> Option<String> {
+        let mut texts = self.layout.segments.iter().zip(self.labels);
+        let (segment, _) = texts.find(|(segment, labels)| {
+            let lower = segment.text.to_lowercase();
+            labels
+                .iter()
+                .any(|l| matches!(l.field, Field::GrandTotal | Field::PlainTotal))
+                || lower.contains("net amount")
+                || lower.contains("net amt")
+        })?;
+        Some(segment.text.clone())
+    }
+
+    fn total_read(&mut self) -> Option<Cell<Paise>> {
         let hits = self.hits_of(|f| f == Field::GrandTotal);
         let mut named = Vec::new();
         let mut unrounded: Option<String> = None;
