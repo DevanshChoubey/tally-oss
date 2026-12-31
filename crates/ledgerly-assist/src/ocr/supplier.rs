@@ -124,15 +124,16 @@ impl<'a> Fields<'a> {
     }
 
     fn labelled_name(&mut self, hit: &Hit<'a>) -> Candidate<String> {
-        let parse = |text: &str| {
-            let text = text.trim();
-            if is_title(text) || !text.chars().any(char::is_alphabetic) {
-                Err(format!("'{text}' is no name"))
-            } else {
-                Ok(text.to_owned())
-            }
-        };
-        if head_tail(hit.label.tail).is_empty() {
+        let mut hit = *hit;
+        // `Seller Name / Address`: what is left of the heading is no value.
+        if only_label_words(hit.label.tail) {
+            hit.label.tail = "";
+        }
+        let hit = &hit;
+        let inline = !head_tail(hit.label.tail).is_empty();
+        let with_address = hit.label.printed.to_lowercase().contains("address");
+        let parse = |text: &str| name_in(text, with_address, inline);
+        if !inline {
             let named = |list: Vec<(usize, &'a Segment)>| {
                 list.into_iter()
                     .next()
@@ -147,7 +148,12 @@ impl<'a> Fields<'a> {
                 };
             }
         }
-        self.head_value(hit, parse)
+        let mut found = self.head_value(hit, parse);
+        // A name told apart from an address by its wording alone waits for the person.
+        if let (true, Some(Ok((_, place)))) = (with_address, &mut found.value) {
+            place.confidence = NEEDS_REVIEW_PERMILLE;
+        }
+        found
     }
 
     /// The supplier's name from the top of the first page, when no label says it: the first text
@@ -211,7 +217,9 @@ impl<'a> Fields<'a> {
             );
             return None;
         }
-        Some(awaiting(first))
+        // A heading's own words name no one. They are not passed over for another line, which
+        // nothing would say is the name either.
+        (!only_label_words(&first.text)).then(|| awaiting(first))
     }
 
     /// Whether the text left of this one on its row is a label with nothing after it: this is its
@@ -264,19 +272,147 @@ impl<'a> Fields<'a> {
         only(&all, |_| true)
     }
 
-    /// Whether the bill is signed for this name: `For Pamba Hardware` at its foot.
+    /// Whether the bill is signed for this name: `For Pamba Hardware` or `For : Pamba Hardware`
+    /// at its foot.
     fn signed_for(&self, name: &Segment) -> bool {
+        let bare = |text: &str| {
+            let words: Vec<&str> = text.split_whitespace().collect();
+            words.join(" ").trim_end_matches([',', '.']).to_lowercase()
+        };
+        let name = bare(&name.text);
         self.layout.segments.iter().any(|s| {
-            let text = s.text.trim().trim_end_matches([',', '.']);
-            text.get(..4)
-                .filter(|word| word.eq_ignore_ascii_case("for "))
-                .and_then(|_| text.get(4..))
+            let text = s.text.trim();
+            text.get(..3)
+                .filter(|word| word.eq_ignore_ascii_case("for"))
+                .and_then(|_| text.get(3..))
+                .filter(|rest| rest.starts_with(|c: char| c.is_whitespace() || c == ':'))
                 .is_some_and(|rest| {
-                    let bare = name.text.trim().trim_end_matches([',', '.']);
-                    rest.trim().to_lowercase() == bare.to_lowercase()
+                    bare(rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':')) == name
                 })
         })
     }
+}
+
+/// Words a heading is made of, which alone name no one.
+fn only_label_words(text: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "name",
+        "names",
+        "address",
+        "addr",
+        "and",
+        "of",
+        "the",
+        "details",
+        "detail",
+        "info",
+        "information",
+        "seller",
+        "seller's",
+        "supplier",
+        "supplier's",
+        "vendor",
+        "vendor's",
+        "registered",
+        "office",
+        "code",
+        "no",
+        "number",
+        "gstin",
+        "uin",
+        "pan",
+        "with",
+        "full",
+        "add",
+        "particulars",
+    ];
+    text.split(|c: char| c.is_whitespace() || matches!(c, '&' | '/' | ',' | ':' | '.' | '-'))
+        .all(|w| {
+            let w = w.trim_matches(['(', ')']).to_lowercase();
+            w.is_empty() || WORDS.contains(&w.as_str())
+        })
+}
+
+/// The name in a text beside or under a label that heads a name. Under a heading that names the
+/// address too, the name is taken only where the text shows that no address is part of it.
+fn name_in(text: &str, with_address: bool, inline: bool) -> Result<String, String> {
+    let mut text = text.trim();
+    // `Name: K T Enterprise` under the heading.
+    if let Some((before, after)) = text.split_once(':')
+        && before.trim().eq_ignore_ascii_case("name")
+    {
+        text = after.trim();
+    }
+    let no_name = || Err(format!("'{text}' is no name"));
+    let part_of_a_heading =
+        only_label_words(text) || text.starts_with(['&', '/', ':']) || text.contains(':');
+    if part_of_a_heading || is_title(text) || !text.chars().any(char::is_alphabetic) {
+        return no_name();
+    }
+    if !with_address {
+        return Ok(text.to_owned());
+    }
+    if let Some(name) = company_before_address(text) {
+        return Ok(name.to_owned());
+    }
+    // On the label's own line an address may follow with nothing between, so the name has to end
+    // as a business's does; on a line of its own, a line of words alone will do.
+    let alone = !inline && may_be_a_name(text);
+    if alone || ends_as_a_business(text) {
+        Ok(text.to_owned())
+    } else {
+        Err(format!(
+            "'{text}' may hold the address too, and where the name ends cannot be told"
+        ))
+    }
+}
+
+fn plain(word: &str) -> String {
+    word.trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
+}
+
+/// The text up to a `Limited` or `LLP` that a comma, a semicolon or a stroke follows.
+fn company_before_address(text: &str) -> Option<&str> {
+    let mut end = 0;
+    for piece in text.split_inclusive([',', ';', '|']) {
+        end += piece.len();
+        let before = text
+            .get(..end)?
+            .trim_end_matches([',', ';', '|'])
+            .trim_end();
+        if end < text.len() && is_company(before) {
+            return Some(before);
+        }
+    }
+    None
+}
+
+fn ends_as_a_business(text: &str) -> bool {
+    let last = plain(text.split_whitespace().last().unwrap_or(""));
+    let ending = is_company(text)
+        || matches!(
+            last.as_str(),
+            "enterprise"
+                | "enterprises"
+                | "traders"
+                | "agencies"
+                | "stores"
+                | "suppliers"
+                | "distributors"
+                | "industries"
+                | "corporation"
+                | "company"
+                | "co"
+                | "sons"
+        );
+    let address = text.split_whitespace().any(|w| {
+        matches!(
+            plain(w).as_str(),
+            "road" | "rd" | "street" | "nagar" | "marg" | "lane" | "floor" | "near" | "opp"
+        )
+    });
+    ending && !address && !text.chars().any(|c| c.is_ascii_digit() || c == ',')
 }
 
 /// The one segment the test holds for. The same words printed twice are one.
