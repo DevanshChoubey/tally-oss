@@ -411,6 +411,13 @@ impl<'a> Table<'a> {
                 },
             ));
         }
+        let counted = |c: &Placed| {
+            matches!(
+                self.kind(c.column),
+                Some(Kind::Quantity | Kind::Unit | Kind::Hsn | Kind::Part | Kind::Free)
+            )
+        };
+        drop_rupee_marks(&mut out, counted);
         out
     }
 
@@ -618,6 +625,33 @@ impl<'a> Table<'a> {
             (None, _) => {}
         }
     }
+}
+
+/// Takes out a rupee sign that stands as a text of its own: it carries no figure and puts no row
+/// in doubt. An OCR engine returns the sign as `?`, which is one only on a line that waits for the
+/// person, with an amount in rupees and paise after it (as `values::without_rupee_marks`), and
+/// not in a cell that `counted` says holds a count or a code, where it is something not read.
+fn drop_rupee_marks(cells: &mut Vec<(usize, Placed)>, counted: impl Fn(&Placed) -> bool) {
+    let paise = |text: &str| {
+        text.rsplit_once('.').is_some_and(|(_, p)| p.len() == 2) && parse_cell_amount(text).is_ok()
+    };
+    let lost: Vec<bool> = cells
+        .iter()
+        .enumerate()
+        .map(|(n, (_, cell))| match cell.segment.text.trim() {
+            "\u{20b9}" | "Rs" | "Rs." | "INR" => true,
+            "?" => {
+                cell.segment.confidence == crate::review::NEEDS_REVIEW_PERMILLE
+                    && !counted(cell)
+                    && cells
+                        .get(n + 1)
+                        .is_some_and(|(_, next)| paise(next.segment.text.trim()))
+            }
+            _ => false,
+        })
+        .collect();
+    let mut lost = lost.into_iter();
+    cells.retain(|_| !lost.next().unwrap_or(false));
 }
 
 pub(super) fn row_text(cells: &[(usize, Placed)]) -> String {

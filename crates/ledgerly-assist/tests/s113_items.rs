@@ -304,7 +304,12 @@ fn a_grouped_hsn_and_one_discount_of_two_are_read() {
             item.discount.as_ref().unwrap().value,
             DraftDiscount::Percent(Rate(5.into()))
         );
-        assert_eq!(r.item_rows, Some(ItemRows { seen: 1, read: 1 }), "{what}");
+        assert_eq!(gst(item), None, "{what}");
+        assert!(
+            why(&r, 1).starts_with("the row prints its GST rate only"),
+            "{what}"
+        );
+        assert_eq!(r.item_rows, Some(ItemRows { seen: 1, read: 0 }), "{what}");
         all_wait(&r);
     }
 }
@@ -717,4 +722,71 @@ fn a_figure_under_rs_disc_is_not_taken_as_rupees() {
     let item = r.draft.items.first().unwrap();
     assert_eq!(item.discount, None, "{:?}", r.rejected);
     assert!(why(&r, 1).contains("percentage or an amount"));
+}
+
+// --- a rupee sign as a text of its own ------------------------------------------------------
+
+const MARKED_HEAD: &[(&str, u32)] = &[
+    ("Description of Goods", 60),
+    ("Qty", 400),
+    ("Rate", 520),
+    ("Taxable Value", 700),
+];
+
+/// 10 x 45.00 = 450.00, each figure with `mark` set apart at its left.
+fn marked(mark: &str) -> [(&str, u32); 6] {
+    [
+        ("Steel Water Bottle", 60),
+        ("10", 400),
+        (mark, 490),
+        ("45.00", 520),
+        (mark, 730),
+        ("450.00", 770),
+    ]
+}
+
+#[test]
+fn a_currency_mark_on_its_own_puts_no_row_in_doubt() {
+    for mark in ["\u{20b9}", "Rs", "Rs.", "INR", "?"] {
+        let row = marked(mark);
+        let r = read(&[(100, MARKED_HEAD), (125, &row)]);
+        let item = r.draft.items.first().unwrap();
+        assert_eq!(name(item), "Steel Water Bottle", "{mark}");
+        assert_eq!(rate(item), Some(45.into()), "{mark}: {:?}", r.rejected);
+        assert_eq!(amount(item), Some(45_000), "{mark}");
+        assert_eq!(
+            r.item_rows,
+            Some(ItemRows { seen: 1, read: 1 }),
+            "{mark}: {:?}",
+            r.rejected
+        );
+    }
+}
+
+/// Any other stray text is still said, and so is a `?` with no amount after it.
+#[test]
+fn other_stray_text_is_still_said() {
+    for stray in ["#", "7"] {
+        let row = marked(stray);
+        let r = read(&[(100, MARKED_HEAD), (125, &row)]);
+        assert_eq!(
+            r.item_rows,
+            Some(ItemRows { seen: 1, read: 0 }),
+            "{stray}: {:?}",
+            r.rejected
+        );
+    }
+    let row: &[(&str, u32)] = &[
+        ("Steel Water Bottle", 60),
+        ("?", 410),
+        ("45.00", 520),
+        ("450.00", 770),
+    ];
+    let r = read(&[(100, MARKED_HEAD), (125, row)]);
+    assert_eq!(
+        r.item_rows,
+        Some(ItemRows { seen: 1, read: 0 }),
+        "{:?}",
+        r.rejected
+    );
 }
