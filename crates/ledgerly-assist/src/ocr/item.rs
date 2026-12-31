@@ -434,7 +434,18 @@ impl Table<'_> {
     }
 
     /// What the row as a whole cannot say.
-    fn note_row(&self, item: &mut ItemRow, astray: bool) {
+    fn note_row(&self, cells: &[(usize, Placed)], item: &mut ItemRow, astray: bool) {
+        let halved = cells.iter().any(|(_, c)| {
+            self.kind(c.column) == Some(Kind::HeadRate)
+                && c.segment.text.chars().any(|x| x.is_ascii_digit())
+        });
+        if halved && !self.has(Kind::GstRate) {
+            item.problems.push(
+                "the row prints its GST rate only as CGST and SGST halves, which are not added, \
+                 so no rate is given"
+                    .to_owned(),
+            );
+        }
         if astray {
             item.problems
                 .push("a figure does not stand under one heading".to_owned());
@@ -578,7 +589,7 @@ impl Table<'_> {
                 });
             }
         }
-        self.note_row(&mut item, astray);
+        self.note_row(cells, &mut item, astray);
         self.one_quantity(&mut item);
         item.settle_discounts(self.count(is_discount));
         let by_product = self.may_hold_tax();
@@ -611,10 +622,7 @@ impl Table<'_> {
             }),
             Kind::Hsn => item.hsn = keep(parse_grouped_hsn(text), &place, &mut item.problems),
             Kind::Quantity if !text.chars().any(|c| c.is_ascii_digit()) => {
-                item.unit = Some(Cell {
-                    value: text.trim_end_matches('.').to_owned(),
-                    place,
-                });
+                take_bare_unit(item, text, place);
             }
             Kind::Quantity => {
                 if let Some(read) = keep(parse_quantity(text), &place, &mut item.problems) {
@@ -676,6 +684,19 @@ impl Table<'_> {
             | Kind::PackSize
             | Kind::Unknown => {}
         }
+    }
+}
+
+/// A quantity's cell with no digit: its unit, printed apart from the number. Marks alone are no
+/// unit but something not read.
+fn take_bare_unit(item: &mut ItemRow, text: &str, place: Place) {
+    if text.chars().any(char::is_alphanumeric) {
+        item.unit = Some(Cell {
+            value: text.trim_end_matches('.').to_owned(),
+            place,
+        });
+    } else {
+        item.problems.push(format!("'{text}' is not a quantity"));
     }
 }
 
