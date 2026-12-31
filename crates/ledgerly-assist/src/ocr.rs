@@ -48,7 +48,10 @@
 //! - Every item row with a figure is counted ([`ItemRows`]). Quantity times rate is compared with
 //!   the amount printed only to send a row that does not fit to the person.
 //! - A credit note, debit note, proforma invoice, quotation or estimate is
-//!   [`AssistError::Unsupported`].
+//!   [`AssistError::Unsupported`]. A tax invoice may head a column or a small table with `Credit
+//!   Note`: only such a heading is passed over, and the small table is not read.
+//! - A date may be followed by its time. A lone `?` before an amount, the rupee sign as OCR
+//!   returns it, is passed over on lines that wait for the person.
 
 use ledgerly_core::{Date, DrCr, Gstin, LedgerId, Paise, Qty, Rate, Unsupported};
 use ledgerly_model::{BaseVoucherKind, Masters};
@@ -70,6 +73,7 @@ mod resolve;
 mod rows;
 mod supplier;
 mod table;
+mod titles;
 mod unread;
 mod values;
 
@@ -81,7 +85,7 @@ use labels::labels_in;
 use layout::Layout;
 use resolve::{TaxMatch, add_unique, resolve_item, resolve_party, resolve_tax};
 use table::{Tables, read_tables};
-use values::commas_for_points;
+use values::{commas_for_points, without_rupee_marks};
 
 /// One line of text found by an OCR engine, with where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,7 +195,7 @@ pub fn read_bill_on(
 ) -> Result<OcrReading, AssistError> {
     check_output(ocr)?;
     let lines: Vec<OcrLine> = ocr.lines.iter().map(as_printed).collect();
-    let layout = Layout::new(&lines);
+    let (layout, not_read) = titles::document(&lines)?;
     let labels: Vec<_> = layout.segments.iter().map(|s| labels_in(&s.text)).collect();
     let tables = read_tables(&layout, &labels);
     let mut fields = Fields::new(&layout, &labels, &tables, own);
@@ -212,7 +216,7 @@ pub fn read_bill_on(
     let party_name = page.read(settled(fields.supplier_name()));
 
     let mut rejected = std::mem::take(&mut fields.rejected);
-    rejected.extend(unsure(&layout));
+    rejected.extend(unsure(&layout).into_iter().chain(not_read));
     agree::check(
         &mut agree::Read {
             date: &mut date,
@@ -321,11 +325,12 @@ fn party_line(
 }
 
 /// A line with the thousands commas an OCR engine takes for full stops put back
-/// ([`commas_for_points`]), when the line waits for the person anyway.
+/// ([`commas_for_points`]) and the rupee sign it returns as `?` left out
+/// ([`without_rupee_marks`]), when the line waits for the person anyway.
 fn as_printed(line: &OcrLine) -> OcrLine {
     let mut line = line.clone();
     if line.confidence_permille == crate::review::NEEDS_REVIEW_PERMILLE {
-        line.text = commas_for_points(&line.text);
+        line.text = without_rupee_marks(&commas_for_points(&line.text));
     }
     line
 }
@@ -478,24 +483,6 @@ fn taxable_line(amount: Transcribed<Paise>) -> DraftLine {
 // Checking the OCR output
 // ---------------------------------------------------------------------------------------------
 
-/// Document headings that mean the document is not a supplier's tax invoice.
-const UNSUPPORTED_HEADINGS: [&str; 5] = [
-    "credit note",
-    "debit note",
-    "proforma",
-    "quotation",
-    "estimate",
-];
-
-/// `lower` starts with `word` and the word ends there (not in the middle of a longer word).
-fn starts_with_word(lower: &str, word: &str) -> bool {
-    lower.starts_with(word)
-        && lower
-            .get(word.len()..)
-            .and_then(|rest| rest.chars().next())
-            .is_none_or(|c| !c.is_alphanumeric())
-}
-
 /// The most pieces of text read. A full page has about two hundred.
 const MAX_LINES: usize = 5_000;
 
@@ -519,20 +506,6 @@ fn check_output(ocr: &OcrOutput) -> Result<(), AssistError> {
             "an OCR line has confidence {} per-mille, above 1000",
             bad.confidence_permille
         )));
-    }
-    for line in &ocr.lines {
-        let lower = line.text.trim().to_ascii_lowercase();
-        if let Some(heading) = UNSUPPORTED_HEADINGS
-            .iter()
-            .find(|h| starts_with_word(&lower, h))
-        {
-            return Err(AssistError::Unsupported(Unsupported {
-                what: format!("reading a document headed '{heading}'"),
-                reason: "only a supplier's tax invoice is read into a purchase draft; enter this \
-                         document in the voucher form"
-                    .to_owned(),
-            }));
-        }
     }
     Ok(())
 }
