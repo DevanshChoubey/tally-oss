@@ -124,7 +124,7 @@ fn check_date(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
 }
 
 /// Central and State tax are charged where the supplier and the place of supply are in one State
-/// (IGST Act section 8, CGST Act section 9).
+/// (IGST Act section 8, CGST Act section 9). A head printed as nil charges nothing.
 fn check_place(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
     let supplier = read
         .gstin
@@ -133,7 +133,10 @@ fn check_place(read: &mut Read<'_>, rejected: &mut Vec<RejectedField>) {
         .and_then(|g| g.state());
     let printed = read.place.as_ref().map(|p| p.value.clone());
     let place = printed.as_deref().and_then(state_of);
-    let within = read.heads.iter().any(|h| is_central(h.kind));
+    let within = read
+        .heads
+        .iter()
+        .any(|h| is_central(h.kind) && !h.amount.value.is_zero());
     if let (true, Some(supplier), Some(place)) = (within, supplier, place)
         && supplier != place
     {
