@@ -281,12 +281,33 @@ fn is_time(clock: &str, twelve: bool) -> bool {
             .all(|p| p.len() == 2 && number(p).is_some_and(|n| n <= 59))
 }
 
+/// The parts of a text in which a month's name is run into the figures beside it (`Aug2025`,
+/// `13Aug`, `13Aug2025`); any other text as one part.
+fn split_at_month(part: &str) -> [&str; 3] {
+    let whole = [part, "", ""];
+    let Some(start) = part.find(|c: char| c.is_ascii_alphabetic()) else {
+        return whole;
+    };
+    let (before, rest) = part.split_at_checked(start).unwrap_or((part, ""));
+    let end = rest
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(rest.len());
+    let (name, after) = rest.split_at_checked(end).unwrap_or((rest, ""));
+    let figures = |s: &str| s.is_empty() || all_digits(s);
+    if month_from_name(name).is_some() && figures(before) && figures(after) {
+        [before, name, after]
+    } else {
+        whole
+    }
+}
+
 /// Parses a day-first date: day, month (number or name) and a four-digit year. A two-digit year is
 /// taken as 20xx only when `today` is known and the day falls between the start of GST and it.
 pub(super) fn parse_date(text: &str, today: Option<Date>) -> Result<BillDate, String> {
     let bad = || format!("'{text}' is not a day-first date such as 15/03/2026");
     let parts: Vec<&str> = without_time(text)
         .split(|c: char| matches!(c, '/' | '-' | '.') || c.is_whitespace())
+        .flat_map(split_at_month)
         .filter(|p| !p.is_empty())
         .collect();
     let (day, month, year) = match parts.as_slice() {
