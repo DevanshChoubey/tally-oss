@@ -54,6 +54,14 @@ pub(super) enum Kind {
     Unknown,
 }
 
+/// What a column's figures print. In one that prints paise or parts of a unit anywhere, a figure
+/// with no point may have lost it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Figures {
+    Whole,
+    Pointed,
+}
+
 /// A column: what it holds and the stretch of the page its heading and cells stand on.
 #[derive(Debug, Clone)]
 pub(super) struct Column {
@@ -64,6 +72,8 @@ pub(super) struct Column {
     pub head: (i64, i64),
     pub x0: i64,
     pub x1: i64,
+    /// What the column's cells in this table print.
+    pub figures: Figures,
     /// Whether the heading says that its price is before tax.
     pub before_tax: bool,
     /// Whether the column is headed as some rate or price the reader does not know: a rival of
@@ -391,6 +401,7 @@ fn columns_of(mut heading: Vec<Cell>) -> Option<Vec<Column>> {
             head: (c.x0, c.x1),
             x0: c.x0,
             x1: c.x1,
+            figures: Figures::Whole,
             before_tax: plain(&c.text)
                 .split(' ')
                 .any(|w| says(w, &["excl", "excluding", "exclusive", "basic", "base"])),

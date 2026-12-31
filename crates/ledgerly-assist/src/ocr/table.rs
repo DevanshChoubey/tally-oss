@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use ledgerly_core::Paise;
 
-use super::columns::{Column, Kind, column_under, heading_at, kind_of, reach_out, widen};
+use super::columns::{Column, Figures, Kind, column_under, heading_at, kind_of, reach_out, widen};
 use super::item::{Cell, ItemRow, Place};
 use super::labels::{Field, Label};
 use super::layout::{Layout, Piece, Row, Segment};
@@ -364,6 +364,15 @@ impl<'a> Table<'a> {
             .collect();
         reach_out(&mut self.columns, &cells);
         widen(&mut self.columns, &cells);
+        for cell in &cells {
+            let column = column_under(&self.columns, cell.x0, cell.x1);
+            if let (true, Some(column)) = (
+                prints_point(&cell.text),
+                column.and_then(|i| self.columns.get_mut(i)),
+            ) {
+                column.figures = Figures::Pointed;
+            }
+        }
         match self.sort {
             Sort::Items => {
                 out.found = true;
@@ -379,7 +388,8 @@ impl<'a> Table<'a> {
     pub(super) fn cells(&self, row: &Row) -> Vec<(usize, Placed)> {
         let mut out: Vec<(usize, Placed)> = Vec::new();
         for (i, segment) in self.layout.row_segments(row) {
-            let column = column_under(&self.columns, segment.x0, segment.x1);
+            let column = column_under(&self.columns, segment.x0, segment.x1)
+                .or_else(|| self.name_over_first(i, segment));
             if column.is_some() || segment.pieces.len() < 2 {
                 let segment = segment.clone();
                 out.push((
@@ -429,6 +439,30 @@ impl<'a> Table<'a> {
         };
         drop_rupee_marks(&mut out, counted);
         out
+    }
+
+    /// The description, for words that run from it over the first column and no other: a row
+    /// number read in one text with the name. Without that number, a text that reads as a label
+    /// (`Amount in words:`) is a line of the bill and names nothing.
+    fn name_over_first(&self, i: usize, segment: &Segment) -> Option<usize> {
+        let over: Vec<usize> = (0..self.columns.len())
+            .filter(|i| {
+                self.columns
+                    .get(*i)
+                    .is_some_and(|c| c.x1.min(segment.x1) > c.x0.max(segment.x0))
+            })
+            .collect();
+        let words = segment
+            .text
+            .split_whitespace()
+            .any(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2);
+        let numbered = segment.text.split_once(' ').is_some_and(|(first, _)| {
+            (1..=3).contains(&first.len()) && first.chars().all(|c| c.is_ascii_digit())
+        });
+        let labelled =
+            segment.text.contains(':') || self.labels.get(i).is_some_and(|l| !l.is_empty());
+        let named = words && (numbered || !labelled);
+        (named && over == [0, 1] && self.kind(Some(1)) == Some(Kind::Description)).then_some(1)
     }
 
     pub(super) fn kind(&self, column: Option<usize>) -> Option<Kind> {
@@ -662,6 +696,16 @@ fn drop_rupee_marks(cells: &mut Vec<(usize, Placed)>, counted: impl Fn(&Placed) 
         .collect();
     let mut lost = lost.into_iter();
     cells.retain(|_| !lost.next().unwrap_or(false));
+}
+
+/// Whether a cell's figure is printed with two or three decimals.
+fn prints_point(text: &str) -> bool {
+    text.split_whitespace().next().is_some_and(|word| {
+        word.rsplit_once('.').is_some_and(|(whole, part)| {
+            let part = part.chars().take_while(char::is_ascii_digit).count();
+            whole.ends_with(|c: char| c.is_ascii_digit()) && (2..=3).contains(&part)
+        })
+    })
 }
 
 pub(super) fn row_text(cells: &[(usize, Placed)]) -> String {
