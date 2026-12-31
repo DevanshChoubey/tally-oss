@@ -1,8 +1,46 @@
-# The bill reader, measured (round s112, 2026-12-26)
+# The bill reader, measured (round s112, 2026-12-26; real photographs, round s113, 2026-12-31)
 
 What the reader takes from a supplier's bill, field by field, against values written by hand.
 
-## The honest figure
+## Real photographs (round s113)
+
+**A real phone photo is read far worse than any drawn bill. The reader is not fit to be relied on for
+photos: about one main field in five is read, and almost no item.**
+
+Twelve photographs of real suppliers' bills were set aside, labelled by hand before the reader ran, and
+read once by the reader before round s113 and once after it. No rule was written from them, and the
+reader was not changed after the second reading.
+
+| Twelve real photos, real `ocrs`, as they were taken | Printed | Right before | Right after | Left out after | Wrong after, marked | Wrong after, NOT marked |
+|---|---:|---:|---:|---:|---:|---:|
+| supplier's name | 12 | 0 | 1 | 10 | 1 | 0 |
+| supplier's GSTIN | 12 | 0 | 1 | 11 | 0 | 0 |
+| invoice number | 10 | 1 | 2 | 7 | 1 | 0 |
+| date | 11 | 2 | 4 | 7 | 0 | 0 |
+| total | 7 | 1 | 3 | 4 | 0 | 0 |
+| **the five main fields** | 52 | 4 (8%) | **11 (21%)** | 39 | 2 | **0** |
+| amounts of item rows | 139 | 0 | **5 (4%)** | 134 | 0 | 0 |
+
+Before, one value was wrong and marked. The two after are a supplier's name with the `For` of the
+signature left on it, and an invoice number with an `L` read as `U`. One of the twelve, a tax invoice, is
+still refused for a heading that says `Credit Note`.
+
+- The photos come from a public set on Kaggle, "Indian Grocery Tax Invoice Image Dataset": 169 phone
+  photos of the bills **one shop** received. Twelve bills of one shop's suppliers are a small and narrow
+  sample. A shop in another trade or State may see better or worse.
+- The bills show real names and numbers, so no photo, no text from one and no labels are in this
+  repository. The tests of round s113 draw invented bills in the shapes that failed.
+- Other photos of the same set were used to find the faults. Seven of those twelve lay on their side;
+  all seven are now turned upright by the reader.
+- Item tables fail mostly at their headings: `ocrs` loses letters, returns a line twice or runs headings
+  together. It also drops decimal points; such a figure is left out unless the row's sum bears it out.
+- A photo that does not read as a bill is read at up to four turns. With four read at once on 4
+  processors a photo took 4 to 23 seconds.
+
+Five published sample PDFs of a program not known to us, all one design, gave 54 of 68 values right, 14
+left out and none wrong, before round s113.
+
+## The honest figure for drawn bills
 
 | | Printed | Read right | Left out | Wrong, marked | Wrong, NOT marked |
 |---|---:|---:|---:|---:|---:|
@@ -25,9 +63,9 @@ The date rules were given 31 March 2027 as today's date, so that every drawn bil
 
 ## What this is, and is not
 
-- All bills are **drawn by us, not real photographs or scans**; every company, GSTIN and figure is
+- All bills from here on are **drawn by us, not real photographs or scans**; every company, GSTIN and figure is
   invented. The photo-like pictures are made from the drawings: turned by 0.6 to 3 degrees, blurred,
-  unevenly lit, noisy, JPEG. How the reader does on a real bill is **not known**.
+  unevenly lit, noisy, JPEG. They flatter the reader: see the real photographs above.
 - `ocrs` 0.14.0 was run with its two model files by `examples/bill_ocr.rs`, by hand. The tests use
   recorded outputs. Pictures simulated by the tests flatter the reader and are not reported here.
 - **Wrong** is a value that differs from what a person reads, or one read where the bill prints none.
@@ -219,6 +257,12 @@ person; no digit is ever changed.
 | Hindi and English | 53 | 53 (100%) | 31 | 0 | 0 | 0 |
 | multi-page | 108 | 108 (100%) | 59 | 0 | 0 | 0 |
 | **all** | 576 | 572 (99%) | 270 | 4 | 0 | 0 |
+
+## After round s113
+
+The tables above are of round s112. The rules of round s113 were written with real photos in view, not
+these bills. The PDFs in ten layouts read as before (572 of 576, none wrong). The six designs by other
+tools give 90 of 116 and none wrong, no measure any more. The pictures were not read again.
 
 ## How to run it
 

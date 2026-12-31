@@ -309,8 +309,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a statement. A part of a year beside a whole one says so (round s111).
 - **Bill reader** (round s112), part of the assistant, which stays off in this release: it reads a
   bill's amounts where they stand on the page, its item rows, and JPEG and PDF files. What it cannot
-  tell it leaves out. Measured on drawn bills only, it takes about two thirds of a PDF
-  laid out in a way it was not written for, and less of a picture.
+  tell it leaves out. Measured on drawn bills, it takes about two thirds of a PDF
+  laid out in a way it was not written for, and less of a picture. Of a real phone photo it takes far
+  less: on twelve kept aside, 11 of 52 main fields (4 before round s113) and 5 of 139 item amounts.
+- (round s113) Bill reading, still off in this release, does better on phone photos. A photo or scanned
+  page on its side or upside down is turned before it is read, and shown so. A tax invoice with a
+  credit-note column or table is no longer refused. A date with its time, a rupee sign returned as `?`,
+  a round-off written `0.04-`, a supplier's name under `Name & Address` and labels in a block that
+  leans by itself are read. An expiry or licence date is never the bill's, a net amount never stands
+  in for a total the bill names, a discount or tax of 0.00 changes nothing, and a figure that may have
+  lost its decimal point is left out. Item tables of distributor bills are read where their headings
+  can be; cases, dozens, free quantities and two discounts are said, not guessed.
 
 ### Changed
 
