@@ -600,7 +600,10 @@ impl<'a> Fields<'a> {
         );
         let hits =
             self.hits_of(|f| f == Field::Tax(kind) || (shared && f == Field::StateOrUnionTax));
-        let table = self.table_totals(Field::Tax(kind));
+        let mut table = self.table_totals(Field::Tax(kind));
+        if shared {
+            table.extend(self.table_totals(Field::StateOrUnionTax));
+        }
         let mut found = Vec::new();
         for hit in &hits {
             found.push(self.head_candidate(hit, union_territory));
