@@ -365,6 +365,12 @@ impl<'a> Fields<'a> {
             figure = self.near_figure(hit);
         }
         let label = self.segment(hit).map_or(String::new(), |s| s.text.clone());
+        if let Some((value, place)) = self.sum_beside(hit) {
+            return Candidate {
+                value: Some(Ok((value, place))),
+                text: label,
+            };
+        }
         match figure {
             Some((text, place)) => Candidate {
                 value: Some(parse_amount_tail(&text, false).map(|(p, _)| (p, place))),

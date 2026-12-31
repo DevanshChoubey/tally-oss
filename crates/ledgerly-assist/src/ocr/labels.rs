@@ -356,14 +356,14 @@ fn label_at(words: &[Word<'_>], at: usize) -> Option<(Field, usize)> {
     best
 }
 
-/// Words that may stand before a label and carry nothing: `Add: CGST`, `Output CGST`, and the
+/// Words that may stand before a label and carry nothing: `Add: CGST`, `Out Put CGST`, and the
 /// same label in Hindi before a stroke (`कुल / Total`).
 fn lead(words: &[Word<'_>]) -> usize {
     let mut skip = 0;
     for word in words {
         let nothing = matches!(
             word.plain.as_str(),
-            "add" | "less" | "output" | "input" | "/" | "-" | ""
+            "add" | "less" | "output" | "input" | "out" | "in" | "put" | "/" | "-" | ""
         );
         let hindi = word.plain.chars().any(is_devanagari);
         if !(nothing || hindi) {

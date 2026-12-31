@@ -320,6 +320,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in for a total the bill names, a discount or tax of 0.00 changes nothing, and a figure that may have
   lost its decimal point is left out. Item tables of distributor bills are read where their headings
   can be; cases, dozens, free quantities and two discounts are said, not guessed.
+- (round s114) Bill reading, still off in this release, does better on PDFs. Tax lines printed under the
+  goods, as Tally prints them, are no longer read as goods; one whose ledger name says nothing is
+  reported. The sum printed under the goods is no item. A total after a rupee sign the PDF does not name
+  is read and waits for you; `CGST - 0%` is a rate; the last of three figures beside `Total` is the
+  total only when the others add up to it. The supplier's name can be taken from `For ...` at the foot,
+  to be confirmed, and a sentence that mentions a proforma no longer refuses a tax invoice.
 
 ### Changed
 

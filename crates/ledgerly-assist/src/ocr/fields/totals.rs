@@ -40,6 +40,31 @@ impl<'a> Fields<'a> {
         Some((seg.text.trim().to_owned(), Place::apart(seg, from)))
     }
 
+    /// The last of three amounts or more beside a total, where the others make it: the value, the
+    /// tax and the two together under one `Total`. Only the sum says which it is, so it waits for
+    /// the person.
+    pub(super) fn sum_beside(&self, hit: &Hit<'a>) -> Option<(Paise, Place)> {
+        if !matches!(hit.label.field, Field::PlainTotal | Field::GrandTotal)
+            || !hit.label.tail.trim().is_empty()
+        {
+            return None;
+        }
+        let figures: Vec<(Paise, &Segment)> = self
+            .beside(hit)
+            .into_iter()
+            .map(|(_, s)| Some((parse_amount_tail(&s.text, false).ok()?.0, s)))
+            .collect::<Option<_>>()?;
+        let [parts @ .., (whole, segment)] = figures.as_slice() else {
+            return None;
+        };
+        let sum = parts
+            .iter()
+            .try_fold(Paise::ZERO, |sum, (part, _)| sum.checked_add(*part).ok())?;
+        let mut place = Place::of(segment);
+        place.confidence = crate::review::NEEDS_REVIEW_PERMILLE;
+        (parts.len() >= 2 && sum == *whole).then_some((*whole, place))
+    }
+
     fn labelled_on_its_row(&self, segment: usize) -> bool {
         let row = self.layout.rows.get(self.row_number(segment));
         row.is_some_and(|row| {

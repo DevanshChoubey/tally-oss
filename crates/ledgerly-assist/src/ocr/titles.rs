@@ -176,6 +176,33 @@ fn is_column_heading(layout: &Layout, n: usize, at: usize, after: &[String]) -> 
             .any(|above| titles_tax_invoice(layout, above))
 }
 
+/// Whether `proforma` or its like, found in row `n`, is a word of a sentence, on a page titled
+/// `Tax Invoice` above: `Please refer to the quote and/or proforma invoice for details`. A title's
+/// row holds few words but a title's own.
+fn is_in_a_sentence(layout: &Layout, n: usize) -> bool {
+    let Some(row) = layout.rows.get(n) else {
+        return false;
+    };
+    let words = layout
+        .row_segments(row)
+        .flat_map(|(_, s)| words_of(&s.text));
+    let running = words
+        .filter(|w| w.chars().all(char::is_alphabetic))
+        .filter(|w| !COPY_WORDS.contains(&w.as_str()) && !BEFORE_TITLE.contains(&w.as_str()))
+        .filter(|w| {
+            !matches!(
+                w.as_str(),
+                "invoice" | "proforma" | "quotation" | "estimate"
+            )
+        })
+        .count();
+    let above = layout.rows.iter().take(n).filter(|r| r.page == row.page);
+    running >= 5
+        && above
+            .into_iter()
+            .any(|above| titles_tax_invoice(layout, above))
+}
+
 /// Refuses a document titled as something other than a tax invoice. Returns the rows at which a
 /// small table of credit or debit notes starts.
 fn check_titles(layout: &Layout) -> Result<Vec<usize>, AssistError> {
@@ -195,6 +222,9 @@ fn check_titles(layout: &Layout) -> Result<Vec<usize>, AssistError> {
                     continue;
                 };
                 let note = matches!(name, "credit note" | "debit note");
+                if !note && is_in_a_sentence(layout, n) {
+                    continue;
+                }
                 if !note || !is_column_heading(layout, n, at, after) {
                     return Err(unsupported(name));
                 }

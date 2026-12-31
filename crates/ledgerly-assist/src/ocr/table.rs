@@ -13,7 +13,7 @@ use super::columns::{Column, Figures, Kind, column_under, heading_at, kind_of, r
 use super::item::{Cell, ItemRow, Place};
 use super::labels::{Field, Label};
 use super::layout::{Layout, Piece, Row, Segment};
-use super::values::parse_cell_amount;
+use super::values::{LOST_SIGNS, parse_cell_amount};
 
 /// A figure a table's own total row prints.
 #[derive(Debug)]
@@ -34,6 +34,8 @@ pub(super) struct Tables {
     /// Whether headings of a table stand on a page with no table read under them.
     pub passed_over: bool,
     pub totals: Vec<TableTotal>,
+    /// Lines among the items that charge a rate on them, under a name the reader does not know.
+    pub charges: Vec<String>,
     /// Segments that belong to a table and are not read as labels.
     pub covered: BTreeSet<usize>,
     /// The page and row height each table starts at.
@@ -684,7 +686,7 @@ fn drop_rupee_marks(cells: &mut Vec<(usize, Placed)>, counted: impl Fn(&Placed) 
         .enumerate()
         .map(|(n, (_, cell))| match cell.segment.text.trim() {
             "\u{20b9}" | "Rs" | "Rs." | "INR" => true,
-            "?" => {
+            lost if LOST_SIGNS.contains(&lost) => {
                 cell.segment.confidence == crate::review::NEEDS_REVIEW_PERMILLE
                     && !counted(cell)
                     && cells

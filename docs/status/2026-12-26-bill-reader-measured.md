@@ -1,4 +1,4 @@
-# The bill reader, measured (round s112, 2026-12-26; real photographs, round s113, 2026-12-31)
+# The bill reader, measured (round s112, 2026-12-26; real photographs, round s113, and real PDFs, round s114, 2026-12-31)
 
 What the reader takes from a supplier's bill, field by field, against values written by hand.
 
@@ -39,6 +39,40 @@ still refused for a heading that says `Credit Note`.
 
 Five published sample PDFs of a program not known to us, all one design, gave 54 of 68 values right, 14
 left out and none wrong, before round s113.
+
+## Real PDFs (round s114)
+
+**The figures "after" are of bills the rules were then written from. They show that the faults were
+fixed, not how a bill not seen before will be read. That needs other PDFs, and has not been measured.**
+
+Thirty single bills were taken from PDFs that colleges had published, and from a
+published set made by a program, and labelled by hand before the reader ran. The five main fields are the
+supplier's name and GSTIN, the invoice number, the date and the total.
+
+| Main fields | Printed | Right before | Right after | Left out after | Wrong after, marked | Wrong after, NOT marked |
+|---|---:|---:|---:|---:|---:|---:|
+| 4 PDFs from a billing program (3 suppliers) | 20 | 15 | **19** | 1 | 0 | **0** |
+| 5 PDFs of the made-up set, one design | 20 | 15 | **18** | 2 | 0 | **0** |
+| 21 scans, by the text the scanner hid in them | 105 | 28 | **30 (29%)** | 70 | 5 | **0** |
+| the same 21 scans, as pictures, real `ocrs` | 105 | 30 | **33 (31%)** | 66 | 6 | **0** |
+
+| Amounts of item rows | Printed | Right before | Right after | Wrong before | Wrong after |
+|---|---:|---:|---:|---:|---:|
+| 4 PDFs from a billing program | 3 | 3 | 3 | 3 | **0** |
+| 5 PDFs of the made-up set | 19 | 0 | 0 | 0 | 0 |
+| 21 scans, by their hidden text | 79 | 13 | 13 | 2 | 1 |
+| the same 21 scans, as pictures | 79 | 2 | 2 | 2 | 1 |
+
+- **A PDF from a billing program reads well at the top and the total. A scan does not:** about three main
+  fields in ten, as with a photo.
+- Three suppliers are far too few to say how the next supplier's PDF will do. Two of the four bills are
+  the same bill, printed twice.
+- What was wrong before: Tally's tax lines under the goods were read as goods; a rupee sign that the
+  PDF's font does not name lost the total; `CGST - 0%` was no rate; a page mark was taken for the
+  supplier; `proforma invoice` in a sentence refused a tax invoice.
+- The item table of the made-up set (`Net Price`, `Net Worth`, `Gross Worth`) is still not read.
+- The bills show real names and numbers, so no bill, no text from one and no labels are in this
+  repository. The tests of round s114 draw invented bills in the shapes that failed.
 
 ## The honest figure for drawn bills
 
@@ -263,6 +297,11 @@ person; no digit is ever changed.
 The tables above are of round s112. The rules of round s113 were written with real photos in view, not
 these bills. The PDFs in ten layouts read as before (572 of 576, none wrong). The six designs by other
 tools give 90 of 116 and none wrong, no measure any more. The pictures were not read again.
+
+## After round s114
+
+The PDFs in ten layouts read as before (572 of 576, none wrong). The six designs by other tools give 91 of
+116 and none wrong. The pictures were not read again.
 
 ## How to run it
 

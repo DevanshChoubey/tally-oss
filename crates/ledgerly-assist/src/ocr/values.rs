@@ -40,8 +40,11 @@ pub(super) fn commas_for_points(text: &str) -> String {
     text.split(' ').map(word).collect::<Vec<_>>().join(" ")
 }
 
-/// A text without a lone `?` before an amount in rupees and paise: an OCR engine returns the rupee
-/// sign so. A `1` in that place may be a digit of the figure and stays. Used only on text that
+/// What the rupee sign comes back as: `?` from an OCR engine, the replacement character from a PDF
+/// whose font does not say what the sign is.
+pub(super) const LOST_SIGNS: [&str; 2] = ["?", "\u{fffd}"];
+
+/// A text without a lone one of [`LOST_SIGNS`] before an amount in rupees and paise. A `1` in that place may be a digit of the figure and stays. Used only on text that
 /// waits for the person whatever is read from it.
 pub(super) fn without_rupee_marks(text: &str) -> String {
     let paise = |word: &str| {
@@ -51,7 +54,7 @@ pub(super) fn without_rupee_marks(text: &str) -> String {
     let mut words = text.split(' ').peekable();
     let mut kept = Vec::new();
     while let Some(word) = words.next() {
-        if !(word == "?" && words.peek().is_some_and(|next| paise(next))) {
+        if !(LOST_SIGNS.contains(&word) && words.peek().is_some_and(|next| paise(next))) {
             kept.push(word);
         }
     }
@@ -109,9 +112,20 @@ pub(super) fn parse_amount_tail(
 ) -> Result<(Paise, Option<Decimal>), String> {
     let mut amount: Option<Paise> = None;
     let mut rate: Option<Decimal> = None;
-    for token in close_percent(tail).split_whitespace() {
-        // `IGST at 18%`.
-        let joins = allow_rate && rate.is_none() && token == "at";
+    let tail = close_percent(tail);
+    let mut tokens = tail.split_whitespace().peekable();
+    while let Some(token) = tokens.next() {
+        // `IGST at 18%`, `IGST - IN 18%`: a dash is dropped only before a rate, never before an
+        // amount.
+        let leads = match token {
+            "at" => true,
+            "-" | "IN" => tokens
+                .clone()
+                .find(|t| *t != "IN")
+                .is_some_and(|t| parse_rate_token(t).is_some()),
+            _ => false,
+        };
+        let joins = allow_rate && rate.is_none() && amount.is_none() && leads;
         if joins || is_filler(token) {
             continue;
         }
@@ -119,7 +133,8 @@ pub(super) fn parse_amount_tail(
             return Err(format!("unexpected text '{token}' after the amount"));
         }
         if allow_rate && let Some(r) = parse_rate_token(token) {
-            if rate.replace(r).is_some() {
+            // Tally prints the rate in the ledger's name and again beside it: one rate, said twice.
+            if rate.replace(r).is_some_and(|before| before != r) {
                 return Err("two rates before the amount".to_owned());
             }
             continue;

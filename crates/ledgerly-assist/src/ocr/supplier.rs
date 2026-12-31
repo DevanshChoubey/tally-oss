@@ -196,14 +196,16 @@ impl<'a> Fields<'a> {
             })
             .map(|(_, s)| s)
             .collect();
-        let first = *free.first()?;
+        let Some(first) = free.first().copied() else {
+            return self.signatory();
+        };
         let names: Vec<&Segment> = free
             .iter()
             .filter(|s| may_be_a_name(&s.text))
             .copied()
             .collect();
         if names.is_empty() {
-            return None;
+            return self.signatory();
         }
         // The name the bill is signed for.
         let signed = only(&names, |s| self.signed_for(s));
@@ -211,6 +213,9 @@ impl<'a> Fields<'a> {
             return Some(awaiting(name));
         }
         if names.len() > 1 || !may_be_a_name(&first.text) {
+            if let Some(name) = self.signatory() {
+                return Some(name);
+            }
             self.reject(
                 "party_name",
                 &first.text,
@@ -263,6 +268,7 @@ impl<'a> Fields<'a> {
                     && table.is_none_or(|t| s.y < t)
                     && self.labels.get(*i).is_none_or(Vec::is_empty)
                     && is_company(&s.text)
+                    && signed_name(&s.text).is_none()
                     && may_be_a_name(&s.text)
                     && self.pairs(s)
                     && !self.beside_a_label(*i)
@@ -273,6 +279,28 @@ impl<'a> Fields<'a> {
         only(&all, |_| true)
     }
 
+    /// The business the bill is signed for (`For Pamba Hardware Pvt. Ltd`), where its heading does
+    /// not say who the supplier is: often that is a picture. One business only, and it waits for
+    /// the person.
+    fn signatory(&self) -> Option<Cell<String>> {
+        let mut found: Vec<(&str, &Segment)> = Vec::new();
+        for segment in &self.layout.segments {
+            let Some(name) = signed_name(&segment.text) else {
+                continue;
+            };
+            let business = ends_as_a_business(name) && may_be_a_name(name);
+            if business && !self.in_buyers_block(segment) {
+                found.push((name, segment));
+            }
+        }
+        let (name, segment) = *found.first()?;
+        let same = found.iter().all(|(n, _)| n.eq_ignore_ascii_case(name));
+        same.then(|| Cell {
+            value: name.to_owned(),
+            ..awaiting(segment)
+        })
+    }
+
     /// Whether the bill is signed for this name: `For Pamba Hardware` or `For : Pamba Hardware`
     /// at its foot.
     fn signed_for(&self, name: &Segment) -> bool {
@@ -281,17 +309,20 @@ impl<'a> Fields<'a> {
             words.join(" ").trim_end_matches([',', '.']).to_lowercase()
         };
         let name = bare(&name.text);
-        self.layout.segments.iter().any(|s| {
-            let text = s.text.trim();
-            text.get(..3)
-                .filter(|word| word.eq_ignore_ascii_case("for"))
-                .and_then(|_| text.get(3..))
-                .filter(|rest| rest.starts_with(|c: char| c.is_whitespace() || c == ':'))
-                .is_some_and(|rest| {
-                    bare(rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':')) == name
-                })
-        })
+        let mut segments = self.layout.segments.iter();
+        segments.any(|s| signed_name(&s.text).is_some_and(|signed| bare(signed) == name))
     }
+}
+
+/// The name after `For` in a text such as `For : Pamba Hardware`.
+fn signed_name(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let space = |c: char| c.is_whitespace() || c == ':';
+    text.get(..3)
+        .filter(|word| word.eq_ignore_ascii_case("for"))
+        .and_then(|_| text.get(3..))
+        .filter(|rest| rest.starts_with(space))
+        .map(|rest| rest.trim_start_matches(space))
 }
 
 /// A page's number, a copy's mark, or a letter or two: printed on a bill, and no one's name.
@@ -458,6 +489,9 @@ fn awaiting(segment: &Segment) -> Cell<String> {
     }
 }
 
+/// What a company is, which without another word names none (`Private Limited`).
+const FORMS: [&str; 6] = ["private", "pvt", "public", "limited", "ltd", "llp"];
+
 /// Whether a line of a letterhead could be a business's name: words only, and none that says it
 /// is an address, a trade or a slogan.
 fn may_be_a_name(text: &str) -> bool {
@@ -515,6 +549,9 @@ fn may_be_a_name(text: &str) -> bool {
         "composition",
         "taxable",
         "supplies",
+        "annexure",
+        "enclosure",
+        "appendix",
     ];
     let words: Vec<String> = text
         .split_whitespace()
@@ -532,6 +569,11 @@ fn may_be_a_name(text: &str) -> bool {
     });
     plain
         && state_of(text).is_none()
-        && words.iter().any(|w| w.chars().count() >= 3)
-        && !words.iter().any(|w| NOT_IN_A_NAME.contains(&w.as_str()))
+        && words
+            .iter()
+            .any(|w| w.chars().count() >= 3 && !FORMS.contains(&w.as_str()))
+        && !words.iter().any(|w| {
+            // `Kaveri Software India Private Limited`.
+            NOT_IN_A_NAME.contains(&w.as_str()) && !(w == "india" && is_company(text))
+        })
 }

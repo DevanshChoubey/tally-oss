@@ -1,6 +1,8 @@
 //! Which lines of an item table are one row: figures over two lines, wrapped descriptions, and
 //! descriptions centred beside their figures.
 
+use ledgerly_core::Paise;
+
 use super::columns::{Area, Kind, kind_of, letters_missing};
 use super::item::{Cell, ItemRow, Place, parse_grouped_hsn};
 use super::labels::shape;
@@ -87,6 +89,21 @@ impl Table<'_> {
         *cells = kept;
     }
 
+    /// Whether a row charges a rate on the goods above it and is none itself: a `%` stands under
+    /// the unit (Tally prints it so beside a tax ledger), and no quantity or code is printed.
+    fn charges_a_rate(&self, cells: &[(usize, Placed)]) -> bool {
+        let rated = cells.iter().any(|(_, c)| {
+            let text = c.segment.text.trim();
+            let sign = text.ends_with('%') && !text.chars().any(char::is_alphabetic);
+            sign && self.kind(c.column) == Some(Kind::Unit)
+        });
+        let sold = cells.iter().any(|(_, c)| {
+            matches!(self.kind(c.column), Some(Kind::Quantity | Kind::Hsn))
+                && c.segment.text.chars().any(|x| x.is_ascii_digit())
+        });
+        rated && !sold
+    }
+
     pub(super) fn read_items(&self, rows: &[(usize, RowSort)], out: &mut Tables) {
         // Lines of words since the last row with figures, with their height on the page.
         let mut words: Vec<Line> = Vec::new();
@@ -95,6 +112,7 @@ impl Table<'_> {
         let mut group: Option<Group<Cell<String>>> = None;
         let coded = self.has(Kind::Hsn);
         let mut number = None;
+        let before = out.items.len();
         for band in self.bands(rows) {
             let cells = &band.cells;
             if let (true, Some((_, first))) = (band.heads, cells.first()) {
@@ -119,6 +137,12 @@ impl Table<'_> {
                     continue;
                 }
             }
+            if self.charges_a_rate(cells) {
+                share_out(&mut words, above.take(), None, out);
+                out.covered.extend(cells.iter().map(|(i, _)| *i));
+                out.charges.push(row_text(cells));
+                continue;
+            }
             if cells.iter().any(|(_, c)| self.is_figure(c)) {
                 out.covered.extend(cells.iter().map(|(i, _)| *i));
                 let mut item = self.item(cells);
@@ -140,9 +164,30 @@ impl Table<'_> {
             });
         }
         share_out(&mut words, above, None, out);
+        drop_running_sum(&mut out.items, before);
         for item in &mut out.items {
             item.drop_tag_name();
         }
+    }
+}
+
+/// Takes out a last row that is a figure and nothing else, when it is the sum of the rows before
+/// it: Tally prints one under the goods, before the tax. Any other such figure stays to be told of.
+fn drop_running_sum(items: &mut Vec<ItemRow>, before: usize) {
+    let Some([rows @ .., last]) = items.get(before..) else {
+        return;
+    };
+    let sum = rows.iter().try_fold(Paise::ZERO, |sum, row| {
+        sum.checked_add(row.amount.as_ref()?.value).ok()
+    });
+    let bare = last.name.is_none()
+        && last.hsn.is_none()
+        && last.quantity.is_none()
+        && last.rate.is_none()
+        && last.taxes.is_empty();
+    let amount = last.amount.as_ref().map(|a| a.value);
+    if bare && !rows.is_empty() && amount.is_some() && amount == sum {
+        items.pop();
     }
 }
 

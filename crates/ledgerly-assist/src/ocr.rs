@@ -409,6 +409,15 @@ impl Page<'_> {
                 discount: self.read(row.discount),
             });
         }
+        for text in tables.charges {
+            rejected.push(RejectedField {
+                field: "other_charges".to_owned(),
+                text,
+                reason: "a line that charges a rate and has no quantity is a tax or a charge, not \
+                         goods, and which one is not known; enter it in the voucher form"
+                    .to_owned(),
+            });
+        }
         if passed_over || whole != seen - unread {
             rejected.push(RejectedField {
                 field: "items".to_owned(),
