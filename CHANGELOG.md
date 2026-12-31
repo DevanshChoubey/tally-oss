@@ -436,6 +436,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- (round s113) On Linux, `zbus` and `zvariant`, the libraries through which the app speaks to the
+  desktop, are updated for three published flaws: a message from another program could cut the app off
+  from the desktop bus, use up its memory or stop it.
 - The new Schedule III statements need the right to the Balance Sheet or the Profit & Loss A/c as
   well as to the Analysis Reports; the Cash Flow Projection needs the Outstandings and the Ledger, and
   the reports of interest and deductions on bills the Outstandings (round s111).
